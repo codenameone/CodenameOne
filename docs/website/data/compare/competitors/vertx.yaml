@@ -1,0 +1,98 @@
+name: Eclipse Vert.x
+slug: vertx
+category: backend
+vendor: Eclipse Vert.x project (eclipse-vertx)
+license: Eclipse Public License 2.0
+languages:
+- Java
+website: https://vertx.io/docs/vertx-core/java/
+summary: Toolkit for event-driven applications on the JVM, with handlers run on event-loop threads.
+blurb: Reactive JVM toolkit. Codename One serves plain blocking Java on virtual threads from a native binary.
+cells:
+  lang.primary:
+    v: 'Java; Kotlin, Groovy and Scala supported'
+    r: par
+    src: https://vertx.io/docs/vertx-core/java/
+    at: 2026-12-21
+  lang.python:
+    v: 'No: JVM languages only'
+    r: win
+    src: https://vertx.io/docs/vertx-core/java/
+    at: 2026-12-21
+  perf.gc:
+    v: 'Garbage collected by the JVM (G1 by default; ZGC and Shenandoah available)'
+    r: par
+    src: https://docs.oracle.com/en/java/javase/21/gctuning/available-collectors.html
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'Launcher redeploy mode reloads verticles on change; debug with any Java debugger; a native image is a separate GraalVM build'
+    r: par
+    src: https://vertx.io/docs/vertx-core/java/#_vert_x_launcher
+    at: 2026-12-21
+  backend.protocols:
+    v: 'HTTP/1.1, HTTP/2, TLS, WebSocket, TCP and UDP on event loops, not a thread per connection'
+    r: par
+    src: https://vertx.io/docs/vertx-core/java/
+    at: 2026-12-21
+  backend.included:
+    v: 'A toolkit: HTTP server, clients and event bus; web routing, ORM, DI and security are separate modules or libraries'
+    r: win
+    src: https://vertx.io/docs/vertx-core/java/
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'No: Vert.x serves the API; the client is a separate codebase'
+    r: win
+    src: https://github.com/eclipse-vertx/vert.x
+    at: 2026-12-21
+strengths: []
+edge:
+- claim: Close to Vert.x, and behind it on one cell. In one interleaved 128 MB run Codename One served 165,731 GETs a second at 8 connections to Vert.x's 112,365, and 9,227 lists of 100 to its 4,150. On validated POSTs the two were level at 8 connections, and at 64 connections Vert.x was ahead, 74,152 a second to Codename One's 67,878.
+  src: ev:orders-samerun-jvm-2026-12
+- claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
+    writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
+    on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
+  src: ev:orders-grid-2026-12
+- claim: A shallow supply chain. A Codename One backend has no third-party runtime dependency; Maven Central and PyPI are
+    still there when you want a library.
+  src: ev:supply-chain-2026-12
+- claim: Develop on the JVM, deploy native. While you work, the backend runs on the JVM under any Java debugger; the native
+    binary is a build step for deployment.
+  src: ev:doc-backend
+- claim: APIs developers and coding assistants already know. Java code uses Spring-style controllers, dependency injection,
+    security and tests; Python code is a Flask or FastAPI application. Both compile to the same native executable.
+  src: ev:doc-python-backend
+- claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
+    app that calls it.
+  src: ev:doc-backend
+abstract: |-
+  Vert.x is a reactive toolkit for the JVM, with handlers run on event-loop threads. Codename One takes the other road to the same goal: plain blocking Java on virtual threads, compiled to a 12.5 MB native binary that answers 21 ms after launch. The choice comes down to programming model and deployment. In one interleaved run of our orders benchmark in a 128 MB container, Vert.x was the fastest JVM server we measured: Codename One read single orders 1.6 times faster, but Vert.x matched it on validated writes and beat it at 64 connections.
+
+  A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Vert.x gives you a toolkit for the server; Codename One gives you a server and the apps that call it, in the same Java.
+story:
+  - title: Vert.x in 128 MB
+    body: |-
+      We ran the same orders service on Vert.x 4 Web (one verticle per core, Jackson databind, on the JVM) in the same interleaved six-round run as Codename One: two server cores in a 128 MB container, load generator on two others. The host was busy, so each ratio is taken inside a round and the median is reported.
+
+      Vert.x was the strongest JVM arm in the run. It idled at 101.9 MB, started in 417 ms and at eight connections served 112,365 GETs of a 2.4 KB order, 66,934 validated POSTs and 4,150 lists of 100 orders a second. Codename One served **165,731**, 59,745 and 9,227, started in 22 ms and idled at 31.0 MB. On POSTs the median ratio was 1.0 at eight connections, and at 64 connections **Vert.x won**, 74,152 a second to 67,878. Codename One stayed ahead on reads (1.6 times) and on lists (about 2 times), and its p99 for a list of 100 at eight connections was 2.02 ms to Vert.x's 6.49 ms.
+
+      We did not build Vert.x as a native image for this run, so this compares Vert.x on the JVM.
+    charts: [orders-samerun-jvm]
+  - title: Blocking code that scales
+    body: |-
+      Vert.x runs handlers on event-loop threads, so a handler there must not block, and blocking work is moved to worker threads or virtual-thread verticles.
+
+      Codename One runs every connection on its own virtual thread. A handler is a plain Java method that reads, calls the database and returns, in the order you wrote it, and a stack trace shows the path the request took. That model served **156,483 reads a second on two cores** in our orders benchmark, so the straightforward style does not cost you throughput.
+
+      The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know. A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change.
+  - title: What is in the box
+    body: |-
+      Vert.x is a toolkit, and Codename One is a framework with the parts in place. Its one dependency carries web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability, along with built-in HTTP/1.1, HTTP/2 and TLS. Each connection has its own virtual thread.
+
+      No third-party runtime dependency comes with a Codename One backend. Any library you add from Maven Central is one you chose, and the framework adds no others. The orders service shows it: 73 lines in 5 files, **0 third-party runtime packages**. Request and response types are written as Java records, and at build time the framework emits their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code. It uses no reflection, and it fails the build when a constraint is placed on a type that cannot carry it.
+  - title: The same Java runs in the apps
+    body: |-
+      Vert.x is a toolkit for event-driven servers. The mobile and web apps that call them are other projects, usually in other languages, each with its own copy of the model.
+
+      An event-driven toolkit such as Vert.x covers the server. A Codename One codebase, in Java, Kotlin or Python, covers the server and also the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, which is what full stack means here. The entity and ORM classes exist once and are used on both sides, so the validation rules are written once as well, and a single build raises a compile error wherever a model change matters.
+
+      If you want fine control over an event loop and are happy to assemble your own framework from a toolkit, Vert.x gives you that. If you would rather write plain blocking Java, ship one small binary and build the apps from the same codebase, choose Codename One.

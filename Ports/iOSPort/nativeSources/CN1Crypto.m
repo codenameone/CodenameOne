@@ -487,18 +487,22 @@ int cn1_crypto_verify(int algorithm,
 
 /* --- P-256 ------------------------------------------------------------ */
 
-static SecKeyRef cn1_load_ec(const uint8_t* bytes, int len, int isPrivate) {
+static SecKeyRef cn1_load_ec_bits(const uint8_t* bytes, int len, int isPrivate, int bits) {
     NSData* keyData = [NSData dataWithBytes:bytes length:len];
     NSDictionary* attrs = @{
         (id) kSecAttrKeyType:  (id) kSecAttrKeyTypeECSECPrimeRandom,
         (id) kSecAttrKeyClass: (id) (isPrivate ? kSecAttrKeyClassPrivate : kSecAttrKeyClassPublic),
-        (id) kSecAttrKeySizeInBits: @256
+        (id) kSecAttrKeySizeInBits: @(bits)
     };
     CFErrorRef error = NULL;
     SecKeyRef key = SecKeyCreateWithData((__bridge CFDataRef) keyData,
                                          (__bridge CFDictionaryRef) attrs, &error);
     if (error) CFRelease(error);
     return key;
+}
+
+static SecKeyRef cn1_load_ec(const uint8_t* bytes, int len, int isPrivate) {
+    return cn1_load_ec_bits(bytes, len, isPrivate, 256);
 }
 
 int cn1_crypto_ec_generate(uint8_t* out97) {
@@ -560,12 +564,15 @@ int cn1_crypto_ec_sign(int algorithm, const uint8_t* priv97,
     return rc;
 }
 
-int cn1_crypto_ec_verify(int algorithm, const uint8_t* point65,
+int cn1_crypto_ec_verify(int algorithm, const uint8_t* point, int pointLen,
                          const uint8_t* data, int dataLen, const uint8_t* sig, int sigLen) {
     if (algorithm < 3) return CN1_CRYPTO_E_UNSUPPORTED;
     SecKeyAlgorithm alg = signature_alg(algorithm);
     if (!alg) return CN1_CRYPTO_E_UNSUPPORTED;
-    SecKeyRef key = cn1_load_ec(point65, 65, 0);
+    // The curve follows from the point: 65 bytes is P-256, 97 is P-384 (ES384 ID tokens).
+    int bits = pointLen == 65 ? 256 : (pointLen == 97 ? 384 : 0);
+    if (!bits) return CN1_CRYPTO_E_BAD_INPUT;
+    SecKeyRef key = cn1_load_ec_bits(point, pointLen, 0, bits);
     if (!key) return CN1_CRYPTO_E_BAD_KEY;
     CFErrorRef error = NULL;
     NSData* dataObj = [NSData dataWithBytes:data length:dataLen];
@@ -734,8 +741,8 @@ int cn1_crypto_ec_sign(int a, const uint8_t* p, const uint8_t* d, int dl, uint8_
     (void) a; (void) p; (void) d; (void) dl; (void) out; (void) outCap;
     return CN1_CRYPTO_E_UNSUPPORTED;
 }
-int cn1_crypto_ec_verify(int a, const uint8_t* q, const uint8_t* d, int dl, const uint8_t* s, int sl) {
-    (void) a; (void) q; (void) d; (void) dl; (void) s; (void) sl;
+int cn1_crypto_ec_verify(int a, const uint8_t* q, int ql, const uint8_t* d, int dl, const uint8_t* s, int sl) {
+    (void) a; (void) q; (void) ql; (void) d; (void) dl; (void) s; (void) sl;
     return CN1_CRYPTO_E_UNSUPPORTED;
 }
 

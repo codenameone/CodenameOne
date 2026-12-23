@@ -334,7 +334,7 @@ static pthread_mutex_t g_fieldsRegMutex = PTHREAD_MUTEX_INITIALIZER;
 
 void cn1_debugger_register_fields(int classId, const cn1_field_entry* table, int count) {
     if (classId < 0) return;
-    pthread_mutex_lock(&g_fieldsRegMutex);
+    pthread_mutex_lock(&g_fieldsRegMutex); // cn1-blocking: g_fieldsRegMutex guards the field registry array; holders never wait
     if (classId >= g_fieldsByClassCap) {
         int newCap = g_fieldsByClassCap == 0 ? CN1_FIELD_REG_INITIAL_CAP : g_fieldsByClassCap * 2;
         while (classId >= newCap) newCap *= 2;
@@ -383,7 +383,7 @@ static pthread_mutex_t g_invokeRegMutex = PTHREAD_MUTEX_INITIALIZER;
 
 void cn1_debugger_register_invoke_thunk(int methodId, cn1_invoke_thunk_t thunk) {
     if (methodId < 0) return;
-    pthread_mutex_lock(&g_invokeRegMutex);
+    pthread_mutex_lock(&g_invokeRegMutex); // cn1-blocking: g_invokeRegMutex guards the invoke registry array; holders never wait
     if (methodId >= g_invokeThunkCap) {
         int newCap = g_invokeThunkCap == 0 ? CN1_INVOKE_REG_INITIAL_CAP : g_invokeThunkCap * 2;
         while (methodId >= newCap) newCap *= 2;
@@ -436,7 +436,7 @@ static int g_staticAccessorCap = 0;
 
 void cn1_debugger_register_static_accessor(int fieldId, cn1_static_accessor_t accessor) {
     if (fieldId < 0) return;
-    pthread_mutex_lock(&g_invokeRegMutex);
+    pthread_mutex_lock(&g_invokeRegMutex); // cn1-blocking: g_invokeRegMutex guards the invoke registry array; holders never wait
     if (fieldId >= g_staticAccessorCap) {
         int newCap = g_staticAccessorCap == 0 ? CN1_INVOKE_REG_INITIAL_CAP
                                               : g_staticAccessorCap * 2;
@@ -625,7 +625,7 @@ static __thread int64_t t_ownSlotThread = 0;
 static struct sus_state* susForThread(int64_t threadId) {
     ensureSusInit();
     unsigned start = (unsigned)(((uint64_t)threadId) & (SUS_TABLE_SIZE - 1));
-    pthread_mutex_lock(&g_susTableMutex);
+    pthread_mutex_lock(&g_susTableMutex); // cn1-blocking: g_susTableMutex guards the suspend slot table; holders never wait
     struct sus_state* freeSlot = NULL;
     for (int i = 0; i < SUS_TABLE_SIZE; i++) {
         struct sus_state* s = &g_sus[(start + (unsigned)i) & (SUS_TABLE_SIZE - 1)];
@@ -691,12 +691,22 @@ static int readAll(int fd, void* buf, size_t n) {
 
 static void sendEvent(uint8_t cmd, const void* payload, uint32_t len) {
     if (g_proxyFd < 0) return;
-    pthread_mutex_lock(&g_writeMutex);
+    /* The holder of g_writeMutex blocks in send() for as long as the proxy
+     * takes to drain the socket, so a Java thread queued behind it must not
+     * keep a collection waiting: park it for the acquire and the write. Only a
+     * thread that is attached AND currently active is parked; one that is
+     * already parked (a suspended thread reporting from its wait) stays as it
+     * is. payload is a C buffer, never a Java object. */
+    struct ThreadLocalData* wts = cn1ThreadLocalDataIfAttached();
+    int parked = wts != 0 && wts->threadActive;
+    if (parked) { CN1_YIELD_THREAD_TS(wts); }
+    pthread_mutex_lock(&g_writeMutex); // cn1-blocking: g_writeMutex serialises wire writes; a Java caller is parked above when it was active
     uint32_t lenBE = htonl(len);
     int ok = (sendAll(g_proxyFd, &lenBE, 4) == 0)
           && (sendAll(g_proxyFd, &cmd, 1) == 0)
           && (len == 0 || sendAll(g_proxyFd, payload, len) == 0);
     pthread_mutex_unlock(&g_writeMutex);
+    if (parked) { CN1_RESUME_THREAD_TS(wts); }
     if (!ok) {
         NSLog(@"cn1_debugger: send failed, closing");
         cn1DebuggerActive = 0;
@@ -721,7 +731,7 @@ static void sendEvent(uint8_t cmd, const void* payload, uint32_t len) {
  */
 static void markSuspendedBeforeEvent(struct ThreadLocalData* tsd) {
     struct sus_state* s = susForThread((int64_t)tsd->threadId);
-    pthread_mutex_lock(&s->mu);
+    pthread_mutex_lock(&s->mu); // cn1-blocking: s->mu guards one thread's suspend slot; holders never wait (cv waits release it, GC-handshake spins drop it, nested g_issuedMutex is short)
     s->suspended = 1;
     // The whole parked state, not just the flag: the proxy sends GET_STACK and
     // GET_LOCALS as soon as it sees the event, and those read tsd out of here.
@@ -735,7 +745,7 @@ static void markSuspendedBeforeEvent(struct ThreadLocalData* tsd) {
 static void suspendCurrent(struct ThreadLocalData* tsd) {
     int64_t threadId = (int64_t)tsd->threadId;
     struct sus_state* s = susForThread(threadId);
-    pthread_mutex_lock(&s->mu);
+    pthread_mutex_lock(&s->mu); // cn1-blocking: s->mu guards one thread's suspend slot; holders never wait (cv waits release it, GC-handshake spins drop it, nested g_issuedMutex is short)
     // Deliberately does NOT set s->suspended. markSuspendedBeforeEvent already
     // published it, and a CMD_RESUME can arrive in the window between that and
     // this call -- the listener runs on its own thread and the event has
@@ -776,8 +786,8 @@ static void suspendCurrent(struct ThreadLocalData* tsd) {
             do {
                 while (tsd->threadBlockedByGC) {
                     pthread_mutex_unlock(&s->mu);
-                    usleep(1000);
-                    pthread_mutex_lock(&s->mu);
+                    usleep(1000); // cn1-blocking: resume-handshake spin of a thread hand-parked above (threadActive FALSE), as CN1_RESUME_THREAD does
+                    pthread_mutex_lock(&s->mu); // cn1-blocking: s->mu guards one thread's suspend slot; holders never wait (cv waits release it, GC-handshake spins drop it, nested g_issuedMutex is short)
                 }
             } while (!cn1GcTryResumeActive(tsd));
             pthread_mutex_unlock(&s->mu);
@@ -785,7 +795,7 @@ static void suspendCurrent(struct ThreadLocalData* tsd) {
             r.type = 'V';
             r.value.o = JAVA_NULL;
             thunk(tsd, thisObj, argsCopy, &r);
-            pthread_mutex_lock(&s->mu);
+            pthread_mutex_lock(&s->mu); // cn1-blocking: s->mu guards one thread's suspend slot; holders never wait (cv waits release it, GC-handshake spins drop it, nested g_issuedMutex is short)
             // Root the result before going inactive, not after the listener
             // picks it up. A thunk that returns or throws a freshly allocated
             // object leaves the only reference to it right here in r, and the
@@ -805,15 +815,15 @@ static void suspendCurrent(struct ThreadLocalData* tsd) {
             // already be queued behind this one.
             continue;
         }
-        pthread_cond_wait(&s->cv, &s->mu);
+        pthread_cond_wait(&s->cv, &s->mu); // cn1-blocking: thread hand-parked above (threadActive FALSE) before suspending
     }
     // GC may have parked us; wait for it to finish before resuming, and go
     // active through its handshake (cn1GcTryResumeActive in cn1_globals.h).
     do {
         while (tsd->threadBlockedByGC) {
             pthread_mutex_unlock(&s->mu);
-            usleep(1000);
-            pthread_mutex_lock(&s->mu);
+            usleep(1000); // cn1-blocking: resume-handshake spin of a hand-parked thread, as CN1_RESUME_THREAD does
+            pthread_mutex_lock(&s->mu); // cn1-blocking: s->mu guards one thread's suspend slot; holders never wait (cv waits release it, GC-handshake spins drop it, nested g_issuedMutex is short)
         }
     } while (!cn1GcTryResumeActive(tsd));
     s->tsd = NULL;
@@ -828,7 +838,7 @@ static void suspendCurrent(struct ThreadLocalData* tsd) {
  */
 static void resumeThreadById(int64_t threadId, int preserveStep) {
     struct sus_state* s = susForThread(threadId);
-    pthread_mutex_lock(&s->mu);
+    pthread_mutex_lock(&s->mu); // cn1-blocking: s->mu guards one thread's suspend slot; holders never wait (cv waits release it, GC-handshake spins drop it, nested g_issuedMutex is short)
     if (!preserveStep) {
         s->stepKind = -1;
     }
@@ -843,7 +853,7 @@ static void resumeThreadById(int64_t threadId, int preserveStep) {
 static void resumeAll(int preserveStep) {
     cn1_debugger_forget_issued();
     for (int i = 0; i < SUS_TABLE_SIZE; i++) {
-        pthread_mutex_lock(&g_sus[i].mu);
+        pthread_mutex_lock(&g_sus[i].mu); // cn1-blocking: g_sus[i].mu guards one thread's suspend slot; holders only signal
         if (g_sus[i].suspended) {
             if (!preserveStep) {
                 g_sus[i].stepKind = -1;
@@ -858,7 +868,7 @@ static void resumeAll(int preserveStep) {
 /* Sets the step state on a thread and wakes it if currently suspended. */
 static void setStepAndResume(int64_t threadId, int stepKind) {
     struct sus_state* s = susForThread(threadId);
-    pthread_mutex_lock(&s->mu);
+    pthread_mutex_lock(&s->mu); // cn1-blocking: s->mu guards one thread's suspend slot; holders never wait (cv waits release it, GC-handshake spins drop it, nested g_issuedMutex is short)
     s->stepKind = stepKind;
     if (s->suspended) {
         s->suspended = 0;
@@ -921,7 +931,7 @@ void cn1_debugger_check(struct ThreadLocalData* tsd, int line) {
         if (shouldStop) {
             // Clear step state under the per-thread mutex so a concurrent
             // CMD_STEP can't race the clear.
-            pthread_mutex_lock(&s->mu);
+            pthread_mutex_lock(&s->mu); // cn1-blocking: s->mu guards one thread's suspend slot; holders never wait (cv waits release it, GC-handshake spins drop it, nested g_issuedMutex is short)
             s->stepKind = -1;
             pthread_mutex_unlock(&s->mu);
             markSuspendedBeforeEvent(tsd);
@@ -944,7 +954,7 @@ void cn1_debugger_check(struct ThreadLocalData* tsd, int line) {
 
 static void handleGetStack(int64_t threadId) {
     struct sus_state* s = susForThread(threadId);
-    pthread_mutex_lock(&s->mu);
+    pthread_mutex_lock(&s->mu); // cn1-blocking: s->mu guards one thread's suspend slot; holders never wait (cv waits release it, GC-handshake spins drop it, nested g_issuedMutex is short)
     struct ThreadLocalData* tsd = s->tsd;
     if (tsd == NULL || tsd->callStackOffset <= 0) {
         pthread_mutex_unlock(&s->mu);
@@ -1038,7 +1048,7 @@ static void handleGetThreads(void) {
             if (t == g_listenerTsd) continue;   // the debugger's own listener
             int64_t tid = (int64_t)t->threadId;
             struct sus_state* s = susForThread(tid);
-            pthread_mutex_lock(&s->mu);
+            pthread_mutex_lock(&s->mu); // cn1-blocking: s->mu guards one thread's suspend slot; holders never wait (cv waits release it, GC-handshake spins drop it, nested g_issuedMutex is short)
             int suspended = s->suspended;
             pthread_mutex_unlock(&s->mu);
             uint8_t flags = 0;
@@ -1067,7 +1077,7 @@ static void handleGetThreads(void) {
 
 static void handleGetLocals(int64_t threadId, int frameOffsetFromTop) {
     struct sus_state* s = susForThread(threadId);
-    pthread_mutex_lock(&s->mu);
+    pthread_mutex_lock(&s->mu); // cn1-blocking: s->mu guards one thread's suspend slot; holders never wait (cv waits release it, GC-handshake spins drop it, nested g_issuedMutex is short)
     struct ThreadLocalData* tsd = s->tsd;
     if (tsd == NULL || tsd->callStackOffset <= 0
             || frameOffsetFromTop < 0
@@ -1479,7 +1489,7 @@ static int handleCommand(uint8_t cmd, const uint8_t* payload, uint32_t len) {
             // result. If the thread isn't currently suspended we can't
             // dispatch (JDWP requires it).
             struct sus_state* s = susForThread(tid);
-            pthread_mutex_lock(&s->mu);
+            pthread_mutex_lock(&s->mu); // cn1-blocking: s->mu guards one thread's suspend slot; holders never wait (cv waits release it, GC-handshake spins drop it, nested g_issuedMutex is short)
             if (s->tsd == NULL) {
                 pthread_mutex_unlock(&s->mu);
                 uint8_t notsuspended[9] = {'V',0,0,0,0,0,0,0,0};
@@ -1493,7 +1503,7 @@ static int handleCommand(uint8_t cmd, const uint8_t* payload, uint32_t len) {
             pthread_cond_broadcast(&s->cv);
             // Block listener thread until result lands.
             while (!s->invokeReady) {
-                pthread_cond_wait(&s->cv, &s->mu);
+                pthread_cond_wait(&s->cv, &s->mu); // cn1-blocking: runs on the debugger listener pthread, which never runs Java
             }
             cn1_invoke_result r = s->invokeResult;
             s->invokeThunk = NULL;
@@ -1754,7 +1764,7 @@ static int cn1_debugger_connect_once(NSString* host, int port) {
 }
 
 static int cn1_debugger_is_attach_ready(void) {
-    pthread_mutex_lock(&g_attachMutex);
+    pthread_mutex_lock(&g_attachMutex); // cn1-blocking: g_attachMutex guards the attach/session flags; holders never wait
     int r = g_attachReady;
     pthread_mutex_unlock(&g_attachMutex);
     return r;
@@ -1783,7 +1793,7 @@ static void* listenerThreadMain(void* arg) {
                 fd = cn1_debugger_connect_once(host, port);
                 if (fd >= 0) break;
                 if (!g_waitForAttach && attempt >= 19) break; // ~10s, then give up
-                usleep(500000);
+                usleep(500000); // cn1-blocking: debugger listener pthread, never runs Java
             }
             if (fd < 0) {
                 NSLog(@"cn1_debugger: could not connect to %@:%d, giving up", host, port);
@@ -1836,7 +1846,7 @@ static void* listenerThreadMain(void* arg) {
             // the app boots after a normal/cancelled debug session.
             if (g_waitForAttach && !cn1_debugger_is_attach_ready()) {
                 NSLog(@"cn1_debugger: proxy gone before attach; still waiting, will reconnect");
-                usleep(500000);
+                usleep(500000); // cn1-blocking: debugger listener pthread, never runs Java
                 continue;
             }
             cn1_debugger_fire_ready_block_if_pending();
@@ -1981,7 +1991,7 @@ static void cn1_debugger_dismiss_wait_overlay(void) {}
  */
 static void cn1_debugger_fire_ready_block_if_pending(void) {
     dispatch_block_t block = nil;
-    pthread_mutex_lock(&g_attachMutex);
+    pthread_mutex_lock(&g_attachMutex); // cn1-blocking: g_attachMutex guards the attach/session flags; holders never wait
     if (!g_attachReady) {
         g_attachReady = 1;
         block = g_onReadyBlock;
@@ -2027,7 +2037,7 @@ void cn1_debugger_run_when_ready(void (^onReady)(void)) {
         return;
     }
     int alreadyReady = 0;
-    pthread_mutex_lock(&g_attachMutex);
+    pthread_mutex_lock(&g_attachMutex); // cn1-blocking: g_attachMutex guards the attach/session flags; holders never wait
     if (g_attachReady) {
         alreadyReady = 1;
     } else {

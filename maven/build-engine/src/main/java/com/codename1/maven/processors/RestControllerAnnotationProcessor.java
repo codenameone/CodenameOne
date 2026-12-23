@@ -317,6 +317,15 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         boolean slashed;
         /// @RequestBodyLimit of the method, else of its class; -1 for none.
         long bodyLimit = -1;
+        /// A Kotlin handler called through its `$default` twin: the generated
+        /// class (internal name) holding the static method that calls it.
+        String kotlinBridge;
+        /// A Kotlin `suspend` handler: its last parameter is the continuation,
+        /// and the router waits for the coroutine's result.
+        boolean suspend;
+        /// A handler returning a Kotlin `Flow`: collected into a list, answered
+        /// as a JSON array.
+        boolean flow;
         /**
          * The statements that write `result` through the generated codecs, when the
          * return type is one of the application's own classes or holds one; null
@@ -360,6 +369,9 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
          * one; null when the body binds as parsed.
          */
         String codecRead;
+        /// Reads the body's bytes straight into the class, or null when its
+        /// type is read from the parsed tree.
+        String codecStream;
         String formBinding;
         /**
          * The checks of the parameter's constraints, against the local
@@ -368,6 +380,60 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         String validation;
         /// The parameter's annotations, for the constraints in the OpenAPI document.
         Map<String, AnnotationValues> annotations;
+        /// A Kotlin parameter with a default: its bit in the mask of the
+        /// handler's `$default` twin, set when the request leaves it out; -1.
+        int kotlinBit = -1;
+    }
+
+    /// The generated helper that runs a Kotlin coroutine to its result.
+    static final String KOTLIN_SUSPEND = "com.codename1.generated.backend.KotlinCoroutines";
+
+    /// Kotlin handlers called through their `$default` twins: per generated
+    /// bridge class (internal name), the twins it calls.
+    private final Map<String, String> kotlinBridgeOwners = new HashMap<String, String>();
+    private final Map<String, Map<String, MethodInfo>> kotlinBridges =
+            new LinkedHashMap<String, Map<String, MethodInfo>>();
+
+    /// The handler call through the route's bridge, with a mask that has the bit
+    /// of every defaulted parameter the request left out.
+    private static String kotlinDefaultsCall(Route route, String args) {
+        StringBuilder mask = new StringBuilder();
+        for (Param p : route.params) {
+            if (p.kotlinBit < 0) {
+                continue;
+            }
+            String present = kotlinPresent(p);
+            if (mask.length() > 0) {
+                mask.append(" | ");
+            }
+            mask.append("(").append(present).append(" ? 0 : ").append(1 << p.kotlinBit).append(")");
+        }
+        String bridge = route.kotlinBridge.replace('/', '.');
+        return bridge + "." + route.javaMethod + "(impl" + (args.length() > 0 ? ", " + args : "")
+                + ", " + mask + ")";
+    }
+
+    /// Writes the bridge classes into the output directory, which is on the
+    /// classpath the routers compile against.
+    private void writeKotlinBridges(ProcessorContext ctx) {
+        for (Map.Entry<String, Map<String, MethodInfo>> e : kotlinBridges.entrySet()) {
+            String bridge = e.getKey();
+            String owner = kotlinBridgeOwners.get(bridge);
+            File file = new File(ctx.getOutputClassDir(), bridge + ".class");
+            if (KotlinClasses.isForeignClass(file)) {
+                ctx.error("The application declares " + bridge.replace('/', '.') + ", the name the "
+                        + "build gives the Kotlin defaults bridge of " + owner.replace('/', '.')
+                        + "; rename that class");
+                continue;
+            }
+            try {
+                java.nio.file.Files.createDirectories(file.getParentFile().toPath());
+                java.nio.file.Files.write(file.toPath(),
+                        KotlinClasses.methodBridge(bridge, owner, e.getValue().values()));
+            } catch (IOException ex) {
+                ctx.error("Could not write " + file + ": " + ex.getMessage());
+            }
+        }
     }
 
     /// The @ControllerAdvice classes: binary name to the resolver source.
@@ -1084,8 +1150,29 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 m.getSignature(), paramTypes.length);
         List<Map<String, AnnotationValues>> paramAnnotations = m.getParameterAnnotations();
         Set<String> formNames = new LinkedHashSet<String>();
-        for (int i = 0; i < paramTypes.length; i++) {
+        // Kotlin, as Spring reads it: a binding names its value by the parameter's
+        // name when the annotation does not, a nullable parameter or one with a
+        // default is optional, and a default fills in for an absent value.
+        // An inherited handler is read from the class that DECLARES it: its
+        // names, its nullability and its $default twin live there, and the
+        // bridge calls that class's static twin with this controller as receiver.
+        final AnnotatedClass declaring = kotlinDeclaring(ctx, cls, m);
+        boolean kotlin = KotlinClasses.isKotlin(declaring);
+        List<String> kotlinNames = kotlin ? KotlinClasses.parameterNames(declaring, m) : null;
+        MethodInfo kotlinDefaults = kotlin ? KotlinClasses.defaultsMethod(declaring, m) : null;
+        Set<Integer> kotlinDefaulted = KotlinClasses.defaultPositions(declaring, kotlinDefaults,
+                paramTypes.length);
+        route.suspend = kotlin && KotlinClasses.isSuspend(m);
+        int bound = paramTypes.length - (route.suspend ? 1 : 0);
+        for (int i = 0; i < bound; i++) {
             Param p = new Param();
+            String kotlinName = kotlinNames == null ? "" : kotlinNames.get(i);
+            boolean kotlinOptional = kotlin && (KotlinClasses.nullable(m, i)
+                    || kotlinDefaulted.contains(Integer.valueOf(i)));
+            // A default is applied only to query parameters and headers (the
+            // bridge's mask tests their presence); a defaulted body or part is
+            // still required, or null would reach Kotlin's own null check.
+            boolean kotlinNullable = kotlin && KotlinClasses.nullable(m, i);
             p.javaType = RestClientAnnotationProcessor.javaTypeFor(paramTypes[i], null);
             // The ERASED name drives code generation below, because every check
             // there compares against exact names like "java.util.Map". The
@@ -1153,6 +1240,9 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             } else if (pathVariable != null) {
                 p.kind = "PATH";
                 p.name = pathVariable.getStringOrDefault("value", "");
+                if (p.name.length() == 0) {
+                    p.name = kotlinName;
+                }
                 p.defaultValue = pathVariable.getStringOrDefault("defaultValue", "");
                 p.variableIndex = variableNames.indexOf(p.name);
                 if (p.name.length() == 0) {
@@ -1176,7 +1266,14 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 p.defaultValue = requestParam.getStringOrDefault("defaultValue", "");
                 p.explicitDefault = requestParam.get("defaultValue") != null;
                 // As Spring: naming a default makes the binding optional, "" included.
-                p.required = requestParam.getBoolOrDefault("required", true) && !p.explicitDefault;
+                p.required = requestParam.getBoolOrDefault("required", true) && !p.explicitDefault
+                        && !kotlinOptional;
+                if (p.name.length() == 0) {
+                    p.name = kotlinName;
+                }
+                if (!p.explicitDefault && kotlinDefaulted.contains(Integer.valueOf(i))) {
+                    p.kotlinBit = i;
+                }
                 if ("java.util.List".equals(p.javaType) && genericType != null
                         && !"java.util.List<java.lang.String>".equals(genericType)) {
                     ctx.error(cls, "A multi-value @RequestParam is List<String> or String[]; "
@@ -1195,7 +1292,14 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 p.defaultValue = requestHeader.getStringOrDefault("defaultValue", "");
                 p.explicitDefault = requestHeader.get("defaultValue") != null;
                 // As Spring: naming a default makes the binding optional, "" included.
-                p.required = requestHeader.getBoolOrDefault("required", true) && !p.explicitDefault;
+                p.required = requestHeader.getBoolOrDefault("required", true) && !p.explicitDefault
+                        && !kotlinOptional;
+                if (p.name.length() == 0) {
+                    p.name = kotlinName;
+                }
+                if (!p.explicitDefault && kotlinDefaulted.contains(Integer.valueOf(i))) {
+                    p.kotlinBit = i;
+                }
                 if (p.name.length() == 0) {
                     ctx.error(cls, "@RequestHeader needs the header name: "
                             + cls.getBinaryName() + "." + m.getName());
@@ -1203,11 +1307,14 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 }
             } else if (requestBody != null) {
                 p.kind = "BODY";
-                p.required = requestBody.getBoolOrDefault("required", true);
+                p.required = requestBody.getBoolOrDefault("required", true) && !kotlinNullable;
             } else if (requestPart != null) {
                 p.kind = "PART";
                 p.name = requestPart.getStringOrDefault("value", "");
-                p.required = requestPart.getBoolOrDefault("required", true);
+                p.required = requestPart.getBoolOrDefault("required", true) && !kotlinNullable;
+                if (p.name.length() == 0) {
+                    p.name = kotlinName;
+                }
                 if (p.name.length() == 0) {
                     ctx.error(cls, "@RequestPart needs the part name: "
                             + cls.getBinaryName() + "." + m.getName());
@@ -1254,7 +1361,8 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 return null;
             }
             p.genericJavaType = genericType;
-            if (optionalCannotBeAbsent(p)) {
+            // A Kotlin default says what a missing value means; the handler gets it.
+            if (p.kotlinBit < 0 && optionalCannotBeAbsent(p)) {
                 ctx.error(cls, "Parameter " + (i + 1) + " of " + cls.getBinaryName() + "."
                         + m.getName() + " is declared required=false but is a " + p.javaType
                         + ", which cannot hold \"absent\": the converter substitutes 0 or "
@@ -1280,6 +1388,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                     p.genericJavaType = bodyType;
                     p.codecRead = codecs(ctx).readStatements(bodyType, "parsed", "com.codename1"
                             + ".impl.backend.JsonCodec.Path.ROOT", "null", "-1", "0", "target", "");
+                    p.codecStream = codecs(ctx).streamStatements(bodyType, "cn1Stream", "target", "");
                     if (!prepareValidation(cls, m, p, annotations, genericType, i, route, ctx)) {
                         return null;
                     }
@@ -1348,12 +1457,60 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             }
             route.params.add(p);
         }
+        for (Param p : route.params) {
+            if (p.kotlinBit >= 0) {
+                // No '$' in the bridge's name, so a nested controller's bridge is
+                // a top-level class the generated router can name.
+                route.kotlinBridge = declaring.getInternalName().replace('$', '_') + "Cn1KotlinCalls";
+                String earlier = kotlinBridgeOwners.put(route.kotlinBridge, declaring.getInternalName());
+                if (earlier != null && !earlier.equals(declaring.getInternalName())) {
+                    ctx.error(cls, declaring.getBinaryName() + " and " + earlier.replace('/', '.')
+                            + " would share the Kotlin defaults bridge "
+                            + route.kotlinBridge.replace('/', '.')
+                            + " ('$' and '_' both become '_'); rename one of them");
+                    return null;
+                }
+                Map<String, MethodInfo> calls = kotlinBridges.get(route.kotlinBridge);
+                if (calls == null) {
+                    calls = new LinkedHashMap<String, MethodInfo>();
+                    kotlinBridges.put(route.kotlinBridge, calls);
+                }
+                calls.put(kotlinDefaults.getName() + kotlinDefaults.getDescriptor(), kotlinDefaults);
+                break;
+            }
+        }
 
         // The generic signature, not just the descriptor: the descriptor erases
         // List<Note> to java.util.List, and the check below would then approve
         // the container without ever looking at what is IN it.
         route.returnJavaType = RestClientAnnotationProcessor.javaTypeFor(
                 Type.getReturnType(m.getDescriptor()), returnSignature(m.getSignature()));
+        String kotlinResult = route.suspend
+                ? KotlinClasses.continuationResult(genericParams == null ? null
+                        : genericParams[paramTypes.length - 1])
+                : returnSignature(m.getSignature());
+        if (route.suspend) {
+            if (kotlinResult == null) {
+                ctx.error(cls, cls.getBinaryName() + "." + m.getName() + " is a suspend "
+                        + "function whose result type the class file does not record");
+                return null;
+            }
+            route.returnJavaType = "Lkotlin/Unit;".equals(kotlinResult) ? "void"
+                    : RestClientAnnotationProcessor.javaTypeFor(
+                            Type.getType(erase(kotlinResult)), kotlinResult);
+        }
+        if (kotlin && kotlinResult != null && kotlinResult.startsWith(KotlinClasses.FLOW_SIG)) {
+            // Spring answers a Flow of objects as a JSON array; collected
+            // first here, then written like a List of the same elements.
+            route.flow = true;
+            String element = kotlinResult.substring(KotlinClasses.FLOW_SIG.length() + 1,
+                    kotlinResult.length() - 2);
+            if (element.startsWith("+") || element.startsWith("-")) {
+                element = element.substring(1);
+            }
+            route.returnJavaType = RestClientAnnotationProcessor.javaTypeFor(
+                    Type.getType("Ljava/util/List;"), "Ljava/util/List<" + element + ">;");
+        }
         // A return type this router can actually turn into JSON. Anything else
         // reached Json.write as an unknown object and came out as the QUOTED
         // result of its toString() -- "com.example.Note@1a2b3c" where the caller
@@ -1731,6 +1888,45 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
     }
 
     /// The class, its superclasses up to Object, then every interface, each once.
+    /// The class in `cls`'s hierarchy that declares `m` -- `cls` itself unless
+    /// the handler is inherited. Falls back to `cls` when none is found.
+    private static AnnotatedClass kotlinDeclaring(ProcessorContext ctx, AnnotatedClass cls, MethodInfo m) {
+        for (MethodInfo own : cls.getMethods()) {
+            if (own == m) {
+                return cls;
+            }
+        }
+        Set<String> seen = new LinkedHashSet<String>();
+        List<AnnotatedClass> order = new ArrayList<AnnotatedClass>();
+        hierarchy(ctx, cls, seen, order);
+        for (AnnotatedClass c : order) {
+            for (MethodInfo own : c.getMethods()) {
+                if (own == m) {
+                    return c;
+                }
+            }
+        }
+        // A class from the compile classpath is parsed again on each walk, so
+        // its MethodInfo is a different object: match by signature instead,
+        // preferring the class that holds the defaults twin (where Kotlin keeps
+        // the defaults an override cannot restate), else the first declaring.
+        AnnotatedClass first = null;
+        for (AnnotatedClass c : order) {
+            for (MethodInfo own : c.getMethods()) {
+                if (own.isStatic() == m.isStatic() && own.getName().equals(m.getName())
+                        && own.getDescriptor().equals(m.getDescriptor())) {
+                    if (KotlinClasses.defaultsMethod(c, own) != null) {
+                        return c;
+                    }
+                    if (first == null) {
+                        first = c;
+                    }
+                }
+            }
+        }
+        return first == null ? cls : first;
+    }
+
     static void hierarchy(ProcessorContext ctx, AnnotatedClass cls, Set<String> seen,
             List<AnnotatedClass> order) {
         List<AnnotatedClass> supers = new ArrayList<AnnotatedClass>();
@@ -1960,7 +2156,8 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         // would start its listeners.
         if (controllers.isEmpty() && webSockets.isEmpty() && !beans.hasJobs()
                 && !beans.hasListeners() && !beans.hasTools() && !beans.hasManaged()
-                && !beans.hasGraphQL() && !beans.hasGrpc() && !settings.management
+                && !beans.hasGraphQL() && !beans.hasGrpc() && !beans.hasRouterFunctions()
+                && !settings.management
                 && !settings.corsProxy && !staticFiles) {
             // NOTHING LEFT, so a marker from an earlier build has to go. Maven
             // keeps target/classes across a build without clean, and returning
@@ -2125,6 +2322,17 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         Object name = ctx.getAttribute(CommandAnnotationProcessor.CLI_NAME_ATTRIBUTE);
         cliName = name instanceof String ? (String) name : null;
         sources.put(wiring, generateWiring(entryPackage));
+        boolean usesKotlinCoroutines = false;
+        boolean usesKotlinFlow = false;
+        for (Controller controller : controllers.values()) {
+            for (Route route : controller.routes) {
+                usesKotlinCoroutines |= route.suspend || route.flow;
+                usesKotlinFlow |= route.flow;
+            }
+        }
+        if (usesKotlinCoroutines) {
+            sources.put(KOTLIN_SUSPEND, KotlinClasses.coroutinesSource(KOTLIN_SUSPEND, usesKotlinFlow));
+        }
         sources.put(bootstrap, generateBootstrap(entryPackage));
         try {
             List<File> cp = new ArrayList<File>();
@@ -2132,6 +2340,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             for (String element : ctx.getCompileClasspath()) {
                 cp.add(new File(element));
             }
+            writeKotlinBridges(ctx);
             JavaSourceCompiler.compile(sources, ctx.getOutputClassDir(), cp);
             MvcAssets.removeObsoleteClasses(ctx.getOutputClassDir(), sources.keySet());
             ctx.emitResource(MAIN_CLASS_RESOURCE, asciiBytes(bootstrap));
@@ -2520,8 +2729,10 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 sb.append(pad).append("final Object cn1Principal = ").append(SECURITY_SUPPORT)
                   .append(".principal();\n");
             }
-            if (p.validation != null) {
-                // Bound once, into a local the checks and the call share.
+            if (p.validation != null || route.suspend) {
+                // Bound once, into a local the checks and the call share. A
+                // suspend handler's call runs inside an anonymous callback, which
+                // can capture only final locals, and the body locals are not.
                 String type = BackendJsonCodecs.source(p.genericJavaType != null
                         && "BODY".equals(p.kind) ? p.genericJavaType : p.javaType);
                 sb.append(pad).append("final ").append(type).append(" cn1Arg").append(i)
@@ -2533,7 +2744,24 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         }
         emitValidation(sb, route, pad);
 
-        String call = "impl." + route.javaMethod + "(" + args + ")";
+        String kotlinArgs = args.toString();
+        if (route.suspend) {
+            kotlinArgs = kotlinArgs.length() == 0 ? "cn1Cont" : kotlinArgs + ", cn1Cont";
+        }
+        String call = route.kotlinBridge == null
+                ? "impl." + route.javaMethod + "(" + kotlinArgs + ")"
+                : kotlinDefaultsCall(route, kotlinArgs);
+        if (route.suspend || route.flow) {
+            String body = route.suspend
+                    ? KOTLIN_SUSPEND + ".await(new " + KOTLIN_SUSPEND + ".Body() { public Object run("
+                      + "kotlin.coroutines.Continuation<Object> cn1Cont) { return " + call + "; } })"
+                    : call;
+            if (route.flow) {
+                body = KOTLIN_SUSPEND + ".collect(" + body + ")";
+            }
+            call = "void".equals(route.returnJavaType) ? body
+                    : "((" + BackendJsonCodecs.source(route.returnJavaType) + ") " + body + ")";
+        }
         if (route.view) {
             if ((MVC + "ModelAndView").equals(route.returnJavaType)) {
                 sb.append(pad).append(MVC).append("ModelAndView result = ").append(call).append(";\n");
@@ -2601,6 +2829,12 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
     /// followed by a BindingResult reports into it, as Spring does, and the
     /// method decides; every other failure is a ValidationException, thrown so
     /// an exception handler can shape the answer.
+    /// Whether the client sent the defaulted Kotlin query parameter or header `p`.
+    private static String kotlinPresent(Param p) {
+        return "QUERY".equals(p.kind) ? "request.param(" + quote(p.name) + ") != null"
+                : "request.getHeader(" + quote(p.name) + ") != null";
+    }
+
     private static void emitValidation(StringBuilder sb, Route route, String pad) {
         if (!route.validates) {
             return;
@@ -2635,7 +2869,17 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 sb.append(pad).append(violations).append(" cn1Violations = new ")
                   .append(violations).append("();\n");
             }
-            appendIndented(sb, p.validation, pad);
+            if (p.kotlinBit >= 0) {
+                // A Kotlin default is applied by the bridge, after this: the
+                // local holds a placeholder when the client sent nothing, so the
+                // checks judge only a value that was sent (the default is the
+                // author's, and is not validated, as Spring does not either).
+                sb.append(pad).append("if (").append(kotlinPresent(p)).append(") {\n");
+                appendIndented(sb, p.validation, pad + "    ");
+                sb.append(pad).append("}\n");
+            } else {
+                appendIndented(sb, p.validation, pad);
+            }
         }
         if (declared) {
             sb.append(pad).append("cn1Violations.check();\n");
@@ -2773,7 +3017,11 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 test = "request.getBodyBytes() == null || request.getBodyBytes().length == 0";
                 what = "request body";
             } else if ("BODY".equals(p.kind)) {
-                test = "request.getBody() == null || request.getBody().length() == 0";
+                // Asked of the bytes: bodyIsText() has passed by now, so they are
+                // the text, and an empty String is exactly an empty array. The
+                // length, not the array: getBodyBytes() is how a handler takes the
+                // array, and the connection stops reusing one that was taken.
+                test = "request.getBodyLength() == 0L";
                 what = "request body";
             } else {
                 // A path variable cannot be absent: the route only matched because
@@ -2994,6 +3242,23 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
      * carries none. Only the descriptor is guaranteed to exist, and it is the
      * erased form.
      */
+    /// A generic signature with its type arguments dropped: a descriptor.
+    private static String erase(String signature) {
+        StringBuilder sb = new StringBuilder();
+        int depth = 0;
+        for (int i = 0; i < signature.length(); i++) {
+            char c = signature.charAt(i);
+            if (c == '<') {
+                depth++;
+            } else if (c == '>') {
+                depth--;
+            } else if (depth == 0) {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
+
     private static String returnSignature(String signature) {
         if (signature == null) {
             return null;
@@ -3152,6 +3417,40 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 // A byte[] body is the raw octets, as Spring binds it -- never a
                 // JSON document: a webhook verifies a signature over the exact
                 // bytes, and an image is not base64 (issue 6240).
+                continue;
+            }
+            if (p.codecStream != null) {
+                // Read from the bytes, with no tree in between. A refusal is
+                // checked against the whole document before it is reported, so a
+                // body that is not JSON at all is still answered as one, whatever
+                // the reader met first.
+                String type = BackendJsonCodecs.source(p.genericJavaType);
+                p.local = "body" + i;
+                String raw = "raw" + i;
+                sb.append(pad).append(type).append(' ').append(p.local).append(" = null;\n");
+                sb.append(pad).append("byte[] ").append(raw).append(" = request.borrowBodyBytes();\n");
+                sb.append(pad).append("if (").append(raw).append(" != null && ").append(raw)
+                  .append(".length > 0) {\n");
+                sb.append(pad).append("    ").append(type).append(" target = null;\n");
+                sb.append(pad).append("    try {\n");
+                sb.append(pad).append("        com.codename1.impl.backend.JsonStream cn1Stream =\n");
+                sb.append(pad).append("                new com.codename1.impl.backend.JsonStream(")
+                  .append(raw).append(", 0, ").append(raw).append(".length);\n");
+                appendIndented(sb, p.codecStream, pad + "        ");
+                sb.append(pad).append("        cn1Stream.finish();\n");
+                sb.append(pad).append("    } catch (java.io.IOException err) {\n");
+                sb.append(pad).append("        return request.frameworkError(400, \"text/plain; charset=utf-8\",\n");
+                sb.append(pad).append("                utf8(\"The request body is not valid JSON\"));\n");
+                sb.append(pad).append("    } catch (IllegalArgumentException err) {\n");
+                sb.append(pad).append("        if (bodyAsValue(request.getBody()) == MALFORMED) {\n");
+                sb.append(pad).append("            return request.frameworkError(400, \"text/plain; charset=utf-8\",\n");
+                sb.append(pad).append("                    utf8(\"The request body is not valid JSON\"));\n");
+                sb.append(pad).append("        }\n");
+                sb.append(pad).append("        return request.frameworkError(400, \"text/plain; charset=utf-8\",\n");
+                sb.append(pad).append("                utf8(String.valueOf(err.getMessage())));\n");
+                sb.append(pad).append("    }\n");
+                sb.append(pad).append("    ").append(p.local).append(" = target;\n");
+                sb.append(pad).append("}\n");
                 continue;
             }
             if (p.codecRead != null) {
@@ -3520,9 +3819,11 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         sb.append("        }\n");
         sb.append("    }\n\n");
         sb.append("    private static boolean bodyIsText(com.codename1.backend.HttpServer.Request request) {\n");
+        // isBodyText(), not getBody(): the question is whether the bytes are
+        // UTF-8, and getBody() answered it by building a String of the whole body
+        // that a codec binding, which reads the bytes, then never looked at.
         sb.append("        try {\n");
-        sb.append("            request.getBody();\n");
-        sb.append("            return true;\n");
+        sb.append("            return request.isBodyText();\n");
         sb.append("        } catch (IllegalStateException binary) {\n");
         sb.append("            return false;\n");
         sb.append("        }\n");

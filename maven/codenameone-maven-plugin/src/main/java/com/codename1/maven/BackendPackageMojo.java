@@ -74,10 +74,15 @@ import java.util.List;
 // plugin's backendPackage task runs too. This mojo supplies the Maven answers: the
 // compiler plugin's encoding, the repository to resolve the runtime from, and the
 // artifact id the binary is named after.
-// Forks the lifecycle up to compile first, so `mvn cn1:backend-package` on its own does
-// the obvious thing on a clean checkout instead of failing on an empty
+// Forks the lifecycle up to process-classes first, so `mvn cn1:backend-package` on its
+// own does the obvious thing on a clean checkout instead of failing on an empty
 // target/classes.
-@Execute(phase = LifecyclePhase.COMPILE)
+// Not just up to compile: the fork's javac rewrites the entity classes, and the
+// accessors the ORM weaves into them (process-annotations, in process-classes) are
+// gone while the generated models that call them stay. The native binary is built
+// from the sources and never noticed, but the same target/classes then run on the
+// JVM died with NoSuchMethodError on __cn1OrmSet_<field> at the first entity read.
+@Execute(phase = LifecyclePhase.PROCESS_CLASSES)
 @Mojo(name = "backend-package", requiresDependencyResolution = ResolutionScope.COMPILE)
 public class BackendPackageMojo extends AbstractMojo {
 

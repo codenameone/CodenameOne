@@ -12,7 +12,7 @@ S=.agent-skills/codename-one/tools/Sim.java
 java $S --visualizer tools                                # retry for a few seconds while the window opens
 ```
 
-- `codevisualizer.base` is the branch or commit the work is compared with; leave it out to see the code alone.
+- `codevisualizer.base` is the branch or commit the work is compared with; left out, it is what `cn1:ui-diff` last compared the screens with, or without such a comparison the code is shown alone.
 - Launch it once per session. If the user already started it, do not start a second one: `target/cn1-visualizer.port` (Gradle: `build/cn1-visualizer.port`) exists while it runs, and `Sim.java --visualizer` reads it.
 - The port is 8766, or a free one when 8766 is taken; `-Dcodevisualizer.mcp.port=N` (Gradle `-Pcodevisualizer.mcp.port=N`) insists on one. With `-Dcodevisualizer.root=DIR` the file is under `DIR` instead: pass `--port N` (or set `CN1_VISUALIZER_PORT`) when you run `Sim.java` elsewhere.
 
@@ -31,7 +31,7 @@ Run this in a loop for as long as the window is open:
 java $S --visualizer call visualizer_listen '{"timeoutSeconds":240}'
 ```
 
-It answers `{asked: false}` after the timeout (call it again) or `{asked: true, question: {id, question, element, view, target, title}, state}`. `element.type` is `node` (id, label, text, opens, target, line), `line` (line, oldLine, text), `text`, `chart` or `view`. Read the code it names with `visualizer_model` first, then answer in the window:
+It answers `{asked: false}` after the timeout (call it again) or `{asked: true, question: {id, question, element, view, target, title}, state}`. `element.type` is `node` (id, label, text, opens, target, line), `line` (line, oldLine, text), `screen` (a picture in the Screens view: screen, change, text), `text`, `chart` or `view`. Read the code it names with `visualizer_model` first, then answer in the window:
 
 ```bash
 java $S --visualizer call visualizer_explain '{"questionId":"q1","text":"This loop retries ...","steps":[{"text":"First ...","line":42}]}'
@@ -41,13 +41,13 @@ java $S --visualizer call visualizer_explain '{"questionId":"q1","text":"This lo
 
 ## Tools
 
-- `visualizer_model {request}` -- query without touching the screen: `summary`, `packages [MODULE]`, `package NAME`, `type NAME|ID`, `method ID|Type#name`, `callgraph ID [DEPTH]`, `diff`, `search TEXT`, `flow LINE PATH`, `history [WEEKS]`, `prsummary`, `highlights` (ranked methods worth studying: why, steps and decisions before and after, new and dropped calls, untouched callers), `commits`, `why Type`, `edgecalls FROM TO`. Use it to find what to point at; `ch` is A/M, `imp` is calls away from a change.
-- `visualizer_show {view, target, line, endLine, note, commit}` -- views: `summary`, `highlights` (target: 0-based index), `graph`, `file` (path relative to the project root, with lines), `method`, `flow`, `change` (flowchart before and after), `calls` (target `Type#name` or id), `impact`, `overview`, `package`, `type`, `search`. `commit` (sha prefix, `uncommitted` or `all`) narrows every view to one commit. Returns once drawn.
+- `visualizer_model {request}` -- query without touching the screen: `summary`, `packages [MODULE]`, `package NAME`, `type NAME|ID`, `method ID|Type#name`, `callgraph ID [DEPTH]`, `diff`, `search TEXT`, `flow LINE PATH`, `history [WEEKS]`, `prsummary`, `highlights` (ranked methods worth studying: why, steps and decisions before and after, new and dropped calls, untouched callers), `commits`, `why Type`, `edgecalls FROM TO`; and for the screens `ui screens`, `ui screen NAME|ID`, `ui verdict {"verdict":...}` (`references/ui-diff.md`). Use it to find what to point at; `ch` is A/M, `imp` is calls away from a change.
+- `visualizer_show {view, target, line, endLine, note, commit}` -- views: `summary`, `highlights` (target: 0-based index), `graph`, `file` (path relative to the project root, with lines), `method`, `flow`, `change` (flowchart before and after), `calls` (target `Type#name` or id), `screens` (every screen before and after, from the last `cn1:ui-diff`; target: a screen or change id), `impact`, `overview`, `package`, `type`, `search`. `commit` (sha prefix, `uncommitted` or `all`) narrows the views of code to one commit. Returns once drawn.
 - `visualizer_annotate {text}` -- your explanation above the view; two or three sentences about what is visible.
 - `visualizer_coach {steps}` -- a guided tour: the window dims and each step `{title, text, control|node|line}` lights one toolbar control, chart box or code line, advanced by the user.
 - `visualizer_settings {theme, fontScale}`, `visualizer_back`, `visualizer_state`; the standard `ui_*` tools, and `java $S --visualizer screenshot out.png` to see the window.
 - `flowdiff ID` answers carry `notes`/`oldNotes` (the comment and the commit that wrote each step) and `commits`: quote them when explaining why a step was added or removed.
-- Approvals: what the user approved in the window is left out of every answer while they show *Unapproved Only*.
+- Approvals: what the user approved in the window is left out of every answer while they show *Unapproved Only*. Not so for screens: `ui screens` always lists them all.
 
 ## Walking the user through a change
 

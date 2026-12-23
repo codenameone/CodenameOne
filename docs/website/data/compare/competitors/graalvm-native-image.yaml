@@ -1,0 +1,140 @@
+name: GraalVM Native Image
+slug: graalvm-native-image
+category: jvm-native
+vendor: Oracle (GraalVM project)
+license: GPL-2.0 with Classpath Exception (Community Edition)
+languages:
+- Java
+website: https://www.graalvm.org
+summary: Ahead-of-time compiler that turns Java code into a native executable, distributed as GraalVM Community
+  Edition and Oracle GraalVM.
+blurb: Ahead-of-time compiler for JVM servers and tools. Codename One also compiles Java to native code, adds iOS,
+  Android, desktop and web UI, and measured smaller and faster on servers.
+cells:
+  reach.ios:
+    v: 'No: the getting-started page lists Linux, macOS and Windows as the available platforms'
+    r: win
+    src: https://www.graalvm.org/latest/getting-started/
+    at: 2026-12-16
+  reach.android:
+    v: 'No: the getting-started page lists Linux, macOS and Windows as the available platforms'
+    r: win
+    src: https://www.graalvm.org/latest/getting-started/
+    at: 2026-12-16
+  reach.web:
+    v: 'No: Native Image produces native executables, and the page names no browser target'
+    r: win
+    src: https://www.graalvm.org/latest/reference-manual/native-image/
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: the getting-started page lists Windows among the available platforms'
+    r: par
+    src: https://www.graalvm.org/latest/getting-started/
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: macOS on AArch64 (Apple silicon) only; GraalVM 25.0.2 dropped macOS x64 support'
+    r: par
+    src: https://www.graalvm.org/release-notes/JDK_25/
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: the getting-started page lists Linux among the available platforms'
+    r: par
+    src: https://www.graalvm.org/latest/getting-started/
+    at: 2026-12-16
+  reach.watch:
+    v: 'No: no watch target is named on the supported-platform list'
+    r: win
+    src: https://www.graalvm.org/latest/getting-started/
+    at: 2026-12-16
+  reach.tv:
+    v: 'No: no TV target is named on the supported-platform list'
+    r: win
+    src: https://www.graalvm.org/latest/getting-started/
+    at: 2026-12-16
+  reach.embedded:
+    v: 'No: no embedded target is named on the supported-platform list'
+    r: win
+    src: https://www.graalvm.org/latest/getting-started/
+    at: 2026-12-16
+  reach.server:
+    v: 'Yes: Native Image compiles Java code ahead of time to a native executable'
+    r: par
+    src: https://www.graalvm.org/latest/reference-manual/native-image/
+    at: 2026-12-16
+  lang.primary:
+    v: Java
+    r: par
+    src: https://www.graalvm.org/latest/reference-manual/native-image/
+    at: 2026-12-16
+  lang.python:
+    v: 'Yes: GraalPy runs Python on GraalVM and can build native executables'
+    r: par
+    src: https://www.graalvm.org/python/
+    at: 2026-12-16
+  ui.stability:
+    v: 'No: Native Image adds no UI toolkit, so any UI ships inside the application'
+    r: par
+    src: https://www.graalvm.org/latest/reference-manual/native-image/
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: the supported-platform list has no iOS target'
+    r: win
+    src: https://www.graalvm.org/latest/getting-started/
+    at: 2026-12-16
+  backend.startup:
+    v: 288 ms (Quarkus native), 474 ms (Micronaut native), 874 ms (Spring Boot native); Codename One 34 ms, on a busy host
+    r: win
+    src: ev:server-frameworks-2026-12
+  backend.rss:
+    v: 38.0 MB idle (Quarkus native), 53.6 MB (Micronaut native), 89.3 MB (Spring Boot native); Codename One 6.2 MB
+    r: win
+    src: ev:server-frameworks-2026-12
+  backend.throughput:
+    v: 28,454 req/s (Micronaut native), 16,429 (Quarkus native), 13,496 (Spring Boot native); Codename One 112,587, on a busy host
+    r: win
+    src: ev:server-frameworks-2026-12
+  backend.image:
+    v: 'Hello World: GraalVM Native Image executable 8.18 MB, ParparVM executable 392 KB (an HTTP server with TLS
+      and a database grows both)'
+    r: win
+    src: ev:why-another-java-server-2026-09
+edge:
+- claim: In one interleaved server benchmark, Codename One started in 34 ms against 288 to 874 ms for the Quarkus, Micronaut
+    and Spring Boot native images, idled at 6.2 MB against 38.0 to 89.3 MB, and served 2.8 to 4.8 times their requests a second.
+  src: ev:server-frameworks-2026-12
+- claim: A Hello World compiles to a 392 KB executable, against 8.18 MB from GraalVM Native Image.
+  src: ev:why-another-java-server-2026-09
+- claim: A UI on every client. The same Java builds iOS, Android, desktop and web apps, with its own renderer; Native
+    Image has no UI toolkit of its own.
+  src: ev:doc-intro
+- claim: 'CPU-bound code runs at warmed HotSpot speed: a geometric mean of 1.00x over ten benchmarks, six at or
+    below HotSpot.'
+  src: ev:parparvm-hotspot-2026-07
+abstract: |-
+  GraalVM Native Image compiles Java ahead of time to a native executable, and it is how Spring Boot and Quarkus ship native servers. Codename One compiles Java to native code as well. In one interleaved server benchmark it started in 34 ms against 288 ms for Quarkus native, 474 ms for Micronaut native and 874 ms for Spring Boot native, and served 112,587 requests a second against 28,454, 16,429 and 13,496.
+
+  Native Image is a compiler for servers and tools, and it adds no UI toolkit. Codename One is the framework around the compiler: the same Java builds iOS, Android, desktop and web apps with its own renderer, and the server shares its entity classes with them.
+story:
+  - title: Native servers, measured
+    body: |-
+      Both are ahead-of-time compiled Java. We ran Codename One and the native images of Quarkus, Micronaut and Spring Boot in five interleaved rounds, on a host busy with other work, so the absolute numbers are below a quiet machine's and the comparison is the point. Codename One started in 34 ms. Quarkus native took 288 ms, Micronaut native 474 ms and Spring Boot native 874 ms. Idle memory was 6.2 MB against 38.0, 53.6 and 89.3 MB.
+
+      Under load Codename One served **112,587 requests a second**, with a p99 of 1.11 ms. Micronaut native served 28,454 (p99 8.99 ms), Quarkus native 16,429 (16.36 ms) and Spring Boot native 13,496 (14.48 ms). Taken round by round, Codename One served 2.8 times Micronaut native's rate, 4.8 times Quarkus native's and 4.2 times Spring Boot native's. Peak memory was 17.5 MB against 62.9, 47.9 and 87.6 MB.
+
+      The JVM arms of the same run put that in context. Micronaut on the JVM served 55,450, Quarkus 35,307 and Spring Boot 27,136, all more than their native builds here, at 220 to 272 MB of peak memory. Compiling those frameworks ahead of time bought memory and start time and gave up throughput. Codename One did not have to make that trade.
+  - title: How small compiled Java can be
+    body: |-
+      A Hello World shows what each toolchain carries before your code does anything. Codename One's executable is 392 KB, against 8.18 MB from GraalVM Native Image. It ran in 3.40 ms against 4.91 ms and peaked at 2.51 MB of memory against 8.40 MB.
+
+      An HTTP server with TLS and a database grows both executables, so treat this as the floor and not as the size of a real service. A JDK with a minimal runtime is in the chart as the third arm, at 55.54 MB.
+    charts: [hello-world-native]
+  - title: Compute at JVM speed
+    body: |-
+      Ahead-of-time compilation is sometimes assumed to cost peak speed. On ten CPU-bound benchmarks Codename One measured a geometric mean of 1.00x of warmed HotSpot, with six of the ten at or below it. That run compares Codename One with the JVM, not with Native Image.
+  - title: A compiler is not an application framework
+    body: |-
+      Native Image turns a Java program into an executable for Linux, macOS and Windows, and it does that for a very large body of existing JVM code. Its supported platform list has no iOS, Android, watch, TV or embedded target and no browser target, and it adds no UI toolkit. GraalVM also runs Python through GraalPy.
+
+      Codename One is the framework, the UI, the build and the server in one. One Java, Kotlin or Python codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server in the same language. The entity and validation classes on the server are the same classes in the apps.
+
+      If you have a Spring or Quarkus service and want it to start faster, Native Image is the tool for that codebase. If you are building a product with a server and apps, Codename One compiles all of it, and measured smaller and faster on the server.

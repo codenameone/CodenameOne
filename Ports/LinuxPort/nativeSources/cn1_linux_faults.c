@@ -196,6 +196,11 @@ static void cn1LinuxFaultToException(int sig, siginfo_t* si, void* ucv) {
         signal(sig, SIG_DFL);
         return;
     }
+    /* The fault can come from inside a loop the translator parked (CN1_LOOP_PARK), and
+     * building the exception runs its class initializer and allocates, so resume first:
+     * throwException would only resume after both. This handler replaces the runtime's
+     * cn1FaultHandler, whose landing pad already does this. */
+    CN1_LOOP_UNPARK_IF_PARKED(t);
     throwException(t, __NEW_INSTANCE_java_lang_NullPointerException(t));
 }
 

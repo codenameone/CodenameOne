@@ -29,5 +29,12 @@
 </section>
 
 <div class="cn1-section-shell">
+  {{- with $d.compare }}
+  <a class="cn1-home-compare" href="{{ .href }}" data-cn1-conversion="{{ $.events }}-hero-compare">
+    <strong>{{ .title }}</strong>
+    <span>{{ .text }}</span>
+    <em>{{ .label }} &rarr;</em>
+  </a>
+  {{- end }}
   {{ partial "cn1-proof-strip.html" . }}
 </div>

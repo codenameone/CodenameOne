@@ -75,6 +75,14 @@ final class BuildHintsDesktop {
                 .doc("Legacy alias for the PWA screen orientation. `javascript.manifest.orientation` takes precedence."
                         + " Omitted by default so the browser can use any orientation."));
 
+        h.add(new Hint("javascript.extension")
+                .group(HintGroup.JAVASCRIPT)
+                .type(HintType.BOOLEAN)
+                .platform("javascript")
+                .doc("Whether the JavaScript build also writes `<Main>-extension.zip`, the companion browser"
+                        + " extension. Unset, the build writes it when the app uses `com.codename1.extension.BrowserExtension`"
+                        + " or sets `@WebExtension(appUrls)`; `false` turns it off, `true` forces it."));
+
         h.add(new Hint("javascript.includeVideoJS")
                 .group(HintGroup.JAVASCRIPT)
                 .type(HintType.BOOLEAN)

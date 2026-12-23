@@ -55,7 +55,8 @@ class BundleTest(unittest.TestCase):
         self.assertEqual(2, len(files))
         text = files["draft/friday/index.md"].decode()
         self.assertIn('authors: ["shai-almog"]', text)
-        self.assertIn('categories: ["Java", "Codename One"]', text)
+        self.assertIn('categories: ["Java Core", "Codename One"]', text)
+        self.assertNotIn('---\n\n\n', text)
         self.assertIn('date: "2026-09-11"', text)
         self.assertIn('canonical: "https://www.codenameone.com/blog/friday/"', text)
         self.assertIn('title: ' + json.dumps(post().title), text)
@@ -91,6 +92,21 @@ class BundleTest(unittest.TestCase):
         p.body = p.body.replace('---\n\n## Discussion\nWebsite-only comments.', '')
         files = build_bundle(p, [], TODAY, self.root)
         self.assertEqual(3, len(files))
+
+    def test_section_links_follow_the_retitled_heading(self):
+        p = post()
+        p.body = p.body.replace("---\n\n## Discussion", "[Jump](#more-this-week) and [again](#a-plan-that-works).\n\n"
+                                "## More This Week\n\nStuff.\n\n## A plan, that *works*!\n\nMore.\n\n---\n\n## Discussion")
+        text = build_bundle(p, [], TODAY, self.root)["draft/friday/index.md"].decode()
+        self.assertIn("[Jump](#more-from-this-release)", text)
+        self.assertIn("## More From This Release", text)
+
+    def test_link_to_a_missing_section_fails_before_submission(self):
+        p = post()
+        p.body = p.body.replace("---\n\n## Discussion",
+                                "[Jump](#no-such-section).\n\n```\n[code](#not-a-link)\n```\n\n---\n\n## Discussion")
+        with self.assertRaisesRegex(ValueError, "#no-such-section$"):
+            build_bundle(p, [], TODAY, self.root)
 
     def test_invalid_input_fails_before_submission(self):
         for slug in ['../escape', 'bad/slug']:

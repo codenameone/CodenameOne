@@ -132,6 +132,73 @@ class JavascriptTargetIntegrationTest {
         assertFalse(Files.exists(symbols), "an unminified rebuild should delete the stale symbol map");
     }
 
+    /// port.js runs a Database.createFunction body by calling the translated
+    /// DatabaseImpl.callFunction BY NAME, from inside sqlite3_step. Nothing in Java
+    /// calls it, and the minifier keeps a function's name only when bridge JS spells it
+    /// as a quoted literal. Written as a bare global.cn1_... property it was renamed,
+    /// the lookup answered undefined, and every Java SQL function on the JavaScript port
+    /// failed its statement with "fn is not a function" in a production (minified)
+    /// build. The fixture class stands in for the port's under the same name; the
+    /// assertion reads the names from the port.js the build copied, so it fails both
+    /// when the lookup goes bare again and when its spelling stops matching.
+    @org.junit.jupiter.api.Test
+    void keepsTheNamePortJsCallsSqlFunctionsThrough() throws Exception {
+        Parser.cleanup();
+        CompilerHelper.CompilerConfig config = BytecodeInstructionIntegrationTest.provideCompilerConfigs()
+                .findFirst().get();
+        Path sourceDir = Files.createTempDirectory("js-sqlfn-sources");
+        Path classesDir = Files.createTempDirectory("js-sqlfn-classes");
+        Path javaApiDir = Files.createTempDirectory("js-sqlfn-java-api");
+        Path dbDir = sourceDir.resolve("com/codename1/impl/html5/database");
+        Files.createDirectories(dbDir);
+        Files.write(dbDir.resolve("DatabaseImpl.java"),
+                ("package com.codename1.impl.html5.database; public class DatabaseImpl {"
+                        + " public static int opened; public static void open() { opened++; }"
+                        + " static Object[] callFunction(int id, Object[] args, int[] kinds) {"
+                        + " return new Object[] {\"1\", String.valueOf(id + args.length + kinds.length)}; } }")
+                        .getBytes(StandardCharsets.UTF_8));
+        Files.write(sourceDir.resolve("JsSqlFunctionApp.java"),
+                ("public class JsSqlFunctionApp { public static void main(String[] args) {"
+                        + " com.codename1.impl.html5.database.DatabaseImpl.open(); } }")
+                        .getBytes(StandardCharsets.UTF_8));
+        compileAgainstJavaApi(config, sourceDir, classesDir, javaApiDir);
+
+        Path outputDir = Files.createTempDirectory("js-sqlfn-output");
+        runJavascriptTranslator(classesDir, outputDir, "JsSqlFunctionApp", true);
+        Path distDir = outputDir.resolve("dist").resolve("JsSqlFunctionApp-js");
+        Path portJs = distDir.resolve("port.js");
+        assertTrue(Files.exists(portJs), "the build should copy the JavaScript port's port.js");
+        String port = new String(Files.readAllBytes(portJs), StandardCharsets.UTF_8);
+        int at = port.indexOf("function cn1SqliteCallJavaFunction(");
+        assertTrue(at >= 0, "port.js no longer defines cn1SqliteCallJavaFunction");
+        String caller = port.substring(at, port.indexOf("\n}", at));
+        java.util.regex.Matcher named = java.util.regex.Pattern.compile(
+                "(cn1_com_codename1_impl_html5_database_DatabaseImpl_callFunction[A-Za-z0-9_]*)").matcher(caller);
+        List<String> names = new ArrayList<String>();
+        while (named.find()) {
+            names.add(named.group(1));
+        }
+        assertFalse(names.isEmpty(), "cn1SqliteCallJavaFunction names no DatabaseImpl.callFunction: " + caller);
+        StringBuilder chunks = new StringBuilder();
+        try (java.util.stream.Stream<Path> files = Files.list(distDir)) {
+            for (Path p : (Iterable<Path>) files::iterator) {
+                String n = p.getFileName().toString();
+                if (n.startsWith("translated_app") && n.endsWith(".js")) {
+                    chunks.append(new String(Files.readAllBytes(p), StandardCharsets.UTF_8)).append('\n');
+                }
+            }
+        }
+        String bundleJs = chunks.toString();
+        String defined = null;
+        for (String name : names) {
+            if (java.util.regex.Pattern.compile("function\\*?\\s+" + name + "\\s*\\(").matcher(bundleJs).find()) {
+                defined = name;
+            }
+        }
+        assertNotNull(defined, "a minified build defines none of the names port.js calls DatabaseImpl.callFunction by "
+                + names + "; each must be a quoted literal there, or the minifier renames the function");
+    }
+
     @ParameterizedTest
     @org.junit.jupiter.params.provider.MethodSource("com.codename1.tools.translator.BytecodeInstructionIntegrationTest#provideCompilerConfigs")
     void generatesBrowserBundleForJavascriptTarget(CompilerHelper.CompilerConfig config) throws Exception {

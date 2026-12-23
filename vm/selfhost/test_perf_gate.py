@@ -62,6 +62,55 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(in_bench, gate.WORKLOADS)
 
 
+class MeasureRowTests(unittest.TestCase):
+    """The rounds are real: `translator` on an EPYC 9V45, baseline 0.641, limit 0.769."""
+    BASELINE = {'tolerance': {'time': 0.2, 'memory': 0.25}, 'floor': {'time': 0.0, 'memory': 0.05}}
+    NOISY = [0.783, 0.776, 0.794, 0.666, 0.587]
+    USUAL = [0.615, 0.646, 0.681, 0.575, 0.788, 0.617, 0.677, 0.524, 0.583, 0.664]
+
+    def measure_row(self, times, memories=None):
+        times, asked = list(times), []
+        memories = list(memories or [0.5] * len(times))
+
+        def measure(rounds):
+            asked.append(rounds)
+            return ([times.pop(0) for _ in range(rounds)],
+                    [memories.pop(0) for _ in range(rounds)], True)
+
+        base = {'time': 0.641, 'memory': 0.5}
+        entry = gate.measure_row(measure, 5, lambda t, m: {
+            'time': gate.judged(t, base, 'time', self.BASELINE),
+            'memory': gate.judged(m, base, 'memory', self.BASELINE)})
+        return entry, asked
+
+    def test_a_row_inside_its_limit_is_measured_once(self):
+        entry, asked = self.measure_row(self.USUAL[:5])
+        self.assertEqual([5], asked)
+        self.assertEqual('ok', entry['time']['verdict'])
+        self.assertTrue(entry['enforced'])
+
+    def test_three_unlucky_rounds_are_not_a_regression(self):
+        self.assertEqual('regression', gate.judged(
+            self.NOISY, {'time': 0.641}, 'time', self.BASELINE)['verdict'])
+        entry, asked = self.measure_row(self.NOISY + self.USUAL)
+        self.assertEqual([5, gate.MORE_ROUNDS], asked)
+        self.assertEqual('ok', entry['time']['verdict'])
+        self.assertEqual(self.NOISY + self.USUAL, entry['time']['rounds'])
+
+    def test_a_slower_vm_still_fails_on_every_round(self):
+        slower = [1.4 * r for r in self.USUAL[:5] + self.USUAL]
+        entry, asked = self.measure_row(slower)
+        self.assertEqual([5, gate.MORE_ROUNDS], asked)
+        self.assertEqual('regression', entry['time']['verdict'])
+        self.assertEqual(15, len(entry['time']['rounds']))
+
+    def test_memory_over_its_limit_is_measured_again_too(self):
+        entry, asked = self.measure_row(self.USUAL[:5] + self.USUAL, [0.9] * 15)
+        self.assertEqual([5, gate.MORE_ROUNDS], asked)
+        self.assertEqual(('ok', 'regression'),
+                         (entry['time']['verdict'], entry['memory']['verdict']))
+
+
 class MarkdownTests(unittest.TestCase):
     def test_a_regression_names_the_benchmark_and_the_size(self):
         text = gate.render_markdown(report({

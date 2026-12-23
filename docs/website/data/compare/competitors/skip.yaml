@@ -1,0 +1,148 @@
+name: Skip
+slug: skip
+category: mobile
+vendor: Skip (skiptools)
+license: Apache-2.0
+languages:
+- Swift
+- Kotlin
+website: https://skip.dev
+summary: Swift and SwiftUI framework that builds one codebase into native iOS apps and native Jetpack Compose Android
+  apps.
+blurb: Swift and SwiftUI brought to Android. Codename One is one Java codebase that also covers desktop, the web
+  and the server, without a Mac.
+cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://skip.dev/docs/
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://skip.dev/docs/
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://skip.dev/docs/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'No: no Windows desktop build, so nothing for Windows IoT Enterprise'
+    r: win
+    src: https://skip.dev/docs/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://skip.dev/docs/
+    at: 2026-12-21
+  reach.ios:
+    v: 'Yes: iOS, with SwiftUI'
+    r: par
+    src: https://skip.dev/docs/
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: Android, with native Jetpack Compose'
+    r: par
+    src: https://skip.dev/docs/
+    at: 2026-12-16
+  reach.web:
+    v: 'No: the docs name iOS and Android as the platforms'
+    r: win
+    src: https://skip.dev/docs/
+    at: 2026-12-16
+  reach.windows:
+    v: 'No: the docs name iOS and Android as the platforms'
+    r: win
+    src: https://skip.dev/docs/
+    at: 2026-12-16
+  reach.macos:
+    v: 'No: the docs name iOS and Android as the platforms'
+    r: win
+    src: https://skip.dev/docs/
+    at: 2026-12-16
+  reach.linux:
+    v: 'No: the docs name iOS and Android as the platforms'
+    r: win
+    src: https://skip.dev/docs/
+    at: 2026-12-16
+  reach.server:
+    v: 'No: the docs name iOS and Android as the platforms'
+    r: win
+    src: https://skip.dev/docs/
+    at: 2026-12-16
+  lang.primary:
+    v: Swift, with SwiftUI for the interface
+    r: par
+    src: https://skip.dev/docs/
+    at: 2026-12-16
+  lang.python:
+    v: 'No: Swift and SwiftUI are the languages the docs name for shared code'
+    r: win
+    src: https://skip.dev/docs/
+    at: 2026-12-16
+  ui.model:
+    v: 'Native: SwiftUI on iOS, Jetpack Compose on Android'
+    r: loss
+    src: https://skip.dev/docs/
+    at: 2026-12-16
+  ui.stability:
+    v: 'Yes: SwiftUI on iOS is the platform''s own framework, so an OS update can change how it draws'
+    r: win
+    src: https://skip.dev/docs/
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: Skip requires a macOS 15+ development machine'
+    r: win
+    src: https://skip.dev/docs/gettingstarted/
+    at: 2026-12-16
+  dev.ide:
+    v: 'Xcode: the docs say to develop in Xcode with existing Apple tools'
+    r: win
+    src: https://skip.dev/docs/
+    at: 2026-12-16
+edge:
+- claim: Codename One builds for the web, Windows, macOS, Linux and the server from the same codebase; Skip's own
+    documentation lists no such target.
+  src: https://skip.dev/docs/
+- claim: One codebase for iOS, Android, desktop and the web, and the server in the same language, instead of one
+    codebase per platform.
+  src: ev:doc-intro
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index
+abstract: |-
+  Skip takes a Swift and SwiftUI codebase and builds it into an iOS app and a Jetpack Compose Android app. It covers those two platforms and needs a Mac to do it. The comparison is reach and the build: one Codename One codebase also covers the web, Windows, macOS, Linux and the server, and builds for iOS without a Mac.
+
+  Skip gives you two phone apps. Codename One is one Java, Kotlin or Python codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+story:
+  - title: Two platforms against all of them
+    body: |-
+      Skip's documentation names iOS and Android as its platforms. There is no web target, no Windows, macOS or Linux desktop target and no server.
+
+      Codename One builds all of those from the codebase that builds the phones: JavaScript for the browser, native executables for Windows and Linux, a native .app for macOS, and Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux beside them.
+  - title: No Mac required
+    body: |-
+      Skip requires a macOS 15 or later development machine, and its documentation says to develop in Xcode. Every developer on the team needs a Mac, and so does CI.
+
+      Codename One's hosted build compiles and signs the iOS app. You develop in IntelliJ IDEA, VS Code, Eclipse or NetBeans on Windows, Linux or macOS, and every target can be built from a Linux runner.
+  - title: One renderer instead of two toolkits
+    body: |-
+      A Skip app is SwiftUI on iOS and Jetpack Compose on Android: two toolkits drawing one design, and on iOS the platform's own framework, so an OS update can change how it draws. That is what Skip is for. Each app is made of its platform's own UI, and a Swift team keeps its language and tools.
+
+      Codename One draws the UI once, with its own renderer linked into the app. The screen is the same on every target and stays as shipped after an OS update, and screenshot suites run on every target in CI.
+  - title: The client is half of a product
+    body: |-
+      Skip is a way to ship a Swift app on two phones. The server is another project.
+
+      Codename One includes it: annotated controllers, an ORM and dependency injection, in the same Kotlin or Java as the apps, compiled to a native binary. The apps and the server use one set of entity classes. Validation therefore has a single implementation, and a change to the model fails the build in every place that depends on it.
+
+      If you have a SwiftUI app, a team on Macs, and Android is the only gap, Skip closes it. If you also need the desktop, the web, a watch, a TV, an embedded Linux device or a server, or your team is not on Macs, pick Codename One.

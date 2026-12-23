@@ -549,7 +549,7 @@ static void cn1WebPooledFree(CN1WebPooled* p) {
 
 static CN1WebPooled* cn1WebPoolTake(CN1WebPool* pool) {
     CN1WebPooled* p = NULL;
-    pthread_mutex_lock(&pool->lock);
+    pthread_mutex_lock(&pool->lock); // cn1-blocking: pool->lock guards the idle pool array; holders never wait
     if(pool->count > 0) {
         p = pool->idle[--pool->count];
     }
@@ -559,7 +559,7 @@ static CN1WebPooled* cn1WebPoolTake(CN1WebPool* pool) {
 
 static void cn1WebPoolGive(CN1WebPool* pool, CN1WebPooled* p) {
     int kept = 0;
-    pthread_mutex_lock(&pool->lock);
+    pthread_mutex_lock(&pool->lock); // cn1-blocking: pool->lock guards the idle pool array; holders never wait
     if(pool->count < CN1_WEB_POOL_IDLE) {
         pool->idle[pool->count++] = p;
         kept = 1;

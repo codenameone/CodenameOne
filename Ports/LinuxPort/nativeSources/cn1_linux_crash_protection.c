@@ -7,6 +7,16 @@
  * particular file as subject to the "Classpath" exception as provided
  * by Oracle in the LICENSE file that accompanied this code.
  *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
@@ -63,7 +73,7 @@ static int cn1_cp_pending_path_set = 0;
 
 static void cn1_cp_log_append(const char *bytes, ssize_t n) {
     if (n <= 0) return;
-    pthread_mutex_lock(&cn1_cp_log_mutex);
+    pthread_mutex_lock(&cn1_cp_log_mutex); // cn1-blocking: cn1_cp_log_mutex guards the crash log ring buffer; holders never wait
     for (ssize_t i = 0; i < n; i++) {
         cn1_cp_log_buf[cn1_cp_log_head] = bytes[i];
         cn1_cp_log_head = (cn1_cp_log_head + 1) % CN1_CP_LOG_BUFFER_BYTES;
@@ -114,7 +124,7 @@ static void cn1_cp_log_install(void) {
 
 char * cn1_crash_protection_log_snapshot(void) {
     if (atomic_load(&cn1_cp_installed) == 0) return NULL;
-    pthread_mutex_lock(&cn1_cp_log_mutex);
+    pthread_mutex_lock(&cn1_cp_log_mutex); // cn1-blocking: cn1_cp_log_mutex guards the crash log ring buffer; holders never wait
     size_t filled = cn1_cp_log_filled;
     if (filled == 0) { pthread_mutex_unlock(&cn1_cp_log_mutex); return NULL; }
     char *out = (char *)malloc(filled + 1);

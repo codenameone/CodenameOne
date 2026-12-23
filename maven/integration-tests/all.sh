@@ -22,3 +22,5 @@ bash gradle-cn1lib-test.sh
 bash gradle-migrate-test.sh
 bash gradle-initializr-test.sh
 bash gradle-tools-test.sh
+bash ui-diff-test.sh
+bash gradle-ui-diff-test.sh

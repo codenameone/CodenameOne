@@ -41,6 +41,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 
 /// Store listing metadata as code: the `cn1-metadata` folder of plain text files
 /// and screenshots, scaffolded by [#scaffold] and sent to the Codename One build
@@ -99,6 +100,19 @@ public final class StoreMetadata {
         FIELDS.put("privacy_url.txt", "privacyPolicyUrl");
     }
 
+    /// Apple's age-rating content descriptors that every app must declare
+    /// (App Store Connect `ageRatingDeclarations` attributes, both nullable
+    /// booleans in API spec 4.6.1). Apple requires every app to answer them
+    /// from 2027-01-12; Dating and Relationships forces an 18+ rating and
+    /// Shared Location can change regional ratings. They are facts about what
+    /// the app does, so there is deliberately no default: an unanswered key is
+    /// not sent and App Store Connect keeps whatever its owner set there.
+    public static final List<String> APPLE_AGE_RATING_KEYS = Collections.unmodifiableList(Arrays.asList(
+            "sharedLocation", "datingAndRelationships"));
+
+    /// The file under `apple/` holding [#APPLE_AGE_RATING_KEYS].
+    public static final String APPLE_AGE_RATING_FILE = "age_rating.properties";
+
     private final Log log;
 
     /// A helper logging to `log`.
@@ -130,6 +144,10 @@ public final class StoreMetadata {
             writeIfMissing(new File(dir, "README.txt"), readmeText());
             for (String s : stores(store)) {
                 boolean apple = "apple".equals(s);
+                if (apple) {
+                    mkdirs(new File(dir, s));
+                    writeIfMissing(new File(new File(dir, s), APPLE_AGE_RATING_FILE), ageRatingTemplate());
+                }
                 File localeDir = new File(new File(dir, s), loc);
                 mkdirs(localeDir);
                 for (String field : apple ? APPLE_FIELDS : GOOGLE_FIELDS) {
@@ -163,6 +181,9 @@ public final class StoreMetadata {
                 log.info("No " + s + "/ folder under " + dir + "; skipping " + s + ".");
                 continue;
             }
+            if ("apple".equals(s)) {
+                warnUnansweredAgeRating(storeDir);
+            }
             pushStore(base, token, pkg.trim(), s, storeDir);
             pushedAny = true;
         }
@@ -181,6 +202,9 @@ public final class StoreMetadata {
         }
         if (!dir.isDirectory()) {
             throw new BuildException("Metadata folder not found: " + dir + " (create it with metadata-init)");
+        }
+        if (stores(store).contains("apple")) {
+            readAgeRating(new File(dir, "apple")); // a bad value fails before the sign-in
         }
     }
 
@@ -263,8 +287,91 @@ public final class StoreMetadata {
         if (secondaryCategory != null) {
             appendField(json, "secondaryCategory", secondaryCategory);
         }
+        String ageRating = ageRatingJson(storeDir);
+        if (ageRating != null) {
+            json.append(",\"ageRating\":").append(ageRating);
+        }
         json.append(",\"locales\":{").append(locales).append("}}");
         return json.toString();
+    }
+
+    /// Reads `age_rating.properties` as the answers it holds: only `true` and
+    /// `false` are accepted, and a key left out or blank is unanswered.
+    static Map<String, Boolean> readAgeRating(File storeDir) throws BuildException {
+        Map<String, Boolean> out = new LinkedHashMap<String, Boolean>();
+        File f = new File(storeDir, APPLE_AGE_RATING_FILE);
+        if (!f.isFile()) {
+            return out;
+        }
+        Properties p = new Properties();
+        try (InputStream in = Files.newInputStream(f.toPath())) {
+            p.load(in);
+        } catch (IOException e) {
+            throw new BuildException("Could not read " + f + ": " + e.getMessage(), e);
+        }
+        for (String key : p.stringPropertyNames()) {
+            if (!APPLE_AGE_RATING_KEYS.contains(key)) {
+                throw new BuildException(f + ": unknown key '" + key + "'; expected one of "
+                        + APPLE_AGE_RATING_KEYS);
+            }
+        }
+        for (String key : APPLE_AGE_RATING_KEYS) {
+            String v = p.getProperty(key, "").trim();
+            if (v.isEmpty()) {
+                continue;
+            }
+            if ("true".equalsIgnoreCase(v)) {
+                out.put(key, Boolean.TRUE);
+            } else if ("false".equalsIgnoreCase(v)) {
+                out.put(key, Boolean.FALSE);
+            } else {
+                throw new BuildException(f + ": " + key + " must be true or false, not '" + v + "'");
+            }
+        }
+        return out;
+    }
+
+    private static String ageRatingJson(File storeDir) throws BuildException {
+        Map<String, Boolean> answers = readAgeRating(storeDir);
+        if (answers.isEmpty()) {
+            return null;
+        }
+        StringBuilder b = new StringBuilder("{");
+        for (Map.Entry<String, Boolean> e : answers.entrySet()) {
+            if (b.length() > 1) {
+                b.append(',');
+            }
+            b.append(jsonStr(e.getKey())).append(':').append(e.getValue().booleanValue());
+        }
+        return b.append('}').toString();
+    }
+
+    private void warnUnansweredAgeRating(File storeDir) throws BuildException {
+        Map<String, Boolean> answers = readAgeRating(storeDir);
+        List<String> missing = new ArrayList<String>();
+        for (String key : APPLE_AGE_RATING_KEYS) {
+            if (!answers.containsKey(key)) {
+                missing.add(key);
+            }
+        }
+        if (!missing.isEmpty()) {
+            log.warn("Apple age rating: " + missing + " not answered in apple/" + APPLE_AGE_RATING_FILE
+                    + ". Apple requires every app to declare them (from 2027-01-12); answer them there"
+                    + " or in App Store Connect before submitting.");
+        }
+    }
+
+    private static String ageRatingTemplate() {
+        return "# Apple age-rating content descriptors. Every app must answer both before\n"
+                + "# submitting (Apple requires them for all apps from 2027-01-12).\n"
+                + "# Answer true or false from what the app really does; a blank value is not\n"
+                + "# sent, and App Store Connect keeps the answer set there.\n"
+                + "#\n"
+                + "# Can users share their location with other users (live location, find a\n"
+                + "# friend, meet-up maps)? May change the rating in some regions.\n"
+                + "sharedLocation=\n"
+                + "# Is dating, romantic or relationship matching a feature? Rated 18+.\n"
+                + "datingAndRelationships=\n";
     }
 
     /// Every `screenshots/<type>/` (and `images/<type>/`) image, numbered names in
@@ -432,7 +539,9 @@ public final class StoreMetadata {
                 + "Agents: .agent-skills/codename-one/references/store-launch.md renders the images\n"
                 + "(tools/PromoImage.java) and checks this folder (tools/ListingCopy.java).\n\n"
                 + "Empty files are ignored (the store keeps its current value). Optional store-level\n"
-                + "files: primary_locale.txt, primary_category.txt, secondary_category.txt (apple).\n"
+                + "files: primary_locale.txt, primary_category.txt, secondary_category.txt (apple),\n"
+                + "and apple/age_rating.properties (sharedLocation, datingAndRelationships: true or\n"
+                + "false -- Apple's required age-rating declarations).\n"
                 + "Push with: mvn cn1:metadata-push (Gradle: ./gradlew cn1MetadataPush). The next\n"
                 + "submission of a build applies it to the store.\n";
     }

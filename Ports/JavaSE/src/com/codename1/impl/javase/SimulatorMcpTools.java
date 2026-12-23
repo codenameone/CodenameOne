@@ -60,6 +60,7 @@ final class SimulatorMcpTools {
     static void register(JavaSEPort port, MCPServer server) {
         new SimulatorMcpTools(port).addAll(server);
         registerVerify(port, server);
+        registerCapture(server);
         SimulatorVerifier.startIfRequested(port, server);
         SimulatorStyleTools.register(server);
     }
@@ -82,6 +83,63 @@ final class SimulatorMcpTools {
                         return JSONParser.toJson(new SimulatorVerifier(port, server).verify(new java.io.File(dir)));
                     }
                 }));
+    }
+
+    /// The before and after of an edit made while the simulator runs, which `cn1:ui-diff`
+    /// compares without building anything.
+    private static void registerCapture(MCPServer server) {
+        server.addTool(new Tool("sim_screen_capture",
+                "Saves the current screen for a later comparison: <path>.png, its picture, and <path>.tsv, its "
+                        + "components with their bounds, styles and texts. Capture before and after a CSS or GUI "
+                        + "Builder edit into two directories under one name, then compare the directories with "
+                        + "cn1:ui-diff (cn1.uidiff.before, cn1.uidiff.after). Does not touch the screen.",
+                "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\","
+                        + "\"description\":\"file to write, without an extension\"}},\"required\":[\"path\"]}",
+                new ToolHandler() {
+                    public String invoke(String argumentsJson) throws Exception {
+                        String path = str(parse(argumentsJson), "path");
+                        if (path == null || path.length() == 0) {
+                            throw new IllegalArgumentException("path is required");
+                        }
+                        return JSONParser.toJson(captureScreen(new java.io.File(path).getAbsoluteFile()));
+                    }
+                }));
+    }
+
+    private static Map<String, Object> captureScreen(java.io.File base) throws IOException {
+        final String[] model = new String[1];
+        final java.awt.image.BufferedImage[] shot = new java.awt.image.BufferedImage[1];
+        final String[] title = new String[1];
+        onEdt(new Runnable() {
+            public void run() {
+                com.codename1.ui.Form f = Display.getInstance().getCurrent();
+                if (f == null || f.getWidth() < 1 || f.getHeight() < 1) {
+                    return;
+                }
+                title[0] = f.getClass().getName();
+                model[0] = FormModelWriter.write(f);
+                com.codename1.ui.Image img = com.codename1.ui.Image.createImage(f.getWidth(), f.getHeight(),
+                        0xff000000);
+                f.paintComponent(img.getGraphics(), true);
+                shot[0] = (java.awt.image.BufferedImage) img.getImage();
+            }
+        });
+        if (model[0] == null) {
+            throw new IllegalStateException("no form is showing");
+        }
+        java.io.File dir = base.getParentFile();
+        if (dir != null && !dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory()) {
+            throw new IOException("cannot create " + dir);
+        }
+        java.io.File png = new java.io.File(base.getPath() + ".png");
+        java.io.File tsv = new java.io.File(base.getPath() + ".tsv");
+        javax.imageio.ImageIO.write(shot[0], "png", png);
+        java.nio.file.Files.write(tsv.toPath(), model[0].getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        Map<String, Object> out = new LinkedHashMap<String, Object>();
+        out.put("form", title[0]);
+        out.put("picture", png.getPath());
+        out.put("model", tsv.getPath());
+        return out;
     }
 
     private void addAll(MCPServer server) {

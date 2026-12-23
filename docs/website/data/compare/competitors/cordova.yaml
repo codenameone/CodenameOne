@@ -1,0 +1,142 @@
+name: Apache Cordova
+slug: cordova
+category: web
+vendor: Apache Software Foundation
+license: Apache-2.0
+languages:
+- JavaScript
+- HTML
+- CSS
+website: https://cordova.apache.org
+summary: Apache Cordova wraps a web app in native platform projects, and the app executes in a WebView inside that wrapper.
+cells:
+  reach.web:
+    v: 'Yes: the browser platform'
+    r: par
+    src: https://cordova.apache.org/docs/en/latest/guide/support/index.html
+    at: 2026-12-21
+  reach.windows:
+    v: 'Yes: the electron platform builds Windows desktop apps'
+    r: par
+    src: https://cordova.apache.org/docs/en/latest/guide/platforms/electron/index.html
+    at: 2026-12-21
+  reach.macos:
+    v: 'Yes: the electron platform builds macOS desktop apps'
+    r: par
+    src: https://cordova.apache.org/docs/en/latest/guide/platforms/electron/index.html
+    at: 2026-12-21
+  reach.linux:
+    v: 'Yes: the electron platform builds Linux desktop apps'
+    r: par
+    src: https://cordova.apache.org/docs/en/latest/guide/platforms/electron/index.html
+    at: 2026-12-21
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://cordova.apache.org/docs/en/latest/guide/platforms/ios/
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://cordova.apache.org/docs/en/latest/guide/platforms/ios/
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://cordova.apache.org/docs/en/latest/guide/platforms/ios/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'No: a client UI framework; no server target is listed'
+    r: win
+    src: https://cordova.apache.org/docs/en/latest/guide/platforms/ios/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://cordova.apache.org/docs/en/latest/guide/platforms/ios/
+    at: 2026-12-21
+  reach.ios:
+    v: 'Yes: the cordova-ios platform package builds iOS apps'
+    r: par
+    src: https://cordova.apache.org/docs/en/latest/guide/platforms/ios/
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: the cordova-android platform package builds Android apps'
+    r: par
+    src: https://github.com/apache/cordova-android
+    at: 2026-12-16
+  lang.primary:
+    v: JavaScript, with HTML and CSS for the UI
+    r: par
+    src: https://cordova.apache.org/docs/en/latest/guide/overview/index.html
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the application is a web page, written in HTML, CSS and JavaScript'
+    r: win
+    src: https://cordova.apache.org/docs/en/latest/guide/overview/index.html
+    at: 2026-12-16
+  ui.model:
+    v: HTML, CSS and JavaScript drawn by the platform WebView inside the native wrapper
+    r: par
+    src: https://cordova.apache.org/docs/en/latest/guide/overview/index.html
+    at: 2026-12-16
+  perf.runtime:
+    v: The application executes in a WebView within the native application wrapper
+    r: win
+    src: https://cordova.apache.org/docs/en/latest/guide/overview/index.html
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: Apple''s build tools can only run in macOS'
+    r: win
+    src: https://cordova.apache.org/docs/en/latest/guide/platforms/ios/
+    at: 2026-12-16
+edge:
+- claim: On a list app on an API 34 emulator, Codename One's Android build was a 2.0 MB APK, cold-started in 296
+    ms and idled at 27.2 MB PSS.
+  src: ev:mobile-bench-android-2026-12
+- claim: Codename One draws the UI with its own renderer compiled into the app, so a WebView update cannot change it,
+    and there is no WebView or JavaScript engine to start.
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: The same code also builds Windows, macOS and Linux apps and the server, in one language.
+  src: ev:doc-intro
+- claim: Codename One's web pages are server-rendered HTML views updated by htmx. On a 1,000-row list app they were 22
+    KB brotli in 3 requests and interactive in 192 ms on Slow 4G with 4x CPU throttling, with 1.4 MB of browser heap,
+    served by a 13.9 MB native binary idling at 8.6 MB RSS.
+  src: ev:web-bench-html-views-2026-12
+blurb: Web app in a native WebView wrapper. Codename One compiles the UI into the app instead; its Android build of a
+  list app measured a 2.0 MB APK and a 296 ms cold start.
+abstract: |-
+  Cordova wraps a web application in a native wrapper, where it executes in a WebView. Codename One compiles the UI into the app instead. Its Android build of a list app measured a 2.0 MB APK and a 296 ms cold start.
+
+  A wrapper gets a web page into an app store. Codename One builds compiled apps for phones and desktops from one codebase, compiles iOS without a Mac, and ships the server in the same language with shared entity classes.
+story:
+  - title: No WebView between the code and the screen
+    body: |-
+      A Cordova application is a web page, written in HTML, CSS and JavaScript and drawn by the platform WebView inside the native wrapper. Its start time and its rendering belong to that WebView.
+
+      Codename One draws the UI with its own renderer, compiled into the app. There is no WebView or JavaScript engine to start, and a WebView update on the device cannot change the app.
+  - title: What a compiled app measures
+    body: |-
+      On a list app on an API 34 emulator, Codename One's Android build was a **2.0 MB APK**, cold-started in 296 ms and idled at 27.2 MB PSS.
+
+      Cordova was not in that run. Codename One's figures are what an app with no JavaScript runtime inside it measures.
+  - title: iOS builds without a Mac
+    body: |-
+      Cordova's iOS builds depend on Apple's build tools, which only run on macOS. Codename One's cloud build service compiles and signs iOS apps, so the team needs no Mac.
+  - title: Web pages, served as web pages
+    body: |-
+      Where a web page is the right tool, Codename One serves one. Its HTML views are rendered on the server and updated by htmx. On a 1,000-row list app those pages were 22 KB of brotli in 3 requests and interactive in 192 ms on Slow 4G with 4x CPU throttling, served by a 13.9 MB native binary idling at 8.6 MB RSS.
+  - title: The whole product from one codebase
+    body: |-
+      Cordova covers the wrapper. The web app inside it and the backend are the team's to supply.
+
+      One Java, Kotlin or Python codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server they call is written in the same language and compiled to a native binary. The entity and validation classes are shared between the server and every app.
+
+      If you have a working web app and need it in a store with little change, Cordova does that. For a new product that needs compiled apps and a server, Codename One gives you both from one build.

@@ -119,6 +119,11 @@ public final class AndroidDependencyCoordinates {
         INJECTED.put("com.google.guava:guava", "31.1-android");
         INJECTED.put("com.huawei.hms:maps", "6.11.0.300");
         INJECTED.put("com.huawei.hms:push", "6.3.0.302");
+        // The stores android.billing.stores adds; none ships a native library.
+        for (String c : new String[] {StoreBillingFragments.HUAWEI_IAP, StoreBillingFragments.SAMSUNG_IAP,
+                StoreBillingFragments.ONESTORE_IAP, StoreBillingFragments.RUSTORE_PAY}) {
+            INJECTED.put(c.substring(0, c.lastIndexOf(':')), c.substring(c.lastIndexOf(':') + 1));
+        }
         INJECTED.put("com.scottyab:rootbeer-lib", "0.1.2");
         INJECTED.put("org.jetbrains.kotlin:kotlin-stdlib", "1.9.22");
         INJECTED.put("org.jetbrains.kotlinx:kotlinx-coroutines-core", "1.10.2");

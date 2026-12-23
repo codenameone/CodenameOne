@@ -1412,7 +1412,7 @@ static void cn1homeRebuildSnapshot(void) {
         [scenes setObject:cn1homeJoinRecords(sceneRecords) forKey:homeId];
     }
 
-    [cn1homeSnapshotLock lock];
+    [cn1homeSnapshotLock lock]; // cn1-blocking: cn1homeSnapshotLock guards the HomeKit snapshot strings; holders swap or read them, never wait
     [cn1homeStructuresLine release];
     cn1homeStructuresLine = [cn1homeJoinRecords(structures) retain];
     [cn1homeRoomsBy release];
@@ -1439,7 +1439,7 @@ static void cn1homeRebuildSnapshot(void) {
 
 static NSString *cn1homeSnapshotString(NSMutableDictionary *from,
                                        NSString *key) {
-    [cn1homeSnapshotLock lock];
+    [cn1homeSnapshotLock lock]; // cn1-blocking: cn1homeSnapshotLock guards the HomeKit snapshot strings; holders swap or read them, never wait
     NSString *value = from == nil || key == nil ? nil
             : [[[from objectForKey:key] retain] autorelease];
     [cn1homeSnapshotLock unlock];
@@ -2452,7 +2452,7 @@ com_codename1_impl_ios_IOSNative_homeStructures___R_java_lang_String(
         CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT me) {
     POOL_BEGIN();
     cn1homeInit();
-    [cn1homeSnapshotLock lock];
+    [cn1homeSnapshotLock lock]; // cn1-blocking: cn1homeSnapshotLock guards the HomeKit snapshot strings; holders swap or read them, never wait
     NSString *value = cn1homeStructuresLine == nil ? @""
             : [[cn1homeStructuresLine retain] autorelease];
     [cn1homeSnapshotLock unlock];

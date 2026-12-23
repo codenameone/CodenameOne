@@ -53,6 +53,15 @@ jobs:
         shell: bash
         run: scripts/gen-capability-index.py --check
 
+      # Competitor grid (/vs/ on the website): every cell names a source, every
+      # ev: id points at a tracked file, rule-judged verdicts match the rules.
+      - name: Competitor grid data is sourced and consistent
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          python3 -c "import yaml" 2>/dev/null || python3 -m pip install --quiet pyyaml
+          scripts/compare/compare.py validate
+
       # The support chat widget's scripts and styles are edited in
       # vm/backend/support-web and compiled into a Java file of constants.
       - name: Support widget pages match their sources
@@ -130,6 +139,29 @@ jobs:
         if: ${{ !cancelled() }}
         shell: bash
         run: scripts/check-ios-mrc-block-writes.py
+
+      # ParparVM's collector waits for every active Java thread to reach a
+      # safepoint; a native that blocks (dispatch_sync, a semaphore, a lock)
+      # without CN1_YIELD_THREAD/CN1_RESUME_THREAD stalls every collection,
+      # 10-220 s per cycle on iOS CI. Absolute: no baseline.
+      - name: Self-test the native blocking-call gate
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: scripts/check-native-blocking-calls.py --self-test
+
+      - name: Blocking natives park the thread for the collector
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: scripts/check-native-blocking-calls.py
+
+      # The interprocedural iOS check (check-ios-native-blocking-ir.py) needs
+      # the iOS SDK and a generated project, so it runs in scripts-ios.yml right
+      # after the project is generated. Its parser and rules are exercised here
+      # on committed IR fixtures, which needs no compiler.
+      - name: Self-test the iOS native blocking IR check
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: scripts/check-ios-native-blocking-ir.py --self-test
 
       # The release workflow's Instant TestFlight job runs only on a tag, so
       # nothing else exercises it before a release: test its build picking,

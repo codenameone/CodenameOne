@@ -1,0 +1,403 @@
+{
+ "generated": "2026-12-16",
+ "apps": {
+  "cn1": {
+   "name": "Codename One (JS target)",
+   "rounds": 5,
+   "bytes_gzip": [
+    1250807,
+    1250807,
+    1250807
+   ],
+   "bytes_br": [
+    1241275,
+    1241275,
+    1241275
+   ],
+   "requests": [
+    13,
+    13,
+    13
+   ],
+   "fcp_fast_ms": [
+    32,
+    28,
+    32
+   ],
+   "tti_fast_ms": [
+    339.300048828125,
+    324.89990234375,
+    347.699951171875
+   ],
+   "fcp_slow_ms": [
+    436,
+    436,
+    444
+   ],
+   "tti_slow_ms": [
+    7633,
+    7606.699951171875,
+    7639.39990234375
+   ],
+   "heap_load_mb": [
+    22.887568,
+    22.886048,
+    22.924888
+   ],
+   "heap_after_mb": [
+    34.218168,
+    34.186204,
+    34.260088
+   ],
+   "filter_p50_ms": [
+    16.4,
+    16.299,
+    16.5
+   ],
+   "filter_p99_ms": [
+    26.6,
+    25.9,
+    29.7
+   ],
+   "filter_kb": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "files_br": {
+    "/index.html": 1316,
+    "/style.css": 4256,
+    "/js/push.js": 3454,
+    "/js/localforage-shim.js": 6162,
+    "/js/jquery.min.js": 28820,
+    "/js/fontmetrics.js": 37039,
+    "/js/bootstrap.min.js": 9215,
+    "/browser_bridge.js": 89197,
+    "/worker.js": 1241,
+    "/parparvm_runtime.js": 38463,
+    "/port.js": 82367,
+    "/translated_app.js": 922711,
+    "/assets/records.json": 17034
+   }
+  },
+  "react": {
+   "name": "React 19 (Vite)",
+   "rounds": 5,
+   "bytes_gzip": [
+    81070,
+    81070,
+    81070
+   ],
+   "bytes_br": [
+    73451,
+    73451,
+    73451
+   ],
+   "requests": [
+    4,
+    4,
+    4
+   ],
+   "fcp_fast_ms": [
+    40,
+    32,
+    40
+   ],
+   "tti_fast_ms": [
+    27.5,
+    27.399999976158142,
+    30.399999976158142
+   ],
+   "fcp_slow_ms": [
+    664,
+    664,
+    672
+   ],
+   "tti_slow_ms": [
+    926.1000000238419,
+    919.1999999284744,
+    935.8999999761581
+   ],
+   "heap_load_mb": [
+    1.899024,
+    1.898928,
+    1.899024
+   ],
+   "heap_after_mb": [
+    2.244696,
+    2.244696,
+    2.244696
+   ],
+   "filter_p50_ms": [
+    11.800000071525574,
+    11.5,
+    12.299999952316284
+   ],
+   "filter_p99_ms": [
+    15,
+    14.399999976158142,
+    16.300000071525574
+   ],
+   "filter_kb": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "files_br": {
+    "/index.html": 161,
+    "/assets/index-DzENY1m0.js": 56065,
+    "/assets/index-CK-U2bjT.css": 191,
+    "/records.json": 17034
+   }
+  },
+  "angular": {
+   "name": "Angular 20",
+   "rounds": 5,
+   "bytes_gzip": [
+    81551,
+    81551,
+    81551
+   ],
+   "bytes_br": [
+    75359,
+    75359,
+    75359
+   ],
+   "requests": [
+    5,
+    5,
+    5
+   ],
+   "fcp_fast_ms": [
+    40,
+    32,
+    48
+   ],
+   "tti_fast_ms": [
+    33.199999928474426,
+    32.60000002384186,
+    34.5
+   ],
+   "fcp_slow_ms": [
+    684,
+    672,
+    688
+   ],
+   "tti_slow_ms": [
+    916.5,
+    900,
+    917.4000000953674
+   ],
+   "heap_load_mb": [
+    3.421096,
+    3.421088,
+    3.422528
+   ],
+   "heap_after_mb": [
+    3.177928,
+    3.177928,
+    3.178064
+   ],
+   "filter_p50_ms": [
+    11.299999952316284,
+    10.799999952316284,
+    11.700000047683716
+   ],
+   "filter_p99_ms": [
+    18,
+    16.100000023841858,
+    18.299999952316284
+   ],
+   "filter_kb": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "files_br": {
+    "/index.html": 290,
+    "/polyfills-5CFQRCPP.js": 12169,
+    "/main-Y7ZMZLUI.js": 45675,
+    "/styles-PRK6FGVX.css": 191,
+    "/records.json": 17034
+   }
+  },
+  "blazor": {
+   "name": "Blazor WASM (.NET 9)",
+   "rounds": 5,
+   "bytes_gzip": [
+    1914381,
+    1914381,
+    1914381
+   ],
+   "bytes_br": [
+    1571896,
+    1571896,
+    1571896
+   ],
+   "requests": [
+    43,
+    43,
+    43
+   ],
+   "fcp_fast_ms": [
+    32,
+    24,
+    36
+   ],
+   "tti_fast_ms": [
+    289.10000002384186,
+    281.5,
+    296.8000000715256
+   ],
+   "fcp_slow_ms": [
+    348,
+    344,
+    364
+   ],
+   "tti_slow_ms": [
+    9770.699999928474,
+    9750.399999976158,
+    9815.699999928474
+   ],
+   "heap_load_mb": [
+    3.261396,
+    3.261268,
+    3.261636
+   ],
+   "heap_after_mb": [
+    3.530856,
+    3.530592,
+    3.545568
+   ],
+   "filter_p50_ms": [
+    12,
+    11.100000023841858,
+    12.100000023841858
+   ],
+   "filter_p99_ms": [
+    19.90000009536743,
+    19.799999952316284,
+    22.700000047683716
+   ],
+   "filter_kb": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "files_br": {
+    "/index.html": 338,
+    "/css/app.css": 193,
+    "/_framework/blazor.webassembly.js": 15974,
+    "/_framework/dotnet.js": 11315,
+    "/_framework/blazor.boot.json": 2371,
+    "/_framework/dotnet.runtime.33y5wagaqd.js": 46983,
+    "/_framework/dotnet.native.j66rb6enhy.js": 25661,
+    "/_framework/dotnet.native.ip5mcizrga.wasm": 474343,
+    "/_framework/System.Runtime.InteropServices.JavaScript.0rik6xqk51.wasm": 16728,
+    "/_framework/System.Private.CoreLib.23zz5ggesh.wasm": 467956,
+    "/_framework/Microsoft.AspNetCore.Components.ucnu9ctor7.wasm": 52540,
+    "/_framework/Microsoft.AspNetCore.Components.Web.ep02qpd3cw.wasm": 19308,
+    "/_framework/Microsoft.AspNetCore.Components.WebAssembly.rymk0xb17y.wasm": 37324,
+    "/_framework/Microsoft.Extensions.Configuration.yauruxcyx2.wasm": 3763,
+    "/_framework/Microsoft.Extensions.Configuration.Abstractions.9rmx3ys7ed.wasm": 2350,
+    "/_framework/Microsoft.Extensions.Configuration.Json.ogv6k1isfl.wasm": 4138,
+    "/_framework/Microsoft.Extensions.DependencyInjection.fnvfs382ry.wasm": 18702,
+    "/_framework/Microsoft.Extensions.DependencyInjection.Abstractions.6cfpfh54n4.wasm": 9760,
+    "/_framework/Microsoft.Extensions.Logging.qini4yr4rd.wasm": 7693,
+    "/_framework/Microsoft.Extensions.Logging.Abstractions.bhefqx019b.wasm": 10087,
+    "/_framework/Microsoft.Extensions.Options.6i4n0wwkw1.wasm": 7241,
+    "/_framework/Microsoft.Extensions.Primitives.8h3d2oj706.wasm": 3376,
+    "/_framework/Microsoft.JSInterop.1ms98okgko.wasm": 17004,
+    "/_framework/Microsoft.JSInterop.WebAssembly.dz4j553j9t.wasm": 4071,
+    "/_framework/System.Collections.Concurrent.5ki28uf6cv.wasm": 8557,
+    "/_framework/System.Collections.3ov4jtkn8u.wasm": 9441,
+    "/_framework/System.ComponentModel.pkolyrqpti.wasm": 1718,
+    "/_framework/System.Console.q0mx2awky1.wasm": 6129,
+    "/_framework/System.Diagnostics.DiagnosticSource.zpqo97l81z.wasm": 7599,
+    "/_framework/System.Collections.Immutable.lj7ik0uhom.wasm": 17910,
+    "/_framework/System.Linq.uysw8fg2fh.wasm": 6105,
+    "/_framework/System.Memory.dxcmze9c1l.wasm": 6136,
+    "/_framework/System.Net.Http.Json.2otsohzp1s.wasm": 7368,
+    "/_framework/System.Net.Http.rzaeudv5b1.wasm": 51216,
+    "/_framework/System.IO.Pipelines.egci0jm58s.wasm": 2351,
+    "/_framework/System.Private.Uri.slvfww4e3j.wasm": 25863,
+    "/_framework/System.Runtime.xq78po0upr.wasm": 2110,
+    "/_framework/System.Text.Encodings.Web.376oqcvjow.wasm": 9628,
+    "/_framework/System.Net.Primitives.zaikb5x2iv.wasm": 2836,
+    "/_framework/Bench.kh5v5uabhm.wasm": 5874,
+    "/_framework/System.Text.Json.83zm527qbq.wasm": 121187,
+    "/_framework/System.Text.RegularExpressions.ki7o2l2idz.wasm": 6669,
+    "/records.json": 13980
+   }
+  },
+  "htmx": {
+   "name": "CN1 HTML views + htmx",
+   "rounds": 5,
+   "bytes_gzip": [
+    23852,
+    23852,
+    23852
+   ],
+   "bytes_br": [
+    22881,
+    22881,
+    22881
+   ],
+   "requests": [
+    3,
+    3,
+    3
+   ],
+   "fcp_fast_ms": [
+    32,
+    28,
+    48
+   ],
+   "tti_fast_ms": [
+    8.600000023841858,
+    8.100000023841858,
+    9.200000047683716
+   ],
+   "fcp_slow_ms": [
+    372,
+    364,
+    380
+   ],
+   "tti_slow_ms": [
+    192.5,
+    185.5,
+    194.10000002384186
+   ],
+   "heap_load_mb": [
+    1.371472,
+    1.370088,
+    1.371504
+   ],
+   "heap_after_mb": [
+    1.477008,
+    1.476124,
+    1.507956
+   ],
+   "filter_p50_ms": [
+    12,
+    11.299999952316284,
+    12.100000023841858
+   ],
+   "filter_p99_ms": [
+    31,
+    29.700000047683716,
+    31.600000023841858
+   ],
+   "filter_kb": [
+    2.31240234375,
+    2.31240234375,
+    2.31240234375
+   ],
+   "files_br": {
+    "/": 6226,
+    "/static/style.css": 200,
+    "/static/htmx-2.0.11.min.js": 16455
+   }
+  }
+ }
+}

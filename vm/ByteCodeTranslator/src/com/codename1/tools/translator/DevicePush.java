@@ -330,6 +330,7 @@ public final class DevicePush {
         for (File sourceRoot : sourceRoots) {
             if (sourceRoot.isDirectory()) {
                 InterpBundleFiles.addSourceTree(w, sourceRoot);
+                InterpBundleFiles.addPythonTree(w, sourceRoot);
                 InterpBundleFiles.addResourceTree(w, sourceRoot);
             }
             InterpBundleFiles.addThemeHints(w, sourceRoot);

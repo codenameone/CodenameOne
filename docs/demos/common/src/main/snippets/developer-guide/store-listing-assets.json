@@ -24,3 +24,51 @@
                       "screen": "shots/home-phone.png" }
 }
 // end::store-listing-assets-json-001[]
+
+// tag::store-listing-assets-insights[]
+{
+  "app": "com.example.habits",
+  "days": 30,
+  "keywordCount": 2,
+  "movedUp": [
+    {
+      "store": "apple",
+      "country": "us",
+      "term": "habit tracker",
+      "rank": 2,
+      "change": 26,
+      "difficulty": 42,
+      "popularity": 55,
+      "demandChange": 15,
+      "history": [
+        {
+          "day": 20806,
+          "rank": 3,
+          "difficulty": 41,
+          "popularity": 55
+        },
+        {
+          "day": 20807,
+          "rank": 2,
+          "difficulty": 42,
+          "popularity": 55
+        }
+      ]
+    }
+  ],
+  "movedDown": [],
+  "opportunities": [],
+  "demandRising": [
+    {
+      "term": "habit tracker",
+      "store": "apple",
+      "country": "us",
+      "popularity": 55,
+      "demandChange": 15
+    }
+  ],
+  "listingChange": {
+    "note": "no listing pushed for this app yet (cn1:metadata-push)"
+  }
+}
+// end::store-listing-assets-insights[]

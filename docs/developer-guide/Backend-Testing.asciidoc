@@ -383,10 +383,10 @@ A compiled run has these limits:
   runs the `@AfterEach` methods in the reverse order, as JUnit does. Declare
   `@Autowired` fields on the enclosing class. A nested class that declares its
   own fails the build, because neither run injects them.
-* **Java tests only.** The binary is compiled from Java test sources. A module
-  with Kotlin tests runs them on the JVM, and the compiled run reports them by
-  name and stops rather than running without them. Gradle builds look for Kotlin
-  tests in `src/test/kotlin` only.
+* **Kotlin tests.** Java tests are compiled into the binary from source; Kotlin
+  tests are taken compiled from the module's own test build, so compile the tests
+  first (`mvn test-compile`). A Kotlin test that uses Mockito is left out, as a
+  Java one is. Kotlin tests are looked for in `src/test/kotlin` only.
 * **Toolchain.** The binary needs what `cn1:backend-package` needs: clang, and
   the OpenSSL, libcurl and nghttp2 headers. It builds on Linux and macOS. On
   Windows, which has no native backend, the goal reports that and does nothing.

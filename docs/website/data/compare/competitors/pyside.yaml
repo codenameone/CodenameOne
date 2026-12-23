@@ -1,0 +1,124 @@
+name: PySide and PyQt
+slug: pyside
+category: python
+vendor: The Qt Company (PySide); Riverbank Computing (PyQt)
+license: LGPL, GPL or commercial (Qt for Python)
+languages:
+- Python
+website: https://doc.qt.io/qtforpython-6/
+summary: Python bindings for the Qt framework, whose widgets draw through Qt's style engine and run on desktop, Android
+  and iOS.
+blurb: Qt for Python, a desktop toolkit. Codename One builds Python apps for the desktop and also for iOS, Android and the
+  web, compiled ahead of time.
+cells:
+  reach.web:
+    v: 'No: no web browser target is listed'
+    r: win
+    src: https://www.qt.io/blog/python-mobile-app-development-bringing-pyside6-on-ios
+    at: 2026-12-21
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://www.qt.io/blog/python-mobile-app-development-bringing-pyside6-on-ios
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://www.qt.io/blog/python-mobile-app-development-bringing-pyside6-on-ios
+    at: 2026-12-21
+  reach.embedded:
+    v: 'Yes: PySide6 runs on Qt''s EGLFS and LinuxFB platform plugins, no desktop needed'
+    r: par
+    src: https://doc.qt.io/qt-6/embedded-linux.html
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: the same CPython runs Python servers'
+    r: par
+    src: https://docs.python.org/3/library/http.server.html
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://www.qt.io/blog/python-mobile-app-development-bringing-pyside6-on-ios
+    at: 2026-12-21
+  reach.ios:
+    v: 'Yes: PySide6 iOS support arrived in Qt 6.12, built as static libraries'
+    r: par
+    src: https://www.qt.io/blog/python-mobile-app-development-bringing-pyside6-on-ios
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: Android supports all Qt modules from Qt 6.6'
+    r: par
+    src: https://qt.io/blog/taking-qt-for-python-to-android
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: Windows 10 and 11 in Qt 6.12''s supported platforms'
+    r: par
+    src: https://doc.qt.io/qt-6/supported-platforms.html
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: macOS in Qt 6.12''s supported platforms'
+    r: par
+    src: https://doc.qt.io/qt-6/supported-platforms.html
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: Linux in Qt 6.12''s supported platforms'
+    r: par
+    src: https://doc.qt.io/qt-6/supported-platforms.html
+    at: 2026-12-16
+  lang.primary:
+    v: Python bindings to the C++ Qt framework
+    r: par
+    src: https://github.com/pyside/pyside-setup
+    at: 2026-12-16
+  lang.python:
+    v: 'Yes: Python bindings are the application language'
+    r: par
+    src: https://github.com/pyside/pyside-setup
+    at: 2026-12-16
+  ui.model:
+    v: Qt Widgets draw through the QStyle class, styled to match the platform's native widgets
+    r: par
+    src: https://doc.qt.io/qt-6/qtwidgets-index.html
+    at: 2026-12-16
+strengths: []
+edge:
+- claim: The same Python becomes an app. A Python program builds into an iOS, Android, desktop or web app, compiled ahead
+    of time rather than shipped with an interpreter.
+  src: ev:doc-python
+- claim: Measured against the interpreters. Compiled by Codename One, a Python program started in 6.1 ms against CPython
+    3.14's 18.1 ms and PyPy's 16.5 ms, with a 4.5 MB peak footprint against 6.6 MB and 21.9 MB.
+  src: ev:python-awfy-2026
+- claim: One UI toolkit on every target. The same Python and the same Codename One components run on iOS, Android, the desktop
+    and the web, drawn by Codename One's own renderer.
+  src: ev:doc-python
+- claim: Python on the server too. A Flask or FastAPI application builds into the same native server executable as a Java
+    backend.
+  src: ev:doc-python-backend
+abstract: |-
+  PySide is Qt for Python: bindings to the Qt framework, whose widgets draw through Qt's style engine and run on desktop, Android and iOS. Codename One builds Python apps for those targets and for the web, compiled ahead of time rather than shipped with an interpreter. Compiled that way, a Python program started in 6.1 ms against CPython 3.14's 18.1 ms.
+
+  Codename One also covers the other half of a product. A Flask or FastAPI application builds into a native server executable in the same build, and the framework underneath reaches watches, TV and embedded Linux from Java, Kotlin or Python. PySide gives you a UI toolkit; Codename One gives you the apps, the browser version and the server.
+story:
+  - title: Phones, desktops and the browser from one Python codebase
+    body: |-
+      Qt is a desktop toolkit first, and PySide brings it to Python. On Windows, macOS, Linux, Android and iOS, PySide and Codename One cover the same ground, and both draw their own interface instead of handing it to the platform.
+
+      Codename One treats the phone, the desktop and the browser as equals. The same Python and the same Codename One components run on iOS, Android, the desktop and the web, and the web build is compiled from the same source as the store apps. Styling is CSS, compiled at build time.
+  - title: Compiled ahead of time
+    body: |-
+      PySide binds Python to Qt. Codename One compiles the Python instead, ahead of time, and the finished app contains no interpreter. We put that compiler up against CPython and PyPy, both interpreters, with the same programs and interleaved rounds. Program start was **6.1 ms** versus 18.1 ms on CPython 3.14 and 16.5 ms on PyPy. Peak footprint was 4.5 MB versus 6.6 MB and 21.9 MB. The Are We Fast Yet geometric mean run time landed at 0.09 of CPython's; PyPy's landed at 0.13, and lower is faster.
+
+      Read those numbers for what they are. They measure how the Python itself runs, not how a user interface draws, and PySide was not part of the run.
+  - title: The client and the server behind it
+    body: |-
+      PySide gives you the client. A product also needs the server the client calls, and usually more screens than the first one: a phone, a browser, a desktop.
+
+      A single Codename One build has those. A team that writes Qt screens in Python can write the API in Python as well: a Flask or FastAPI application is built into the native server executable used for a Codename One Java backend, and the screen code and the API code pass through one build. The layer below is the framework of Java and Kotlin teams, with one codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux and a server in the same language sharing entity and ORM classes with the apps.
+
+      If you are writing a desktop application that needs the depth of Qt, PySide is a strong choice. If you want one Python codebase that ships to phones, desktops and the browser with its server, pick Codename One.

@@ -263,22 +263,29 @@ final class ChangeViews {
     /// Zoom controls over the graph's top right corner; a trackpad pinch or Cmd with the
     /// wheel zooms too, and dragging the background pans.
     static Component zoomBar(final NodeGraph g) {
-        Button out = new Button("", "VizZoom");
-        out.setMaterialIcon(FontImage.MATERIAL_ZOOM_OUT, 4);
-        out.addActionListener(e -> g.setZoom(g.getZoom() / 1.25f));
-        Button in = new Button("", "VizZoom");
-        in.setMaterialIcon(FontImage.MATERIAL_ZOOM_IN, 4);
-        in.addActionListener(e -> g.setZoom(g.getZoom() * 1.25f));
-        Button fit = new Button("", "VizZoom");
-        fit.setMaterialIcon(FontImage.MATERIAL_FIT_SCREEN, 4);
-        fit.addActionListener(e -> g.fitToView());
-        Container bar = BoxLayout.encloseX(out, in, fit);
-        bar.setUIID("VizZoomBar");
         Container top = new Container(new BorderLayout());
-        top.add(BorderLayout.EAST, bar);
+        top.add(BorderLayout.EAST, zoomButtons(() -> g.setZoom(g.getZoom() / 1.25f),
+                () -> g.setZoom(g.getZoom() * 1.25f), g::fitToView));
         Container corner = new Container(new BorderLayout());
         corner.add(BorderLayout.NORTH, top);
         return corner;
+    }
+
+    private static Button zoomButton(String name, char icon, Runnable does) {
+        Button b = new Button("", "VizZoom");
+        b.setMaterialIcon(icon, 4);
+        b.setName(name);
+        b.setTooltip(name);
+        b.addActionListener(e -> does.run());
+        return b;
+    }
+
+    static Container zoomButtons(Runnable out, Runnable in, Runnable fit) {
+        Container bar = BoxLayout.encloseX(zoomButton("Zoom out", FontImage.MATERIAL_ZOOM_OUT, out),
+                zoomButton("Zoom in", FontImage.MATERIAL_ZOOM_IN, in),
+                zoomButton("Show all of it", FontImage.MATERIAL_FIT_SCREEN, fit));
+        bar.setUIID("VizZoomBar");
+        return bar;
     }
 
     static List<String> strings(Map<String, Object> m, String key) {

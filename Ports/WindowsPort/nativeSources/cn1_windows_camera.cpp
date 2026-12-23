@@ -336,14 +336,14 @@ static DWORD WINAPI cn1CameraWorker(LPVOID param) {
                 && SUCCEEDED(MFCreateMediaType(&copy))) {
             cur->CopyAllItems(copy);
         }
-        EnterCriticalSection(&s->lock);
+        EnterCriticalSection(&s->lock); // cn1-blocking: capture worker started by CreateThread, never runs Java; the holder may block in WriteSample, so Java threads park before taking s->lock
         s->source = source.Get();
         s->source->AddRef();
         s->readerType = copy;
         LeaveCriticalSection(&s->lock);
     }
     while (InterlockedCompareExchange(&s->running, 1, 1)) {
-        if (InterlockedCompareExchange(&s->paused, 0, 0)) { Sleep(30); continue; }
+        if (InterlockedCompareExchange(&s->paused, 0, 0)) { Sleep(30); continue; } // cn1-blocking: native thread started by CreateThread, never runs Java
         DWORD streamIndex = 0, flags = 0;
         LONGLONG timestamp = 0;
         ComPtr<IMFSample> sample;
@@ -353,11 +353,16 @@ static DWORD WINAPI cn1CameraWorker(LPVOID param) {
         }
         if ((flags & MF_SOURCE_READERF_ENDOFSTREAM) != 0) break;
         if (!sample) continue;
-        EnterCriticalSection(&s->lock);
+        /* A CreateThread worker is never attached, so this parks nothing today; it
+           keeps the acquisition parked should a Java thread ever run this loop,
+           since the holder may block in WriteSample (cn1CameraWriteLocked). */
+        CN1_YIELD_THREAD_IF_ATTACHED(cn1LkV);
+        EnterCriticalSection(&s->lock); // cn1-blocking: capture worker started by CreateThread, never runs Java; the holder may block in WriteSample, so Java threads park before taking s->lock
         if (s->writer) {
             cn1CameraWriteLocked(s, sample.Get(), s->videoStream, &s->lastVideoTs, s->frameDuration);
         }
         LeaveCriticalSection(&s->lock);
+        CN1_RESUME_THREAD_IF_ATTACHED(cn1LkV);
         ComPtr<IMFMediaBuffer> buffer;
         if (FAILED(sample->ConvertToContiguousBuffer(&buffer)) || !buffer) continue;
         BYTE* data = NULL;
@@ -375,7 +380,7 @@ static DWORD WINAPI cn1CameraWorker(LPVOID param) {
                         dst[x] = (JAVA_ARRAY_INT) (0xff000000u | (r << 16) | (g << 8) | b);
                     }
                 }
-                EnterCriticalSection(&s->lock);
+                EnterCriticalSection(&s->lock); // cn1-blocking: capture worker started by CreateThread, never runs Java; the holder may block in WriteSample, so Java threads park before taking s->lock
                 if (s->latest) free(s->latest);
                 s->latest = frame; s->latestW = (int) width; s->latestH = (int) height;
                 LeaveCriticalSection(&s->lock);
@@ -429,21 +434,41 @@ JAVA_OBJECT com_codename1_impl_windows_WindowsNative_cameraSessionLatestFrame___
     CN1CameraSession* s = (CN1CameraSession*) (intptr_t) handle;
     if (!s) return JAVA_NULL;
     JAVA_OBJECT result = JAVA_NULL;
-    EnterCriticalSection(&s->lock);
+    /* Copy the frame out under the lock and allocate the Java array after
+       releasing it: allocArray can wait for the collector, and the capture
+       worker must never queue on s->lock behind that wait. */
+    JAVA_ARRAY_INT* copy = NULL;
+    int w = 0, h = 0;
+    /* Parked while queued on s->lock: the capture workers hold it across
+       IMFSinkWriter::WriteSample, which can block on the encoder. Nothing
+       below touches Java until the matching resume. IF_ATTACHED because a
+       caller may already hold this thread parked. */
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1Lk1);
+    EnterCriticalSection(&s->lock); // cn1-blocking: parked above; the holder may block in WriteSample
     if (s->latest && s->latestW > 0 && s->latestH > 0) {
-        int n = s->latestW * s->latestH;
-        result = allocArray(threadStateData, n, &class_array1__JAVA_INT, sizeof(JAVA_ARRAY_INT), 1);
-        if (result != JAVA_NULL) {
-            memcpy(CN1_ARRAY_DATA(result), s->latest, (size_t) n * sizeof(JAVA_ARRAY_INT));
-            if (outDims != JAVA_NULL) {
-                JAVA_ARRAY_INT* dims = (JAVA_ARRAY_INT*) CN1_ARRAY_DATA(outDims);
-                int dlen = (*(JAVA_ARRAY) outDims).length;
-                if (dlen > 0) dims[0] = s->latestW;
-                if (dlen > 1) dims[1] = s->latestH;
-            }
+        w = s->latestW;
+        h = s->latestH;
+        copy = (JAVA_ARRAY_INT*) malloc((size_t) w * h * sizeof(JAVA_ARRAY_INT));
+        if (copy) {
+            memcpy(copy, s->latest, (size_t) w * h * sizeof(JAVA_ARRAY_INT));
         }
     }
     LeaveCriticalSection(&s->lock);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1Lk1);
+    if (!copy) {
+        return JAVA_NULL;
+    }
+    result = allocArray(threadStateData, w * h, &class_array1__JAVA_INT, sizeof(JAVA_ARRAY_INT), 1);
+    if (result != JAVA_NULL) {
+        memcpy(CN1_ARRAY_DATA(result), copy, (size_t) w * h * sizeof(JAVA_ARRAY_INT));
+        if (outDims != JAVA_NULL) {
+            JAVA_ARRAY_INT* dims = (JAVA_ARRAY_INT*) CN1_ARRAY_DATA(outDims);
+            int dlen = (*(JAVA_ARRAY) outDims).length;
+            if (dlen > 0) dims[0] = w;
+            if (dlen > 1) dims[1] = h;
+        }
+    }
+    free(copy);
     return result;
 }
 
@@ -453,11 +478,13 @@ JAVA_OBJECT com_codename1_impl_windows_WindowsNative_cameraSessionLatestFrame___
    driver exposes none. Caller releases. */
 static IAMCameraControl* cn1CameraControl(CN1CameraSession* s) {
     IAMCameraControl* ctl = NULL;
-    EnterCriticalSection(&s->lock);
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1Lk2);
+    EnterCriticalSection(&s->lock); // cn1-blocking: parked above; the holder may block in WriteSample
     if (s->source) {
         s->source->QueryInterface(__uuidof(IAMCameraControl), (void**) &ctl);
     }
     LeaveCriticalSection(&s->lock);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1Lk2);
     return ctl;
 }
 
@@ -574,11 +601,16 @@ static DWORD WINAPI cn1CameraAudioWorker(LPVOID param) {
         if (!sample) continue;
         LONGLONG duration = 0;
         sample->GetSampleDuration(&duration);
-        EnterCriticalSection(&s->lock);
+        /* A CreateThread worker is never attached, so this parks nothing today; it
+           keeps the acquisition parked should a Java thread ever run this loop,
+           since the holder may block in WriteSample (cn1CameraWriteLocked). */
+        CN1_YIELD_THREAD_IF_ATTACHED(cn1LkA);
+        EnterCriticalSection(&s->lock); // cn1-blocking: capture worker started by CreateThread, never runs Java; the holder may block in WriteSample, so Java threads park before taking s->lock
         if (s->writer && s->hasAudio) {
             cn1CameraWriteLocked(s, sample.Get(), s->audioStream, &s->lastAudioTs, duration);
         }
         LeaveCriticalSection(&s->lock);
+        CN1_RESUME_THREAD_IF_ATTACHED(cn1LkA);
     }
     CoUninitialize();
     return 0;
@@ -592,11 +624,13 @@ static bool cn1CameraStopRecording(CN1CameraSession* s) {
            so the wait below is bounded without a timeout -- and must be: releasing
            the reader while the worker still calls it would be a use after free. */
         if (s->audioSource) s->audioSource->Shutdown();
-        WaitForSingleObject(s->audioThread, INFINITE);
+        /* No park here: both callers (cameraSessionStop, cameraSessionStopRecording) already holds this thread parked, and the
+         * yield/resume macros do not nest (an inner resume would reactivate it). */
+        WaitForSingleObject(s->audioThread, INFINITE); // cn1-blocking: wrapper; callers are checked
         CloseHandle(s->audioThread);
         s->audioThread = NULL;
     }
-    EnterCriticalSection(&s->lock);
+    EnterCriticalSection(&s->lock); // cn1-blocking: callers hold this thread parked; s->lock holders may block in WriteSample
     IMFSinkWriter* w = s->writer;
     s->writer = NULL;
     s->hasAudio = false;
@@ -626,11 +660,13 @@ JAVA_INT com_codename1_impl_windows_WindowsNative_cameraSessionStartRecording___
         CODENAME_ONE_THREAD_STATE, JAVA_LONG handle, JAVA_OBJECT pathObj, JAVA_BOOLEAN audio) {
     CN1CameraSession* s = (CN1CameraSession*) (intptr_t) handle;
     if (!s || pathObj == JAVA_NULL) return -1;
-    EnterCriticalSection(&s->lock);
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1Lk3);
+    EnterCriticalSection(&s->lock); // cn1-blocking: parked above; the holder may block in WriteSample
     bool busy = s->writer != NULL || s->audioThread != NULL;
     IMFMediaType* inType = s->readerType;
     if (inType) inType->AddRef();
     LeaveCriticalSection(&s->lock);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1Lk3);
     if (busy) { if (inType) inType->Release(); return -1; }
     if (!inType) return -2;
     ComPtr<IMFMediaType> videoIn;
@@ -713,7 +749,8 @@ JAVA_INT com_codename1_impl_windows_WindowsNative_cameraSessionStartRecording___
         return -3;
     }
 
-    EnterCriticalSection(&s->lock);
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1Lk4);
+    EnterCriticalSection(&s->lock); // cn1-blocking: parked above; the holder may block in WriteSample
     s->videoStream = vStream;
     s->audioStream = aStream;
     s->hasAudio = withAudio;
@@ -727,6 +764,7 @@ JAVA_INT com_codename1_impl_windows_WindowsNative_cameraSessionStartRecording___
         s->audioReader = audioReader.Detach();
     }
     LeaveCriticalSection(&s->lock);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1Lk4);
     if (withAudio) {
         InterlockedExchange(&s->audioRunning, 1);
         s->audioThread = CreateThread(NULL, 0, cn1CameraAudioWorker, s, 0, NULL);
@@ -735,7 +773,8 @@ JAVA_INT com_codename1_impl_windows_WindowsNative_cameraSessionStartRecording___
                sample, so its file could not be finalized. Fail the start rather
                than record something unplayable, and let the microphone go. */
             InterlockedExchange(&s->audioRunning, 0);
-            EnterCriticalSection(&s->lock);
+            CN1_YIELD_THREAD_IF_ATTACHED(cn1Lk5);
+            EnterCriticalSection(&s->lock); // cn1-blocking: parked above; the holder may block in WriteSample
             IMFSinkWriter* w = s->writer;
             IMFMediaSource* src = s->audioSource;
             IMFSourceReader* rdr = s->audioReader;
@@ -744,6 +783,7 @@ JAVA_INT com_codename1_impl_windows_WindowsNative_cameraSessionStartRecording___
             s->audioSource = NULL;
             s->audioReader = NULL;
             LeaveCriticalSection(&s->lock);
+            CN1_RESUME_THREAD_IF_ATTACHED(cn1Lk5);
             if (w) w->Release();
             if (src) { src->Shutdown(); src->Release(); }
             if (rdr) rdr->Release();

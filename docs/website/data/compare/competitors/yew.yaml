@@ -1,0 +1,139 @@
+name: Yew
+slug: yew
+category: web
+license: Apache-2.0 and MIT
+languages:
+- Rust
+website: https://yew.rs
+summary: Yew is a Rust framework for web applications that run in the browser as WebAssembly, with a server renderer
+  that outputs HTML.
+cn1_web: views
+cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://yew.rs/docs/getting-started/introduction
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://yew.rs/docs/getting-started/introduction
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://yew.rs/docs/getting-started/introduction
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'No: no Windows desktop build, so nothing for Windows IoT Enterprise'
+    r: win
+    src: https://yew.rs/docs/getting-started/introduction
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser-extension target; its web build can only be copied into an extension page by hand'
+    r: win
+    src: https://developer.chrome.com/docs/extensions/get-started
+    at: 2026-12-21
+  reach.web:
+    v: 'Yes: Rust compiled to WebAssembly (wasm32-unknown-unknown) runs in the browser'
+    r: par
+    src: https://yew.rs/docs/getting-started/introduction
+    at: 2026-12-16
+  reach.ios:
+    v: 'No: Yew builds browser WebAssembly and names no iOS app target'
+    r: win
+    src: https://yew.rs/docs/getting-started/introduction
+    at: 2026-12-16
+  reach.android:
+    v: 'No: Yew builds browser WebAssembly and names no Android app target'
+    r: win
+    src: https://yew.rs/docs/getting-started/introduction
+    at: 2026-12-16
+  reach.windows:
+    v: 'No: no desktop app target is named; the output runs in a browser'
+    r: win
+    src: https://yew.rs/docs/getting-started/introduction
+    at: 2026-12-16
+  reach.macos:
+    v: 'No: no desktop app target is named; the output runs in a browser'
+    r: win
+    src: https://yew.rs/docs/getting-started/introduction
+    at: 2026-12-16
+  reach.linux:
+    v: 'No: no desktop app target is named; the output runs in a browser'
+    r: win
+    src: https://yew.rs/docs/getting-started/introduction
+    at: 2026-12-16
+  reach.server:
+    v: 'Preview: a ServerRenderer renders HTML on the server, and the Yew docs call server-side rendering experimental'
+    r: win
+    src: https://yew.rs/docs/advanced-topics/server-side-rendering
+    at: 2026-12-16
+  lang.primary:
+    v: Rust
+    r: par
+    src: https://github.com/yewstack/yew
+    at: 2026-12-16
+  lang.python:
+    v: 'No: Rust is the application language and no Python application target is named'
+    r: win
+    src: https://github.com/yewstack/yew
+    at: 2026-12-16
+  ui.model:
+    v: Components render on the client side by default, in the browser DOM
+    r: par
+    src: https://yew.rs/docs/advanced-topics/server-side-rendering
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: there is no iOS build target; a phone opens the web page in its browser'
+    r: win
+    src: https://yew.rs/docs/getting-started/introduction
+    at: 2026-12-16
+edge:
+- claim: Codename One's web pages are server-rendered HTML views updated by htmx. On a 1,000-row list app they were 22
+    KB brotli in 3 requests and interactive in 192 ms on Slow 4G with 4x CPU throttling, with 1.4 MB of browser heap,
+    served by a 13.9 MB native binary idling at 8.6 MB RSS.
+  src: ev:web-bench-html-views-2026-12
+- claim: 'Java with a garbage collector: no ownership or lifetimes to learn, and while you work the server runs on the
+    JVM under any Java debugger; the native binary is a deployment step.'
+  src: ev:doc-backend
+- claim: 'The trade: every filter is a server round trip. On loopback its median matched the client-side apps (12.0 ms
+    against React''s 11.8) and its p99 was 31 ms against 15; on a real network each filter also pays the network round
+    trip, while a client-side app filters offline.'
+  src: ev:web-bench-html-views-2026-12
+- claim: 'Codename One also has a JavaScript port, a different tool: it runs the whole Java app, UI toolkit and renderer
+    included, in the browser, and the same code ships to iOS, Android and desktop. Its runtime is a fixed cost of about
+    1.2 MB brotli, so for web pages the comparison is HTML views.'
+  src: ev:web-bench-js-port-2026-12
+- claim: One Java codebase for the page, the controller and the data layer, compiled to one native server; the same entity
+    classes run in Codename One's iOS, Android and desktop apps.
+  src: ev:doc-backend
+blurb: Rust compiled to WebAssembly in the browser. Codename One serves pages as server-rendered HTML views with htmx,
+  measured at 22 KB and 192 ms to interactive on Slow 4G, written in garbage-collected Java.
+abstract: |-
+  Yew is a Rust framework for building browser apps in WebAssembly. Codename One serves pages as server-rendered HTML views with htmx, written in garbage-collected Java, and on our 1,000-row list app such a page was 22 KB and interactive in 192 ms on Slow 4G.
+
+  A browser UI is what Yew provides. With Codename One one codebase compiles to the browser, to desktop apps and to iOS and Android apps. The server is written in the same language and built as a native binary, and every app shares its entity classes.
+story:
+  - title: Small pages from a native server
+    body: |-
+      Where Yew ships WebAssembly to the browser, Codename One's web pages are HTML that the server renders and htmx updates. A list app of 1,000 rows was delivered as 22 KB of brotli in 3 requests. It became interactive in 192 ms on Slow 4G with 4x CPU throttling and held 1.4 MB of browser heap.
+
+      Choosing Java over Rust here does not put a JVM in production, since the server is compiled as well. The native binary was 13.9 MB, idled at 8.6 MB RSS and spent 0.34 ms on each filter fragment.
+  - title: Java while you work
+    body: |-
+      Rust asks for an ownership model and lifetime annotations before the first page renders. Codename One asks for neither: it is Java with a garbage collector. During development the server runs on the JVM, under any Java debugger, and producing the native binary is a deployment step.
+
+      Yew components render on the client side by default, and the Yew docs call its server-side rendering experimental. Codename One's HTML views are server rendering as the normal path, with the rows in the first response.
+  - title: The trade is a round trip
+    body: |-
+      A Yew app filters inside the browser and keeps doing so offline. An HTML view sends every filter to the server as a request. The median on loopback was 12.0 ms and the p99 was 31 ms, and on a real network the network round trip is added to each filter.
+
+      For an app that does belong in the browser, Codename One has a JavaScript port. It runs the whole Java app there, including the UI toolkit and the renderer, and the runtime is a fixed cost of about 1.2 MB of brotli.
+  - title: Past the browser
+    body: |-
+      Web applications are what Yew builds, and a browser is where its output runs. It names no desktop, Android or iOS app target, so on a phone the user opens the web page.
+
+      For targets outside the browser, a Yew team needs something else. Codename One builds iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps from one Java, Kotlin or Python codebase. The server those apps call is a native binary compiled out of that language, and its entity and validation classes are the ones each app uses.
+
+      If you want a client-side web app written in Rust, Yew does that. If you want web pages, store apps, desktop apps and the server from one garbage-collected codebase, pick Codename One.

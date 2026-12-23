@@ -627,3 +627,10 @@ license:
   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
+
+vm/ByteCodeTranslator/src/rpmalloc.c and rpmalloc.h are rpmalloc 1.4.5 by
+Mattias Jansson (https://github.com/mjansson/rpmalloc), unmodified, and
+vm/ByteCodeTranslator/src/malloc.c is derived from its malloc.c. rpmalloc is
+released into the public domain, with the MIT license offered as an
+alternative where public domain dedications are not recognized. The files
+keep their original headers.

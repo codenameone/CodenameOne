@@ -267,6 +267,10 @@ public class SourceChangeWatcher implements Runnable {
         importStatements.setLength(0);
         try {
             DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+            // a RAD view comes from the project: no DOCTYPE, so no external entity can
+            // read a file outside it into the generated source (issue #6507)
+            dbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            dbf.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
             //an instance of builder to parse the specified xml file
             DocumentBuilder db = dbf.newDocumentBuilder();
             Document doc = db.parse(new ByteArrayInputStream(xml.getBytes("utf-8")));

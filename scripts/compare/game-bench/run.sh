@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Game benchmark: Codename One (native Linux build) vs libGDX vs Godot 4 vs Bevy.
+#   scripts/compare/game-bench/run.sh [rounds] [duration_s]     (defaults 5, 60; podman or docker, arm64)
+# Builds the image (all arms, Xvfb, Mesa software GL), runs the interleaved rounds privileged
+# (cold runs drop the page cache), then writes results.json and RESULTS.md.
+# The Codename One input is translated on the host first (see build-cn1.sh).
+set -euo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd)
+ROUNDS=${1:-5}; DUR=${2:-60}
+ENGINE=$(command -v podman || command -v docker)
+[ -d "$HERE/build/out/dist" ] || "$HERE/build-cn1.sh"
+"$ENGINE" build --platform linux/arm64 --build-arg HOSTDIST="$HERE/build/out/dist" -t cn1-game-bench -f "$HERE/Containerfile" "$HERE"
+CTL=$(mktemp -d "$HERE/build/ctl.XXXX")
+(while :; do if [ -e "$CTL/req" ]; then rm -f "$CTL/req"
+    if [ "$(uname)" = Linux ]; then sync; echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null
+    else "$ENGINE" machine ssh 'sudo sh -c "sync; echo 3 > /proc/sys/vm/drop_caches"'; fi
+    touch "$CTL/ack"; fi; sleep 0.05; done) & DROPPER=$!
+trap 'kill $DROPPER 2>/dev/null' EXIT
+"$ENGINE" run --rm --privileged --platform linux/arm64 -e BENCH_DUR="$DUR" \
+    -v "$HERE/bench.py:/w/bench.py:ro" -v "$HERE/cn1/BenchGame.java:/src/cn1.java:ro" -v "$HERE/libgdx/src/BenchGame.java:/src/gdx.java:ro" \
+    -v "$HERE/godot/main.gd:/src/main.gd:ro" -v "$HERE/godot-cs/Main.cs:/src/Main.cs:ro" -v "$HERE/bevy/src/main.rs:/src/main.rs:ro" -v "$CTL:/ctl" \
+    cn1-game-bench python3 /w/bench.py "$ROUNDS" > "$HERE/runs.jsonl"
+python3 "$HERE/aggregate.py" "$HERE/runs.jsonl" "$HERE/results.json" "$HERE/RESULTS.md"

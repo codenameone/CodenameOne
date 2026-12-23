@@ -6000,6 +6000,14 @@ public class CodenameOneGUIBuilder extends Lifecycle {
 
     private void normalizeCompiledTheme(Hashtable theme) {
         if (theme == null) return;
+        // The project's stylesheet almost always says includeNativeBool: true (the archetype's
+        // does). Installing such a theme makes UIManager call Display.installNativeTheme(), which
+        // writes the native theme into the GLOBAL UIManager -- the builder's own chrome -- even
+        // when the theme is going into the canvas's private UIManager. Every inspector field,
+        // tile and toolbar then lost the builder's styling (issue #6501). The canvas renders the
+        // project's own rules; the native layer is the app's platform look, not something the
+        // builder process can stand in for, so the constant is dropped here.
+        theme.remove("@includeNativeBool");
         List<Object> keys = new ArrayList<>();
         for (Object key : theme.keySet()) keys.add(key);
         for (Object keyObject : keys) {

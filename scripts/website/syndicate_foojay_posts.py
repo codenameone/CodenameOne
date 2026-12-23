@@ -38,8 +38,13 @@ MAX_BUNDLE_BYTES = 15_000_000
 STATIC_DIR = REPO_ROOT / "docs/website/static"
 IMAGE_RE = re.compile(r'(!\[[^\]]*\]\()([^\s)]+)([^)]*\))')
 HTML_IMAGE_RE = re.compile(r'(<img\b[^>]*\bsrc=["\'])([^"\']+)(["\'])', re.I)
-# Foojay's category for posts about Codename One (template/categories.md).
-CATEGORIES = ["Java", "Codename One"]
+# Foojay's categories for posts about Codename One (template/categories.md).
+# Names must match that list exactly: "Java" is not one, and an editor renamed
+# it to "Java Core" by hand on every submission.
+CATEGORIES = ["Java Core", "Codename One"]
+_ANCHOR_LINK_RE = re.compile(r"\]\(#([^)\s]+)\)")
+_HEADING_RE = re.compile(r"^#{2,6}[ \t]+(.+?)[ \t]*$")
+_EXPLICIT_ID_RE = re.compile(r"""\bid=["']([^"']+)["']|\{#([^}\s]+)\}""")
 MAX_RELATED = 6
 MAX_DESCRIPTION = 159
 # Foojay's editors cap the long edge and turn a large PNG into a JPEG before
@@ -75,6 +80,46 @@ def render_body(post: Post, posts: list[Post], today: dt.date) -> str:
     body = render_syndicated_body(replace(post, body=body), posts, today, with_dateline=False,
                                   strict_guide_routes=True)
     return _WEEKLY_SECTION_RE.sub("", body)
+
+
+def heading_anchor(title: str) -> str:
+    """The anchor a Markdown heading gets: lower case, punctuation dropped,
+    spaces to hyphens. Link text and emphasis markers do not take part."""
+    title = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", title)
+    title = re.sub(r"[^\w\- ]", "", title.lower())
+    return title.strip().replace(" ", "-")
+
+
+def check_anchor_links(lines: list[str]) -> None:
+    """Fail on a link to a section the article does not have.
+
+    The body Foojay receives is not the body the blog publishes: sections are
+    dropped and headings renamed on the way, and a link that worked on the blog
+    can be left pointing at nothing. An editor found one in review.
+    """
+    anchors: set[str] = set()
+    links: list[str] = []
+    fence = None
+    for line in lines:
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if marker:
+            if fence is None:
+                fence = marker.group(1)
+            elif marker.group(1)[0] == fence[0] and len(marker.group(1)) >= len(fence):
+                fence = None
+            continue
+        if fence is not None:
+            continue
+        heading = _HEADING_RE.match(line)
+        if heading:
+            anchors.add(heading_anchor(_EXPLICIT_ID_RE.sub("", heading.group(1))))
+        for found in _EXPLICIT_ID_RE.finditer(line):
+            anchors.add(found.group(1) or found.group(2))
+        links.extend(_ANCHOR_LINK_RE.findall(line))
+    missing = sorted({link for link in links if link not in anchors})
+    if missing:
+        raise ValueError("Foojay body links to sections it does not have: "
+                         + ", ".join("#" + link for link in missing))
 
 
 def absolutize_url(url: str) -> str:
@@ -357,6 +402,10 @@ def build_bundle(post: Post, posts: list[Post], today: dt.date,
                 raise ValueError("Foojay body headings must start at H2")
         lines.append(line)
     lines = galleries(lines)
+    # One blank line after the frontmatter, which the join below supplies.
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    check_anchor_links(lines)
     fields = {
         "title": post.title, "date": (post.date + dt.timedelta(days=MIN_AGE_DAYS)).isoformat(), "description": description,
         "authors": [AUTHOR], "image": cover, "categories": CATEGORIES,

@@ -82,6 +82,14 @@ class VpnTunnelExtensionTest {
                 "the extension carries its own handler");
         assertTrue(src.contains("__NEW_INSTANCE_java_lang_NullPointerException("),
                 "a bad access becomes a NullPointerException");
+        // A fault inside a translator-parked loop resumes before the exception is
+        // built, as the app target's handler does (check-native-blocking-calls.py
+        // rule 7 holds the hand-written handlers to it; this one is generated).
+        int handler = src.indexOf("static void cn1tnSignalHandler(int sig) {");
+        int unpark = src.indexOf("CN1_LOOP_UNPARK_IF_PARKED(getThreadLocalData());", handler);
+        assertTrue(handler >= 0 && unpark > handler
+                        && unpark < src.indexOf("__NEW_INSTANCE_java_lang_NullPointerException(", handler),
+                "the handler resumes a parked loop before it builds the exception");
         assertTrue(src.contains("signal(SIGSEGV, cn1tnSignalHandler);"));
         // Installed with the VM, once, before any java runs.
         int install = src.indexOf("cn1tnInstallSignalHandlers();");

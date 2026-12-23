@@ -1,0 +1,129 @@
+name: GWT
+slug: gwt
+category: web
+vendor: GWT project
+license: Apache-2.0
+languages:
+- Java
+website: https://www.gwtproject.org/
+summary: GWT is a development toolkit that compiles Java source code into JavaScript for browser-based applications.
+cn1_web: port
+cells:
+  reach.windows:
+    v: 'No: no desktop app target is named; the output runs in a browser'
+    r: win
+    src: https://www.gwtproject.org/overview.html
+    at: 2026-12-21
+  reach.macos:
+    v: 'No: no desktop app target is named; the output runs in a browser'
+    r: win
+    src: https://www.gwtproject.org/overview.html
+    at: 2026-12-21
+  reach.linux:
+    v: 'No: no desktop app target is named; the output runs in a browser'
+    r: win
+    src: https://www.gwtproject.org/overview.html
+    at: 2026-12-21
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://www.gwtproject.org/overview.html
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://www.gwtproject.org/overview.html
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://www.gwtproject.org/overview.html
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'No: no Windows desktop build, so nothing for Windows IoT Enterprise'
+    r: win
+    src: https://www.gwtproject.org/overview.html
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: GWT-RPC server code is Java in a servlet container'
+    r: par
+    src: https://www.gwtproject.org/doc/latest/tutorial/RPC.html
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser-extension target; its web build can only be copied into an extension page by hand'
+    r: win
+    src: https://developer.chrome.com/docs/extensions/get-started
+    at: 2026-12-21
+  reach.web:
+    v: 'Yes: compiled JavaScript runs on all major browsers'
+    r: par
+    src: https://www.gwtproject.org/overview.html
+    at: 2026-12-16
+  reach.ios:
+    v: 'No: the output is browser JavaScript and no iOS app is produced'
+    r: win
+    src: https://www.gwtproject.org/overview.html
+    at: 2026-12-16
+  reach.android:
+    v: 'No: the output is browser JavaScript; the page names mobile browsers only'
+    r: win
+    src: https://www.gwtproject.org/overview.html
+    at: 2026-12-16
+  lang.primary:
+    v: 'Java: client-side applications are written in Java'
+    r: par
+    src: https://www.gwtproject.org/overview.html
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the input is Java source'
+    r: win
+    src: https://www.gwtproject.org/overview.html
+    at: 2026-12-16
+  perf.runtime:
+    v: The output is stand-alone JavaScript files that the browser runs
+    r: par
+    src: https://www.gwtproject.org/overview.html
+    at: 2026-12-16
+edge:
+- claim: The Codename One JavaScript port compiles the whole app, its UI toolkit and renderer included, and the same
+    source builds native iOS, Android and desktop apps. GWT's output is browser JavaScript only.
+  src: ev:web-bench-js-port-2026-12
+- claim: 'Measured whole-app cost: 1.2 MB brotli in 13 requests and 7.6 s to interactive on Slow 4G with 4x CPU for a
+    1,000-row list app, about 0.8x Blazor WebAssembly''s download.'
+  src: ev:web-bench-js-port-2026-12
+- claim: Codename One's web pages are server-rendered HTML views updated by htmx. On a 1,000-row list app they were 22
+    KB brotli in 3 requests and interactive in 192 ms on Slow 4G with 4x CPU throttling, with 1.4 MB of browser heap,
+    served by a 13.9 MB native binary idling at 8.6 MB RSS.
+  src: ev:web-bench-html-views-2026-12
+- claim: One Java codebase for the page, the controller and the data layer, compiled to one native server; the same entity
+    classes run in Codename One's iOS, Android and desktop apps.
+  src: ev:doc-backend
+blurb: Java compiled to browser JavaScript. Codename One compiles the whole Java app, UI toolkit included, to JavaScript
+  and to native iOS, Android and desktop builds, and serves light pages as HTML views with htmx.
+abstract: |-
+  GWT compiles Java source to JavaScript for the browser. Codename One also compiles a Java app to JavaScript, and it compiles the same app, UI toolkit included, to native iOS, Android and desktop builds. GWT's output is browser JavaScript only.
+
+  A compiler to JavaScript covers one target. Codename One is a UI framework, a build pipeline and a server in one Java codebase: the browser app, the store apps, the desktop apps and the native backend they call all share the same entity classes.
+story:
+  - title: The same Java, on more than the browser
+    body: |-
+      GWT takes Java source and produces stand-alone JavaScript files that a browser runs. A phone opens the result in its mobile browser, and no iOS or Android app is produced.
+
+      Codename One works from compiled bytecode and treats the browser as one port among several. The JavaScript port compiles the whole app with its UI toolkit and renderer, and the same source builds native iOS, Android and desktop apps. The UI is written once and drawn by Codename One's own renderer on each of them.
+  - title: What the whole app costs in a browser
+    body: |-
+      On a 1,000-row list app the port downloaded 1.2 MB of brotli in 13 requests and was interactive in 7.6 s on Slow 4G with 4x CPU throttling. GWT was not part of that run.
+
+      The runtime is a fixed cost, so a small app is its worst case. That is the price of shipping a complete UI toolkit, and it is why the port is for applications and not for content pages.
+  - title: Light pages are HTML views
+    body: |-
+      For pages, Codename One renders HTML on the server and updates it with htmx. On a 1,000-row list app those pages were 22 KB of brotli in 3 requests and interactive in 192 ms on Slow 4G with 4x CPU throttling, with 1.4 MB of browser heap. The server behind them was a 13.9 MB native binary idling at 8.6 MB RSS.
+
+      The page, the controller and the data layer are Java in one project, so a team that chose GWT to stay in Java stays in Java here too.
+  - title: A framework, not only a compiler
+    body: |-
+      GWT gives you Java in the browser. The apps for phones and desktops, and the pipeline that builds and signs them, are outside its scope.
+
+      One Java, Kotlin or Python codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server they call is written in the same language and compiled to a native binary. The entity and validation classes are shared between the server and every app. Runtime, UI and build come from one project instead of being assembled.
+
+      If you maintain a GWT application that lives in the browser and will stay there, it does that job. If the same Java should also become store apps, desktop apps and a native server, Codename One builds all of them.

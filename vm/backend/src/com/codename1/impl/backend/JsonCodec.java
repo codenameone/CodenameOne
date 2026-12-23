@@ -117,15 +117,26 @@ public final class JsonCodec {
         maxDepth = depth;
     }
 
-    /// Where a value sits in a body. Built one level per nested object or array
-    /// the codec enters, and turned into text only for a message.
+    /// Where a value sits in a body, turned into text only for a message.
+    ///
+    /// A read enters one level per nested object or array, and a body of thirty
+    /// order lines used to allocate thirty-odd of these per request for a
+    /// message nothing ever asked for. So a level below the root is a reusable
+    /// slot: each Path keeps the one child [#enter(Path, String, int)] last
+    /// handed out and re-points it at the next member or element. That is
+    /// sound because a read is depth first and synchronous: a child's subtree
+    /// is finished before its next sibling is entered, and a message is
+    /// formatted at the moment of the refusal, never from a Path kept for
+    /// later. [#ROOT] is shared by every thread, so its children are always
+    /// fresh objects and each request owns the slots below them.
     public static final class Path {
         /// The document itself, `$`.
         public static final Path ROOT = new Path(null, null, -1);
 
         private final Path parent;
-        private final String name;
-        private final int index;
+        private String name;
+        private int index;
+        private Path next;
 
         private Path(Path parent, String name, int index) {
             this.parent = parent;
@@ -133,14 +144,29 @@ public final class JsonCodec {
             this.index = index;
         }
 
-        /// The member `name` of this object.
+        /// The member `name` of this object, as a new Path that is never reused.
         public Path child(String name) {
             return new Path(this, name, -1);
         }
 
-        /// The element `index` of this array.
+        /// The element `index` of this array, as a new Path that is never reused.
         public Path child(int index) {
             return new Path(this, null, index);
+        }
+
+        private Path slot(String name, int index) {
+            if (parent == null) {
+                return new Path(this, name, index);
+            }
+            Path p = next;
+            if (p == null) {
+                p = new Path(this, name, index);
+                next = p;
+                return p;
+            }
+            p.name = name;
+            p.index = index;
+            return p;
         }
 
         @Override
@@ -162,12 +188,13 @@ public final class JsonCodec {
 
     /// The path of member `name` or element `index` of `at`, or `at` itself when
     /// neither is given -- where a codec is when it starts reading an object or
-    /// an array.
+    /// an array. The result is valid until the next call with the same `at`;
+    /// see [Path].
     public static Path enter(Path at, String name, int index) {
         if (name != null) {
-            return at.child(name);
+            return at.slot(name, -1);
         }
-        return index >= 0 ? at.child(index) : at;
+        return index >= 0 ? at.slot(null, index) : at;
     }
 
     private static void segment(StringBuilder out, String name, int index) {

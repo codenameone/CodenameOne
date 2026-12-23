@@ -150,7 +150,10 @@ jobs:
             xcode_major: '26'
             xcode_pin: ''
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    # Above the sum of the step limits below (30 + 50, plus setup), so a hang
+    # ends at a step limit and the diagnostics and upload steps still run. At
+    # 60 the StoreKit 2 leg hit the job limit and GitHub kept no log at all.
+    timeout-minutes: 95
     env:
       CN1_XCODE_MAJOR: ${{ matrix.xcode_major }}
       CN1_XCODE_VERSION_PIN: ${{ matrix.xcode_pin }}
@@ -241,13 +244,29 @@ jobs:
         env:
           ARTIFACTS_DIR: ${{ github.workspace }}/artifacts/native-ios-purchase-tests
           CN1_IAP_STOREKIT: ${{ matrix.storekit }}
+          # Each xcodebuild test run is bounded inside the script and leaves
+          # samples and the simulator log behind when it overruns.
+          CN1_IAP_WARMUP_TIMEOUT_SEC: '600'
+          CN1_IAP_TEST_TIMEOUT_SEC: '900'
         run: |
           set -euo pipefail
           mkdir -p "${ARTIFACTS_DIR}"
           ./scripts/run-ios-purchase-tests.sh \
             "${{ steps.build_ios_app.outputs.workspace }}" \
             "${{ steps.build_ios_app.outputs.scheme }}"
-        timeout-minutes: 25
+        # This step compiles the translated app before it tests it, and that
+        # compile alone measured 11 to 20 minutes on hosted runners; the
+        # StoreKit 2 leg then launches the tests twice, each bounded by the
+        # script (10 and 15 minutes).
+        timeout-minutes: 50
+
+      - name: Capture hang diagnostics
+        # A step that hit its timeout counts as failed, so this runs then too.
+        if: failure()
+        timeout-minutes: 5
+        run: |
+          ./scripts/ios/purchase-tests/capture-hang-diagnostics.sh \
+            "${{ github.workspace }}/artifacts/native-ios-purchase-tests" step-failure
 
       - name: Upload native iOS purchase artifacts
         if: ${{ !cancelled() }}

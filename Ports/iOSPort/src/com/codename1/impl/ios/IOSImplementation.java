@@ -12139,9 +12139,20 @@ public class IOSImplementation extends CodenameOneImplementation {
         int[] c = new int[nativeInstance.getContactCount(withNumbers)];
         int clen = c.length;
         nativeInstance.getContactRefIds(c, withNumbers);
-        String[] r = new String[clen];
+        // The array was sized by an earlier call; contacts removed in between leave slots
+        // holding kABRecordInvalidID (-1), which name no contact.
+        int valid = 0;
         for(int iter = 0 ; iter < clen ; iter++) {
-            r[iter] = "" + c[iter];
+            if(c[iter] >= 0) {
+                valid++;
+            }
+        }
+        String[] r = new String[valid];
+        int out = 0;
+        for(int iter = 0 ; iter < clen ; iter++) {
+            if(c[iter] >= 0) {
+                r[out++] = "" + c[iter];
+            }
         }
         return r;
     }
@@ -17538,7 +17549,7 @@ public class IOSImplementation extends CodenameOneImplementation {
         int alg = signatureAlgorithmKind(algorithm);
         checkSignatureKeyFamily(alg, keyAlgorithm);
         int rc = alg >= 3
-                ? nativeInstance.ecVerify(alg, com.codename1.impl.EcP256Codec.pointFromSpki(publicKeyX509), data, signature)
+                ? nativeInstance.ecVerify(alg, com.codename1.impl.EcP256Codec.verificationPointFromSpki(publicKeyX509), data, signature)
                 : nativeInstance.verify(alg, publicKeyX509, data, signature);
         if (rc < 0) throw new RuntimeException("verify failed: code " + rc);
         return rc == 1;

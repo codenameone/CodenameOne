@@ -1,0 +1,141 @@
+name: AppKit
+slug: appkit
+category: native
+vendor: Apple
+license: Apple SDK license (proprietary)
+languages:
+- Swift
+- Objective-C
+website: https://developer.apple.com/documentation/appkit
+summary: Apple's framework for macOS user interfaces, providing windows, views, controls and event handling.
+blurb: Apple's native macOS UI. One Codename One codebase covers macOS, Windows, Linux, mobile and the web.
+cells:
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://developer.apple.com/documentation/appkit
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'No: no Windows desktop build, so nothing for Windows IoT Enterprise'
+    r: win
+    src: https://developer.apple.com/documentation/appkit
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://developer.apple.com/documentation/appkit
+    at: 2026-12-21
+  reach.ios:
+    v: 'No: AppKit is the macOS framework; iOS uses UIKit'
+    r: win
+    src: https://developer.apple.com/documentation/appkit
+    at: 2026-12-16
+  reach.android:
+    v: 'No: AppKit is macOS-only, with no Android target'
+    r: win
+    src: https://developer.apple.com/documentation/appkit
+    at: 2026-12-16
+  reach.web:
+    v: 'No: no browser target in the AppKit documentation'
+    r: win
+    src: https://developer.apple.com/documentation/appkit
+    at: 2026-12-16
+  reach.windows:
+    v: 'No: no Windows target'
+    r: win
+    src: https://developer.apple.com/documentation/appkit
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: AppKit is the UI framework for macOS apps'
+    r: par
+    src: https://developer.apple.com/macos/
+    at: 2026-12-16
+  reach.linux:
+    v: 'No: no Linux target'
+    r: win
+    src: https://developer.apple.com/documentation/appkit
+    at: 2026-12-16
+  reach.watch:
+    v: 'No: AppKit is macOS-only; watchOS uses SwiftUI and WatchKit'
+    r: win
+    src: https://developer.apple.com/documentation/appkit
+    at: 2026-12-16
+  reach.tv:
+    v: 'No: AppKit is macOS-only; tvOS uses UIKit'
+    r: win
+    src: https://developer.apple.com/documentation/appkit
+    at: 2026-12-16
+  reach.server:
+    v: 'No: no server target'
+    r: win
+    src: https://developer.apple.com/documentation/appkit
+    at: 2026-12-16
+  lang.primary:
+    v: Swift and Objective-C
+    r: par
+    src: https://developer.apple.com/documentation/appkit
+    at: 2026-12-16
+  lang.python:
+    v: 'No: Swift and Objective-C only'
+    r: win
+    src: https://developer.apple.com/documentation/appkit
+    at: 2026-12-16
+  ui.model:
+    v: 'Platform controls: AppKit views and controls are drawn by macOS, and the app declares them'
+    r: loss
+    src: https://developer.apple.com/documentation/appkit
+    at: 2026-12-16
+  ui.stability:
+    v: 'Yes: the controls belong to macOS, so a macOS update restyles the shipped UI'
+    r: win
+    src: https://developer.apple.com/documentation/appkit
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: AppKit apps are built with Xcode, which runs only on macOS'
+    r: win
+    src: https://developer.apple.com/documentation/appkit
+    at: 2026-12-16
+edge:
+- claim: 'One Java, Kotlin or Python codebase replaces a native codebase per platform: the same source builds for iOS, Android,
+    Windows, macOS, Linux and the web.'
+  src: ev:doc-intro
+- claim: Codename One builds for iOS, Android, the web, Windows, Linux, the server, watches and TV from the same
+    codebase; AppKit's own documentation lists no such target.
+  src: https://developer.apple.com/documentation/appkit
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index
+abstract: |-
+  AppKit is Apple's framework for macOS user interfaces, and macOS is the only place it runs. The comparison is one codebase for every platform against one codebase for the Mac, with a UI that a macOS update cannot restyle.
+
+  AppKit covers one target. Codename One is one Java, Kotlin or Python codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+story:
+  - title: One codebase against one per platform
+    body: |-
+      AppKit is macOS only. Apple's own phones, watches and TVs use different frameworks, and there is no Windows, Linux, Android, web or server target. A Mac app that grows a Windows version or a phone version grows a new codebase each time.
+
+      Codename One builds a native macOS .app, and from the same source Windows and Linux executables, the iOS and Android apps, the web app, and Apple Watch and Apple TV apps.
+  - title: A UI macOS cannot change under you
+    body: |-
+      AppKit's views and controls are drawn by macOS, so a macOS update can restyle an app that has already shipped. Codename One draws its UI with its own renderer, linked into the app. What you tested is what users keep.
+
+      The trade is plain: an AppKit app is a Mac app in every detail, and follows the Mac as it changes. A Codename One app looks like itself on every platform.
+  - title: The same behaviour everywhere, tested
+    body: |-
+      Screenshot suites run on every target in CI, so the Mac build, the Windows build and the phone builds are held to the same pixels. Java, Kotlin or Python replaces Swift and Objective-C, and Python apps run on the same targets.
+
+      AppKit apps are built with Xcode, which runs only on macOS. Codename One's hosted build compiles and signs the iOS app without a Mac, so the team can work on any desktop, and a project resolves one framework dependency from one repository.
+  - title: More than a desktop client
+    body: |-
+      A Mac toolkit gives you a Mac client. A product usually needs phones, a web front end and a server as well.
+
+      Codename One has them in one build. The server is the same Java, Kotlin or Python as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary, and its entity classes are the ones the apps use.
+
+      If you are building for the Mac only and the app should feel like the Mac in every detail, pick AppKit. If you need it anywhere else, pick Codename One: the same code builds for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server is written in the same language.

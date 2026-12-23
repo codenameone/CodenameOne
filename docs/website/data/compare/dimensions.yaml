@@ -1,0 +1,126 @@
+# The rows of the competitor grid. Each competitor file fills a subset of
+# these ids; scripts/compare/compare.py validate rejects any other id.
+# `cn1` is Codename One's own value. Its src is evidence in this repository
+# (ev:<id>, see evidence.yaml) or a page of codenameone.com.
+groups:
+  - id: reach
+    label: Where it runs
+  - id: lang
+    label: Languages
+  - id: ui
+    label: User interface
+  - id: perf
+    label: Size and speed
+  - id: build
+    label: Build and CI
+  - id: supply
+    label: Supply chain
+  - id: native
+    label: Platform access
+  - id: test
+    label: Testing
+  - id: dev
+    label: Development loop
+  - id: migrate
+    label: Bringing existing code
+  - id: backend
+    label: Server side
+  - id: biz
+    label: License and support
+
+# The rows a category's pages show, in place of every row. A server framework is
+# compared with Codename One's backend, not with its client targets.
+views:
+  mobile: [reach.ios, reach.android, reach.web, reach.windows, reach.macos, reach.linux, reach.server, reach.watch, reach.tv, reach.embedded, reach.embedded_windows, reach.browser_ext, lang.primary, lang.python, ui.model, ui.stability, perf.app_size, perf.startup, perf.memory, perf.runtime, build.ios_without_mac, build.cloud, build.ci_cost, test.screenshot, supply.deps, dev.reload, dev.ide, migrate.import, dev.ai]
+  native: [reach.ios, reach.android, reach.web, reach.windows, reach.macos, reach.linux, reach.watch, reach.tv, reach.server, reach.embedded, reach.embedded_windows, reach.browser_ext, lang.primary, lang.python, ui.model, ui.stability, perf.app_size, perf.startup, perf.memory, build.ios_without_mac, build.ci_cost, test.screenshot, supply.deps, dev.reload, dev.ide, migrate.import]
+  desktop: [reach.windows, reach.macos, reach.linux, reach.ios, reach.android, reach.web, reach.server, reach.watch, reach.tv, reach.embedded, reach.embedded_windows, reach.browser_ext, lang.primary, lang.python, ui.model, ui.stability, perf.app_size, perf.startup, perf.memory, perf.runtime, migrate.import, supply.deps, dev.reload, dev.ai]
+  web: [reach.web, reach.ios, reach.android, reach.windows, reach.macos, reach.linux, reach.server, reach.watch, reach.tv, reach.embedded, reach.embedded_windows, reach.browser_ext, lang.primary, lang.python, ui.model, perf.web_transfer, perf.web_tti, perf.web_heap, perf.web_server, perf.web_app, perf.runtime, build.ios_without_mac, supply.deps, dev.reload, dev.ai]
+  embedded: [reach.embedded, reach.linux, reach.windows, reach.macos, reach.ios, reach.android, reach.web, reach.server, reach.watch, reach.tv, reach.embedded_windows, reach.browser_ext, lang.primary, lang.python, ui.model, ui.stability, perf.startup, perf.memory, perf.app_size, perf.runtime, supply.deps, dev.reload, dev.ai]
+  jvm-native: [reach.ios, reach.android, reach.web, reach.windows, reach.macos, reach.linux, reach.watch, reach.tv, reach.embedded, reach.server, lang.primary, lang.python, ui.model, ui.stability, perf.app_size, perf.startup, perf.memory, perf.compute, perf.runtime, perf.gc, build.ios_without_mac, build.time, backend.startup, backend.rss, backend.throughput, backend.image, supply.deps, dev.reload, dev.ai]
+  lowcode: [reach.ios, reach.android, reach.web, reach.windows, reach.macos, reach.linux, reach.watch, reach.tv, reach.embedded, reach.embedded_windows, reach.server, reach.browser_ext, lang.primary, lang.python, dev.source, ui.model, perf.runtime, build.ios_without_mac, build.cloud, dev.ide, dev.ai, supply.deps]
+  python: [reach.ios, reach.android, reach.web, reach.windows, reach.macos, reach.linux, reach.server, reach.watch, reach.tv, reach.embedded, reach.embedded_windows, reach.browser_ext, lang.primary, lang.python, ui.model, ui.stability, perf.startup, perf.memory, perf.compute, perf.runtime, build.ios_without_mac, supply.deps, dev.reload, dev.ai]
+  game: [reach.windows, reach.macos, reach.linux, reach.ios, reach.android, reach.web, reach.watch, reach.tv, reach.console, reach.embedded, reach.embedded_windows, reach.server, reach.browser_ext, lang.primary, lang.python, ui.model, perf.app_size, perf.startup, perf.memory, perf.frame_tail, perf.gc, migrate.import, build.ios_without_mac, dev.reload, dev.ai]
+  backend: [lang.primary, lang.python, perf.gc, backend.dev_loop, backend.protocols, backend.included, backend.shared_code, backend.hosting, backend.data_model, backend.auth, backend.realtime, backend.cn1_client, backend.startup, backend.rss, backend.throughput, backend.image, supply.deps, dev.ai]
+
+dimensions:
+  - {id: reach.ios, group: reach, label: iOS and iPadOS, cn1: {v: "Yes", src: "ev:doc-ios"}}
+  - {id: reach.android, group: reach, label: Android, cn1: {v: "Yes: runs on the OS's own ART runtime", src: "ev:flutter-gallery-2026-10"}}
+  - {id: reach.web, group: reach, label: Web browser, cn1: {v: "Yes: compiled to JavaScript", src: "ev:doc-javascript"}}
+  - {id: reach.windows, group: reach, label: Windows desktop, cn1: {v: "Yes: native executable", src: "ev:doc-windows"}}
+  - {id: reach.macos, group: reach, label: macOS desktop, cn1: {v: "Yes: native .app", src: "ev:desktop-compat-macos-size"}}
+  - {id: reach.linux, group: reach, label: Linux desktop, cn1: {v: "Yes: native executable", src: "ev:doc-linux"}}
+  - {id: reach.watch, group: reach, label: "Watches (watchOS, Wear OS)", cn1: {v: "Apple Watch and Wear OS", src: "ev:doc-wearables"}}
+  - {id: reach.tv, group: reach, label: "TV (tvOS, Android TV)", cn1: {v: "Apple TV and Android TV", src: "ev:doc-tv"}}
+  - {id: reach.embedded, group: reach, label: Embedded Linux without a desktop, cn1: {v: "Yes: framebuffer, no GPU required, in about one twenty-second of a Chromium kiosk's memory (same arm64 container, 2 pinned cores, no GPU)", src: "ev:embedded-gauge-2026"}}
+  - {id: reach.embedded_windows, group: reach, label: "Embedded Windows (IoT Enterprise kiosks, panel PCs)", cn1: {v: "Yes: the native Windows executable as a kiosk shell on Windows 10/11 IoT Enterprise, x64 and arm64", src: "ev:doc-embedded-windows"}}
+  - {id: reach.browser_ext, group: reach, label: Browser extensions, cn1: {v: "Yes: builds a browser extension from the same code", src: "ev:doc-browser-extensions"}}
+  - {id: reach.console, group: reach, label: Game consoles, cn1: {v: "No console targets", src: "ev:doc-intro"}}
+  - {id: reach.server, group: reach, label: Server in the same language and runtime, cn1: {v: "Yes: the same language, compiled to a native server binary", src: "ev:doc-backend"}}
+  - {id: reach.count, group: reach, label: Targets from one codebase, cn1: {v: "13 client targets: iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV, embedded Linux, embedded Windows, browser extensions; plus a server in the same language", src: "ev:doc-intro"}}
+
+  - {id: lang.primary, group: lang, label: Application language, cn1: {v: "Java; Kotlin supported", src: "ev:cap-index"}}
+  - {id: lang.python, group: lang, label: Python applications, cn1: {v: "Yes: Python apps on the same targets", src: "ev:doc-python"}, by_category: {backend: {v: "Yes: a Flask or FastAPI application builds into the same native server executable", src: "ev:doc-python-backend"}}}
+  - {id: lang.static_typing, group: lang, label: Static typing checked at build time, cn1: {v: "Yes (Java, Kotlin)", src: "ev:cap-index"}}
+
+  - {id: ui.model, group: ui, label: How the UI is drawn, cn1: {v: "Own renderer, statically linked into the app", src: "ev:doc-ios"}, by_category: {web: {v: "Web pages: HTML rendered on the server by compiled templates, updated in place by htmx fragments. A whole app: the JavaScript port runs the Java app and its own renderer in the browser, on a canvas", src: "ev:doc-backend-views"}}}
+  - {id: ui.stability, group: ui, label: OS update can restyle the shipped UI, cn1: {v: "No: the UI ships inside the app, so an OS update cannot restyle it", src: "ev:doc-ios"}}
+  - {id: ui.native_embed, group: ui, label: "Embeds native views (maps, web, video)", cn1: {v: "Yes: native maps, browser and video as peer components", src: "ev:cap-index"}}
+  - {id: ui.styling, group: ui, label: Styling, cn1: {v: "CSS, compiled at build time", src: "ev:doc-css"}}
+  - {id: ui.components, group: ui, label: Built-in component breadth, cn1: {v: "Over 3,000 public API entries in over 100 areas", src: "ev:cap-index"}}
+
+  - {id: perf.app_size, group: perf, label: Release app size, cn1: {v: "Android executable 4.7 MB, against Flutter's 20.6 MB for the same app", src: "ev:flutter-gallery-blog-2026-10"}, by_category: {game: {v: "8.6 MB unpacked for a 2D game benchmark (bouncing rectangles, native Linux build)", src: "ev:game-bench-2026-12"}, embedded: {v: "15 MB of files mapped (15 files) for an animated gauge on embedded Linux (arm64 container, 2 pinned cores, no GPU)", src: "ev:embedded-gauge-2026"}, jvm-native: {v: "Linux native build of the swing-gallery sample: 19.6 MB installed, 7.2 MB zipped", src: "ev:desktop-compat-linux-size"}, mobile: {v: "Android APK 2.0 MB, 4.3 MB installed (API 34 emulator); iOS device app 12.0 MB, 4.6 MB zipped; same list app in every stack", src: "ev:mobile-bench-android-2026-12"}, native: {v: "Android APK 2.0 MB (API 34 emulator); iOS device app 12.0 MB; same list app as the native arms", src: "ev:mobile-bench-android-2026-12"}, desktop: {v: "7.9 MB unpacked, 2.8 MB gzipped, for the same list app built in nine desktop stacks (Linux)", src: "ev:desktop-bench-2026-12"}}}
+  - {id: perf.startup, group: perf, label: Cold start, cn1: {v: "Android cold start 395 ms, against Flutter's 1,247 ms for the same app", src: "ev:flutter-gallery-blog-2026-10"}, by_category: {game: {v: "111 ms cold start for a 2D game benchmark (native Linux build, software GL)", src: "ev:game-bench-2026-12"}, python: {v: "6.1 ms startup wall time for a Python program compiled to a native executable, against CPython 3.14's 18.1 ms", src: "ev:python-awfy-2026"}, embedded: {v: "46 ms cold, 53 ms warm to first frame of an animated gauge on embedded Linux (arm64 container, 2 pinned cores, no GPU)", src: "ev:embedded-gauge-2026"}, jvm-native: {v: "116 ms cold start for the javafx-gallery sample, native build on Linux", src: "ev:desktop-compat-linux-startup-cold"}, mobile: {v: "Android cold start 296 ms (API 34 emulator); 732 ms to first frame on an iPhone 17 Pro simulator; same list app", src: "ev:mobile-bench-android-2026-12"}, native: {v: "732 ms to first frame on an iPhone 17 Pro simulator; Android cold start 296 ms (API 34 emulator); same list app", src: "ev:ios-bench-2026-12"}, desktop: {v: "189 ms cold, 92 ms warm, from process start to first frame of the same list app on a quiet Linux host", src: "ev:desktop-bench-quiet-2026-12"}}}
+  - {id: perf.memory, group: perf, label: Idle memory, cn1: {v: "Android 46 MB at rest, against Flutter's 79 MB for the same app", src: "ev:flutter-gallery-blog-2026-10"}, by_category: {game: {v: "61 to 72 MB PSS mid-run with 1,000 to 20,000 moving entities, 2D game benchmark (native Linux build)", src: "ev:game-bench-2026-12"}, python: {v: "4.5 MB peak footprint at startup, against CPython 3.14's 6.6 MB", src: "ev:python-awfy-2026"}, embedded: {v: "18 MB PSS, 17 MB private, drawing an animated gauge at 57 frames per second on embedded Linux (arm64 container, 2 pinned cores, no GPU)", src: "ev:embedded-gauge-2026"}, jvm-native: {v: "55.6 MB ten seconds after first frame, Address book sample, native build on Linux", src: "ev:desktop-compat-linux-memory-idle"}, mobile: {v: "Android 27.2 MB PSS idle, 35.2 MB after 50 filters (API 34 emulator); iOS 46 MB footprint idle (iPhone 17 Pro simulator); same list app", src: "ev:mobile-bench-android-2026-12"}, native: {v: "Android 27.2 MB PSS idle, 35.2 MB after 50 filters (API 34 emulator); iOS 46 MB idle, 82 MB after 50 filters (iPhone 17 Pro simulator)", src: "ev:mobile-bench-android-2026-12"}, desktop: {v: "40.4 MB PSS idle and 54.3 MB after 50 filters, in one process, for the same list app (Linux)", src: "ev:desktop-bench-2026-12"}}}
+  - {id: perf.web_transfer, group: perf, label: Page weight (same list app), cn1: {v: "HTML views + htmx: 22 KB brotli in 3 requests, with all 1,000 rows in the first response", src: "ev:web-bench-html-views-2026-12"}}
+  - {id: perf.web_tti, group: perf, label: Time to interactive (same list app), cn1: {v: "HTML views + htmx: 192 ms on Slow 4G with 4x CPU throttling, 9 ms unthrottled (headless Chrome)", src: "ev:web-bench-html-views-2026-12"}}
+  - {id: perf.web_heap, group: perf, label: Browser JavaScript heap, cn1: {v: "HTML views + htmx: 1.4 MB after load, 1.5 MB after 50 filters", src: "ev:web-bench-html-views-2026-12"}}
+  - {id: perf.web_server, group: perf, label: Server behind the page, cn1: {v: "Native binary, 13.9 MB on disk, 8.6 MB RSS idle; a filter fragment takes 0.34 ms of server time (p50), and every filter is a server round trip", src: "ev:web-bench-html-views-2026-12"}}
+  - {id: perf.web_app, group: perf, label: Whole app in the browser (same list app), cn1: {v: "JavaScript port: 1.2 MB brotli in 13 requests, interactive in 7.6 s on Slow 4G with 4x CPU; the VM and UI toolkit are a fixed cost, and the same Java ships to iOS, Android and desktop", src: "ev:web-bench-js-port-2026-12"}}
+  - {id: perf.compute, group: perf, label: CPU-bound throughput, cn1: {v: "ParparVM geomean 1.00x of warmed HotSpot", src: "ev:parparvm-hotspot-2026-07"}, by_category: {python: {v: "Are We Fast Yet suite: geometric mean run time 0.09 of CPython 3.14's (PyPy 0.13; lower is faster)", src: "ev:python-awfy-2026"}}}
+  - {id: perf.frame_tail, group: perf, label: Slowest simulation step in a minute, cn1: {v: "8.9 ms at 5,000 entities, 26.3 ms at 20,000 (9 to 111 ms between rounds), 2D game benchmark (native Linux build)", src: "ev:game-bench-2026-12"}}
+  - {id: perf.runtime, group: perf, label: What ships inside the app, cn1: {v: "No VM in the app: bytecode compiled to C on iOS, desktop, web and server; Android runs it on the OS's own ART", src: "ev:casts-parparvm"}, by_category: {web: {v: "HTML views: no framework runtime in the browser beyond the 16 KB htmx script. JavaScript port: the VM and UI toolkit compiled to JavaScript, about 1.2 MB brotli whatever the app size", src: "ev:web-bench-js-port-2026-12"}}}
+  - {id: perf.gc, group: perf, label: Memory management, cn1: {v: "Concurrent garbage collector", src: "ev:casts-parparvm"}, by_category: {backend: {v: "Concurrent garbage collector; latency-critical loops run on real-time threads the collector never stops, on the backend too", src: "ev:doc-realtime"}}}
+
+  - {id: build.ios_without_mac, group: build, label: iOS build without a Mac, cn1: {v: "Yes: cloud build", src: "ev:doc-intro"}}
+  - {id: build.cloud, group: build, label: Hosted build service, cn1: {v: "Yes: BuildCloud, with its own MCP server", src: "ev:doc-buildcloud-mcp"}}
+  - {id: build.ci_cost, group: build, label: CI runner a full build needs, cn1: {v: "Linux runner for every target; iOS signing through the cloud build", src: "ev:doc-intro"}}
+  - {id: build.time, group: build, label: Build time, cn1: {v: "Cold build plus full test suite in 97 s, against 961 s for the Rust equivalent", src: "ev:rust-wordcraft-2026-10"}}
+  - {id: build.tool, group: build, label: Build tool, cn1: {v: "Maven or Gradle", src: "ev:doc-gradle"}}
+
+  - {id: supply.deps, group: supply, label: Third-party packages in a new project, cn1: {v: "One framework dependency: runtime, UI and ports come from one repository", src: "ev:cap-index"}, by_category: {backend: {v: "None: the backend runtime has no third-party runtime dependency (SQLite's JDBC driver is optional, for the JVM run)", src: "ev:supply-chain-2026-12"}}}
+  - {id: supply.registry, group: supply, label: Package registry exposure, cn1: {v: "Maven repository run by Codename One", src: "ev:cap-index"}}
+  - {id: supply.reproducible, group: supply, label: One vendor owns the runtime and UI, cn1: {v: "Yes", src: "ev:cap-index"}}
+
+  - {id: native.interop, group: native, label: Calling platform APIs, cn1: {v: "Native interfaces: a Java interface implemented in Swift, Objective-C, Kotlin, C# or JavaScript", src: "ev:cap-index"}}
+  - {id: native.api_breadth, group: native, label: Device APIs in the core, cn1: {v: "Camera, push, payments, biometrics, Bluetooth, NFC, AR, health, maps and more in the core", src: "ev:cap-index"}}
+
+  - {id: test.unit, group: test, label: Unit tests without a device, cn1: {v: "JUnit, headless, no device", src: "ev:doc-testing"}}
+  - {id: test.screenshot, group: test, label: Screenshot tests in CI, cn1: {v: "Yes: screenshot suites on every target in CI", src: "ev:ci-screenshots"}}
+
+  - {id: dev.reload, group: dev, label: Live reload, cn1: {v: "CSS reload and code hot reload in the simulator", src: "ev:doc-gradle"}}
+  - {id: dev.simulator, group: dev, label: Desktop simulator of every target, cn1: {v: "Yes: device skins for phones, tablets, watches and TV", src: "ev:cap-index"}}
+  - {id: dev.ide, group: dev, label: IDE support, cn1: {v: "IntelliJ IDEA, VS Code, Eclipse, NetBeans", src: "ev:cap-index"}}
+  - {id: dev.ai, group: dev, label: "AI agent tooling (MCP, skills)", cn1: {v: "MCP servers for the app, the backend and BuildCloud; an agent skill in every project", src: "ev:doc-buildcloud-mcp"}}
+  - {id: dev.source, group: dev, label: Where the app's source lives, cn1: {v: "Java or Kotlin source in your own repository, built with Maven or Gradle locally or on BuildCloud", src: "ev:doc-intro"}}
+
+  - {id: migrate.import, group: migrate, label: Imports existing projects, cn1: {v: "Imports Android, Swing, JavaFX, Unity and Kotlin Multiplatform projects", src: "ev:doc-android-interop"}, by_category: {game: {v: "Imports a Unity 2D project with cn1:import-unity-project; C# scripts, scenes and prefabs are compiled to Java classes at build time", src: "ev:doc-unity-interop"}, desktop: {v: "Imports a Swing or JavaFX project with cn1:import-desktop-project; the same source then builds for iOS, Android, web and desktop", src: "ev:doc-desktop-interop"}}}
+
+  - {id: backend.model, group: backend, label: Programming model, cn1: {v: "Annotated controllers, ORM, DI, compiled to a native binary", src: "ev:doc-backend"}}
+  - {id: backend.dev_loop, group: backend, label: Development loop, cn1: {v: "Run and debug the server on the JVM with any Java debugger, then build the same code into a native binary", src: "ev:doc-backend"}}
+  - {id: backend.protocols, group: backend, label: Protocols and concurrency, cn1: {v: "HTTP/1.1, HTTP/2 and TLS built in; every connection runs on its own virtual thread", src: "ev:doc-backend"}}
+  - {id: backend.included, group: backend, label: Included in the framework, cn1: {v: "Web controllers, ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability, all from one dependency", src: "ev:doc-backend"}}
+  - {id: backend.startup, group: backend, label: Server cold start, cn1: {v: "8 ms to first response (the harness polling floor)", src: "ev:orders-grid-2026-12"}}
+  - {id: backend.rss, group: backend, label: Server memory, cn1: {v: "34 MB idle under this load harness (1,000 orders prefilled); 2.7% CPU and 27 MB PSS at a steady 200 req/s", src: "ev:orders-grid-2026-12"}}
+  - {id: backend.throughput, group: backend, label: Requests per second, cn1: {v: "GET of a 2.4 KB order 252,772 req/s, validated POST 94,094, list of 100 9,939, at 8 connections on two cores", src: "ev:orders-grid-2026-12"}}
+  - {id: backend.image, group: backend, label: Deployable size, cn1: {v: "12.5 MB static binary, runtime included", src: "ev:orders-grid-2026-12"}}
+  - {id: backend.shared_code, group: backend, label: Full stack in one language, cn1: {v: "Yes: the same entity and ORM classes run in the app and on the server", src: "ev:doc-backend"}}
+  - {id: backend.hosting, group: backend, label: Who runs the server, cn1: {v: "You do: a native binary on any Linux host or container, or on the JVM", src: "ev:doc-backend"}}
+  - {id: backend.data_model, group: backend, label: Data model, cn1: {v: "Relational: ORM entities with migrations and transactions, declared in Java", src: "ev:doc-backend"}}
+  - {id: backend.auth, group: backend, label: Sign-in and access rules, cn1: {v: "A security filter chain with passwords, JWT, API keys, OAuth and SAML sign-in, written as code in the server", src: "ev:doc-backend-security"}}
+  - {id: backend.realtime, group: backend, label: Live updates, cn1: {v: "WebSockets and server-sent events from the server's own controllers", src: "ev:doc-backend"}}
+  - {id: backend.cn1_client, group: backend, label: Use it from a Codename One app, cn1: {v: "Built in: pure-Java clients for Firebase (Firestore, Storage, Auth, Remote Config, Analytics, FCM push) and Supabase (database, Auth, Storage, Realtime) in the core framework", src: "ev:doc-cloud-clients"}}
+
+  - {id: biz.license, group: biz, label: License, cn1: {v: "GPL v2 with Classpath Exception; free for commercial apps", src: "ev:license"}}
+  - {id: biz.cost, group: biz, label: Cost to ship, cn1: {v: "Free, including native desktop builds; the hosted build cloud, which other frameworks do not offer, has a free tier and per-developer paid plans", src: "https://www.codenameone.com/pricing.html", at: 2026-12-16}}
+  - {id: biz.support, group: biz, label: Commercial support, cn1: {v: "Paid plans include support", src: "https://www.codenameone.com/pricing.html", at: 2026-12-16}}
+  - {id: biz.traction, group: biz, label: Adoption, cn1: {v: "Open source on GitHub since 2012", src: "https://github.com/codenameone/CodenameOne", at: 2026-12-16}}

@@ -204,16 +204,26 @@ For lazy network images use `URLImage.createToStorage(..., URLImage.RESIZE_SCALE
 
 ### Orientation-aware media display
 
+Change the layout, not the component's height: a `setHeight` call is overwritten by the next layout pass. Keep the video in CENTER, which stretches it over whatever the other slots leave, and add or remove the details panel around it. The video itself is never removed, so a playing `MediaPlayer` is not deinitialized (which would pause it) on rotation.
+
 ```java
-form.addOrientationListener(evt -> {
-    if (Display.getInstance().isPortrait()) {
-        videoComponent.setHeight(Display.getInstance().convertToPixels(60f));
+form.setLayout(new BorderLayout());
+form.add(BorderLayout.CENTER, videoComponent);
+Runnable place = () -> {
+    if (CN.isPortrait()) {
+        if (details.getParent() == null) {
+            form.add(BorderLayout.SOUTH, details);   // portrait: video above the details
+        }
     } else {
-        videoComponent.setHeight(Display.getInstance().getDisplayHeight());   // landscape: full screen
+        form.removeComponent(details);               // landscape: video fills the screen
     }
     form.revalidate();
-});
+};
+place.run();
+form.addOrientationListener(evt -> place.run());
 ```
+
+The example assumes no layout animation is running when the device rotates; with one in flight, run `place` from `form.getAnimationManager().flushAnimation(place)` so the add and remove are not interleaved with queued changes.
 
 ## Testing on multiple skins
 

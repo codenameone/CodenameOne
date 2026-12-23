@@ -22,6 +22,16 @@
  */
 
 #import "CN1WatchConnectivity.h"
+#if !TARGET_OS_WATCH
+// CN1_YIELD_THREAD_IF_ATTACHED around enqueueComplicationUserInfo's durability wait (phone only),
+// and CN1_PARKED around the inbox file calls.
+#include "cn1_globals.h"
+#endif
+#ifndef CN1_PARKED
+// A watch slice built without the VM's runtime header: the inbox helpers, shared with the
+// phone where they park, run their file calls unparked, as they did before.
+#define CN1_PARKED(...) do { __VA_ARGS__; } while (0)
+#endif
 
 #if defined(CN1_USE_WATCHCONNECTIVITY) && !TARGET_OS_TV && !TARGET_OS_MACCATALYST
 
@@ -101,7 +111,7 @@ static void cn1WearableObserveSequence(int64_t seen) {
         return;
     }
     NSLock *lock = cn1WearableClockLock();
-    [lock lock];
+    [lock lock]; // cn1-blocking: wearable clock/inbox NSLock guards the clock floor and inbox sets; holders touch NSUserDefaults/sets only, never wait
     int64_t floorValue = cn1WearableClockFloor();
     if (seen > cn1WearableLast) {
         cn1WearableLast = seen;
@@ -150,8 +160,8 @@ static NSString *cn1WearableInboxDir(void) {
                                                         NSUserDomainMask, YES);
     NSString *base = dirs.count > 0 ? dirs[0] : NSTemporaryDirectory();
     NSString *dir = [base stringByAppendingPathComponent:@"cn1-wearable-inbox"];
-    [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES
-                                               attributes:nil error:NULL];
+    CN1_PARKED([[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES
+                                                          attributes:nil error:NULL]);
     return dir;
 }
 
@@ -224,7 +234,7 @@ static NSString *cn1WearableStashInbox(NSString *path, NSData *wrapped) {
     // No durable copy. The token is issued anyway and the payload held in memory, so the delivery
     // stays tracked and the write can be retried; see cn1WearableUnstashed.
     NSLock *lock = cn1WearableInFlightLock();
-    [lock lock];
+    [lock lock]; // cn1-blocking: wearable clock/inbox NSLock guards the clock floor and inbox sets; holders touch NSUserDefaults/sets only, never wait
     NSMutableDictionary *pending = cn1WearableUnstashed();
     if (pending.count >= kCn1WearableMaxUnstashed) {
         NSString *oldest = pending.allKeys.firstObject;
@@ -244,11 +254,11 @@ static NSString *cn1WearableStashInbox(NSString *path, NSData *wrapped) {
 /// redelivered. The entry is already in flight, so the drain's own pass skips the file it finds.
 static void cn1WearableRetryUnstashed(void) {
     NSLock *lock = cn1WearableInFlightLock();
-    [lock lock];
+    [lock lock]; // cn1-blocking: wearable clock/inbox NSLock guards the clock floor and inbox sets; holders touch NSUserDefaults/sets only, never wait
     NSArray *tokens = cn1WearableUnstashed().allKeys;
     [lock unlock];
     for (NSString *name in tokens) {
-        [lock lock];
+        [lock lock]; // cn1-blocking: wearable clock/inbox NSLock guards the clock floor and inbox sets; holders touch NSUserDefaults/sets only, never wait
         NSDictionary *entry = cn1WearableUnstashed()[name];
         [lock unlock];
         if (entry == nil) {
@@ -259,7 +269,9 @@ static void cn1WearableRetryUnstashed(void) {
             continue;
         }
         NSString *full = [cn1WearableInboxDir() stringByAppendingPathComponent:name];
-        if (![blob writeToFile:full atomically:YES]) {
+        BOOL wrote = NO;
+        CN1_PARKED(wrote = [blob writeToFile:full atomically:YES]);
+        if (!wrote) {
             continue;
         }
         // Re-checked AFTER the write, under the lock, because the EDT can confirm this very token
@@ -270,14 +282,14 @@ static void cn1WearableRetryUnstashed(void) {
         //
         // The window cannot be closed by ordering alone, so it is detected instead: if the entry
         // is gone, the confirmation won and the file this pass just created is removed.
-        [lock lock];
+        [lock lock]; // cn1-blocking: wearable clock/inbox NSLock guards the clock floor and inbox sets; holders touch NSUserDefaults/sets only, never wait
         BOOL stillPending = cn1WearableUnstashed()[name] != nil;
         if (stillPending) {
             [cn1WearableUnstashed() removeObjectForKey:name];
         }
         [lock unlock];
         if (!stillPending) {
-            [[NSFileManager defaultManager] removeItemAtPath:full error:NULL];
+            CN1_PARKED([[NSFileManager defaultManager] removeItemAtPath:full error:NULL]);
         }
     }
 }
@@ -317,7 +329,7 @@ static BOOL cn1WearableMarkInFlight(NSString *name) {
         return NO;
     }
     NSLock *lock = cn1WearableInFlightLock();
-    [lock lock];
+    [lock lock]; // cn1-blocking: wearable clock/inbox NSLock guards the clock floor and inbox sets; holders touch NSUserDefaults/sets only, never wait
     NSMutableSet *inFlight = cn1WearableInFlight();
     BOOL fresh = ![inFlight containsObject:name];
     if (fresh) {
@@ -358,7 +370,7 @@ static void cn1WearableNoteConsumed(NSString *name) {
         return;
     }
     NSLock *lock = cn1WearableConsumedLock();
-    [lock lock];
+    [lock lock]; // cn1-blocking: wearable clock/inbox NSLock guards the clock floor and inbox sets; holders touch NSUserDefaults/sets only, never wait
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
     NSMutableArray *consumed = [[d arrayForKey:kCN1ConsumedInboxKey] mutableCopy];
     if (consumed == nil) {
@@ -380,7 +392,7 @@ static void cn1WearableNoteConsumed(NSString *name) {
 /// Whether this entry was already consumed by some earlier run.
 static BOOL cn1WearableWasConsumed(NSString *name) {
     NSLock *lock = cn1WearableConsumedLock();
-    [lock lock];
+    [lock lock]; // cn1-blocking: wearable clock/inbox NSLock guards the clock floor and inbox sets; holders touch NSUserDefaults/sets only, never wait
     NSArray *consumed = [[NSUserDefaults standardUserDefaults] arrayForKey:kCN1ConsumedInboxKey];
     BOOL was = consumed != nil && [consumed containsObject:name];
     [lock unlock];
@@ -390,7 +402,7 @@ static BOOL cn1WearableWasConsumed(NSString *name) {
 /// Forgets the consumed record once the file it protects is gone.
 static void cn1WearableForgetConsumed(NSString *name) {
     NSLock *lock = cn1WearableConsumedLock();
-    [lock lock];
+    [lock lock]; // cn1-blocking: wearable clock/inbox NSLock guards the clock floor and inbox sets; holders touch NSUserDefaults/sets only, never wait
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
     NSArray *consumed = [d arrayForKey:kCN1ConsumedInboxKey];
     if (consumed != nil && [consumed containsObject:name]) {
@@ -407,7 +419,7 @@ static void cn1WearableClearInFlight(NSString *name) {
         return;
     }
     NSLock *lock = cn1WearableInFlightLock();
-    [lock lock];
+    [lock lock]; // cn1-blocking: wearable clock/inbox NSLock guards the clock floor and inbox sets; holders touch NSUserDefaults/sets only, never wait
     [cn1WearableInFlight() removeObject:name];
     [lock unlock];
 }
@@ -421,15 +433,17 @@ static void cn1WearableDrainInbox(void) {
     // allows it. Those entries are already in flight, so the pass below leaves them alone.
     cn1WearableRetryUnstashed();
     NSString *dir = cn1WearableInboxDir();
-    NSArray<NSString *> *names = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir
-                                                                                     error:NULL];
+    // Each file call below is parked by itself, never the loop: between them the drain hands
+    // entries to the runtime (cn1_wearable_deliverDataChangedTracked), which is Java.
+    NSArray<NSString *> *names = nil;
+    CN1_PARKED(names = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:NULL]);
     for (NSString *name in names) {
         NSString *full = [dir stringByAppendingPathComponent:name];
         if ([name hasSuffix:@".done"]) {
             // Legacy marker: entries are now retired by cn1_wearable_confirmInbox once the EDT has
             // consumed them, so nothing writes these any more. An app updated across that change
             // can still find one parked here, and it was already delivered.
-            [[NSFileManager defaultManager] removeItemAtPath:full error:NULL];
+            CN1_PARKED([[NSFileManager defaultManager] removeItemAtPath:full error:NULL]);
             continue;
         }
         if (cn1WearableWasConsumed(name)) {
@@ -437,8 +451,11 @@ static void cn1WearableDrainInbox(void) {
             // survive a restart, so without this durable record the file looked new again and the
             // one-shot transfer was delivered a second time. Retry the delete instead; the record
             // goes with it.
-            if ([[NSFileManager defaultManager] removeItemAtPath:full error:NULL]
-                    || ![[NSFileManager defaultManager] fileExistsAtPath:full]) {
+            BOOL removed = NO;
+            BOOL gone = NO;
+            CN1_PARKED(removed = [[NSFileManager defaultManager] removeItemAtPath:full error:NULL];
+                       gone = removed || ![[NSFileManager defaultManager] fileExistsAtPath:full]);
+            if (gone) {
                 cn1WearableForgetConsumed(name);
                 cn1WearableClearInFlight(name);
             }
@@ -449,7 +466,8 @@ static void cn1WearableDrainInbox(void) {
             // Replaying it now would deliver one one-shot transfer twice.
             continue;
         }
-        NSData *blob = [NSData dataWithContentsOfFile:full];
+        NSData *blob = nil;
+        CN1_PARKED(blob = [NSData dataWithContentsOfFile:full]);
         if (blob != nil) {
             NSSet *classes = [NSSet setWithObjects:[NSDictionary class], [NSString class],
                                                     [NSData class], nil];
@@ -470,7 +488,7 @@ static void cn1WearableDrainInbox(void) {
         }
         // Unreadable or malformed: nothing to deliver and replaying it forever helps nobody.
         cn1WearableClearInFlight(name);
-        [[NSFileManager defaultManager] removeItemAtPath:full error:NULL];
+        CN1_PARKED([[NSFileManager defaultManager] removeItemAtPath:full error:NULL]);
     }
 }
 
@@ -511,7 +529,7 @@ void cn1_wearable_forgetReceived(const char *path) {
         return;
     }
     NSString *p = path == NULL ? nil : [NSString stringWithUTF8String:path];
-    @synchronized (shared) {
+    @synchronized (shared) { // cn1-blocking: instance monitor guards _lastReceived; holder drops markers only, never waits
         if (p == nil || p.length == 0) {
             // The rescan request: more was discarded than could be named, so every received marker
             // goes and the replay below re-offers the whole held context.
@@ -543,11 +561,11 @@ void cn1_wearable_confirmInbox(const char *inboxToken) {
     }
     NSString *full = [cn1WearableInboxDir() stringByAppendingPathComponent:name];
     NSFileManager *files = [NSFileManager defaultManager];
-    [files removeItemAtPath:full error:NULL];
+    CN1_PARKED([files removeItemAtPath:full error:NULL]);
     // An entry whose durable write never succeeded is held in memory under this same token; the
     // app has it now, so it stops being retried.
     NSLock *unstashedLock = cn1WearableInFlightLock();
-    [unstashedLock lock];
+    [unstashedLock lock]; // cn1-blocking: unstashedLock guards the unstashed inbox map; holders remove an entry, never wait
     [cn1WearableUnstashed() removeObjectForKey:name];
     [unstashedLock unlock];
     // The claim is released only once the file is actually GONE. A delete can be refused -- data
@@ -557,7 +575,9 @@ void cn1_wearable_confirmInbox(const char *inboxToken) {
     //
     // Keeping the claim is the safe direction: the marker is what says "already handed over", and
     // the next confirm for this token retries the delete.
-    if (![files fileExistsAtPath:full]) {
+    BOOL survived = YES;
+    CN1_PARKED(survived = [files fileExistsAtPath:full]);
+    if (!survived) {
         cn1WearableClearInFlight(name);
         cn1WearableForgetConsumed(name);
     } else {
@@ -589,7 +609,7 @@ static NSLock *cn1WearableContextLock(void) {
 
 static int64_t cn1WearableNextSequence(void) {
     NSLock *lock = cn1WearableClockLock();
-    [lock lock];
+    [lock lock]; // cn1-blocking: wearable clock/inbox NSLock guards the clock floor and inbox sets; holders touch NSUserDefaults/sets only, never wait
     int64_t now = (int64_t) ([[NSDate date] timeIntervalSince1970] * 1000.0);
     int64_t floorValue = cn1WearableClockFloor();
     if (floorValue > cn1WearableLast) {
@@ -927,6 +947,11 @@ static NSData *cn1WearableWrapFile(NSString *name, NSData *contents) {
     /// kinds, and one of those completing would clear an unrelated newer transfer that is still
     /// in flight -- after which the next publish displaces it before the watch ever sees it.
     WCSessionUserInfoTransfer *_complicationInFlightTransfer;
+    /// YES once the restore of the queue parked on disk has merged (or found nothing). No
+    /// payload is sent before then: activation can complete ahead of the restore block, and a
+    /// kind sent and retired in that window would come back from disk as an OLDER entry and be
+    /// sent again, spending a transfer on stale content. The restore kicks the queue when done.
+    BOOL _complicationsRestored;
     /// Transfers whose completion arrived before the sending thread could record them.
     ///
     /// transferCurrentComplicationUserInfo: can complete on the delegate queue before it has even
@@ -1003,33 +1028,77 @@ static NSData *cn1WearableWrapFile(NSString *name, NSData *contents) {
 }
 
 #if !TARGET_OS_WATCH
-/// Writes the waiting queue to disk. Called with the monitor held.
+/// Serial queue for the pending-complication file. The write used to run inside the
+/// instance monitor, so a Java thread queued on that monitor (the lock reasons claim
+/// holders never wait) sat behind a file write. Snapshots are taken under the monitor
+/// and handed to this queue in that same order, so the last write on disk is still
+/// the newest state.
+static dispatch_queue_t cn1PendingComplicationsWriteQueue(void) {
+    static dispatch_queue_t q;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        q = dispatch_queue_create("com.codename1.watch.complications.persist", DISPATCH_QUEUE_SERIAL);
+    });
+    return q;
+}
+
+/// Schedules a write of the waiting queue to disk. Called with the monitor held. The
+/// snapshot is taken INSIDE the queued block (under the monitor, at write time), not here:
+/// a snapshot taken at the call could predate the restore merge that runs earlier on the
+/// same serial queue, and its write would then erase the restored entries from disk. Taken
+/// at write time, every write reflects the in-memory queue as it is then, restored entries
+/// included. The file I/O itself runs after the monitor is released.
 - (void)persistPendingComplicationsLocked {
-    @try {
-        if ([_pendingComplicationOrder count] == 0) {
+    // MRC: the block retains self (the singleton); GCD releases the block after it runs.
+    dispatch_async(cn1PendingComplicationsWriteQueue(), ^{
+        NSData *encoded = nil;
+        BOOL empty = NO;
+        @synchronized (self) { // cn1-blocking: instance monitor guards complication queue/replay state; holder snapshots and encodes in memory only, never waits
+            @try {
+                if ([_pendingComplicationOrder count] > 0) {
+                    NSDictionary *doc = [NSDictionary dictionaryWithObjectsAndKeys:
+                            [NSArray arrayWithArray:_pendingComplicationOrder], @"order",
+                            [NSDictionary dictionaryWithDictionary:_pendingComplications], @"payloads", nil];
+                    encoded = [NSPropertyListSerialization dataWithPropertyList:doc
+                            format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
+                } else {
+                    empty = YES;
+                }
+            } @catch (NSException *ex) {
+                NSLog(@"[CN1Surfaces] could not park the pending complication queue: %@", ex.reason);
+            }
+        }
+        if (empty) {
             [[NSFileManager defaultManager] removeItemAtPath:cn1PendingComplicationsPath()
                                                        error:NULL];
-            return;
-        }
-        NSDictionary *doc = [NSDictionary dictionaryWithObjectsAndKeys:
-                [NSArray arrayWithArray:_pendingComplicationOrder], @"order",
-                [NSDictionary dictionaryWithDictionary:_pendingComplications], @"payloads", nil];
-        NSData *encoded = [NSPropertyListSerialization dataWithPropertyList:doc
-                format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
-        if (encoded != nil) {
+        } else if (encoded != nil) {
             [encoded writeToFile:cn1PendingComplicationsPath() atomically:YES];
         }
-    } @catch (NSException *ex) {
-        NSLog(@"[CN1Surfaces] could not park the pending complication queue: %@", ex.reason);
-    }
+    });
 }
 
 /// Reads back whatever the last process left waiting, and starts sending again.
 - (void)restorePendingComplications {
-    NSData *encoded = [NSData dataWithContentsOfFile:cn1PendingComplicationsPath()];
-    if (encoded == nil) {
-        return;
-    }
+    // Asynchronous, on the write queue. This runs inside +shared's dispatch_once, and a
+    // wait there (even a parked one) would leave every other thread that calls +shared
+    // blocked in dispatch_once, unparked, for the length of a file read. The block is
+    // queued before +shared returns, so it reads ahead of any write a later enqueue
+    // schedules; a kind published before the merge below wins over the parked one.
+    // Nothing Java runs in the block. MRC: the block retains self (the singleton).
+    dispatch_async(cn1PendingComplicationsWriteQueue(), ^{
+        NSData *encoded = [NSData dataWithContentsOfFile:cn1PendingComplicationsPath()];
+        if (encoded != nil) {
+            [self mergeRestoredComplicationsFromData:encoded];
+        }
+        @synchronized (self) { // cn1-blocking: instance monitor guards complication queue/replay state; holders mutate fields (Java deliveries run after release), never wait
+            _complicationsRestored = YES;
+        }
+        // Whatever activation or an enqueue tried to send meanwhile was held; send it now.
+        [self sendNextComplicationUserInfo];
+    });
+}
+
+- (void)mergeRestoredComplicationsFromData:(NSData *)encoded {
     id doc = [NSPropertyListSerialization propertyListWithData:encoded options:0 format:NULL
                                                          error:nil];
     if (![doc isKindOfClass:[NSDictionary class]]) {
@@ -1040,7 +1109,7 @@ static NSData *cn1WearableWrapFile(NSString *name, NSData *contents) {
     if (![order isKindOfClass:[NSArray class]] || ![payloads isKindOfClass:[NSDictionary class]]) {
         return;
     }
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: instance monitor guards complication queue/replay state; holders mutate fields (Java deliveries run after release), never wait
         for (id kind in (NSArray *)order) {
             id payload = [(NSDictionary *)payloads objectForKey:kind];
             if (![kind isKindOfClass:[NSString class]]
@@ -1048,15 +1117,17 @@ static NSData *cn1WearableWrapFile(NSString *name, NSData *contents) {
                 continue;
             }
             // A kind published since the restore is NEWER than what was parked, so the parked
-            // one is dropped rather than overwriting it.
-            if ([_pendingComplications objectForKey:kind] != nil) {
+            // one is dropped rather than overwriting it. Sends are held until this merge ends,
+            // so nothing of the kind can have been sent and retired already; the in-flight
+            // check only keeps that true should the hold ever be relaxed.
+            if ([_pendingComplications objectForKey:kind] != nil
+                    || [kind isEqual:_complicationInFlight]) {
                 continue;
             }
             [_pendingComplicationOrder addObject:kind];
             [_pendingComplications setObject:payload forKey:kind];
         }
     }
-    [self sendNextComplicationUserInfo];
 }
 #endif
 
@@ -1125,13 +1196,20 @@ static NSData *cn1WearableWrapFile(NSString *name, NSData *contents) {
 /// outright. Sending only when nothing is in flight means the payload it holds is always one we
 /// have not yet been told was delivered, so nothing is displaced.
 - (void)enqueueComplicationUserInfo:(NSDictionary *)info forKind:(NSString *)kind {
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: instance monitor guards complication queue/replay state; holders mutate fields (Java deliveries run after release), never wait
         if ([_pendingComplications objectForKey:kind] == nil) {
             [_pendingComplicationOrder addObject:kind];
         }
         [_pendingComplications setObject:info forKey:kind];
         [self persistPendingComplicationsLocked];
     }
+    // Durable before returning: wait, outside the monitor, for the write just scheduled
+    // (and every one before it -- the queue is serial). Otherwise a payload queued behind
+    // an in-flight kind lived only in memory until the block ran, and a process death in
+    // that window lost it. Parked for the wait, since the caller is usually a Java thread.
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1PersistTs);
+    dispatch_sync(cn1PendingComplicationsWriteQueue(), ^{ });
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1PersistTs);
     [self sendNextComplicationUserInfo];
 }
 
@@ -1139,8 +1217,9 @@ static NSData *cn1WearableWrapFile(NSString *name, NSData *contents) {
 - (void)sendNextComplicationUserInfo {
     NSDictionary *info = nil;
     NSString *kind = nil;
-    @synchronized (self) {
-        if (_complicationInFlight != nil || [_pendingComplicationOrder count] == 0) {
+    @synchronized (self) { // cn1-blocking: instance monitor guards complication queue/replay state; holders mutate fields (Java deliveries run after release), never wait
+        if (!_complicationsRestored || _complicationInFlight != nil
+                || [_pendingComplicationOrder count] == 0) {
             return;
         }
         kind = [_pendingComplicationOrder objectAtIndex:0];
@@ -1158,7 +1237,7 @@ static NSData *cn1WearableWrapFile(NSString *name, NSData *contents) {
     // drained against an unactivated session would spend its payloads on transfers that may be
     // refused -- which is the discard this queue exists to prevent.
     if (s == nil || s.activationState != WCSessionActivationStateActivated) {
-        @synchronized (self) {
+        @synchronized (self) { // cn1-blocking: instance monitor guards complication queue/replay state; holders mutate fields (Java deliveries run after release), never wait
             _complicationInFlight = nil;
             _complicationInFlightPayload = nil;
             _complicationInFlightTransfer = nil;
@@ -1209,7 +1288,7 @@ static NSData *cn1WearableWrapFile(NSString *name, NSData *contents) {
     @try {
         WCSessionUserInfoTransfer *handed = [s transferCurrentComplicationUserInfo:info];
         BOOL alreadyDone = NO;
-        @synchronized (self) {
+        @synchronized (self) { // cn1-blocking: instance monitor guards complication queue/replay state; holders mutate fields (Java deliveries run after release), never wait
             // Only if this is still the transfer we started. A completion can land before this
             // assignment does, and overwriting a cleared slot would leave the queue believing
             // something is in flight for ever.
@@ -1251,7 +1330,7 @@ static NSData *cn1WearableWrapFile(NSString *name, NSData *contents) {
     if (kind == nil) {
         return;
     }
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: instance monitor guards complication queue/replay state; holders mutate fields (Java deliveries run after release), never wait
         NSDictionary *sent = _complicationInFlightPayload;
         if (_complicationInFlight != nil && [_complicationInFlight isEqualToString:kind]) {
             _complicationInFlight = nil;
@@ -1342,7 +1421,7 @@ static NSData *cn1WearableWrapFile(NSString *name, NSData *contents) {
 
 - (void)sendReply:(int)replyToken payload:(NSData *)payload {
     void (^handler)(NSDictionary<NSString *, id> *);
-    @synchronized (_pendingReplies) {
+    @synchronized (_pendingReplies) { // cn1-blocking: _pendingReplies guards the reply handler maps; holders insert/expire, never wait
         NSNumber *key = @(replyToken);
         // ARC is off in this port, so the dictionary's reference is the only one keeping the block
         // alive: retain before removing, or the block is deallocated before it is called.
@@ -1368,7 +1447,7 @@ static NSData *cn1WearableWrapFile(NSString *name, NSData *contents) {
         return;
     }
     NSLock *ctxLock = cn1WearableContextLock();
-    [ctxLock lock];
+    [ctxLock lock]; // cn1-blocking: ctxLock guards the application-context read-modify-write; holders build a dictionary and call updateApplicationContext (non-waiting), nested clock lock never waits
     NSMutableDictionary *ctx = [[s applicationContext] mutableCopy];
     if (ctx == nil) {
         ctx = [[NSMutableDictionary alloc] init];
@@ -1434,7 +1513,7 @@ static NSData *cn1WearableWrapFile(NSString *name, NSData *contents) {
         return;
     }
     NSLock *ctxLock = cn1WearableContextLock();
-    [ctxLock lock];
+    [ctxLock lock]; // cn1-blocking: ctxLock guards the application-context read-modify-write; holders build a dictionary and call updateApplicationContext (non-waiting), nested clock lock never waits
     NSMutableDictionary *ctx = [[s applicationContext] mutableCopy];
     if (ctx == nil) {
         ctx = [[NSMutableDictionary alloc] init];
@@ -1514,7 +1593,7 @@ static NSData *cn1WearableWrapFile(NSString *name, NSData *contents) {
 
 /// Re-runs the received-context delivery once, after any number of paths have been forgotten.
 - (void)scheduleReceivedContextReplay {
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: instance monitor guards complication queue/replay state; holders mutate fields (Java deliveries run after release), never wait
         if (_receivedReplayScheduled) {
             return;
         }
@@ -1522,7 +1601,7 @@ static NSData *cn1WearableWrapFile(NSString *name, NSData *contents) {
     }
     CN1WatchConnectivity *keepAlive = [self retain];
     dispatch_async(dispatch_get_main_queue(), ^{
-        @synchronized (keepAlive) {
+        @synchronized (keepAlive) { // cn1-blocking: instance monitor guards the replay flag; holder clears it, never waits
             keepAlive->_receivedReplayScheduled = NO;
         }
         WCSession *s = [keepAlive session];
@@ -1548,7 +1627,7 @@ static NSData *cn1WearableWrapFile(NSString *name, NSData *contents) {
         return;
     }
     NSLock *ctxLock = cn1WearableContextLock();
-    [ctxLock lock];
+    [ctxLock lock]; // cn1-blocking: ctxLock guards the application-context read-modify-write; holders build a dictionary and call updateApplicationContext (non-waiting), nested clock lock never waits
     NSMutableDictionary *ctx = [[s applicationContext] mutableCopy];
     if (ctx == nil) {
         [ctxLock unlock];
@@ -1627,10 +1706,12 @@ static NSData *cn1WearableWrapFile(NSString *name, NSData *contents) {
     NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:
             [NSString stringWithFormat:@"cn1-wearable-%@", [[NSUUID UUID] UUIDString]]];
     NSError *dirErr = nil;
-    if (![[NSFileManager defaultManager] createDirectoryAtPath:dir
-                                  withIntermediateDirectories:YES
-                                                   attributes:nil
-                                                        error:&dirErr]) {
+    BOOL staged = NO;
+    CN1_PARKED(staged = [[NSFileManager defaultManager] createDirectoryAtPath:dir
+                                                  withIntermediateDirectories:YES
+                                                                   attributes:nil
+                                                                        error:&dirErr]);
+    if (!staged) {
         NSLog(@"[cn1.wearable] could not stage a transfer directory: %@",
               dirErr.localizedDescription);
         return;
@@ -1647,12 +1728,14 @@ static NSData *cn1WearableWrapFile(NSString *name, NSData *contents) {
     NSString *file = [dir stringByAppendingPathComponent:safeName];
     if (![[file stringByDeletingLastPathComponent] isEqualToString:dir]) {
         NSLog(@"[cn1.wearable] refusing a transfer name that escapes its staging directory: %@", name);
-        [[NSFileManager defaultManager] removeItemAtPath:dir error:nil];
+        CN1_PARKED([[NSFileManager defaultManager] removeItemAtPath:dir error:nil]);
         return;
     }
-    if (![contents writeToFile:file atomically:YES]) {
+    BOOL wrote = NO;
+    CN1_PARKED(wrote = [contents writeToFile:file atomically:YES]);
+    if (!wrote) {
         NSLog(@"[cn1.wearable] could not stage %@ for transfer", file);
-        [[NSFileManager defaultManager] removeItemAtPath:dir error:nil];
+        CN1_PARKED([[NSFileManager defaultManager] removeItemAtPath:dir error:nil]);
         return;
     }
     [s transferFile:[NSURL fileURLWithPath:file]
@@ -1698,7 +1781,7 @@ static NSData *cn1WearableWrapFile(NSString *name, NSData *contents) {
     // complication transfer that is still in flight -- after which the next publish displaces it
     // and the watch never sees it. A surfaces transfer we are not tracking needs no bookkeeping.
     BOOL mine = NO;
-    @synchronized (self) {
+    @synchronized (self) { // cn1-blocking: instance monitor guards complication queue/replay state; holders mutate fields (Java deliveries run after release), never wait
         if (_complicationInFlightTransfer != nil) {
             mine = _complicationInFlightTransfer == userInfoTransfer;
         } else if (_complicationInFlight != nil
@@ -1797,7 +1880,7 @@ static NSData *cn1WearableWrapFile(NSString *name, NSData *contents) {
     int token = 0;
     if (replyHandler != nil) {
         // Park the block so the Java side can answer after it has hopped to the EDT.
-        @synchronized (_pendingReplies) {
+        @synchronized (_pendingReplies) { // cn1-blocking: _pendingReplies guards the reply handler maps; holders insert/expire, never wait
             // Retire anything the app never answered. sendReply is the only other way out of this
             // dictionary, so a build that registers no message listener -- WearableConnection parks
             // those deliveries indefinitely -- never removes a single entry, and every reply-bearing
@@ -1820,7 +1903,7 @@ static NSData *cn1WearableWrapFile(NSString *name, NSData *contents) {
                                          (int64_t) ((kCN1ReplyExpirySeconds + 1) * NSEC_PER_SEC)),
                            dispatch_get_main_queue(), ^{
                 // Same monitor the insert holds: _pendingReplies guards both maps.
-                @synchronized (keepAlive->_pendingReplies) {
+                @synchronized (keepAlive->_pendingReplies) { // cn1-blocking: _pendingReplies guards the reply handler maps; holder expires entries, never waits
                     cn1WearableExpireReplies(keepAlive->_pendingReplies, keepAlive->_pendingReplyAt);
                 }
                 [keepAlive release];
@@ -1989,13 +2072,37 @@ static dispatch_queue_t cn1MirrorQueue(void) {
     // iterate, mutate, release and replace _lastReceived at once. The narrow @synchronized blocks
     // elsewhere cover the replay flag and a single forget; they do not cover this handler's state.
     // Taking the instance monitor for the whole body is what makes those two callers exclusive.
-    @synchronized (self) {
-        [self handleReceivedContext:session context:applicationContext];
+    //
+    // The deliveries themselves run AFTER the monitor is released. They enter Java (strings,
+    // arrays, the listener), and a Java entry can stop for the collector; a Java thread contending
+    // for this monitor (cn1_wearable_forgetReceived, the complication queue) would then be blocked
+    // in @synchronized without having parked, and the collector would wait for it forever. The
+    // handler decides under the monitor; it only announces outside it.
+    //
+    // Deliveries of two handler runs must not interleave (a stale value, or a spurious removal,
+    // would reach the listener last). Each run's batch is queued, still under the monitor, onto
+    // one serial queue, so run N's deliveries finish before run N+1's start; dispatch_async never
+    // waits, and the queue's blocks run with no monitor held.
+    static dispatch_queue_t deliveryQueue;
+    static dispatch_once_t deliveryOnce;
+    dispatch_once(&deliveryOnce, ^{
+        deliveryQueue = dispatch_queue_create("com.codename1.wearable.context-delivery", DISPATCH_QUEUE_SERIAL);
+    });
+    @synchronized (self) { // cn1-blocking: instance monitor guards _lastReceived and the context decision; Java deliveries run on a serial queue after release, holders never wait
+        NSArray *deliveries = [[self handleReceivedContext:session context:applicationContext] retain];
+        dispatch_async(deliveryQueue, ^{
+            for (void (^deliver)(void) in deliveries) {
+                deliver();
+            }
+            [deliveries release];
+        });
     }
 }
 
-- (void)handleReceivedContext:(WCSession *)session
-                      context:(NSDictionary<NSString *, id> *)applicationContext {
+- (NSArray *)handleReceivedContext:(WCSession *)session
+                           context:(NSDictionary<NSString *, id> *)applicationContext {
+    // Each announcement is queued here and run by the caller once the monitor is released.
+    NSMutableArray *deliveries = [NSMutableArray array];
     // The peer replaces its whole context on every publish. Two things follow.
     //
     // First, a path the peer removed either carries a tombstone or has simply stopped being there,
@@ -2051,15 +2158,22 @@ static dispatch_queue_t cn1MirrorQueue(void) {
                 // be published at all. Clearing the value is the acknowledgement.
                 [acknowledge addObject:path];
             }
-            cn1_wearable_deliverDataRemoved(path.UTF8String);
+            NSString *removedPath = [[path copy] autorelease];
+            [deliveries addObject:[[^{
+                cn1_wearable_deliverDataRemoved(removedPath.UTF8String);
+            } copy] autorelease]];
         } else if (theirs.data != nil) {
-            cn1_wearable_deliverDataChanged(path.UTF8String, theirs.data.bytes,
-                                            (int) theirs.data.length);
+            NSString *changedPath = [[path copy] autorelease];
+            NSData *changedData = theirs.data;
+            [deliveries addObject:[[^{
+                cn1_wearable_deliverDataChanged(changedPath.UTF8String, changedData.bytes,
+                                                (int) changedData.length);
+            } copy] autorelease]];
         }
     }
     if (acknowledge.count > 0) {
         NSLock *ctxLock = cn1WearableContextLock();
-        [ctxLock lock];
+        [ctxLock lock]; // cn1-blocking: ctxLock guards the application-context read-modify-write; holders build a dictionary and call updateApplicationContext (non-waiting), nested clock lock never waits
         NSMutableDictionary *mineCtx = [[session applicationContext] mutableCopy];
         if (mineCtx != nil) {
             BOOL acknowledged = NO;
@@ -2128,16 +2242,24 @@ static dispatch_queue_t cn1MirrorQueue(void) {
                 // below, so `gone` drops out of it and this branch cannot re-fire on the next
                 // context update.
                 if (mine.data != nil && !alreadyAnnounced) {
-                    cn1_wearable_deliverDataChanged(gone.UTF8String, mine.data.bytes,
-                                                    (int) mine.data.length);
+                    NSString *restoredPath = [[gone copy] autorelease];
+                    NSData *restoredData = mine.data;
+                    [deliveries addObject:[[^{
+                        cn1_wearable_deliverDataChanged(restoredPath.UTF8String,
+                                restoredData.bytes, (int) restoredData.length);
+                    } copy] autorelease]];
                 }
             } else if (!mine.known && !alreadyAnnounced) {
-                cn1_wearable_deliverDataRemoved(gone.UTF8String);
+                NSString *removedPath = [[gone copy] autorelease];
+                [deliveries addObject:[[^{
+                    cn1_wearable_deliverDataRemoved(removedPath.UTF8String);
+                } copy] autorelease]];
             }
         }
     }
     [_lastReceived release];
     _lastReceived = [seen mutableCopy];
+    return deliveries;
 }
 
 - (void)session:(WCSession *)session didReceiveFile:(WCSessionFile *)file {

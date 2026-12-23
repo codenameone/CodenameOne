@@ -235,6 +235,33 @@ public class OidcClientTest extends UITestBase {
     }
 
     @Test
+    void discoverFromUrlAdoptsTheIssuerTheDocumentNames() {
+        String url = "https://front.example.com/.well-known/openid-configuration";
+        mock(url, 200, "{\"issuer\":\"" + ISSUER + "\",\"authorization_endpoint\":\""
+                + AUTH_EP + "\",\"token_endpoint\":\"" + TOKEN_EP + "\"}");
+        Outcome<OidcClient> r = await(OidcClient.discoverFromUrl(url));
+        assertNull(r.error);
+        assertEquals(ISSUER, r.value.getConfiguration().getIssuer(),
+                "ID tokens are held to the issuer the document names, not the host");
+        assertEquals(TOKEN_EP, r.value.getConfiguration().getTokenEndpoint());
+    }
+
+    @Test
+    void discoverFromUrlRejectsADocumentWithoutAnIssuer() {
+        assertThrows(IllegalArgumentException.class, () -> OidcClient.discoverFromUrl(null));
+        assertThrows(IllegalArgumentException.class,
+                () -> OidcClient.discoverFromUrl("http://front.example.com/.well-known/openid-configuration"));
+        String url = "https://front.example.com/.well-known/openid-configuration";
+        for (String named : new String[] {null, "null", "42", "\"\"", "\"http://idp.example.com\""}) {
+            mock(url, 200, "{" + (named == null ? "" : "\"issuer\":" + named + ",")
+                    + "\"authorization_endpoint\":\"" + AUTH_EP + "\"}");
+            Outcome<OidcClient> r = await(OidcClient.discoverFromUrl(url));
+            assertNull(r.value, "issuer " + named);
+            assertEquals(OidcException.DISCOVERY_FAILED, ((OidcException) r.error).getError());
+        }
+    }
+
+    @Test
     void discoverDoesNotNormalizeIssuerBeforeComparingMetadata() {
         mock(ISSUER + "/.well-known/openid-configuration", 200,
                 "{\"issuer\":\"" + ISSUER + "\",\"authorization_endpoint\":\"" + AUTH_EP + "\"}");

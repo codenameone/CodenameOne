@@ -69,7 +69,6 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import javax.imageio.ImageIO;
 import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.apache.commons.io.FileUtils;
 import org.w3c.dom.Document;
@@ -393,6 +392,9 @@ public class AndroidGradleBuilder extends Executor {
      * anything the phone half computes locally has to be carried across by hand.</p>
      */
     private String watchSharedPermissions = "";
+    // The billing stores of a build that sells, held for the companion Wear manifest: its
+    // module carries the same store SDKs, so it needs the same allowBackup resolution.
+    private java.util.Set<String> wearBillingStores = java.util.Collections.emptySet();
 
     /** Push service declarations the Wear manifest needs too; see the phone manifest. */
     private String watchPushManifestEntries = "";
@@ -1725,6 +1727,47 @@ public class AndroidGradleBuilder extends Executor {
         return found;
     }
 
+    /// Folds a submitted library's use of the Codename One analytics provider
+    /// into the scanner's flags, for the reason [#foldInInviteLibraryUsage]
+    /// gives: the referrer sources and the dependency go together.
+    ///
+    /// An exact class reference, not the prefix match the package folds use:
+    /// CN1_ANALYTICS_PROVIDER names one class, and a substring match would
+    /// count a library's own CodenameOneAnalyticsProviderX as usage.
+    private java.util.Set<String> foldInAnalyticsLibraryUsage(java.io.File libsDir) {
+        java.util.Set<String> found = LibraryClassPrefixScan.classesReferenced(libsDir,
+                new String[] {CN1_ANALYTICS_PROVIDER});
+        if (!found.isEmpty()) {
+            debug("Codename One analytics usage found inside a submitted library");
+            usesCn1Analytics = true;
+        }
+        return found;
+    }
+
+    /// The generated registration of the Play Install Referrer source: one
+    /// instance, handed to Invites for the invite code and to `InstallSource`
+    /// for the install-source dimensions, which share its single read. The
+    /// analytics call is deferred with callSerially so it runs after the
+    /// application's start(), where the provider and consent are set.
+    static String installReferrerRegistration(boolean invites, boolean analytics) {
+        if (!invites && !analytics) {
+            return "";
+        }
+        String out = "            final com.codename1.analytics.invite.InstallReferrerSource cn1Referrer = new "
+                + "com.codename1.impl.android.referrer.AndroidInstallReferrer();\n";
+        if (invites) {
+            out += "            com.codename1.analytics.invite.Invites.registerInstallReferrerSource(cn1Referrer);\n";
+        }
+        if (analytics) {
+            out += "            Display.getInstance().callSerially(new Runnable() {\n"
+                    + "                public void run() {\n"
+                    + "                    com.codename1.analytics.invite.InstallSource.recordFrom(cn1Referrer);\n"
+                    + "                }\n"
+                    + "            });\n";
+        }
+        return out;
+    }
+
     /// Folds call and VPN usage found inside submitted libraries into the
     /// scanner's flags.
     ///
@@ -1757,6 +1800,22 @@ public class AndroidGradleBuilder extends Executor {
     /// Whether the app referenced the invite attribution API, and therefore
     /// needs the App Links filter that lets an invite link open it.
     private boolean usesInvites;
+
+    /// The first-party analytics provider, whose apps record the install source
+    /// from the Play Install Referrer. An exact class: the `Analytics` facade
+    /// beside it is referenced by nearly every app.
+    static final String CN1_ANALYTICS_PROVIDER = "com/codename1/analytics/CodenameOneAnalyticsProvider";
+
+    /// Whether the app referenced `CodenameOneAnalyticsProvider`, and therefore
+    /// reads the install referrer for the install-source dimensions.
+    private boolean usesCn1Analytics;
+
+    /// Whether the generated project keeps the Play Install Referrer source:
+    /// Invites reads it for the invite code, the analytics provider for the
+    /// install source, and they share one read.
+    private boolean usesInstallReferrer() {
+        return usesInvites || usesCn1Analytics;
+    }
 
     private boolean integrateMoPub = false;
 
@@ -2046,7 +2105,41 @@ public class AndroidGradleBuilder extends Executor {
             return false;
         }
     }
-    private int parseVersionStringAsInt(String versionString) {
+    /**
+     * Whether a platform name from the SDK list, with its "android-" prefix
+     * removed, is a pre-release: {@code 38.0-beta1}, {@code 37.2-beta2}, an
+     * {@code -rc}, {@code -alpha} or {@code -preview}. An extension platform
+     * ({@code 36-ext18}) is a release and is not one. The fold is by hand:
+     * these are ASCII tokens and toLowerCase() follows the default locale.
+     */
+    static boolean isPreviewPlatform(String platform) {
+        if (platform == null) {
+            return false;
+        }
+        int dash = platform.indexOf('-');
+        if (dash < 0) {
+            return false;
+        }
+        String suffix = platform.substring(dash + 1);
+        for (String marker : new String[]{"beta", "rc", "alpha", "preview"}) {
+            if (suffix.regionMatches(true, 0, marker, 0, marker.length())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The API level at the start of a version or platform name, or 0. An
+     * extension platform keeps its level: {@code 36-ext18} is API 36. It used
+     * to answer 0 here, so with 35 and 36-ext18 installed the build compiled
+     * against 35.
+     */
+    static int parseVersionStringAsInt(String versionString) {
+        int ext = versionString.indexOf("-ext");
+        if (ext > 0) {
+            versionString = versionString.substring(0, ext);
+        }
         if (versionString.indexOf(".") > 0) {
             try {
                 return Integer.parseInt(versionString.substring(0, versionString.indexOf(".")).trim());
@@ -2448,6 +2541,13 @@ public class AndroidGradleBuilder extends Executor {
         List<String> platformCandidates = installedPlatformNames.isEmpty()
                 ? installedPlatforms : installedPlatformNames;
         for (String ver : platformCandidates) {
+            // A preview is not a platform to compile against. The runner
+            // image installed android-38.0-beta1; it read as API 38, and
+            // Gradle then asked for "platforms;android-38.0", which nobody
+            // had -- the same failure as above, from an installed row.
+            if (isPreviewPlatform(ver)) {
+                continue;
+            }
             int verInt = parseVersionStringAsInt(ver);
             if (verInt > maxPlatformVersionInt) {
                 maxPlatformVersionInt = verInt;
@@ -3580,6 +3680,12 @@ public class AndroidGradleBuilder extends Executor {
                             || "com/codename1/components/InviteButton".equals(cls)) {
                         usesInvites = true;
                     }
+                    // The Codename One analytics provider records the install
+                    // source (the Play campaign) for every app that uses it,
+                    // so it needs the referrer source as much as Invites does.
+                    if (CN1_ANALYTICS_PROVIDER.equals(cls)) {
+                        usesCn1Analytics = true;
+                    }
                     if (cls.indexOf("com/codename1/nearby/ranging/") == 0) {
                         usesNearbyRanging = true;
                     }
@@ -3945,6 +4051,9 @@ public class AndroidGradleBuilder extends Executor {
         // referrer sources in the project with nothing to compile them against.
         for (String invitePrefix : foldInInviteLibraryUsage(libsDir)) {
             aiAcc.consume(invitePrefix);
+        }
+        for (String analyticsPrefix : foldInAnalyticsLibraryUsage(libsDir)) {
+            aiAcc.consume(analyticsPrefix);
         }
         // WebRTC, for the same reason: a library-only caller would otherwise
         // lose the impl package and the org.webrtc dependency together.
@@ -5998,11 +6107,12 @@ public class AndroidGradleBuilder extends Executor {
             }
         }
 
-        if (!usesInvites) {
+        if (!usesInstallReferrer()) {
             // The Play Install Referrer implementation compiles against
             // com.android.installreferrer, which is only on the classpath when
             // the catalog has added it. Deleting it here keeps an app that
-            // never invites anyone from carrying the dependency, and from
+            // neither invites anyone nor reports to the Codename One analytics
+            // provider from carrying the dependency, and from
             // declaring the BIND_GET_INSTALL_REFERRER_SERVICE permission the
             // aar's own manifest contributes.
             File referrerPackage = new File(srcDir, "com/codename1/impl/android/referrer");
@@ -6226,12 +6336,62 @@ public class AndroidGradleBuilder extends Executor {
         // Which store the application's purchases go through. Read before anything
         // billing related is resolved, because the two stores share nothing: each
         // has its own library, its own manifest entries and its own port source.
-        String billingStore = request.getArg("android.billing.store", AmazonBillingFragments.STORE_PLAY);
-        String billingStoreRefusal = AmazonBillingFragments.refusalFor(billingStore);
-        if (billingStoreRefusal != null) {
-            throw new BuildException(billingStoreRefusal);
+        final java.util.Set<String> billingStores;
+        try {
+            billingStores = StoreBillingFragments.parse(
+                    request.getArg("android.billing.store", AmazonBillingFragments.STORE_PLAY),
+                    request.getArg("android.billing.stores", ""));
+        } catch (IllegalArgumentException refusal) {
+            throw new BuildException(refusal.getMessage(), refusal);
         }
-        final boolean amazonBilling = AmazonBillingFragments.isAmazon(billingStore);
+        final boolean playBilling = billingStores.contains(StoreBillingFragments.PLAY);
+        if (purchasePermissions) {
+            String setup = StoreBillingFragments.missingSetup(billingStores, agconnectServicesJson.exists(),
+                    request.getArg("android.rustore.consoleAppId", ""), request.getArg("android.onestore.publicKey", ""));
+            if (setup != null) {
+                throw new BuildException(setup);
+            }
+            for (String repo : StoreBillingFragments.repositories(billingStores)) {
+                String host = repo.substring(repo.indexOf("https://"), repo.indexOf('\'', repo.indexOf("https://")));
+                if (!request.getArg("android.repositories", "").contains(host)) {
+                    request.putArgument("android.repositories", request.getArg("android.repositories", "") + ";" + repo);
+                }
+            }
+            if (billingStores.contains(StoreBillingFragments.HUAWEI)) {
+                // HMS IAP reads the app id AppGallery Connect's plugin compiles from
+                // agconnect-services.json, as Huawei push does; a build with both has
+                // these from the push block above already.
+                if (!request.getArg("android.topDependency", "").contains("com.huawei.agconnect:agcp")) {
+                    request.putArgument("android.topDependency", request.getArg("android.topDependency", "")
+                            + "\n    classpath 'com.huawei.agconnect:agcp:1.6.0.300'\n");
+                }
+                if (!request.getArg("android.xgradle", "").contains("com.huawei.agconnect")) {
+                    request.putArgument("android.xgradle", request.getArg("android.xgradle", "")
+                            + "\napply plugin: 'com.huawei.agconnect'\n");
+                }
+            }
+            int storesMinSdk = StoreBillingFragments.minimumSdk(billingStores);
+            if (storesMinSdk > 0) {
+                String raised = maxInt(String.valueOf(storesMinSdk), minSDK);
+                if (!raised.equals(minSDK)) {
+                    log("The billing SDKs of " + billingStores + " require minSdk " + storesMinSdk
+                            + "; raising android.min_sdk_version from " + minSDK + " to " + raised);
+                }
+                minSDK = raised;
+            }
+            String rustoreValues = StoreBillingFragments.rustoreValues(billingStores,
+                    request.getArg("android.rustore.consoleAppId", ""), request.getPackageName());
+            if (rustoreValues != null) {
+                valsDir.mkdirs();
+                try {
+                    createFile(new File(valsDir, "cn1_rustore.xml"), rustoreValues.getBytes(StandardCharsets.UTF_8));
+                } catch (IOException ex) {
+                    throw new BuildException("Failed to write cn1_rustore.xml", ex);
+                }
+                request.putArgument("android.xintent_filter", request.getArg("android.xintent_filter", "")
+                        + StoreBillingFragments.rustoreIntentFilter(request.getPackageName()));
+            }
+        }
 
         // The Play Billing version, resolved here rather than beside the gradle
         // dependency it feeds, because it also moves minSdk and the manifest that
@@ -6239,7 +6399,7 @@ public class AndroidGradleBuilder extends Executor {
         // late put the raised floor in build.gradle and left the manifest saying 19,
         // which is the merge failure it was meant to prevent.
         String billingClientVersion = null;
-        if (purchasePermissions && !amazonBilling) {
+        if (purchasePermissions && playBilling) {
             billingClientVersion = request.getArg("android.billingclient.version",
                     PlayBillingVersions.DEFAULT_VERSION);
             // The port's BillingSupport is written against the ProductDetails API, which
@@ -6266,10 +6426,37 @@ public class AndroidGradleBuilder extends Executor {
 
         // Each billing source compiles only against its own store's library, so the
         // one this build has no library for is removed -- both, without purchases.
-        for (String unused : AmazonBillingFragments.sourcesToRemove(purchasePermissions, amazonBilling)) {
+        for (String unused : StoreBillingFragments.sourcesToRemove(purchasePermissions, billingStores)) {
             File billingSupport = new File(srcDir, path("com", "codename1", "impl", "android", unused));
             if (billingSupport.exists()) {
                 billingSupport.delete();
+            }
+        }
+        // The other stores' adapters come from the port jar, only for a listed store.
+        for (String wanted : StoreBillingFragments.sourcesToInstall(purchasePermissions, billingStores)) {
+            try {
+                installOptionalPortSource(srcDir, "billing/" + wanted,
+                        "com/codename1/impl/android/" + wanted, this::getResourceAsStream);
+            } catch (IOException ex) {
+                throw new BuildException("Failed to add the store billing source " + wanted, ex);
+            }
+        }
+        if (purchasePermissions) {
+            // The adapters carry placeholders for what only the build knows.
+            File oneStore = new File(srcDir, path("com", "codename1", "impl", "android", "OneStoreBillingSupport.java"));
+            File samsung = new File(srcDir, path("com", "codename1", "impl", "android", "SamsungBillingSupport.java"));
+            String samsungMode = StoreBillingFragments.samsungMode(request.getArg("android.samsung.iapMode", ""));
+            try {
+                if (oneStore.exists()) {
+                    replaceInFile(oneStore, "\"CN1_ONESTORE_PUBLIC_KEY\"",
+                            "\"" + StoreBillingFragments.base64Only(request.getArg("android.onestore.publicKey", "")) + "\"");
+                }
+                if (samsung.exists() && samsungMode != null) {
+                    replaceInFile(samsung, "CN1_SAMSUNG_MODE = \"production\"",
+                            "CN1_SAMSUNG_MODE = \"" + samsungMode + "\"");
+                }
+            } catch (IOException ex) {
+                throw new BuildException("Failed to configure the store billing sources", ex);
             }
         }
 
@@ -6342,6 +6529,11 @@ public class AndroidGradleBuilder extends Executor {
                         + "stays an ordinary @color/" + skipped + " resource and does not reach the generated "
                         + "theme. Only theme attribute names (colorPrimary, statusBarColor, ...) are applied.");
             }
+        } catch (org.xml.sax.SAXException e) {
+            // a colors.xml the parser rejects (a DOCTYPE, or malformed) fails the build
+            // rather than silently producing a theme without its colors
+            throw new IllegalStateException("colors.xml is not valid Android resource XML"
+                    + " (a DOCTYPE is not allowed): " + e.getMessage(), e);
         } catch (Exception e) {
             error("Failed to create DocumentBuilder", e);
         }
@@ -6975,7 +7167,7 @@ public class AndroidGradleBuilder extends Executor {
             String k = request.getArg("android.licenseKey", null);
             //if the android.licenseKey is not defined abort the build
             // The key is Google Play's; an Amazon Appstore build has none to give.
-            if (k == null && !amazonBilling) {
+            if (k == null && playBilling) {
                 throw new BuildException("android.licenseKey must be defined in the build hints, grab the key from the \"Monetization setup\" section in the android dev portal" +
                         ", then paste the Base64-encoded RSA public key into the android.licenseKey build hint.\n\n");
             }
@@ -7001,16 +7193,18 @@ public class AndroidGradleBuilder extends Executor {
                     consumable = "\"" + cons + "\"";
                 }
             }
-            permissions += AmazonBillingFragments.permissions(amazonBilling);
-            billingServiceData = AmazonBillingFragments.receiver(amazonBilling,
+            permissions += StoreBillingFragments.permissions(billingStores);
+            // The phone's manifest only. The companion Wear manifest is generated
+            // separately and carries no store entries: purchases are made on the phone.
+            // A store that reads its configuration from the manifest (RuStore's console
+            // application id) therefore cannot sell from the watch.
+            billingServiceData = StoreBillingFragments.applicationEntries(billingStores,
                     request.getArg("android.xapplication", ""));
             activityBillingSource
                     = "    protected boolean isBillingEnabled() {\n"
                     + "        return true;\n"
                     + "    }\n\n"
-                    + "    protected com.codename1.impl.android.IBillingSupport createBillingSupport() {\n"
-                    + "        return new " + AmazonBillingFragments.billingSupportClass(amazonBilling) + "(this);\n"
-                    + "    }\n\n";
+                    + StoreBillingFragments.createBillingSupport(billingStores);
 
         }
 
@@ -7055,9 +7249,20 @@ public class AndroidGradleBuilder extends Executor {
 
         String applicationAttr = request.getArg("android.xapplication_attr", "");
 
+        // The application's value decides, and it is true unless android.allowBackup says
+        // otherwise. A store SDK that declares allowBackup="false" in its own manifest
+        // (Huawei's) is overruled through tools:replace rather than obeyed: a library does
+        // not get to change an application's backup policy, and failing the manifest merge
+        // would be the alternative. An application that wants the SDK's opt-out sets
+        // android.allowBackup=false.
         String allowBackup = " android:allowBackup=\"" + request.getArg("android.allowBackup", "true")  +"\" ";
-        if(applicationAttr.contains("allowBackup")) {
+        if(StoreBillingFragments.declaresAllowBackup(applicationAttr)) {
             allowBackup = "";
+        }
+        if (purchasePermissions) {
+            allowBackup += StoreBillingFragments.applicationAttr(billingStores, applicationAttr);
+            applicationAttr = StoreBillingFragments.withAllowBackupReplaced(billingStores, applicationAttr);
+            wearBillingStores = billingStores;
         }
 
         // On-device debugging needs the application to be marked debuggable so the
@@ -7621,12 +7826,7 @@ public class AndroidGradleBuilder extends Executor {
                     + "        });\n"
                     + "    }\n\n";
         }
-        String inviteRegisterInstall = "";
-        if (usesInvites) {
-            inviteRegisterInstall = "            com.codename1.analytics.invite.Invites"
-                    + ".registerInstallReferrerSource(new "
-                    + "com.codename1.impl.android.referrer.AndroidInstallReferrer());\n";
-        }
+        String inviteRegisterInstall = installReferrerRegistration(usesInvites, usesCn1Analytics);
         inviteRegisterInstall += optionalPlayProviderRegistrations(usesPlatformPay, usesAppUpdates,
                 usesGoogleCast);
         inviteRegisterInstall += libraryProviderRegistrations(libraryProviders);
@@ -8468,7 +8668,10 @@ public class AndroidGradleBuilder extends Executor {
                     throw new BuildException("Failed to generate push file", ex);
                 }
             }
-        } else {
+        } else if (useFCM) {
+            // Only with FCM: the template extends FirebaseMessagingService, and the
+            // Firebase dependency is added for FCM alone, so a build that pushes
+            // through Huawei or UnifiedPush only could not compile it.
             InputStream is = null;
             OutputStream os = null;
             debug("Generating FirebaseMessagingService...");
@@ -8820,7 +9023,7 @@ public class AndroidGradleBuilder extends Executor {
 
             // Resolved earlier, with the minSdk raise, because the manifest that carries
             // minSdkVersion is written before this point.
-            additionalDependencies += AmazonBillingFragments.dependency(amazonBilling, billingClientVersion);
+            additionalDependencies += StoreBillingFragments.dependencies(billingStores, billingClientVersion);
         }
 
         // Play In-App Review library, added only when the app references the
@@ -9410,6 +9613,11 @@ public class AndroidGradleBuilder extends Executor {
                 "    repositories {\n" +
                 "        google()\n" +
                 (useGradle9 ? "        mavenCentral()\n" : "        jcenter()\n") +
+                // The agcp classpath below is served by Huawei's repository alone, and that
+                // repository answers for Huawei's groups alone: a build script dependency
+                // the standard repositories lack is a failed build, not Huawei's copy of it.
+                (gradleDependency.contains("com.huawei.agconnect")
+                        ? "        " + StoreBillingFragments.HUAWEI_REPOSITORY + "\n" : "") +
                 "    }\n" +
                 "    dependencies {\n" +
                 "        "+gradleDependency+
@@ -10357,6 +10565,13 @@ public class AndroidGradleBuilder extends Executor {
         }
         if (!attrs.contains("android:icon")) {
             sb.append(" android:icon=\"@drawable/icon\"");
+        }
+        // The watch writes no allowBackup default, so a store SDK's own value (Huawei's
+        // "false") merges cleanly unless the project's attributes state one; then the
+        // project's value wins through tools:replace, exactly as on the phone.
+        if (!wearBillingStores.isEmpty() && StoreBillingFragments.declaresAllowBackup(attrs)) {
+            sb.append(StoreBillingFragments.applicationAttr(wearBillingStores, attrs).replaceAll("\\s+$", ""));
+            attrs = StoreBillingFragments.withAllowBackupReplaced(wearBillingStores, attrs);
         }
         if (attrs.length() > 0) {
             sb.append(" ").append(attrs);
@@ -11773,7 +11988,8 @@ public class AndroidGradleBuilder extends Executor {
                             } else if (entryName.contains("notification_sound")) {
                                 destFile = resolveArchiveEntry(xmlDir.getParentFile(),
                                         "raw/" + entryName.toLowerCase());
-                            } else if ("google-services.json".equals(entryName)) {
+                            } else if ("google-services.json".equals(entryName)
+                                    || "agconnect-services.json".equals(entryName)) {
                                 destFile = resolveArchiveEntry(libsDir.getParentFile(), entryName);
                             } else {
                                 destFile = resolveArchiveEntry(resDir, entryName);
@@ -11847,9 +12063,13 @@ public class AndroidGradleBuilder extends Executor {
             return false;
         }
         try {
-            Document dom = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(valuesFile);
+            Document dom = SecureXml.newDocumentBuilder().parse(valuesFile);
             return declares(dom.getElementsByTagName("color"), name, null)
                     || declares(dom.getElementsByTagName("item"), name, "color");
+        } catch (org.xml.sax.SAXException e) {
+            // answering "not declared" would make the caller write a duplicate declaration
+            throw new IllegalStateException(valuesFile + " is not valid Android resource XML"
+                    + " (a DOCTYPE is not allowed): " + e.getMessage(), e);
         } catch (Exception e) {
             return false;
         }
@@ -11941,7 +12161,7 @@ public class AndroidGradleBuilder extends Executor {
             return new ThemeColors("", skipped);
         }
         StringBuilder colorsStr = new StringBuilder();
-        DocumentBuilder db = DocumentBuilderFactory.newInstance().newDocumentBuilder();
+        DocumentBuilder db = SecureXml.newDocumentBuilder();
         Document dom = db.parse(colorsFile);
         NodeList nl = dom.getElementsByTagName("color");
         for (int i = 0; i < nl.getLength(); i++) {

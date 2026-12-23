@@ -332,54 +332,56 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_webauthnCreate___java_lang_String_R
 
     dispatch_async(dispatch_get_main_queue(), ^{
         // The early return above does not fence this block for clang's
-        // availability analysis, so check again here; it never fails.
+        // availability analysis, so check again here; it never fails. The
+        // guarded code must be INSIDE the check: clang does not treat an empty
+        // then-branch with an early-return else as a fence, and the nightly
+        // warning census failed on -Wunguarded-availability-new here.
         if (@available(iOS 16.0, macOS 12.0, tvOS 16.0, *)) {
+            ASAuthorizationPlatformPublicKeyCredentialProvider *provider =
+                [[ASAuthorizationPlatformPublicKeyCredentialProvider alloc]
+                    initWithRelyingPartyIdentifier:rpId];
+            ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest *request =
+                [provider createCredentialRegistrationRequestWithChallenge:challengeData
+                                                                      name:(userName ?: @"")
+                                                                    userID:userIdData];
+
+            // Optional: honour userVerification when the server requested it.
+            NSDictionary *authSel = [opts objectForKey:@"authenticatorSelection"];
+            if ([authSel isKindOfClass:[NSDictionary class]]) {
+                NSString *uv = [authSel objectForKey:@"userVerification"];
+                if ([uv isEqualToString:@"required"]) {
+                    request.userVerificationPreference = ASAuthorizationPublicKeyCredentialUserVerificationPreferenceRequired;
+                } else if ([uv isEqualToString:@"discouraged"]) {
+                    request.userVerificationPreference = ASAuthorizationPublicKeyCredentialUserVerificationPreferenceDiscouraged;
+                } else if (uv != nil) {
+                    request.userVerificationPreference = ASAuthorizationPublicKeyCredentialUserVerificationPreferencePreferred;
+                }
+            }
+
+            CN1WebAuthnDelegate *del = [[CN1WebAuthnDelegate alloc] init];
+            del.completion = ^{
+                // Copied: the port builds without ARC, and these are read on the
+                // waiting thread after this block returns. They are alive today
+                // only because the delegate is never freed; copying does not
+                // depend on that.
+                finalResult = [del.resultJson copy];
+                finalErrCode = [del.errorCode copy];
+                finalErrMsg = [del.errorMessage copy];
+                dispatch_semaphore_signal(sem);
+            };
+
+            ASAuthorizationController *controller =
+                [[ASAuthorizationController alloc] initWithAuthorizationRequests:@[request]];
+            controller.delegate = del;
+            controller.presentationContextProvider = del;
+
+            g_cn1WebAuthnCurrentDelegate = del;
+            g_cn1WebAuthnCurrentController = controller;
+            cn1WebAuthnCancelConditionalOnMain();
+            [controller performRequests];
         } else {
             dispatch_semaphore_signal(sem);
-            return;
         }
-        ASAuthorizationPlatformPublicKeyCredentialProvider *provider =
-            [[ASAuthorizationPlatformPublicKeyCredentialProvider alloc]
-                initWithRelyingPartyIdentifier:rpId];
-        ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest *request =
-            [provider createCredentialRegistrationRequestWithChallenge:challengeData
-                                                                  name:(userName ?: @"")
-                                                                userID:userIdData];
-
-        // Optional: honour userVerification when the server requested it.
-        NSDictionary *authSel = [opts objectForKey:@"authenticatorSelection"];
-        if ([authSel isKindOfClass:[NSDictionary class]]) {
-            NSString *uv = [authSel objectForKey:@"userVerification"];
-            if ([uv isEqualToString:@"required"]) {
-                request.userVerificationPreference = ASAuthorizationPublicKeyCredentialUserVerificationPreferenceRequired;
-            } else if ([uv isEqualToString:@"discouraged"]) {
-                request.userVerificationPreference = ASAuthorizationPublicKeyCredentialUserVerificationPreferenceDiscouraged;
-            } else if (uv != nil) {
-                request.userVerificationPreference = ASAuthorizationPublicKeyCredentialUserVerificationPreferencePreferred;
-            }
-        }
-
-        CN1WebAuthnDelegate *del = [[CN1WebAuthnDelegate alloc] init];
-        del.completion = ^{
-            // Copied: the port builds without ARC, and these are read on the
-            // waiting thread after this block returns. They are alive today
-            // only because the delegate is never freed; copying does not
-            // depend on that.
-            finalResult = [del.resultJson copy];
-            finalErrCode = [del.errorCode copy];
-            finalErrMsg = [del.errorMessage copy];
-            dispatch_semaphore_signal(sem);
-        };
-
-        ASAuthorizationController *controller =
-            [[ASAuthorizationController alloc] initWithAuthorizationRequests:@[request]];
-        controller.delegate = del;
-        controller.presentationContextProvider = del;
-
-        g_cn1WebAuthnCurrentDelegate = del;
-        g_cn1WebAuthnCurrentController = controller;
-        cn1WebAuthnCancelConditionalOnMain();
-        [controller performRequests];
     });
 
     // Hour-cap is purely defensive; users finish in seconds.

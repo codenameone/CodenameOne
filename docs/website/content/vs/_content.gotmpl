@@ -1,0 +1,28 @@
+{{/* One page per file in data/compare/competitors; see scripts/compare/README.md. */}}
+{{ range $slug, $c := hugo.Data.compare.competitors }}
+  {{ $title := $c.title | default (printf "Codename One vs %s" $c.name) }}
+  {{ $.AddPage (dict
+      "path" (printf "codename-one-vs-%s" $slug)
+      "kind" "page"
+      "title" $title
+      "summary" (printf "Codename One compared with %s. %s" $c.name ($c.blurb | default "Where it runs, app size, startup, memory, build pipeline and supply chain, each claim linked to its source."))
+      "params" (dict
+        "competitor" $slug
+        "seoTitle" (cond (eq $c.category "backend") (printf "Codename One backend vs %s: development loop, built-in features, supply chain and speed" $c.name) (printf "Codename One vs %s: size, startup, reach and build cost compared" $c.name))
+        "description" ((cond (ne ($c.blurb | default "") "") (printf "Codename One compared with %s. %s" $c.name $c.blurb) "") | default (printf "Codename One compared with %s: where it runs, app size, startup, memory, build pipeline, supply chain and license. Every claim links its source." $c.name))
+        "keywords" (slice (printf "Codename One vs %s" $c.name) (printf "%s alternative" $c.name) (printf "%s vs Codename One" $c.name)))
+      "content" (dict "mediaType" "text/markdown" "value" $c.summary)) }}
+{{ end }}
+{{/* One page per architecture fact sheet in data/compare/approaches.yaml. */}}
+{{ range hugo.Data.compare.approaches.approaches }}
+  {{ $.AddPage (dict
+      "path" (printf "why/%s" .id)
+      "kind" "page"
+      "title" .title
+      "params" (dict
+        "approach" .id
+        "seoTitle" (printf "%s: why Codename One is built this way" .title)
+        "description" .question
+        "keywords" (slice .title .question))
+      "content" (dict "mediaType" "text/markdown" "value" .summary)) }}
+{{ end }}

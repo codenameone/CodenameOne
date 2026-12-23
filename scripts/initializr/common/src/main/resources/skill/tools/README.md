@@ -247,6 +247,11 @@ not captured (closing what the last one opened). Every named screen is captured 
 holds still, as `<name>.png`/`.tsv` in the same directories and contact sheets; a step that
 throws is reported as a skipped screen.
 
+`cn1:ui-diff` uses it to compare every screen with an earlier commit (`references/ui-diff.md`), with
+`--flows DIR` (screens reached by step files), `--stable` (no clocks, animations or old storage) and
+`--no-lint`, which leaves out the contact sheets and the index too. A size ending in `:ios` or
+`:android` gets that platform's native theme. `--jobs N` captures N variants at once (one, unless `--stable` gives each its own storage), and `--cp @FILE` reads the class path from a file.
+
 It opens a window per run; on a Linux server use `xvfb-run`. A screen whose constructor needs
 arguments is listed as not shown; capture it from the app with `DumpForm` or a tour. Exit `0` every
 screen captured and lint clean, `1` findings or skipped screens, `2` the app did not boot.
@@ -282,6 +287,8 @@ java tools/Sim.java snapshot             # the UI tree as JSON
 java tools/Sim.java tap "Hello World"    # by label or node id
 java tools/Sim.java screenshot shot.png
 java tools/Sim.java record-start flow.mp4 && java tools/Sim.java record-stop
+java tools/Sim.java mark cart            # before an edit; `mark cart after` prints how to compare
+java tools/Sim.java flow start order     # note taps and typing as a flow for cn1:ui-diff
 ```
 
 The comment at the top of the file lists every command, including `device-screenshot` and `device-record` for an iOS simulator or an Android emulator.
@@ -390,3 +397,31 @@ java tools/ListingCopy.java --report        # budget table only
 
 ERROR (limits, URLs, image sizes, alpha, image counts) exits 1; WARN covers wasted Apple keyword
 bytes, ranking and price words or emoji in titles, keyword stuffing and missing fields.
+
+### `AsoAdvisor.java`
+
+Turns the build cloud's App Store Optimization insights (`mvn cn1:aso-report` writes
+`target/cn1-aso/insights.json`; Gradle `cn1AsoReport` writes `build/cn1-aso/insights.json`) into
+proposed `cn1-metadata` edits. See `references/aso-copy.md` ("Track ranks and act on them").
+
+```bash
+java tools/AsoAdvisor.java                       # finds the insights file and cn1-metadata
+#   "habit tracker": not indexed (tracker)
+#   keyword field proposed: goals,streak,tracker,mood,journal  (33/100 bytes)
+java tools/AsoAdvisor.java --insights i.json --write   # also rewrites apple/<primary>/keywords.txt
+```
+
+Only `--write` changes a file, and only the Apple keyword field; the name, subtitle and
+description are listed for you to write. Run `ListingCopy.java` afterwards.
+
+The target terms are the report's opportunities, the terms that fell and the terms whose demand
+is rising. Terms come from the country the primary locale names (`en-US` is `us`); terms tracked in other
+countries are listed as skipped, and `--country jp` picks another. A plural counts as its
+singular, since Apple matches plurals itself, and a field with nothing to add is left as written.
+
+When the insights carry the store funnel (Pro and up), it also prints each store's biggest leak,
+for example `Funnel (apple): biggest leak is page_view -> download (20% vs target 35%)`, and what
+moves it: impressions are the words (the keyword advice), page view to download is the first
+screenshots (`StoreScreenshots.java`, the storyboard), the subtitle and the first lines of the
+description, and a drop after the download (first open, retention, a goal) is not a listing
+problem. None of that is written; `--write` still touches only the Apple keyword field.

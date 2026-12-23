@@ -1,0 +1,111 @@
+name: AppSheet
+slug: appsheet
+category: lowcode
+vendor: Google
+license: 'Proprietary: a Google service sold by subscription plans'
+website: https://about.appsheet.com
+summary: Google's no-code app builder for apps over spreadsheets, cloud files and databases, sold per user per month.
+blurb: Google's no-code builder over spreadsheets and databases. Codename One is code you own, with device APIs
+  in the browser build and desktop, watch and TV targets.
+cells:
+  reach.embedded_windows:
+    v: 'Via: only as far as its Windows build goes; Windows IoT Enterprise runs standard Windows desktop apps'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'No: a client UI framework; no server target is listed'
+    r: win
+    src: https://support.google.com/appsheet/answer/10105385?hl=en
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://support.google.com/appsheet/answer/10105385?hl=en
+    at: 2026-12-21
+  reach.ios:
+    v: 'Yes: iOS 12.0 or higher'
+    r: par
+    src: https://support.google.com/appsheet/answer/10105385?hl=en
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: Android 9 or higher'
+    r: par
+    src: https://support.google.com/appsheet/answer/10105385?hl=en
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: browser apps; minimum Chrome 95, Firefox 131, Safari 18.4 and Edge 95 for creating apps in the AppSheet
+      editor'
+    r: par
+    src: https://support.google.com/appsheet/answer/10105385?hl=en
+    at: 2026-12-16
+  reach.windows:
+    v: 'Via a browser only: the help page names no Windows desktop app'
+    r: win
+    src: https://support.google.com/appsheet/answer/10105385?hl=en
+    at: 2026-12-16
+  reach.macos:
+    v: 'Via a browser only: the help page names no macOS desktop app'
+    r: win
+    src: https://support.google.com/appsheet/answer/10105385?hl=en
+    at: 2026-12-16
+  reach.linux:
+    v: 'Via a browser only: the help page names no Linux desktop app'
+    r: win
+    src: https://support.google.com/appsheet/answer/10105385?hl=en
+    at: 2026-12-16
+  reach.watch:
+    v: 'No: the help page names no watch target'
+    r: win
+    src: https://support.google.com/appsheet/answer/10105385?hl=en
+    at: 2026-12-16
+  reach.tv:
+    v: 'No: the help page names no TV target'
+    r: win
+    src: https://support.google.com/appsheet/answer/10105385?hl=en
+    at: 2026-12-16
+  reach.embedded:
+    v: 'No: the help page names no embedded-Linux target'
+    r: win
+    src: https://support.google.com/appsheet/answer/10105385?hl=en
+    at: 2026-12-16
+  dev.source:
+    v: Apps are defined in the AppSheet editor and run on Google's service
+    r: win
+    src: https://support.google.com/appsheet/answer/10105385?hl=en
+    at: '2026-12-17'
+edge:
+- claim: Code you own. A Codename One app is Java or Kotlin source in your own repository, built with Maven or Gradle
+    locally or on BuildCloud; nothing runs on a vendor platform.
+  src: ev:doc-intro
+- claim: AppSheet's help page lists barcode scanning, NFC scanning, offline caching, offline launch and push notifications
+    as unavailable in a browser. Codename One's core API lists camera, push, Bluetooth and NFC among its device
+    APIs
+  src: https://support.google.com/appsheet/answer/10105385?hl=en
+  at: 2026-12-16
+- claim: AppSheet's help page names no desktop, watch or TV app target. Codename One builds desktop, watch and TV
+    targets from one codebase
+  src: https://support.google.com/appsheet/answer/10105385?hl=en
+  at: 2026-12-16
+abstract: |-
+  AppSheet is Google's no-code app builder for apps over spreadsheets, cloud files and databases. Codename One is code you own, with camera, push, Bluetooth and NFC in its core API and with desktop, watch and TV targets from the same codebase. AppSheet's help page names none of those targets, and lists barcode scanning, NFC, offline launch and push notifications as unavailable in a browser.
+
+  Codename One is a full stack as source. The same language and the same entity classes run in the apps and in a backend compiled to a native binary, and one build reaches phones, the web, desktops, watches, TV and embedded Linux.
+story:
+  - title: Source instead of a hosted definition
+    body: |-
+      A Codename One app is Java or Kotlin source in your own repository. It builds with Maven or Gradle, on your machine or on BuildCloud, and nothing about the running app depends on a vendor platform staying available.
+
+      An AppSheet app is defined in the AppSheet editor and runs on Google's service. For an app that is a view over a spreadsheet, that is exactly the right amount of machinery, and nobody has to write code.
+  - title: More targets, and the device behind them
+    body: |-
+      AppSheet and Codename One both reach iOS, Android and the web. On Windows, macOS and Linux an AppSheet app is used through a browser, and its help page names no desktop app, no watch target, no TV target and no embedded Linux target. Codename One builds native desktop executables, Apple Watch and Wear OS apps, Apple TV and Android TV apps, and an embedded Linux build that runs on a framebuffer.
+
+      The browser is where the gap shows most. AppSheet's help page lists barcode scanning, NFC scanning, offline caching, offline launch and push notifications as unavailable in a browser. Codename One's core API lists camera, push, Bluetooth and NFC among its device APIs.
+  - title: Past the spreadsheet
+    body: |-
+      AppSheet covers data entry and lookup over a spreadsheet or database, built by the person who owns the data. A product often grows past that: a desktop build, a watch or TV companion, a public API, logic that needs a debugger and a test suite.
+
+      Codename One has those in one build. It is one Java, Kotlin or Python codebase for iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux, plus a server in the same language, compiled to a native binary, whose entity and ORM classes are shared with the apps. The model and its validation are written once, tested with JUnit without a device, and built on a Linux runner or on BuildCloud.
+
+      If you need a working app over a spreadsheet this week and have no developers, pick AppSheet. If you are building software that developers will own, extend and ship to every kind of device, pick Codename One.

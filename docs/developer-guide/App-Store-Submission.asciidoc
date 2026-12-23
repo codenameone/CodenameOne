@@ -235,6 +235,7 @@ cn1-metadata/
     primary_locale.txt          (optional; defaults to the first locale)
     primary_category.txt        (optional; an App Store Connect category id)
     secondary_category.txt      (optional)
+    age_rating.properties       (Apple's required age-rating declarations)
     en-US/
       name.txt                  (app name, max 30 chars)
       subtitle.txt              (max 30 chars)
@@ -266,6 +267,16 @@ already has. The same neutral file names map to each store's fields (for example
 `subtitle.txt` becomes the App Store *subtitle* and the Google Play *short
 description*). Fields a store doesn't have (Apple `keywords`/`promotional_text`)
 are simply ignored for the other store.
+
+`apple/age_rating.properties` answers the two age-rating content descriptors
+Apple requires every app to declare from January 12, 2027, Shared Location and
+Dating and Relationships, with one line each, such as `sharedLocation=false`
+and `datingAndRelationships=false`. Each takes `true` or `false`, and anything else stops the push. Answer them
+from what the app does: users sharing their location with other users can change
+the rating in some regions, and a dating or relationship feature makes the app
+18+. There is no default. A key left blank isn't sent, and App Store Connect
+keeps the answer given on its website, so `cn1:metadata-push` warns about each
+one you haven't answered.
 
 The `screenshots/<dir>` sub-folders are named with each store's own type
 identifiers: App Store `screenshotDisplayType` values (for example

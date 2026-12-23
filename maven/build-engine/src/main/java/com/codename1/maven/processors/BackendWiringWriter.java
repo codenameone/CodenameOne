@@ -401,6 +401,21 @@ final class BackendWiringWriter {
               .append(BackendSources.quote(r.controllerBinary))
               .append(");\n            }\n        }\n        }\n");
         }
+        // A Kotlin `router { }` declared by a @Bean method, as a Spring
+        // application declares a RouterFunction, answers after the controllers,
+        // in the order the beans were declared. Only that type: any other
+        // HttpServer.Handler bean stays the application's to mount, since it may
+        // be used internally or only behind a wrapper of its own.
+        for (BackendBeans.Bean b : model.beans) {
+            if (b.controller || !b.types.contains(BackendBeans.ROUTER_FUNCTION)) {
+                continue;
+            }
+            String ref = "handlerBean" + b.var;
+            sb.append("        {\n        ").append(typeOf(b)).append(' ').append(ref)
+              .append(" = ").append(reference(b)).append(";\n");
+            sb.append("        if (").append(ref).append(" != null) {\n");
+            sb.append("            handlers.add(").append(ref).append(");\n        }\n        }\n");
+        }
         graphQL(sb);
         grpc(sb);
         if (Boolean.TRUE.equals(model.ctx.getAttribute("cn1.backend.mvc"))) {
@@ -606,8 +621,10 @@ final class BackendWiringWriter {
             boolean skip = false;
             boolean deferred = false;
             for (BackendBeans.Point p : c.points) {
-                skip |= skippable(p);
-                deferred |= maybeAbsent(p);
+                // A Kotlin `T?` argument takes null rather than holding the
+                // call back: the method's other, required arguments still arrive.
+                skip |= skippable(p) && !p.acceptsNull;
+                deferred |= maybeAbsent(p) && !p.acceptsNull;
             }
             if (skip) {
                 continue;
@@ -622,7 +639,7 @@ final class BackendWiringWriter {
                     BackendBeans.Point p = c.points.get(i);
                     sb.append(inner).append("    ").append(sourceType(p)).append(" a").append(i)
                       .append(" = ").append(point(p)).append(";\n");
-                    if (maybeAbsent(p)) {
+                    if (maybeAbsent(p) && !p.acceptsNull) {
                         test.append(test.length() == 0 ? "" : " && ").append('a').append(i)
                             .append(" != null");
                     }
@@ -800,7 +817,8 @@ final class BackendWiringWriter {
             return sb.append("})").toString();
         }
         if (p.candidates.isEmpty()) {
-            return "null";
+            // Typed, so an overload of the same name cannot make the call ambiguous.
+            return "((" + sourceType(p) + ") null)";
         }
         if (p.choice || (p.candidates.size() == 1 && p.candidates.get(0).isConditional())) {
             StringBuilder sb = new StringBuilder("(").append(type)

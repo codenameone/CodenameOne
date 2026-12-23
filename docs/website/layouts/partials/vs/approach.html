@@ -1,0 +1,38 @@
+{{- /* An architecture fact sheet from data/compare/approaches.yaml; see scripts/compare/README.md. */ -}}
+{{- $id := .Params.approach -}}
+{{- $a := dict }}{{ range hugo.Data.compare.approaches.approaches }}{{ if eq .id $id }}{{ $a = . }}{{ end }}{{ end -}}
+<article class="cn1-compare-page cn1-vs-page">
+  <header class="cn1-compare-hero">
+    {{ partial "breadcrumbs.html" . }}
+    <p class="cn1-eyebrow">Why Codename One is built this way</p>
+    <h1>{{ .Title }}</h1>
+    <p class="cn1-vs-question">{{ $a.question }}</p>
+    {{ .Content }}
+  </header>
+
+  <section class="cn1-compare-detail" id="the-case">
+    <h2>The case</h2>
+    <ul>{{ range $a.points }}<li>{{ .claim | markdownify }} {{ partial "vs/src.html" .src }}</li>{{ end }}</ul>
+  </section>
+
+  <section class="cn1-compare-detail" id="the-trade-off">
+    <h2>The trade-off</h2>
+    <ul>{{ range $a.concessions }}<li>{{ .claim | markdownify }} {{ partial "vs/src.html" .src }}</li>{{ end }}</ul>
+  </section>
+
+  {{- $r := $a.applies_to }}{{ $hits := slice }}
+  {{- range $s, $c := hugo.Data.compare.competitors }}
+    {{- $hit := false }}{{ $cells := $c.cells | default dict }}
+    {{- if in ($r.slugs | default slice) $s }}{{ $hit = true }}{{ end }}
+    {{- with $r.cell }}{{ $v := (index $cells .dim | default dict).v | default "" | string }}{{ range .starts }}{{ if hasPrefix $v . }}{{ $hit = true }}{{ end }}{{ end }}{{ end }}
+    {{- with $r.license }}{{ if findRE . ($c.license | default "" | string) }}{{ $hit = true }}{{ end }}{{ end }}
+    {{- if $hit }}{{ $hits = $hits | append (dict "slug" $s "name" $c.name) }}{{ end }}
+  {{- end }}
+  {{- with $hits }}
+  <nav class="cn1-compare-detail cn1-vs-related" aria-label="Comparisons this applies to">
+    <h2>Comparisons where this applies</h2>
+    <ul>{{ range . }}<li><a href="/vs/codename-one-vs-{{ .slug }}/">Codename One vs {{ .name }}</a></li>{{ end }}</ul>
+  </nav>
+  {{- end }}
+  <p class="cn1-vs-method">Every point links its source. The data and the validator: <a href="https://github.com/codenameone/CodenameOne/tree/master/scripts/compare">scripts/compare</a>.</p>
+</article>

@@ -814,9 +814,13 @@ public class BasicInstruction extends Instruction implements AssignableExpressio
                 break;
                 
             case Opcodes.ARRAYLENGTH:
+                // THROW_NULL_POINTER_EXCEPTION, not a raw throwException: this can sit inside
+                // a translator-parked loop (`(c ? a : b).length` does not fuse), and the
+                // exception's constructor runs its class initializer before it allocates, so
+                // the thread has to be resumed before either (CN1_LOOP_UNPARK_IF_PARKED).
                 b.append("    { /* ARRAYLENGTH */\n" +
                     "        if(SP[-1].data.o == JAVA_NULL) { \n" +
-                    "            throwException(threadStateData, __NEW_INSTANCE_java_lang_NullPointerException(threadStateData)); \n" +
+                    "            THROW_NULL_POINTER_EXCEPTION(); \n" +
                     "        }; \n" +
                     "        SP[-1].type = CN1_TYPE_INT; \n" +
                     "        SP[-1].data.i = (*((JAVA_ARRAY)SP[-1].data.o)).length; \n" +

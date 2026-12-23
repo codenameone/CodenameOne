@@ -1,0 +1,149 @@
+name: Fyne
+slug: fyne
+category: desktop
+vendor: Fyne (fyne.io)
+license: BSD-3-Clause
+languages:
+- Go
+website: https://fyne.io
+summary: Go GUI toolkit whose widgets are drawn by Fyne itself, in a Material Design style, for desktop,
+  mobile and WebAssembly apps packaged with the fyne command.
+blurb: Go toolkit that draws its own widgets. Codename One measured at under half of Fyne's memory and
+  size for the same app, in Java, Kotlin or Python.
+cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://docs.fyne.io/started/mobile/
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://docs.fyne.io/started/mobile/
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://docs.fyne.io/started/mobile/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://docs.fyne.io/started/mobile/
+    at: 2026-12-21
+  reach.ios:
+    v: 'Yes: fyne package -os ios builds an app bundle, and -os iossimulator builds for the simulator;
+      the build needs Xcode on macOS'
+    r: par
+    src: https://docs.fyne.io/started/mobile/
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: fyne package -os android builds an APK; the build needs the Android SDK and NDK'
+    r: par
+    src: https://docs.fyne.io/started/mobile/
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: fyne package -os web bundles a WebAssembly binary; the docs call the web driver fully supported
+      but not yet 100% complete, with no file open or save dialogs and no document storage'
+    r: par
+    src: https://docs.fyne.io/started/webapp/
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: fyne package -os windows'
+    r: par
+    src: https://docs.fyne.io/started/packaging/
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: fyne package -os darwin for macOS'
+    r: par
+    src: https://docs.fyne.io/started/packaging/
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: fyne package -os linux'
+    r: par
+    src: https://docs.fyne.io/started/packaging/
+    at: 2026-12-16
+  reach.server:
+    v: 'No: a GUI toolkit; the docs name no server target'
+    r: win
+    src: https://docs.fyne.io/started/packaging/
+    at: 2026-12-16
+  lang.primary:
+    v: Go
+    r: par
+    src: https://github.com/fyne-io/fyne
+    at: 2026-12-16
+  lang.python:
+    v: 'No: Go is the application language; the README names no Python binding'
+    r: win
+    src: https://github.com/fyne-io/fyne
+    at: 2026-12-16
+  ui.model:
+    v: Own widgets drawn by the toolkit, in the Material Design style the README names as its inspiration
+    r: par
+    src: https://github.com/fyne-io/fyne
+    at: 2026-12-16
+  ui.stability:
+    v: 'No: the widgets belong to Fyne, styled after Material Design, so an OS update does not restyle
+      them'
+    r: par
+    src: https://github.com/fyne-io/fyne
+    at: 2026-12-16
+  perf.app_size:
+    v: 21.0 MB unpacked, 9.9 MB gzipped (Go, -s -w), same list app
+    r: win
+    src: ev:desktop-bench-2026-12
+  perf.memory:
+    v: 102.2 MB PSS idle, 106.6 MB after 50 filters, same list app
+    r: win
+    src: ev:desktop-bench-2026-12
+edge:
+- claim: In a benchmark of one list app (1,000 records, a filter field, a detail pane) built idiomatically
+    in nine stacks on Linux, Codename One idled at 40.4 MB PSS in one process; Fyne used 102.2 MB, 2.5x
+    more.
+  src: ev:desktop-bench-2026-12
+- claim: In a benchmark of one list app (1,000 records, a filter field, a detail pane) built idiomatically
+    in nine stacks on Linux, the Codename One build was 7.9 MB unpacked (2.8 MB gzipped); Fyne's was 21.0
+    MB (9.9 MB gzipped), 2.7x larger.
+  src: ev:desktop-bench-2026-12
+- claim: One codebase, more targets. The same Java, Kotlin or Python source also builds for iOS, Android, the
+    web, watches and TV, and the server can be written in the same language.
+  src: ev:doc-intro
+- claim: Shared code beyond the window. The entity and ORM classes the desktop app uses run unchanged
+    on a Codename One server and in the phone app.
+  src: ev:doc-backend
+- claim: Agent tooling in the box. Every project carries an agent skill, and MCP servers drive the running
+    app, the backend and the build service.
+  src: ev:doc-buildcloud-mcp
+abstract: |-
+  Fyne is a Go toolkit that draws its own widgets in a Material Design style, for desktop, mobile and WebAssembly. It is the closest in architecture to Codename One of the desktop toolkits we measured. In the same list application on Linux, Codename One idled at 40.4 MB to Fyne's 102.2 MB, and its build was 7.9 MB to Fyne's 21.0 MB.
+
+  Fyne is a GUI toolkit. Codename One is a toolkit, a build pipeline for every target, and a server in the same language compiled to a native binary, with the model shared across all of it.
+story:
+  - title: Under half the memory, under half the size
+    body: |-
+      The benchmark is one window with 1,000 records, a filter field and a detail pane, built in nine toolkits. Codename One idled at **40.4 MB against Fyne's 102.2 MB**, 2.5 times less. After 50 filter operations the figures were 54.3 MB and 106.6 MB.
+
+      The Codename One build was 7.9 MB unpacked and 2.8 MB compressed. Fyne's, built with Go's `-s -w` flags to strip it, was 21.0 MB and 9.9 MB, 2.7 times larger.
+
+      Both are single native processes with no browser and no virtual machine, so this is a comparison between two toolkits of the same kind. Qt 6 is the only arm of the nine that idled lower than Codename One, at 27.3 MB.
+    charts: [desktop-footprint]
+  - title: The same idea, in Java
+    body: |-
+      Fyne and Codename One agree on the design. Each draws its own widgets, so an OS update does not restyle the application, and each builds for iOS, Android, Windows, macOS, Linux and the web. Fyne's `fyne package` command covers all of them.
+
+      The difference is in how far each target goes. Fyne's docs describe the web driver as fully supported but not yet 100% complete, with no file open or save dialogs and no document storage. Codename One's web build is one of its standard targets, alongside watches and TV.
+
+      The other difference is the language. Fyne is Go. Codename One is Java, Kotlin or Python, languages many mobile and enterprise teams already write.
+  - title: The server is in the same build
+    body: |-
+      Fyne names no server target. Go is a fine server language, so a Fyne team can write one, as a separate project with a framework of its own choosing. The entity and ORM classes a Codename One app uses run unchanged on a Codename One server. Codename One is a full stack. One Java, Kotlin or Python codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
+
+      Every project carries an agent skill, and MCP servers drive the running app, the backend and the build service, so a coding assistant can work on the whole product.
+
+      If your team writes Go and wants a Material-styled UI from it, Fyne is the natural choice. If you want less memory, a smaller build and a backend that shares its classes with the apps, pick Codename One.

@@ -126,7 +126,7 @@ static void cn1gUseInit(void) {
 
 static void cn1gUse(void) {
     pthread_once(&cn1gUseOnce, cn1gUseInit);
-    pthread_mutex_lock(&cn1gUseLock);
+    pthread_mutex_lock(&cn1gUseLock); // cn1-blocking: cn1gUseLock serialises GL work against shutdown; holders run GL calls that wait only on the GPU driver, never on Java
 }
 static int cn1GpuAttachWindowUnlocked(cairo_surface_t* window);
 static void cn1GpuDrawUnlocked(cairo_surface_t* target, int x0, int y0, int x1, int y1,
@@ -558,7 +558,7 @@ static int cn1GpuAttachWindowUnlocked(cairo_surface_t* window) {
 /* ---------------------------------------------------------------- batching */
 
 static void cn1gDrainDead(void) {
-    pthread_mutex_lock(&cn1gDeadLock);
+    pthread_mutex_lock(&cn1gDeadLock); // cn1-blocking: cn1gDeadLock guards the dead texture list; holders never wait
     if (cn1gDeadCount > 0) {
         glDeleteTextures(cn1gDeadCount, cn1gDead);
         cn1gDeadCount = 0;
@@ -567,7 +567,7 @@ static void cn1gDrainDead(void) {
 }
 
 void cn1GpuForgetTexture(unsigned texture) {
-    pthread_mutex_lock(&cn1gDeadLock);
+    pthread_mutex_lock(&cn1gDeadLock); // cn1-blocking: cn1gDeadLock guards the dead texture list; holders never wait
     if (cn1gDeadCount == cn1gDeadCapacity) {
         int capacity = cn1gDeadCapacity == 0 ? 64 : cn1gDeadCapacity * 2;
         GLuint* grown = (GLuint*) realloc(cn1gDead, sizeof(GLuint) * (size_t) capacity);

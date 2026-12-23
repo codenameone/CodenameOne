@@ -217,7 +217,7 @@ static int cn1TlsRead(CN1Socket* peer, char* out, int length) {
             desc.ulVersion = SECBUFFER_VERSION;
             desc.cBuffers = 4;
             desc.pBuffers = bufs;
-            EnterCriticalSection(&peer->ctxLock);
+            EnterCriticalSection(&peer->ctxLock); // cn1-blocking: peer->ctxLock guards a short critical section (2 lines) that never waits, enters Java or takes another lock
             st = DecryptMessage(&peer->ctx, &desc, 0, NULL);
             LeaveCriticalSection(&peer->ctxLock);
             if (st == SEC_E_OK) {
@@ -292,7 +292,7 @@ static int cn1TlsWrite(CN1Socket* peer, const char* data, int length) {
         desc.ulVersion = SECBUFFER_VERSION;
         desc.cBuffers = 4;
         desc.pBuffers = bufs;
-        EnterCriticalSection(&peer->ctxLock);
+        EnterCriticalSection(&peer->ctxLock); // cn1-blocking: peer->ctxLock guards a short critical section (2 lines) that never waits, enters Java or takes another lock
         st = EncryptMessage(&peer->ctx, 0, &desc, 0);
         LeaveCriticalSection(&peer->ctxLock);
         if (st != SEC_E_OK) {
@@ -674,21 +674,29 @@ JAVA_INT com_codename1_impl_windows_WindowsNative_socketWrite___long_byte_1ARRAY
         return 0;
     }
     data = (JAVA_ARRAY_BYTE*) CN1_ARRAY_DATA(__cn1Arg2);
+    /* Parked for the whole write, lock acquisition included: the writeLock holder
+       blocks in send() (inside cn1TlsWrite), so a second writer queued on the lock
+       waits as long as the first one's send. Nothing below touches Java. */
+    CN1_YIELD_THREAD;
     if (peer->tls) {
-        int n;
-        EnterCriticalSection(&peer->writeLock);
-        n = cn1TlsWrite(peer, (const char*) (data + __cn1Arg3), (int) __cn1Arg4);
+        EnterCriticalSection(&peer->writeLock); // cn1-blocking: parked above; the holder blocks in send
+        sent = cn1TlsWrite(peer, (const char*) (data + __cn1Arg3), (int) __cn1Arg4);
         LeaveCriticalSection(&peer->writeLock);
-        return (JAVA_INT) n;
-    }
-    while (sent < __cn1Arg4) {
-        int n = send(peer->s, (char*) (data + __cn1Arg3 + sent), (int) (__cn1Arg4 - sent), 0);
-        if (n == SOCKET_ERROR) {
-            peer->errorCode = WSAGetLastError();
-            return -1;
+    } else {
+        while (sent < __cn1Arg4) {
+            int n = send(peer->s, (char*) (data + __cn1Arg3 + sent), (int) (__cn1Arg4 - sent), 0);
+            if (n == SOCKET_ERROR) {
+                peer->errorCode = WSAGetLastError();
+                sent = -1;
+                break;
+            }
+            sent += n;
         }
-        sent += n;
     }
+    CN1_RESUME_THREAD;
+    /* Keep the buffer array reachable across the parked send, as socketRead does:
+       only the interior pointer `data` is used above. */
+    CN1_SOCKET_KEEP_ALIVE(__cn1Arg2);
     return (JAVA_INT) sent;
 }
 

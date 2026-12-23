@@ -1,0 +1,154 @@
+name: Flutter
+slug: flutter
+category: mobile
+vendor: Google
+license: BSD-3-Clause
+languages:
+- Dart
+website: https://flutter.dev
+summary: Google's UI toolkit for apps written in Dart, with targets on mobile, web and desktop.
+blurb: Dart with its own renderer. Codename One measured an APK an eighth the size, under half the idle memory and
+  a cold start 2.6x faster on Android, in Java.
+cells:
+  reach.watch:
+    v: 'Community: the Android build runs on Wear OS with community packages such as wear; Apple Watch is not supported'
+    r: win
+    src: https://pub.dev/packages/wear
+    at: 2026-12-21
+  reach.tv:
+    v: 'Community: the Android build runs on Android TV with D-pad focus handling from community packages such as dpad; Apple TV is not supported'
+    r: win
+    src: https://pub.dev/packages/dpad
+    at: 2026-12-21
+  reach.embedded:
+    v: 'Third-party: embedders such as Sony''s flutter-embedded-linux and flutter-pi; not among Flutter''s supported platforms'
+    r: win
+    src: https://github.com/sony/flutter-embedded-linux
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: Dart runs servers with dart:io'
+    r: par
+    src: https://dart.dev/server
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser-extension target; its web build can only be copied into an extension page by hand'
+    r: win
+    src: https://docs.flutter.dev/platform-integration/web/building
+    at: 2026-12-21
+  reach.ios:
+    v: 'Supported: iOS 15 to 27 (Arm64)'
+    r: par
+    src: https://docs.flutter.dev/reference/supported-platforms
+    at: 2026-12-16
+  reach.android:
+    v: 'Supported: Android 24 to 37 (x64, Arm32, Arm64)'
+    r: par
+    src: https://docs.flutter.dev/reference/supported-platforms
+    at: 2026-12-16
+  reach.web:
+    v: 'Supported: Chrome, Firefox, Safari, Edge'
+    r: par
+    src: https://docs.flutter.dev/reference/supported-platforms
+    at: 2026-12-16
+  reach.windows:
+    v: 'Supported: Windows 10, 11'
+    r: par
+    src: https://docs.flutter.dev/reference/supported-platforms
+    at: 2026-12-16
+  reach.macos:
+    v: 'Supported: macOS Monterey (12) to Golden Gate (27)'
+    r: par
+    src: https://docs.flutter.dev/reference/supported-platforms
+    at: 2026-12-16
+  reach.linux:
+    v: 'Supported: Debian 10 to 13; Ubuntu 20.04 LTS to 24.04 LTS'
+    r: par
+    src: https://docs.flutter.dev/reference/supported-platforms
+    at: 2026-12-16
+  lang.primary:
+    v: Dart
+    r: par
+    src: https://docs.flutter.dev/platform-integration/platform-channels
+    at: 2026-12-16
+  perf.app_size:
+    v: APK 15.7 MB and 15.6 MB installed on an API 34 emulator; iOS device app 15.0 MB, 6.3 MB zipped; same list
+      app
+    r: win
+    src: ev:mobile-bench-android-2026-12
+  perf.startup:
+    v: 760 ms cold start (am start -W) on an API 34 emulator, same list app
+    r: win
+    src: ev:mobile-bench-android-2026-12
+  perf.memory:
+    v: 76.6 MB PSS idle, 81.4 MB after 50 filters, on an API 34 emulator, same list app
+    r: win
+    src: ev:mobile-bench-android-2026-12
+edge:
+- claim: On an API 34 emulator the same list app (1,000 records, filter, detail screen) was a 2.0 MB APK in Codename
+    One and 15.7 MB in Flutter, and idled at 27.2 MB PSS against 76.6 MB.
+  src: ev:mobile-bench-android-2026-12
+- claim: 'Cold start on the same emulator: 296 ms against Flutter''s 760 ms. On iOS the Codename One app was 12.0
+    MB against 15.0 MB (4.6 against 6.3 MB zipped).'
+  src: ev:mobile-bench-android-2026-12
+- claim: Running Flutter's own Gallery source on Codename One measured 4.7 MB of Android executable against 20.6
+    MB, 395 ms cold start against 1,247 ms, and 46 MB idle against 79 MB (Android emulator).
+  src: ev:flutter-gallery-blog-2026-10
+- claim: One codebase for iOS, Android, desktop and the web, and the server in the same language, instead of one
+    codebase per platform.
+  src: ev:doc-intro
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index
+abstract: |-
+  Flutter is Google's Dart toolkit, and like Codename One it draws its own UI on every platform, so the two can be measured like for like. We built the same list app in both. On Android the Codename One APK was 2.0 MB against Flutter's 15.7 MB, it started cold in 296 ms against 760 ms, and it idled in 27.2 MB against 76.6 MB. We then built Flutter's own Gallery from its Dart source with Codename One, and Codename One led again.
+
+  Flutter gives you the client. Codename One is one Java, Kotlin or Python codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and it also ships the server in the same language, compiled to a native binary, with the entity and validation classes shared between the server and the apps.
+story:
+  - title: An eighth of the download
+    body: |-
+      The list app holds 1,000 records, a filter field and a detail screen, written once per toolkit. The Codename One APK is **2.0 MB against 15.7 MB** for Flutter. After install, counting the compiled code Android adds, the code directory is 4.3 MB against 15.6 MB.
+
+      On Android Codename One runs on the operating system's own ART runtime, so the app does not carry a second one. On iOS both toolkits link their runtime and renderer into the app, and the distance is smaller: the device app is 12.0 MB against 15.0 MB, and 4.6 MB against 6.3 MB zipped the way an .ipa is.
+    charts: [android-size, ios-size]
+  - title: Start and memory on Android
+    body: |-
+      On an API 34 emulator the Codename One app reached its first frame from a cold start in **296 ms against 760 ms**. It idled at 27.2 MB PSS against 76.6 MB, and after 50 filter operations it held 35.2 MB against 81.4 MB. In a later scroll run, 9.5% of its frames ran past one and a half refresh intervals against 40.1% for Flutter; Flutter's rounds ranged widely (20% to 88%) on a loaded host, but it was the slowest in every round.
+
+      These are medians of five interleaved rounds on an emulator, not a phone. Jetpack Compose and React Native are in the same charts for scale.
+    charts: [android-runtime, android-scroll]
+  - title: Flutter's own Gallery, built by Codename One
+    body: |-
+      A list app is small, so we also took Flutter's Gallery, the application Flutter uses to show itself off, and ran the same source on Codename One. On an Android emulator it started cold in **395 ms against 1,247 ms**, rested at 46 MB against 79 MB, and carried 4.7 MB of executable code against 20.6 MB.
+
+      CI collects 26 size, start and memory measurements for that pair, and Codename One is ahead on all 26. Compute is a separate table and a closer one: across eleven workloads Codename One is faster or tied in 38 of the 43 measured cells, and Flutter is faster in the other 5.
+    charts: [flutter-gallery-android]
+  - title: The same story on the desktop
+    body: |-
+      One window, 1,000 records, a filter and a detail pane, built with nine toolkits on Linux. Codename One unpacks to 7.9 MB against Flutter's 21.4 MB, and compresses to 2.8 MB against 8.6 MB. Idle memory is **40.4 MB against 207.4 MB**, and after 50 filters it is 54.3 MB against 224.3 MB.
+
+      Flutter is not the heavy arm of that chart. Electron unpacks to 276.5 MB. The point is narrower: two toolkits with the same architecture, and one of them fits in a fifth of the memory.
+    charts: [desktop-footprint]
+  - title: Building and shipping it
+    body: |-
+      Flutter and Codename One both reach iOS, Android, the web, Windows, macOS and Linux, and Codename One also builds for watches, TV and embedded Linux. What differs is the work around the code. Codename One's hosted build compiles and signs the iOS app, so no Mac is needed, and every target can be built from a Linux runner. Screenshot suites run on every target in CI, so a visual change is caught before a release. A new project resolves one framework dependency, because the runtime, the UI and every port come from one repository.
+
+      Because both toolkits draw their own UI, an operating system update restyles neither. That is a point Flutter and Codename One share against toolkits that hand drawing to the OS.
+  - title: The client is half of a product
+    body: |-
+      Flutter is a UI toolkit. The server the app talks to is usually a second project in a second stack, with its own copy of the model and its own rules for what a valid record is.
+
+      Codename One ships that server too. It is written in the same Java, Kotlin or Python, with annotated controllers, an ORM and dependency injection, and it compiles to a native binary. The entity classes on the server are the same classes the iOS, Android, web and desktop apps use, so validation is written once and a change to the model is a compile error everywhere in one build.
+
+      If your team already writes Dart and has Flutter screens in production, Flutter is a sound choice. If you are a Java, Kotlin or Python team, or the product needs a server as well as apps, pick Codename One: it measured smaller and faster on the client, and it brings watches, TV, embedded Linux and the server with it.

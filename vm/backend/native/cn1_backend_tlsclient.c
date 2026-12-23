@@ -317,7 +317,14 @@ static SSL_CTX* cn1ClientTlsEnsureContextLocked(const char* caFile) {
  */
 static SSL_CTX* cn1ClientTlsEnsureContext(const char* caFile) {
     SSL_CTX* ctx;
-    pthread_mutex_lock(&cn1ClientTlsMutex);
+    /* Parked for the lookup-and-build and while queued for it: the holder stats the
+     * CA bundle and may load it from disk (SSL_CTX_load_verify_locations). Nothing
+     * Java runs under the mutex. IF_ATTACHED so a parked caller stays parked. On a
+     * virtual thread this still blocks the host pthread, which is acceptable here:
+     * the holder never waits on another virtual thread, so the wait is bounded by
+     * file I/O and cannot wedge the hosts (unlike Object.wait in a handler). */
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1TlsTs);
+    pthread_mutex_lock(&cn1ClientTlsMutex); // cn1-blocking: parked above; a holder may stat and load a CA bundle from disk
     ctx = cn1ClientTlsEnsureContextLocked(caFile);
     if(ctx != 0 && SSL_CTX_up_ref(ctx) != 1) {
         /* Cannot happen short of a corrupted refcount, and answering NULL fails
@@ -326,6 +333,7 @@ static SSL_CTX* cn1ClientTlsEnsureContext(const char* caFile) {
         ctx = 0;
     }
     pthread_mutex_unlock(&cn1ClientTlsMutex);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1TlsTs);
     return ctx;
 }
 
@@ -592,7 +600,9 @@ static BIO_METHOD* cn1TunnelMethod = 0;
 
 /* Under cn1ClientTlsMutex: the method table is built once and never freed. */
 static BIO_METHOD* cn1TunnelEnsureMethod(void) {
-    pthread_mutex_lock(&cn1ClientTlsMutex);
+    /* Parked while queued: cn1ClientTlsEnsureContext holds this mutex across disk I/O. */
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1TlsTs);
+    pthread_mutex_lock(&cn1ClientTlsMutex); // cn1-blocking: parked above; the other holder may stat and load a CA bundle from disk
     if(cn1TunnelMethod == 0) {
         BIO_METHOD* method = BIO_meth_new(BIO_get_new_index() | BIO_TYPE_SOURCE_SINK
                                           | BIO_TYPE_DESCRIPTOR, "cn1 tds tunnel");
@@ -606,6 +616,7 @@ static BIO_METHOD* cn1TunnelEnsureMethod(void) {
         }
     }
     pthread_mutex_unlock(&cn1ClientTlsMutex);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1TlsTs);
     return cn1TunnelMethod;
 }
 

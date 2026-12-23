@@ -1,0 +1,17 @@
+@inject HttpClient Http
+<div id="l"><input id="q" placeholder="Filter" @bind="Q" @bind:event="oninput"/>
+<div id="list">@foreach (var r in Shown) {<div class="@(ReferenceEquals(Sel, r) ? "sel" : "")" @key="r.Id" @onclick="() => Sel = r">@r.Name</div>}</div></div>
+<div id="d"><label>Name<b>@Sel?.Name</b></label><label>Email<b>@Sel?.Email</b></label>
+<label>Company<b>@Sel?.Company</b></label><label>City<b>@Sel?.City</b></label><label>Notes<b>@Sel?.Notes</b></label></div>
+@code {
+    public record Rec(int Id, string Name, string Email, string Company, string City, string Notes);
+    List<Rec> all = new();
+    string q = "";
+    string Q { get => q; set { q = value; } }
+    Rec? Sel;
+    IEnumerable<Rec> Shown => string.IsNullOrEmpty(q) ? all : all.Where(r => r.Name.Contains(q, StringComparison.OrdinalIgnoreCase));
+    protected override async Task OnInitializedAsync()
+    {
+        all = await Http.GetFromJsonAsync<List<Rec>>("records.json", new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new();
+    }
+}

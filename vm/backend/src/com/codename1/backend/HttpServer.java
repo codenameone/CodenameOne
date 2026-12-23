@@ -88,6 +88,9 @@ public final class HttpServer {
         private byte[] bodyBytes;
         /// [#getBodyBytes] of a text body, encoded once on first ask.
         private byte[] encodedBody;
+        /// The body array already checked to be UTF-8, compared by identity; see
+        /// [#isBodyText].
+        private byte[] textBytes;
         /// The parts of a multipart body, split on first ask; see [#getParts].
         private List parts;
         /// A binary body too large to keep in memory, on disk until [#release];
@@ -95,6 +98,9 @@ public final class HttpServer {
         private Spool bodySpool;
         /// The connection this request arrived on; null for HTTP/2, see respond.
         private Conn conn;
+        /// The connection that may copy its next body into this request's array,
+        /// until [#getBodyBytes] hands the array out; see readRequestOnce.
+        private Conn bodyOwner;
         /// The bytes the header block was read from.
         private byte[] raw;
         /// nameStart, nameLength, valueStart, valueLength per header, in order.
@@ -654,6 +660,7 @@ public final class HttpServer {
             this.body = null;
             this.bodyBytes = null;
             this.encodedBody = null;
+            this.textBytes = null;
             this.parts = null;
             this.headers = null;
             this.session = null;
@@ -912,6 +919,7 @@ public final class HttpServer {
             this.body = null;
             this.bodyBytes = null;
             this.encodedBody = null;
+            this.textBytes = null;
             this.parts = null;
             this.bodySpool = spooled;
         }
@@ -943,6 +951,7 @@ public final class HttpServer {
             release();
             this.body = body;
             this.bodyBytes = null;
+            this.textBytes = null;
             this.encodedBody = null;
             this.parts = null;
             this.headers = null;
@@ -1383,7 +1392,7 @@ public final class HttpServer {
                 getBodyBytes();
             }
             if (body == null && bodyBytes != null) {
-                if (!Utf8.isValid(bodyBytes, 0, bodyBytes.length)) {
+                if (bodyBytes != textBytes && !Utf8.isValid(bodyBytes, 0, bodyBytes.length)) { //NOPMD CompareObjectsWithEquals - textBytes is the same array once validated
                     throw new IllegalStateException("The request body is binary ("
                             + getHeader("Content-Type") + "); read it with getBodyBytes()");
                 }
@@ -1396,6 +1405,29 @@ public final class HttpServer {
             return body;
         }
 
+        /// Whether [#getBody] would answer rather than throw: true for a request
+        /// with no body and for one whose bytes are UTF-8, without decoding them.
+        /// A generated router asks this before it binds a body, and it then reads
+        /// the bytes; asking by calling [#getBody] built a String of the whole body
+        /// that nothing read, which for a 2.5KB JSON order was the largest single
+        /// allocation of the request.
+        public boolean isBodyText() {
+            if (body != null) {
+                return true;
+            }
+            if (bodyBytes == null && bodySpool != null) {
+                getBodyBytes();
+            }
+            if (bodyBytes == null || bodyBytes == textBytes) { //NOPMD CompareObjectsWithEquals - the same array, already validated as text
+                return true;
+            }
+            if (!Utf8.isValid(bodyBytes, 0, bodyBytes.length)) {
+                return false;
+            }
+            textBytes = bodyBytes;
+            return true;
+        }
+
         /// The body as bytes, or null when the request has none: a binary body as
         /// it arrived -- decompressed when the client sent it gzip encoded -- and a
         /// text body as its UTF-8. The array is the request's; copy it to keep it
@@ -1405,6 +1437,39 @@ public final class HttpServer {
         /// limit (`CN1_HTTP_MAX_BODY_MB`), which only a spooled binary body can
         /// be; read that one with [#getBodyStream]
         public byte[] getBodyBytes() {
+            byte[] bytes = bodyArray();
+            // Handed to application code, which may keep it: a field, a queue, a
+            // cache. The connection must then not copy its next body into it, so
+            // it gives the array up and the next request allocates its own. Only
+            // [#borrowBodyBytes], whose caller is generated and keeps nothing,
+            // leaves the array with the connection.
+            Conn owner = bodyOwner;
+            if (bytes != null && owner != null && owner.bodyScratch == bytes) { //NOPMD CompareObjectsWithEquals - whether the connection still lends this very array
+                owner.bodyScratch = null;
+                owner.bodyScratchOwner = null;
+            }
+            return bytes;
+        }
+
+        /// [#getBodyBytes] for a generated router's JSON codec, which parses the
+        /// array before the handler runs and passes on the object it built, never
+        /// the array. That is the one reader whose array the connection may copy
+        /// its next body into, so this is not for application code: an array read
+        /// here is overwritten by the connection's next request. A handler uses
+        /// [#getBodyBytes].
+        public byte[] borrowBodyBytes() {
+            return bodyArray();
+        }
+
+        /// The connection read another request into this one's body array: forget
+        /// it, so a request object kept past its exchange answers no body rather
+        /// than another request's.
+        void bodyArrayTaken() {
+            this.bodyBytes = null;
+            this.textBytes = null;
+        }
+
+        private byte[] bodyArray() {
             if (bodyBytes != null) {
                 return bodyBytes;
             }
@@ -1450,7 +1515,7 @@ public final class HttpServer {
             if (bodySpool != null) {
                 return bodySpool.length();
             }
-            byte[] bytes = getBodyBytes();
+            byte[] bytes = bodyArray();
             return bytes == null ? 0 : bytes.length;
         }
 
@@ -4017,6 +4082,14 @@ public final class HttpServer {
 
     /// Moves the nudged virtual threads that are napping on `me` back to its ring.
     private static void drainNudges(VtHost me) {
+        // Read without the lock first: this runs on every turn of the host's
+        // loop and is almost always empty, and a monitor per turn showed in the
+        // request threads' profile. A nudge added just after this read is not
+        // lost -- its sender wakes the host's reactor (nudge above), so the
+        // loop comes round again and takes it then.
+        if (me.nudges.isEmpty()) {
+            return;
+        }
         Long[] handles;
         synchronized (me.inbox) {
             if (me.nudges.isEmpty()) {
@@ -4419,6 +4492,15 @@ public final class HttpServer {
         /// holds however the switch happened, and copies only on a real overlap.
         /// Only the host's own virtual threads touch it, so it needs no lock.
         Conn borrower;
+
+        /// A response sink a connection on this host outgrew the idle limit with,
+        /// handed back when it went idle so the next large JSON answer on this
+        /// host renders into it instead of regrowing one from 512 bytes by
+        /// doubling. Dropping it per connection (the earlier behaviour) made a
+        /// 30-150 KB answer allocate twice its size per request, which is what the
+        /// collector paces on. One per host thread bounds what this keeps; only
+        /// this host's connections, which run on its thread, touch it.
+        ByteSink spareBodySink;
 
         /// Virtual threads ready to run, as a preallocated ring of raw handles.
         ///
@@ -5085,8 +5167,14 @@ public final class HttpServer {
                 // the deadline that exists to shed them never runs and they
                 // accumulate to the process ceiling. Busy is exactly when the
                 // sweep matters.
+                //
+                // An empty poll sweeps too, but only one that WAITED. Under load
+                // most polls are the non-blocking kind (timeout 0, because a
+                // virtual thread is runnable) and come back empty at once:
+                // sweeping on those walked the whole descriptor table several
+                // times per request.
                 long now = System.currentTimeMillis();
-                if (n == 0 || now - me.lastSweep >= SWEEP_INTERVAL_MILLIS) {
+                if ((n == 0 && timeout > 0) || now - me.lastSweep >= SWEEP_INTERVAL_MILLIS) {
                     me.lastSweep = now;
                     sweepDeadlines(me);
                 }
@@ -5332,8 +5420,9 @@ public final class HttpServer {
         // periodically, and neither needs a thread of its own to do it.
         sweepDeferredCloses();
         long now = System.currentTimeMillis();
-        for (int fd = 0 ; fd < me.deadlineByFd.length ; fd++) {
-            long at = me.deadlineByFd[fd];
+        long[] deadlines = me.deadlineByFd;
+        for (int fd = 0 ; fd < deadlines.length ; fd++) {
+            long at = deadlines[fd];
             if (at == 0 || at > now) {
                 continue;
             }
@@ -6588,6 +6677,20 @@ public final class HttpServer {
         boolean sniffing;
         final int fd;
         final long session;
+        /// The previous request's body array, for the next one of the same length
+        /// to be copied into; see readRequestOnce.
+        byte[] bodyScratch;
+        /// The request bodyScratch was read for. Kept here and not found through
+        /// liveRequest, which an idle wait clears and a bodiless request replaces:
+        /// the array's last reader may be several requests back.
+        ///
+        /// With the pooled Request (the default) the owner is the connection's one
+        /// Request and this changes nothing observable. It matters with
+        /// CN1_HTTP_POOL_REQUEST=0, where each request is its own object and one a
+        /// handler kept past its exchange would otherwise read the next body. No
+        /// test covers that path: the backend tests run pooled, and a kept Request
+        /// is outside the documented contract (see the class comment) in either mode.
+        Request bodyScratchOwner;
         byte[] buffer = new byte[0];
         int pos;
         /// True while `buffer` is the thread's shared buffer rather than ours.
@@ -6805,6 +6908,12 @@ public final class HttpServer {
 
         ByteSink bodySink() {
             if (bodySink == null) {
+                VtHost h = host;
+                if (h != null && h.spareBodySink != null) {
+                    bodySink = h.spareBodySink;
+                    h.spareBodySink = null;
+                    return bodySink;
+                }
                 bodySink = new ByteSink(512);
             }
             return bodySink;
@@ -7399,6 +7508,17 @@ public final class HttpServer {
                 outLength = 0;
             }
             if (bodySink != null && bodySink.bytes().length > MAX_IDLE_BUFFER_BYTES) {
+                // Under virtual threads the response has been written in full by
+                // now (writeTo parks until it is), so nothing points into the
+                // sink and the host may lend it to the next connection. Pool mode
+                // has no host and keeps dropping it. Past MAX_SPARE_SINK_BYTES it
+                // belonged to one outsized answer and is not worth keeping.
+                VtHost h = host;
+                int size = bodySink.bytes().length;
+                if (h != null && !mayParkOutput && size <= MAX_SPARE_SINK_BYTES
+                        && (h.spareBodySink == null || h.spareBodySink.bytes().length < size)) {
+                    h.spareBodySink = bodySink;
+                }
                 bodySink = null;
             }
             if (pooledResponse != null) {
@@ -12467,9 +12587,35 @@ public final class HttpServer {
                 return null;
             }
             if (declaredLength > 0) {
-                Object[] content = bodyContent(request, conn.buffer, conn.pos, declaredLength);
+                Object[] content = bodyContent(request, conn.buffer, conn.pos, declaredLength,
+                        conn.bodyScratch);
                 body = (String) content[0];
                 binary = (byte[]) content[1];
+                // The next request on this connection may take this one's array.
+                // Requests on an HTTP/1.1 connection are read one after another,
+                // and getBodyBytes() lends the array for the length of the handler
+                // only, so by then nothing may hold it. Taken only when the lengths
+                // are equal, because the array's length IS the body's length to
+                // every reader. A client that posts records of one size -- the
+                // steady case for a JSON API -- then allocates no body at all, and
+                // at 2.5KB that body was the request's one allocation too large for
+                // a heap page: a malloc, a row in the collector's table and a free.
+                //
+                // Nothing may hold it ONLY when the handler was never given it:
+                // Request.getBodyBytes() clears this field, so an array a handler
+                // received (a byte[] body parameter, a webhook that queues the
+                // payload) is never written again. What is left is a body the
+                // generated router's codec parsed through borrowBodyBytes(), or one
+                // nothing read.
+                Request scratchOwner = conn.bodyScratchOwner;
+                if (binary != null && binary == conn.bodyScratch && scratchOwner != null //NOPMD CompareObjectsWithEquals - the body was copied into the lent array
+                        && scratchOwner != request) { //NOPMD CompareObjectsWithEquals - a different request object
+                    scratchOwner.bodyArrayTaken();
+                }
+                conn.bodyScratch = binary != null && binary.length <= BODY_SCRATCH_MAX
+                        ? binary : null;
+                conn.bodyScratchOwner = conn.bodyScratch != null ? request : null;
+                request.bodyOwner = conn;
                 conn.pos += declaredLength;
             }
         }
@@ -12522,6 +12668,17 @@ public final class HttpServer {
     /// body for the same request.
     static Object[] bodyContent(Request request, byte[] data, int offset, int length)
             throws ProtocolException {
+        return bodyContent(request, data, offset, length, null);
+    }
+
+    /// The largest body array a connection keeps for its next request.
+    private static final int BODY_SCRATCH_MAX = 64 * 1024;
+
+    /// [#bodyContent(Request, byte[], int, int)] with an array the copy may be made
+    /// into instead of a new one, when it is exactly the body's length: the array
+    /// of the connection's previous request, which nothing may hold any more.
+    static Object[] bodyContent(Request request, byte[] data, int offset, int length, byte[] spare)
+            throws ProtocolException {
         // The listener refuses an oversized body from its Content-Length before
         // reading it; checked here as well so every other way in -- MockMvc's
         // in-process dispatch -- refuses what production refuses.
@@ -12539,19 +12696,32 @@ public final class HttpServer {
                 throw new ProtocolException(415, "unsupported Content-Encoding");
             }
         }
+        if (spare != null && spare.length != length) {
+            spare = null;
+        }
         if (isBinaryType(request.getHeader("Content-Type"))) {
-            byte[] copy = new byte[length];
+            // The spare can be the array the previous text body was validated in,
+            // and the pooled Request still remembers it as text; this body is not.
+            request.textBytes = null;
+            byte[] copy = spare != null ? spare : new byte[length];
             System.arraycopy(data, offset, copy, 0, length);
             return new Object[] {null, copy};
         }
         if (!Utf8.isValid(data, offset, length)) {
             throw new ProtocolException(400, "the request body is not valid UTF-8");
         }
-        try {
-            return new Object[] {new String(data, offset, length, "UTF-8"), null};
-        } catch (java.io.UnsupportedEncodingException err) {
-            throw new ProtocolException(500, err.toString(), err);
-        }
+        // A text body is kept as its validated UTF-8 bytes and decoded only when a
+        // handler asks for the String (Request.getBody decodes bodyBytes lazily).
+        // Decoding here made a JSON POST pay for the body three times: the String,
+        // then getBodyBytes re-encoding it for the generated codec's JsonStream --
+        // and at 2.5KB each of those is past the 2KB BiBOP limit, so both were
+        // malloc'd objects entered in the collector's heap index under its lock.
+        byte[] copy = spare != null ? spare : new byte[length];
+        System.arraycopy(data, offset, copy, 0, length);
+        // Remembered by identity, so the request does not scan them again to answer
+        // isBodyText() or getBody(); any other array put in their place is checked.
+        request.textBytes = copy;
+        return new Object[] {null, copy};
     }
 
     /// Whether a Content-Type names a body that is not text. Text is `text/*`,
@@ -13828,6 +13998,8 @@ public final class HttpServer {
     /// anything past this is dropped and rebuilt. Comfortably above
     /// COMBINED_WRITE_LIMIT, so the steady-state buffers survive.
     static final int MAX_IDLE_BUFFER_BYTES = 16 * 1024;
+    /// The largest response sink a VtHost keeps between connections.
+    static final int MAX_SPARE_SINK_BYTES = 1024 * 1024;
 
     // Read straight into the thread's reusable buffer instead of a fresh array.
     // A switch because it is the kind of change that has to be A/B measurable

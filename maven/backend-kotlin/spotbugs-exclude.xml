@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Intentional SpotBugs exceptions for this module. The report is a
+     zero-findings gate, so every entry is scoped and explained. -->
+<FindBugsFilter>
+    <!--
+        The DSL's verbs are named after the HTTP methods (GET, POST), as
+        Spring's router DSL names them.
+    -->
+    <Match>
+        <Class name="com.codename1.backend.kotlin.RouterDsl"/>
+        <Bug pattern="NM_METHOD_NAMING_CONVENTION"/>
+    </Match>
+    <!--
+        ServerRequest wraps the server's request and hands it out on purpose:
+        it is the way to everything the wrapper does not model. The matched
+        variables are a map the router builds per request and never touches
+        again.
+    -->
+    <Match>
+        <Class name="com.codename1.backend.kotlin.ServerRequest"/>
+        <Or>
+            <Bug pattern="EI_EXPOSE_REP"/>
+            <Bug pattern="EI_EXPOSE_REP2"/>
+        </Or>
+    </Match>
+</FindBugsFilter>

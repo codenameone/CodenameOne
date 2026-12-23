@@ -46,6 +46,41 @@ public abstract class Node {
         return self;
     }
 
+    /// Appends this node's children to `out`: every field holding a node or a
+    /// list (of nodes, or of other lists), in declaration order, nulls left out.
+    /// The analyses that walk the whole tree use this instead of reflection,
+    /// because the transpiler also runs on a device (Codename One Instant),
+    /// where ParparVM has no `getDeclaredFields`. `NodeChildrenTest` holds
+    /// each override to the fields the JVM reports, so a new field cannot be
+    /// silently skipped.
+    public abstract void children(List<Object> out);
+
+    /// Appends every field that decides what this node means -- the children,
+    /// and the primitive, string and enum fields, nulls included, in
+    /// declaration order -- but not its position (`line`, `col`). Two nodes
+    /// with equal structures are the same code; `ConstArgSpecialize` keys on
+    /// it. Generated beside `children`, and held to the JVM's fields by the
+    /// same test.
+    public abstract void structure(List<Object> out);
+
+    /// The children of `o`, which may be a node, a list, or anything else
+    /// (which has none).
+    public static List<Object> childrenOf(Object o) {
+        List<Object> out = new ArrayList<Object>();
+        if (o instanceof Node) {
+            ((Node) o).children(out);
+        } else if (o instanceof List) {
+            out.addAll((List<?>) o);
+        }
+        return out;
+    }
+
+    protected static void add(List<Object> out, Object child) {
+        if (child != null) {
+            out.add(child);
+        }
+    }
+
     // =====================================================================
     // Expressions
     // =====================================================================
@@ -58,6 +93,17 @@ public abstract class Node {
 
         public Name(String id) {
             this.id = id;
+        }
+
+        @Override
+        public void children(List<Object> out) {
+            // no child nodes
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(id);
+            out.add(refusal);
         }
     }
 
@@ -73,11 +119,34 @@ public abstract class Node {
             this.kind = kind;
             this.text = text;
         }
+
+        @Override
+        public void children(List<Object> out) {
+            // no child nodes
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(kind);
+            out.add(text);
+            out.add(refusal);
+        }
     }
 
     /// An f-string: literal pieces and replacement fields, in order.
     public static final class JoinedStr extends Expr {
         public final List<Expr> parts = new ArrayList<Expr>();
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, parts);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(parts);
+            out.add(refusal);
+        }
     }
 
     /// One `{value!conv:spec}` field of an f-string. `spec` is itself a
@@ -92,6 +161,20 @@ public abstract class Node {
             this.conversion = conversion;
             this.spec = spec;
         }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, value);
+            add(out, spec);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(value);
+            out.add(conversion);
+            out.add(spec);
+            out.add(refusal);
+        }
     }
 
     public static final class Attribute extends Expr {
@@ -103,6 +186,18 @@ public abstract class Node {
             this.value = value;
             this.attr = attr;
         }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, value);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(value);
+            out.add(attr);
+            out.add(refusal);
+        }
     }
 
     public static final class Subscript extends Expr {
@@ -112,6 +207,19 @@ public abstract class Node {
         public Subscript(Expr value, Expr index) {
             this.value = value;
             this.index = index;
+        }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, value);
+            add(out, index);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(value);
+            out.add(index);
+            out.add(refusal);
         }
     }
 
@@ -125,6 +233,21 @@ public abstract class Node {
             this.upper = upper;
             this.step = step;
         }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, lower);
+            add(out, upper);
+            add(out, step);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(lower);
+            out.add(upper);
+            out.add(step);
+            out.add(refusal);
+        }
     }
 
     public static final class Starred extends Expr {
@@ -132,6 +255,17 @@ public abstract class Node {
 
         public Starred(Expr value) {
             this.value = value;
+        }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, value);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(value);
+            out.add(refusal);
         }
     }
 
@@ -145,6 +279,20 @@ public abstract class Node {
             this.op = op;
             this.right = right;
         }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, left);
+            add(out, right);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(left);
+            out.add(op);
+            out.add(right);
+            out.add(refusal);
+        }
     }
 
     public static final class UnaryOp extends Expr {
@@ -154,6 +302,18 @@ public abstract class Node {
         public UnaryOp(String op, Expr operand) {
             this.op = op;
             this.operand = operand;
+        }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, operand);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(op);
+            out.add(operand);
+            out.add(refusal);
         }
     }
 
@@ -166,6 +326,18 @@ public abstract class Node {
             this.isAnd = isAnd;
             this.values = values;
         }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, values);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(isAnd);
+            out.add(values);
+            out.add(refusal);
+        }
     }
 
     /// `a < b <= c`: `ops.size() == comparators.size()`.
@@ -176,6 +348,21 @@ public abstract class Node {
 
         public Compare(Expr left) {
             this.left = left;
+        }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, left);
+            add(out, ops);
+            add(out, comparators);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(left);
+            out.add(ops);
+            out.add(comparators);
+            out.add(refusal);
         }
     }
 
@@ -189,6 +376,21 @@ public abstract class Node {
             this.body = body;
             this.orelse = orelse;
         }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, test);
+            add(out, body);
+            add(out, orelse);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(test);
+            out.add(body);
+            out.add(orelse);
+            out.add(refusal);
+        }
     }
 
     /// `target := value`.
@@ -199,6 +401,19 @@ public abstract class Node {
         public NamedExpr(Name target, Expr value) {
             this.target = target;
             this.value = value;
+        }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, target);
+            add(out, value);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(target);
+            out.add(value);
+            out.add(refusal);
         }
     }
 
@@ -211,6 +426,18 @@ public abstract class Node {
             this.arg = arg;
             this.value = value;
         }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, value);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(arg);
+            out.add(value);
+            out.add(refusal);
+        }
     }
 
     public static final class Call extends Expr {
@@ -222,6 +449,21 @@ public abstract class Node {
         public Call(Expr func) {
             this.func = func;
         }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, func);
+            add(out, args);
+            add(out, keywords);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(func);
+            out.add(args);
+            out.add(keywords);
+            out.add(refusal);
+        }
     }
 
     public static final class ListExpr extends Expr {
@@ -230,6 +472,17 @@ public abstract class Node {
         public ListExpr(List<Expr> elts) {
             this.elts = elts;
         }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, elts);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(elts);
+            out.add(refusal);
+        }
     }
 
     public static final class TupleExpr extends Expr {
@@ -237,6 +490,17 @@ public abstract class Node {
 
         public TupleExpr(List<Expr> elts) {
             this.elts = elts;
+        }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, elts);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(elts);
+            out.add(refusal);
         }
     }
 
@@ -250,12 +514,37 @@ public abstract class Node {
         public SetExpr(List<Expr> elts) {
             this.elts = elts;
         }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, elts);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(elts);
+            out.add(frozenConstant);
+            out.add(refusal);
+        }
     }
 
     /// `{k: v, **m}`: a null key marks `**value`.
     public static final class DictExpr extends Expr {
         public final List<Expr> keys = new ArrayList<Expr>();
         public final List<Expr> values = new ArrayList<Expr>();
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, keys);
+            add(out, values);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(keys);
+            out.add(values);
+            out.add(refusal);
+        }
     }
 
     public static final class Comprehension extends Node {
@@ -268,6 +557,22 @@ public abstract class Node {
             this.target = target;
             this.iter = iter;
             this.isAsync = isAsync;
+        }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, target);
+            add(out, iter);
+            add(out, ifs);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(target);
+            out.add(iter);
+            out.add(ifs);
+            out.add(isAsync);
+            out.add(refusal);
         }
     }
 
@@ -287,6 +592,22 @@ public abstract class Node {
             this.elt = elt;
             this.value = value;
         }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, elt);
+            add(out, value);
+            add(out, generators);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(kind);
+            out.add(elt);
+            out.add(value);
+            out.add(generators);
+            out.add(refusal);
+        }
     }
 
     public static final class Lambda extends Expr {
@@ -298,6 +619,19 @@ public abstract class Node {
             this.args = args;
             this.body = body;
         }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, args);
+            add(out, body);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(args);
+            out.add(body);
+            out.add(refusal);
+        }
     }
 
     public static final class Await extends Expr {
@@ -305,6 +639,17 @@ public abstract class Node {
 
         public Await(Expr value) {
             this.value = value;
+        }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, value);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(value);
+            out.add(refusal);
         }
     }
 
@@ -315,6 +660,18 @@ public abstract class Node {
         public Yield(Expr value, boolean from) {
             this.value = value;
             this.from = from;
+        }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, value);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(value);
+            out.add(from);
+            out.add(refusal);
         }
     }
 
@@ -329,6 +686,18 @@ public abstract class Node {
         public Arg(String name, Expr annotation) {
             this.name = name;
             this.annotation = annotation;
+        }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, annotation);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(name);
+            out.add(annotation);
+            out.add(refusal);
         }
     }
 
@@ -361,6 +730,28 @@ public abstract class Node {
             }
             return r;
         }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, positional);
+            add(out, defaults);
+            add(out, vararg);
+            add(out, kwonly);
+            add(out, kwDefaults);
+            add(out, kwarg);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(positional);
+            out.add(positionalOnly);
+            out.add(defaults);
+            out.add(vararg);
+            out.add(kwonly);
+            out.add(kwDefaults);
+            out.add(kwarg);
+            out.add(refusal);
+        }
     }
 
     // =====================================================================
@@ -376,6 +767,17 @@ public abstract class Node {
         public ExprStmt(Expr value) {
             this.value = value;
         }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, value);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(value);
+            out.add(refusal);
+        }
     }
 
     /// `a = b = value`.
@@ -386,6 +788,19 @@ public abstract class Node {
         public Assign(List<Expr> targets, Expr value) {
             this.targets = targets;
             this.value = value;
+        }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, targets);
+            add(out, value);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(targets);
+            out.add(value);
+            out.add(refusal);
         }
     }
 
@@ -399,6 +814,20 @@ public abstract class Node {
             this.op = op;
             this.value = value;
         }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, target);
+            add(out, value);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(target);
+            out.add(op);
+            out.add(value);
+            out.add(refusal);
+        }
     }
 
     public static final class AnnAssign extends Stmt {
@@ -411,6 +840,21 @@ public abstract class Node {
             this.annotation = annotation;
             this.value = value;
         }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, target);
+            add(out, annotation);
+            add(out, value);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(target);
+            out.add(annotation);
+            out.add(value);
+            out.add(refusal);
+        }
     }
 
     public static final class Return extends Stmt {
@@ -418,6 +862,17 @@ public abstract class Node {
 
         public Return(Expr value) {
             this.value = value;
+        }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, value);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(value);
+            out.add(refusal);
         }
     }
 
@@ -427,15 +882,56 @@ public abstract class Node {
         public Delete(List<Expr> targets) {
             this.targets = targets;
         }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, targets);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(targets);
+            out.add(refusal);
+        }
     }
 
     public static final class Pass extends Stmt {
+
+        @Override
+        public void children(List<Object> out) {
+            // no child nodes
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(refusal);
+        }
     }
 
     public static final class Break extends Stmt {
+
+        @Override
+        public void children(List<Object> out) {
+            // no child nodes
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(refusal);
+        }
     }
 
     public static final class Continue extends Stmt {
+
+        @Override
+        public void children(List<Object> out) {
+            // no child nodes
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(refusal);
+        }
     }
 
     public static final class Raise extends Stmt {
@@ -445,6 +941,19 @@ public abstract class Node {
         public Raise(Expr exc, Expr cause) {
             this.exc = exc;
             this.cause = cause;
+        }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, exc);
+            add(out, cause);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(exc);
+            out.add(cause);
+            out.add(refusal);
         }
     }
 
@@ -456,6 +965,18 @@ public abstract class Node {
             this.names = names;
             this.nonlocal = nonlocal;
         }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, names);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(names);
+            out.add(nonlocal);
+            out.add(refusal);
+        }
     }
 
     public static final class Assert extends Stmt {
@@ -465,6 +986,19 @@ public abstract class Node {
         public Assert(Expr test, Expr msg) {
             this.test = test;
             this.msg = msg;
+        }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, test);
+            add(out, msg);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(test);
+            out.add(msg);
+            out.add(refusal);
         }
     }
 
@@ -476,6 +1010,18 @@ public abstract class Node {
             this.name = name;
             this.asname = asname;
         }
+
+        @Override
+        public void children(List<Object> out) {
+            // no child nodes
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(name);
+            out.add(asname);
+            out.add(refusal);
+        }
     }
 
     public static final class Import extends Stmt {
@@ -483,6 +1029,17 @@ public abstract class Node {
 
         public Import(List<Alias> names) {
             this.names = names;
+        }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, names);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(names);
+            out.add(refusal);
         }
     }
 
@@ -497,6 +1054,19 @@ public abstract class Node {
             this.level = level;
             this.names = names;
         }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, names);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(module);
+            out.add(level);
+            out.add(names);
+            out.add(refusal);
+        }
     }
 
     public static final class If extends Stmt {
@@ -509,6 +1079,21 @@ public abstract class Node {
             this.body = body;
             this.orelse = orelse;
         }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, test);
+            add(out, body);
+            add(out, orelse);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(test);
+            out.add(body);
+            out.add(orelse);
+            out.add(refusal);
+        }
     }
 
     public static final class While extends Stmt {
@@ -520,6 +1105,21 @@ public abstract class Node {
             this.test = test;
             this.body = body;
             this.orelse = orelse;
+        }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, test);
+            add(out, body);
+            add(out, orelse);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(test);
+            out.add(body);
+            out.add(orelse);
+            out.add(refusal);
         }
     }
 
@@ -537,6 +1137,24 @@ public abstract class Node {
             this.orelse = orelse;
             this.isAsync = isAsync;
         }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, target);
+            add(out, iter);
+            add(out, body);
+            add(out, orelse);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(target);
+            out.add(iter);
+            out.add(body);
+            out.add(orelse);
+            out.add(isAsync);
+            out.add(refusal);
+        }
     }
 
     public static final class WithItem extends Node {
@@ -546,6 +1164,19 @@ public abstract class Node {
         public WithItem(Expr context, Expr vars) {
             this.context = context;
             this.vars = vars;
+        }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, context);
+            add(out, vars);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(context);
+            out.add(vars);
+            out.add(refusal);
         }
     }
 
@@ -559,6 +1190,20 @@ public abstract class Node {
             this.body = body;
             this.isAsync = isAsync;
         }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, items);
+            add(out, body);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(items);
+            out.add(body);
+            out.add(isAsync);
+            out.add(refusal);
+        }
     }
 
     public static final class ExceptHandler extends Node {
@@ -570,6 +1215,20 @@ public abstract class Node {
             this.type = type;
             this.name = name;
             this.body = body;
+        }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, type);
+            add(out, body);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(type);
+            out.add(name);
+            out.add(body);
+            out.add(refusal);
         }
     }
 
@@ -587,6 +1246,24 @@ public abstract class Node {
             this.orelse = orelse;
             this.finalbody = finalbody;
             this.star = star;
+        }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, body);
+            add(out, handlers);
+            add(out, orelse);
+            add(out, finalbody);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(body);
+            out.add(handlers);
+            out.add(orelse);
+            out.add(finalbody);
+            out.add(star);
+            out.add(refusal);
         }
     }
 
@@ -610,6 +1287,26 @@ public abstract class Node {
             this.decorators = decorators;
             this.returns = returns;
             this.isAsync = isAsync;
+        }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, args);
+            add(out, body);
+            add(out, decorators);
+            add(out, returns);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(name);
+            out.add(args);
+            out.add(body);
+            out.add(decorators);
+            out.add(returns);
+            out.add(isAsync);
+            out.add(dataclassInit);
+            out.add(refusal);
         }
     }
 
@@ -638,6 +1335,28 @@ public abstract class Node {
             this.body = body;
             this.decorators = decorators;
         }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, bases);
+            add(out, keywords);
+            add(out, body);
+            add(out, decorators);
+            add(out, dataclassFields);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(name);
+            out.add(bases);
+            out.add(keywords);
+            out.add(body);
+            out.add(decorators);
+            out.add(dataclass);
+            out.add(dataclassFrozen);
+            out.add(dataclassFields);
+            out.add(refusal);
+        }
     }
 
     /// `match subject:` with its cases.
@@ -648,6 +1367,19 @@ public abstract class Node {
         public Match(Expr subject, List<MatchCase> cases) {
             this.subject = subject;
             this.cases = cases;
+        }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, subject);
+            add(out, cases);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(subject);
+            out.add(cases);
+            out.add(refusal);
         }
     }
 
@@ -660,6 +1392,21 @@ public abstract class Node {
             this.pattern = pattern;
             this.guard = guard;
             this.body = body;
+        }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, pattern);
+            add(out, guard);
+            add(out, body);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(pattern);
+            out.add(guard);
+            out.add(body);
+            out.add(refusal);
         }
     }
 
@@ -683,6 +1430,27 @@ public abstract class Node {
         public Pattern(Kind kind) {
             this.kind = kind;
         }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, value);
+            add(out, patterns);
+            add(out, keys);
+            add(out, kwdAttrs);
+            add(out, kwdPatterns);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(kind);
+            out.add(value);
+            out.add(name);
+            out.add(patterns);
+            out.add(keys);
+            out.add(kwdAttrs);
+            out.add(kwdPatterns);
+            out.add(refusal);
+        }
     }
 
     /// `type Name[T] = value`.
@@ -694,6 +1462,18 @@ public abstract class Node {
             this.name = name;
             this.value = value;
         }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, value);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(name);
+            out.add(value);
+            out.add(refusal);
+        }
     }
 
     public static final class Module extends Node {
@@ -701,6 +1481,17 @@ public abstract class Node {
 
         public Module(List<Stmt> body) {
             this.body = body;
+        }
+
+        @Override
+        public void children(List<Object> out) {
+            add(out, body);
+        }
+
+        @Override
+        public void structure(List<Object> out) {
+            out.add(body);
+            out.add(refusal);
         }
     }
 }

@@ -81,7 +81,7 @@ class JavaScriptPwaTest {
         String html = read(new File(app, "index.html"));
         assertTrue(html.contains("rel=\"manifest\" href=\"manifest.json\""));
         assertTrue(html.contains("apple-touch-icon"));
-        assertTrue(html.contains("src=\"cn1-pwa.js\""));
+        assertTrue(html.contains("src=\"cn1-pwa.js?v="), "the registration script is versioned like every other");
     }
 
     @Test void orientationHintsAreExplicitAndManifestOverridesLegacy() throws Exception {
@@ -126,6 +126,20 @@ class JavaScriptPwaTest {
         for (String name : Arrays.asList("worker.js", "translated_app_1.js", "assets/theme.res", "assets/font%20with%20spaces.ttf")) {
             assertTrue(first.contains(name), name);
         }
+        // Every packaged bundle names its worker's scripts by content hash, so no browser can run
+        // this build's page over a cached script of an earlier one.
+        String worker = read(new File(app, "worker.js"));
+        assertTrue(worker.matches("(?s).*'translated_app\\.js\\?v=[0-9a-f]{12}'.*"), worker);
+        assertTrue(worker.matches("(?s).*'translated_app_1\\.js\\?v=[0-9a-f]{12}'.*"), worker);
+        assertTrue(html.matches("(?s).*<html data-cn1-app-version=\"[0-9a-f]{12}\".*"), html);
+        // The service worker knows which versions its cache holds, so an open page keeps its own
+        // build's files after the host replaced them.
+        java.util.regex.Matcher stamp = java.util.regex.Pattern.compile("data-cn1-app-version=\"([0-9a-f]{12})\"").matcher(html);
+        assertTrue(stamp.find());
+        assertTrue(first.matches("(?s).*\"bundle\":\\s*\"" + stamp.group(1) + "\".*"), first);
+        java.util.regex.Matcher chunk = java.util.regex.Pattern.compile("'translated_app_1\\.js\\?v=([0-9a-f]{12})'").matcher(worker);
+        assertTrue(chunk.find());
+        assertTrue(first.matches("(?s).*\"translated_app_1\\.js\":\\s*\"" + chunk.group(1) + "\".*"), first);
         JavaScriptPwa.write(app, request);
         assertEquals(first, read(new File(app, "sw.js")), "identical builds must not force another update");
         assertEquals(html, read(new File(app, "index.html")), "no duplicate manifest or registration tags");

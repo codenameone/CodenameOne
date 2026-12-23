@@ -184,6 +184,27 @@ cn1_ensure_metal_toolchain() {
     if ! "$XCODEBUILD" -downloadComponent MetalToolchain >&2; then
         "$log" "Could not download the Metal Toolchain for Xcode $CN1_XCODE_VERSION." >&2
     fi
+    if xcrun metal --version >/dev/null 2>&1; then
+        return 0
+    fi
+    # Seen on the Xcode 27.3 runner image: -downloadComponent reports "Done
+    # downloading" yet the toolchain is not registered with this Xcode, and
+    # `xcrun metal` still fails. Exporting the component to a directory and
+    # importing it from there registers it explicitly.
+    local export_dir="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/cn1-metal-toolchain-$CN1_XCODE_VERSION"
+    rm -rf "$export_dir"
+    mkdir -p "$export_dir"
+    "$log" "Metal Toolchain still missing after download; exporting and importing it for Xcode $CN1_XCODE_VERSION." >&2
+    if "$XCODEBUILD" -downloadComponent MetalToolchain -exportPath "$export_dir" >&2; then
+        local bundle
+        bundle=$(find "$export_dir" -maxdepth 1 -name '*.exportedBundle' | head -1)
+        if [ -n "$bundle" ]; then
+            "$XCODEBUILD" -importComponent metalToolchain -importPath "$bundle" >&2 \
+                || "$log" "Importing the Metal Toolchain for Xcode $CN1_XCODE_VERSION failed." >&2
+        else
+            "$log" "The Metal Toolchain export produced no bundle in $export_dir." >&2
+        fi
+    fi
     return 0
 }
 

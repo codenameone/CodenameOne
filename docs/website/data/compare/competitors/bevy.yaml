@@ -1,0 +1,151 @@
+name: Bevy
+slug: bevy
+category: game
+vendor: Bevy contributors
+license: MIT OR Apache-2.0
+languages:
+- Rust
+website: https://bevy.org
+summary: Open-source game engine written in Rust, built as a set of Rust crates on an entity-component-system architecture,
+  with web builds compiled to WebAssembly.
+blurb: Rust game engine built on an entity component system. On one 2D benchmark Codename One used half Bevy's
+  memory and a fifth of its disk, though Bevy was ahead on the simulation step.
+cells:
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://bevy.org/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'No: a client UI framework; no server target is listed'
+    r: win
+    src: https://bevy.org/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://bevy.org/
+    at: 2026-12-21
+  reach.ios:
+    v: 'Yes: the bevy.org page lists iOS among the supported platforms'
+    r: par
+    src: https://bevy.org/
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: the bevy.org page lists Android among the supported platforms'
+    r: par
+    src: https://bevy.org/
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: the bevy.org page lists Web among the supported platforms'
+    r: par
+    src: https://bevy.org/
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: the bevy.org page lists Windows among the supported platforms'
+    r: par
+    src: https://bevy.org/
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: the bevy.org page lists Mac among the supported platforms'
+    r: par
+    src: https://bevy.org/
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: the bevy.org page lists Linux among the supported platforms'
+    r: par
+    src: https://bevy.org/
+    at: 2026-12-16
+  reach.watch:
+    v: 'No: the bevy.org platform list names no watch target'
+    r: win
+    src: https://bevy.org/
+    at: 2026-12-16
+  reach.tv:
+    v: 'No: the bevy.org platform list names no TV target'
+    r: win
+    src: https://bevy.org/
+    at: 2026-12-16
+  lang.primary:
+    v: 'Rust: the setup page says all Bevy app and engine code is written in Rust'
+    r: par
+    src: https://bevy.org/learn/quick-start/getting-started/setup/
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the setup page says all Bevy app and engine code is written in Rust'
+    r: win
+    src: https://bevy.org/learn/quick-start/getting-started/setup/
+    at: 2026-12-16
+  perf.memory:
+    v: 128 to 203 MB PSS mid-run against Codename One's 46 to 71 MB (2D game benchmark, native Linux build, arm64, software
+      GL)
+    r: win
+    src: ev:game-bench-2026-12
+  perf.app_size:
+    v: 40.0 MB unpacked against Codename One's 8.6 MB (2D game benchmark, native Linux build, arm64, software GL)
+    r: win
+    src: ev:game-bench-2026-12
+  perf.startup:
+    v: 205 ms cold start against Codename One's 276 ms (2D game benchmark, native Linux build, arm64, software GL)
+    r: loss
+    src: ev:game-bench-2026-12
+  perf.frame_tail:
+    v: 0.76, 1.73 and 6.07 ms at 1,000, 5,000 and 20,000 entities, against Codename One's 6.82, 8.94 and 26.32 ms (2D game
+      benchmark, native Linux build, arm64, software GL; Codename One's 20,000 figure ranged 9 to 111 ms between rounds)
+    r: loss
+    src: ev:game-bench-2026-12
+strengths: []
+edge:
+- claim: Memory. Codename One stayed at 46 to 71 MB PSS with 1,000 to 20,000 moving entities; Bevy 0.14 used 128 to 203
+    MB.
+  src: ev:game-bench-2026-12
+- claim: Size. 8.6 MB unpacked against Bevy's 40.0 MB.
+  src: ev:game-bench-2026-12
+- claim: 'Where Bevy is faster: its median step was 4.6 times quicker at 1k entities and 2.3 times at 20k, its slowest step
+    was lower at every size (6.07 ms against 26.32 ms at 20k), and it started in 205 ms against 276 ms. Rust allocated nothing per step;
+    the benchmark makes Codename One allocate.'
+  src: ev:game-bench-2026-12
+- claim: Java with a garbage collector instead of Rust ownership and lifetimes, and still a native executable with no VM
+    to install.
+  src: ev:casts-parparvm
+- claim: Watches and TV from the same code. Codename One builds for Apple Watch, Wear OS, Apple TV and Android TV as well
+    as phones, desktop and the web.
+  src: ev:doc-wearables
+abstract: |-
+  Bevy is a game engine written in Rust, built as a set of crates around an entity component system. We ran the same 2D benchmark on both. Codename One used about half of Bevy's memory, 46 to 71 MB against 128 to 203 MB, and a fifth of its disk, 8.6 MB against 40.0 MB.
+
+  The engine is half of the argument. Codename One is an application framework with a game layer: the same Java, Kotlin or Python project builds the game's menus, its store screens and its server, for phones, the web, desktops, watches, TV and embedded Linux.
+story:
+  - title: Half the memory, a fifth of the size
+    body: |-
+      With 1,000 to 20,000 moving entities, Codename One stayed at **46 to 71 MB** PSS. Bevy 0.14 used 128 to 203 MB. Unpacked, the Codename One game is 8.6 MB and the Bevy one is 40.0 MB.
+
+      Those are the two numbers a player meets before the first frame: how much there is to install, and how much of the device the game takes.
+
+      The benchmark is one 2D workload: rectangles bouncing in a 1280x800 world with grid collision, 1,000 to 20,000 of them, on arm64 Linux with software GL, medians of four interleaved rounds. Codename One ran as a native Linux build with ordinary 2D drawing.
+    charts: [game-start-size]
+  - title: Where Bevy is faster
+    body: |-
+      Bevy's simulation step is the quicker one. Its median was 4.6 times quicker at 1,000 entities (0.05 ms against 0.23 ms) and 2.3 times at 20,000 (1.10 ms against 2.495 ms). Its slowest step in a minute was lower as well, at every size: 0.76, 1.73 and 6.07 ms at 1,000, 5,000 and 20,000 entities, against Codename One's 6.82, 8.94 and 26.32 ms. Codename One's 20,000 figure ranged from 9 to 111 ms between rounds, so it is noisy. Bevy also started cold in 205 ms against 276 ms.
+
+      The reason is allocation. The Rust version allocated nothing per step, and the benchmark makes Codename One allocate. An entity component system in a language with no garbage collector is built for exactly this workload.
+
+      Keep the scale in view. A 60 Hz frame is 16.7 ms, and Codename One's median step at 20,000 entities was **2.495 ms**. Both engines finish a typical step with most of the frame to spare, though Codename One's slowest step in a minute can approach or pass a frame.
+    charts: [game-step]
+  - title: Java instead of ownership and lifetimes
+    body: |-
+      What Codename One gets for those milliseconds is the language. Game code is Java with a garbage collector, not Rust ownership and lifetimes, and it is still compiled to a native executable with no VM to install. Kotlin and Python are available too.
+
+      It also reaches further. Bevy's platform list names no watch or TV target. Codename One builds for Apple Watch, Wear OS, Apple TV and Android TV from the same code.
+  - title: The game is one part of the product
+    body: |-
+      Bevy covers the game. A shipped game is more than its loop: menus, settings, a store screen, accounts, and a server that keeps them.
+
+      Codename One is an application framework with a game layer, so those come from the same project. Game code is Java, Kotlin or Python, and the same codebase builds the menus and store screens with the framework's own components. The server is in the same language, compiled to a native binary, with security, sessions and an ORM whose entity classes are shared with the apps. One build covers iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux.
+
+      If your team writes Rust and the simulation is the hard part of the game, Bevy is the faster engine on this workload. If you want a small, lean game in a language most developers already know, inside an app with screens and a server, pick Codename One.

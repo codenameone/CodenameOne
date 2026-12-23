@@ -1,0 +1,181 @@
+name: React Native
+slug: react-native
+category: mobile
+vendor: Meta
+license: MIT
+languages:
+- JavaScript
+- TypeScript
+website: https://reactnative.dev
+summary: JavaScript framework that creates the Android and iOS views for its components at run time.
+blurb: JavaScript driving platform views. Codename One measured a ninth of the APK size and under half the memory
+  on Android, and less memory on iOS.
+cells:
+  reach.web:
+    v: 'Third-party: react-native-web'
+    r: win
+    src: https://necolas.github.io/react-native-web/
+    at: 2026-12-21
+  reach.linux:
+    v: 'No: no Linux desktop target is listed; Windows and macOS come from Microsoft''s out-of-tree platforms'
+    r: win
+    src: https://reactnative.dev/docs/set-up-your-environment
+    at: 2026-12-21
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://reactnative.dev/docs/set-up-your-environment
+    at: 2026-12-21
+  reach.tv:
+    v: 'Community: the react-native-tvos fork targets Apple TV and Android TV'
+    r: win
+    src: https://github.com/react-native-tvos/react-native-tvos
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://reactnative.dev/docs/set-up-your-environment
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Community: only as far as its Windows build goes; Windows IoT Enterprise runs standard Windows desktop apps'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'No: a client UI framework; no server target is listed'
+    r: win
+    src: https://reactnative.dev/docs/set-up-your-environment
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://reactnative.dev/docs/set-up-your-environment
+    at: 2026-12-21
+  reach.ios:
+    v: 'Yes'
+    r: par
+    src: https://reactnative.dev/docs/set-up-your-environment
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes'
+    r: par
+    src: https://reactnative.dev/docs/set-up-your-environment
+    at: 2026-12-16
+  reach.windows:
+    v: 'Community: React Native Windows is a partner-maintained platform outside the core project'
+    r: win
+    src: https://reactnative.dev/docs/0.88/out-of-tree-platforms
+    at: 2026-12-16
+  reach.macos:
+    v: 'Community: React Native macOS is a partner-maintained platform outside the core project'
+    r: win
+    src: https://reactnative.dev/docs/0.88/out-of-tree-platforms
+    at: 2026-12-16
+  ui.model:
+    v: 'Native views: at run time React Native creates the Android and iOS views for its components'
+    r: loss
+    src: https://reactnative.dev/docs/intro-react-native-components
+    at: 2026-12-16
+  ui.stability:
+    v: 'Yes: the UI is made of the platform''s own views, so an OS update can restyle it'
+    r: win
+    src: https://reactnative.dev/docs/intro-react-native-components
+    at: 2026-12-16
+  perf.app_size:
+    v: APK 18.7 MB and 29.5 MB installed on an API 34 emulator; iOS device app 14.3 MB; same list app
+    r: win
+    src: ev:mobile-bench-android-2026-12
+  perf.startup:
+    v: 310 ms cold start on an API 34 emulator, 762 ms to first frame on an iPhone 17 Pro simulator; within 5% of
+      Codename One on both
+    r: par
+    src: ev:mobile-bench-android-2026-12
+  perf.memory:
+    v: 69.6 MB PSS idle, 136.6 MB after 50 filters on an API 34 emulator; 74 and 111 MB footprint on an iPhone 17
+      Pro simulator; same list app
+    r: win
+    src: ev:mobile-bench-android-2026-12
+  perf.runtime:
+    v: Hermes JavaScript engine, bundled with the app by default; release builds ship precompiled Hermes bytecode
+    r: win
+    src: https://reactnative.dev/docs/hermes
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: a Mac is required to build projects with native code for iOS'
+    r: win
+    src: https://reactnative.dev/docs/set-up-your-environment
+    at: 2026-12-16
+  build.cloud:
+    v: 'Yes: Expo Build, a hosted service run by Expo, builds iOS and Android binaries on macOS runners'
+    r: par
+    src: https://docs.expo.dev/build/introduction/
+    at: 2026-12-16
+  build.ci_cost:
+    v: macOS runner needed for iOS builds; Android builds need no Mac
+    r: win
+    src: https://reactnative.dev/docs/set-up-your-environment
+    at: 2026-12-16
+  dev.reload:
+    v: 'Yes: Fast Refresh gives near-instant feedback for JavaScript changes to components'
+    r: par
+    src: https://reactnative.dev/docs/fast-refresh
+    at: 2026-12-16
+edge:
+- claim: On an API 34 emulator the same list app was a 2.0 MB APK in Codename One and 18.7 MB in React Native, and
+    used 35.2 MB PSS after 50 filters against 136.6 MB.
+  src: ev:mobile-bench-android-2026-12
+- claim: On an iPhone 17 Pro simulator it idled at 46 MB footprint against React Native's 74 MB, and the device
+    app was 12.0 MB against 14.3 MB.
+  src: ev:ios-bench-2026-12
+- claim: 'No JavaScript engine in the app: the Java is compiled ahead of time, to C on iOS, so there is no bridge
+    between a script runtime and the UI.'
+  src: ev:casts-parparvm
+- claim: One codebase for iOS, Android, desktop and the web, and the server in the same language, instead of one
+    codebase per platform.
+  src: ev:doc-intro
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index
+abstract: |-
+  React Native runs JavaScript that creates the platform's views at run time. We built the same list app in React Native and in Codename One. On Android the Codename One APK was 2.0 MB against 18.7 MB, and after 50 filter operations it held 35.2 MB of memory against 136.6 MB. On iOS it idled in 46 MB against 74 MB. Cold start was level on both platforms.
+
+  What React Native delivers is the client. One Codename One codebase, in Java, Kotlin or Python, covers Android, iOS, the web, macOS, Windows, Linux, watches, TV and embedded Linux and also the server. The server is the same language compiled to a native binary, and the apps share its entity and validation classes.
+story:
+  - title: A ninth of the APK
+    body: |-
+      The app is a list of 1,000 records with a filter field and a detail screen. On Android the Codename One APK is **2.0 MB against 18.7 MB**. Installed, with the compiled code Android adds, the code directory is 4.3 MB against 29.5 MB.
+
+      On iOS the device app is 12.0 MB against 14.3 MB, and zipped the way an .ipa is the two are close, 4.6 MB against 4.8 MB. The Android difference is the larger one because Codename One runs on Android's own ART runtime there, while a React Native app bundles the Hermes JavaScript engine.
+    charts: [android-size, ios-size]
+  - title: Memory, start and scrolling
+    body: |-
+      On an API 34 emulator the Codename One app idled at 27.2 MB PSS against 69.6 MB. After 50 filter operations it held **35.2 MB against 136.6 MB**. On an iPhone 17 Pro simulator the footprint was 46 MB against 74 MB at idle and 82 MB against 111 MB after the filters.
+
+      Cold start is a tie. Android reported 296 ms for Codename One and 310 ms for React Native, and on iOS the first frame came at 731.8 ms against 762.0 ms. Both are within 5%.
+
+      React Native's list is the platform's own view, scrolled by the OS; Codename One draws its own list, and what it gets in exchange is in the next two sections. React Native scrolls slightly more smoothly: 8.0% of its frames ran past one and a half refresh intervals against 9.5% for Codename One, medians of six rounds on a loaded host. These are emulator and simulator numbers, not phones.
+    charts: [android-runtime, android-scroll, ios-runtime]
+  - title: No script engine in the app
+    body: |-
+      React Native ships Hermes with the app and, in release builds, precompiled Hermes bytecode for it to run. A Codename One app has no JavaScript engine. The Java is compiled ahead of time, to C on iOS, so there is no bridge between a script runtime and the UI, and the code that handles a tap is the same compiled code that draws the result.
+  - title: A UI the OS cannot change, on more targets
+    body: |-
+      React Native's UI is made of the platform's own views, so an operating system update can restyle an app that is already shipped. Codename One draws its UI with its own renderer, linked into the app. What you tested is what users see after the update, and screenshot suites run on every target in CI to hold it there.
+
+      Reach differs too. React Native's Windows and macOS platforms are maintained by a partner outside the core project. Codename One builds Windows, macOS, Linux and the web from the same codebase as the phones.
+
+      Building a React Native project with native code for iOS needs a Mac, on your desk or as a macOS runner. Expo's hosted service is one way to rent that. Codename One's hosted build compiles and signs iOS apps, and every target can be built from a Linux runner. Both toolkits reload code changes while the app runs.
+  - title: The client is half of a product
+    body: |-
+      React Native is a client framework. The server is a separate project, usually with its own copy of the model and its own validation.
+
+      Codename One ships the server in the same Java, Kotlin or Python as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the same classes in the iOS, Android, web and desktop apps, so a rule is written once and a model change fails the build everywhere it matters.
+
+      If your team lives in React and wants the platform's own views on two phones, React Native fits. If you want a fraction of the size and memory, a UI that stays as you shipped it, and the desktop, the web, watches, TV, embedded Linux and the server from one codebase, pick Codename One.

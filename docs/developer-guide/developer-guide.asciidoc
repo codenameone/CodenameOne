@@ -181,6 +181,8 @@ include::Backend-MCP.asciidoc[only=jvm]
 
 include::Backend-Operations.asciidoc[only=jvm]
 
+include::Backend-Kotlin.asciidoc[only=jvm]
+
 include::Python-Backend.asciidoc[only=python]
 
 include::Python-Backend-Web.asciidoc[only=python]
@@ -391,6 +393,8 @@ include::Working-With-iOS.asciidoc[]
 include::Device-Runtime.asciidoc[]
 
 include::Working-With-Javascript.asciidoc[]
+
+include::Browser-Extensions.asciidoc[]
 
 include::Android-Interop.asciidoc[only=jvm]
 

@@ -1,0 +1,125 @@
+name: OpenFL
+slug: haxe-openfl
+category: mobile
+vendor: OpenFL project (open source)
+license: MIT
+languages:
+- Haxe
+website: https://www.openfl.org
+summary: Open-source Haxe framework for 2D and 3D applications that compiles one codebase to iOS, Android, desktop
+  and web (JavaScript and WebGL) targets.
+blurb: Haxe with a Flash-style display list. Codename One is Java, Kotlin or Python, with a full UI toolkit and cloud iOS
+  builds.
+cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://www.openfl.org/
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://www.openfl.org/
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://www.openfl.org/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: Haxe compiles the same language to server targets such as Node.js and the JVM'
+    r: par
+    src: https://haxe.org/documentation/introduction/compiler-targets.html
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://www.openfl.org/
+    at: 2026-12-21
+  reach.ios:
+    v: 'Yes: iOS and Android phones and tablets listed on the home page'
+    r: par
+    src: https://www.openfl.org/
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: iOS and Android phones and tablets listed on the home page'
+    r: par
+    src: https://www.openfl.org/
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: web browsers with JavaScript and WebGL listed on the home page'
+    r: par
+    src: https://www.openfl.org/
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: Windows, macOS and Linux desktops listed on the home page'
+    r: par
+    src: https://www.openfl.org/
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: Windows, macOS and Linux desktops listed on the home page'
+    r: par
+    src: https://www.openfl.org/
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: Windows, macOS and Linux desktops listed on the home page'
+    r: par
+    src: https://www.openfl.org/
+    at: 2026-12-16
+  lang.primary:
+    v: Haxe
+    r: par
+    src: https://github.com/openfl/openfl
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the language is Haxe, not Python'
+    r: win
+    src: https://github.com/openfl/openfl
+    at: 2026-12-16
+  ui.model:
+    v: Draws its own 2D and 3D graphics; GPU acceleration via the Starling Framework
+    r: par
+    src: https://www.openfl.org/
+    at: 2026-12-16
+edge:
+- claim: One codebase for iOS, Android, desktop and the web, and the server in the same language, instead of one
+    codebase per platform.
+  src: ev:doc-intro
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index
+abstract: |-
+  OpenFL is a Haxe framework built around a Flash-style display list. It draws its own 2D and 3D graphics and compiles one codebase to iOS, Android, the desktops and the web. Its reach is close to Codename One's. The difference is what sits above the drawing layer: Codename One has a full UI toolkit, a hosted build and a server.
+
+  OpenFL gives you a display list. Codename One is one Java, Kotlin or Python codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+story:
+  - title: A UI toolkit above the renderer
+    body: |-
+      Both projects draw their own pixels, so neither is restyled by an operating system update. OpenFL stops at the display list, which suits games and animated content well.
+
+      Codename One continues upward. Its toolkit has over 3,000 public API entries in over 100 areas: components, layouts, navigation and forms, styled with CSS compiled at build time, with the platform's maps, browser and video embedded as peer components. Screenshot suites run on every target in CI, so the drawing is held identical everywhere.
+  - title: Java, Kotlin or Python
+    body: |-
+      OpenFL is written in Haxe. Codename One is Java or Kotlin, in IntelliJ IDEA, VS Code, Eclipse or NetBeans, with Maven or Gradle and JUnit. Python apps run on the same targets. Beyond the phones, desktops and the web it covers Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux.
+  - title: Building it
+    body: |-
+      Codename One's hosted build compiles and signs the iOS app, so no Mac is needed, and every target builds from a Linux runner. A project resolves one framework dependency: the runtime, the UI and every port come from one repository.
+  - title: The rest of the product
+    body: |-
+      A display list draws the client. Accounts, data and business rules need a server.
+
+      Codename One ships it in the same Java, Kotlin or Python as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the classes in the apps, so validation is written once.
+
+      If you are porting Flash-era content or building a game around a display list, OpenFL is made for that. If you are building an application with forms, data and a backend, pick Codename One: it has those in one build, and that build also covers watches, TV and embedded Linux.

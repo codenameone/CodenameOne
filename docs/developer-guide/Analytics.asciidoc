@@ -112,6 +112,16 @@ You can add your own events at any time with `Analytics.event(...)`; these built
 
 The capabilities you actually get -- screen views, custom events, user properties, retention window, raw export -- are gated server-side by your subscription tier. Higher tiers retain data longer and unlock richer reporting.
 
+[[analytics-install-store]]
+===== Install store
+
+Each batch says which store the installation came from: the App Store on iOS, and on Android the store that installed the app, as the device reports it, or the channel a store variant built with `android.storeVariants` carries. The console's *Segments* page slices the reports by it in two ways:
+
+* *Store* counts usage per store, such as Google Play, Amazon Appstore, Huawei AppGallery or RuStore. A sideloaded installation shows as unknown, and an installer that isn't a known store counts as another store.
+* *Store and version* counts usage per store and app version together. Stores release on their own schedules, so this is where you see how fast each store's users move to a new version, and whether one store lags behind the others.
+
+The same store is stored with each raw event, so an exported event can be grouped the same way. Nothing in your code is needed. The values come from the same installer information that per-store update policies use, described in <<app-updates-several-stores,Apps in several stores>>.
+
 ==== Google Analytics 4
 
 `GoogleAnalyticsProvider` uses the GA4 Measurement Protocol. Create it with a measurement id (`G-XXXXXXXX`) and a Measurement Protocol API secret from the GA4 admin console:

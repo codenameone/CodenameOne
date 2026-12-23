@@ -28,8 +28,6 @@ import com.codename1.python.transpiler.ast.Node;
 import com.codename1.python.transpiler.codegen.ClassPathReader.ClassInfo;
 import com.codename1.python.transpiler.codegen.ClassPathReader.Member;
 import com.codename1.python.transpiler.parser.Parser;
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -989,6 +987,9 @@ public final class JavaInteropGenerator {
                 return "(" + JB + ".isNone(" + e + ") || " + e + " instanceof " + RT + "PyBool)";
             case "Ljava/lang/Character;":
                 return "(" + JB + ".isNone(" + e + ") || " + JB + ".isChar(" + e + "))";
+            case "Ljava/lang/Class;":
+                // An imported class, or one the program defines: see convert.
+                return "(" + JB + ".isNone(" + e + ") || " + JB + ".asClass(" + e + ") != null)";
             case "Ljava/util/List;": case "Ljava/util/Collection;": case "Ljava/lang/Iterable;":
                 return "(" + JB + ".isSequence(" + e + ") || " + JB + ".toJava(" + e + ") instanceof " + t
                         + " || " + JB + ".isNone(" + e + "))";
@@ -1039,6 +1040,11 @@ public final class JavaInteropGenerator {
                 return "(" + none + "Boolean.valueOf(" + JB + ".asBoolean(" + e + ")))";
             case "Ljava/lang/Character;":
                 return "(" + none + "Character.valueOf(" + JB + ".asChar(" + e + ")))";
+            case "Ljava/lang/Class;":
+                // A class written in Python has a Class too, that of its
+                // compiled instances, so it can be the key Java asks for
+                // (Form.getLayeredPane(Class, boolean)).
+                return "((" + t + ") " + JB + ".asClass(" + e + "))";
             case "Ljava/util/List;": case "Ljava/util/Collection;": case "Ljava/lang/Iterable;":
                 return "((" + t + ") " + JB + ".toJavaList(" + e + "))";
             case "Ljava/util/Map;":
@@ -2011,18 +2017,8 @@ public final class JavaInteropGenerator {
                 return;
             }
             out.add((Node) o);
-            for (Class<?> c = o.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-                for (Field f : c.getDeclaredFields()) {
-                    if (Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive() || f.getType() == String.class) {
-                        continue;
-                    }
-                    try {
-                        f.setAccessible(true); //NOPMD AvoidAccessibilityAlteration - build-time walk of the transpiler's own AST, never device code
-                        walk(f.get(o), out, seen);
-                    } catch (IllegalAccessException e) {
-                        throw new IllegalStateException(e);
-                    }
-                }
+            for (Object x : Node.childrenOf(o)) {
+                walk(x, out, seen);
             }
         } else if (o instanceof Collection) {
             for (Object x : (Collection<?>) o) {

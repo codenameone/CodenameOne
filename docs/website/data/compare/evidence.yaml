@@ -1,0 +1,516 @@
+evidence:
+  - {id: supply-chain-2026-12, kind: benchmark, title: "Third-party packages in a hello-world project, counted by each ecosystem's own resolver (scripts/compare/supply-chain)", path: scripts/compare/supply-chain/RESULTS.md}
+  - id: flutter-gallery-2026-10
+    title: Flutter Gallery, same Dart source, Flutter vs Codename One (CI table)
+    path: docs/website/layouts/_default/compare.html
+    harness: scripts/flutter-bench
+    date: 2026-10-18
+    competitors: [flutter]
+    numbers:
+      - "Table caption: October 18, 2026 · Flutter 3.35.4"
+      - "Android emulator: startup speedup 3.60×, idle RAM reduction 42%, executable code reduction 77%, compute speedup 1.39×"
+      - "Linux: startup speedup 1.56×, idle RAM reduction 63%, executable code reduction 14%, compute speedup 1.94×"
+      - "Windows: startup speedup 1.70×, idle RAM reduction 37%, executable code reduction 22%, compute speedup 2.03×"
+      - "macOS: startup speedup 1.24×, idle RAM reduction 31%, executable code reduction 33%, compute speedup 1.83×"
+      - "iOS device bundle: executable code reduction 13%"
+      - "Web: executable code reduction 50%, compute speedup 0.29× (Flutter leads)"
+      - "Codename One wins all 26 measured size, startup, and idle-memory comparisons"
+      - "Android total installed size is 18% lower, not 77% lower"
+
+  - id: flutter-gallery-blog-2026-10
+    title: Flutter Gallery comparison, release write-up
+    path: docs/website/content/blog/flutter-better-in-java.md
+    date: 2026-10-30
+    competitors: [flutter]
+    numbers:
+      - "CI collects 26 metrics; Codename One is ahead on all 26"
+      - "Android: the app starts in a third of the time and carries a quarter of the code"
+      - "Linux: settles at 82 MB against 224 MB"
+      - "Android cold start to first frame: 395 ms for Codename One against 1247 ms for Flutter"
+      - "Android memory at rest: 46 MB for Codename One against 79 MB for Flutter"
+      - "Android executable code: 4.7 MB for Codename One against 20.6 MB for Flutter"
+      - "Android: 1.3x; Windows and Linux: up to 1.9x (eleven compute workloads, faster overall on every native platform measured)"
+      - "Codename One is faster or tied in 38 of the 43 measured compute cells; Flutter takes 5 of the 43"
+
+  - id: embedded-gauge-2026
+    title: Embedded Linux animated gauge, Codename One vs Slint, Qt, JavaFX, Chromium, flutter-pi
+    path: docs/developer-guide/embedded-benchmarks.adoc
+    harness: scripts/embedded/bench
+    competitors: [slint, qt, javafx, chromium-kiosk, flutter-pi]
+    numbers:
+      - "Codename One: first frame cold 46 ms, warm 53 ms, 57 frames per second, CPU 6%, memory PSS 18 MB, private 17 MB, files mapped 15 MB (15 files)"
+      - "Slint 1.8, software renderer: first frame cold 45 ms, warm 103 ms, 51 frames per second, CPU 2%, PSS 23 MB, private 22 MB, files mapped 4.3 MB (6 files)"
+      - "Qt 6.4 Widgets, raster engine: first frame cold 73 ms, warm 100 ms, 62 frames per second, CPU 6%, PSS 23 MB, private 22 MB, files mapped 73 MB (51 files)"
+      - "JavaFX 26, software pipeline: first frame cold 327 ms, warm 468 ms, 62 frames per second, CPU 32 to 42%, PSS 116 MB, private 115 MB, files mapped 102 MB (44 files)"
+      - "Chromium kiosk, canvas: first frame cold 717 ms, warm 419 ms, 60 frames per second, CPU 50 or more %, PSS 398 MB, private 224 MB, files mapped 378 MB (149 files)"
+      - "flutter-pi, Mesa software OpenGL: first frame cold 767 ms, warm 541 ms, 59 frames per second, CPU 137%, PSS 112 MB, private 111 MB, files mapped 233 MB (68 files)"
+      - "JavaFX needs about six times Codename One's memory and seven times its disk; a kiosk browser about twenty times both"
+      - "Flutter held its frame rate on about 1.4 cores against Codename One's 6% of one, in six times the memory and fifteen times the disk"
+
+  - id: orders-grid-2026-12
+    kind: benchmark
+    title: "Orders JSON service (validated POST, GET of a 2.4 KB order, list of 100) in a 128 MB container, server on two cores, fresh process per cell: Codename One vs 11 framework arms"
+    path: scripts/compare/backend-bench/RESULTS.md
+    harness: scripts/compare/backend-bench
+    competitors: [actix-web, go-net-http, gin, nodejs-express, nestjs, fastapi, aspnet-core, spring-boot, quarkus, micronaut, graalvm-native-image]
+    numbers:
+      - "Codename One (run beside Actix, Go and ASP.NET AOT, 6 rounds, load generator on two cores, 200 responses only): GET c1 23,123, GET c8 252,772, GET c64 294,753; POST c1 20,448, POST c8 94,094, POST c64 89,609; list of 100 c1 4,567, c8 9,939, c64 9,630 req/s; p99 at c8 0.06 ms GET, 0.79 ms POST, 1.30 ms list"
+      - "Codename One footprint, same run: start 8 ms (polling floor); idle RSS 33.9 MB, PSS 34.1 MB; 2.7% CPU and 27.1 MB PSS at a steady 200 req/s; peak RSS under POST 43.5 MB at c8 and 43.9 MB at c64; 12.5 MB binary (13,145,584 bytes); 0 runtime deps"
+      - "Same run, GET c1 / c8 / c64: Actix 19,050 / 151,403 / 348,869, Go 16,055 / 100,170 / 182,133, ASP.NET AOT 20,795 / 120,014 / 185,019; POST c1 / c8 / c64: Actix 17,855 / 179,199 / 220,534, Go 12,036 / 50,358 / 54,636, ASP.NET 17,087 / 62,995 / 73,335; list c1 / c8 / c64: Actix 3,461 / 8,202 / 8,156, Go 3,066 / 7,076 / 7,048, ASP.NET 2,140 / 4,319 / 4,386"
+      - "Same run, p99 ms at c8 (GET / POST / list): Actix 0.08 / 0.08 / 1.08, Go 0.21 / 0.57 / 2.57, ASP.NET 0.12 / 0.42 / 4.76; footprint: Actix start 8 ms, idle 7.7 MB, 1.5% CPU, 3.5 MB binary; Go 13 ms, 12.4 MB, 4.2%, 5.2 MB; ASP.NET 31 ms, 24.4 MB, 10.8%, 10.8 MB"
+      - "Three server cores, same four arms and method (6 rounds), req/s at c8 / c64: POST Codename One 133,217 / 104,461, Actix 129,635 / 325,102, Go 67,355 / 75,095, ASP.NET 89,970 / 113,618; GET Codename One 354,426 / 417,872, Actix 132,844 / 437,244, Go 142,096 / 268,420, ASP.NET 150,763 / 244,733; list Codename One 14,972 / 14,626, Actix 12,302 / 11,523, Go 10,589 / 10,517, ASP.NET 6,407 / 6,483"
+      - "Host-count experiment (one fewer request thread than cores; 3 cores, 128 MB, 2 interleaved rounds): POST c64 140k to 125k req/s with p99 4.4 to 1.7 ms; GET c64 426k to 305k (-28%); list of 100 c8 15.0k to 10.1k (-33%)"
+      - "Grid run (3 rounds, same harness with a one-core load generator, CN1 not in it), GET c8: Gin 122,704, FastAPI 15,425, Spring native 26,882, Quarkus native 40,565, Micronaut JVM 10,430, Express 35, NestJS 20; Spring JVM OOM-killed in 27 of 30 cells"
+  - id: orders-samerun-2026-12
+    kind: benchmark
+    title: "Orders JSON service (validated POST, GET of a 2.4 KB order, list of 100) in a 128 MB container, server on two cores: Codename One and nine framework arms in one interleaved run of 6 rounds"
+    path: scripts/compare/backend-bench/orders-samerun-results.json
+    harness: scripts/compare/backend-bench
+    date: 2026-12-18
+    competitors: [gin, nodejs-express, nestjs, fastapi, spring-boot, quarkus, micronaut]
+    numbers:
+      - "One interleaved run of 6 rounds with every arm in it, server on two cores in a 128 MB container, load generator on two others. The host was busy, so rates are below a quiet host; each ratio is Codename One over the arm inside one round, then the median of the 6. Codename One is ahead of every arm on all 9 cells by that median"
+      - "Codename One: start 21 ms, idle RSS 28.8 MB; POST c1 19,091, c8 76,028, c64 72,899; GET c1 17,618, c8 156,483, c64 192,795; list of 100 c1 3,375, c8 7,284, c64 7,875 req/s"
+      - "Gin: start 29 ms, idle RSS 19.1 MB; POST c1 9,700 (1.96x), c8 36,916 (1.98x), c64 41,464 (1.8x); GET c1 8,151 (1.74x), c8 57,543 (2.54x), c64 70,280 (2.28x); list of 100 c1 1,365 (1.58x), c8 2,262 (1.96x), c64 3,256 (2.24x) req/s, with the Codename One ratio for the cell in brackets"
+      - "Express: start 381 ms, idle RSS 106.0 MB; POST c1 39 (505.12x), c8 37 (2369.43x), c64 0 (1451.38x); GET c1 2,009 (5.6x), c8 29 (6335.44x), c64 9 (661.48x); list of 100 c1 613 (3.8x), c8 279 (23.52x), c64 0 (50.88x) req/s, with the Codename One ratio for the cell in brackets"
+      - "NestJS: start 894 ms, idle RSS 106.8 MB; POST c1 27 (704.57x), c8 32 (2273.59x), c64 38 (1728.09x); GET c1 17 (946.59x), c8 15 (9416.75x), c64 21 (8158.68x); list of 100 c1 407 (6.31x), c8 183 (17.93x), c64 0 (266.4x) req/s, with the Codename One ratio for the cell in brackets"
+      - "FastAPI: start 443 ms, idle RSS 59.1 MB; POST c1 5,865 (3.06x), c8 9,961 (7.53x), c64 11,195 (6.66x); GET c1 3,649 (4.59x), c8 12,716 (12.94x), c64 10,426 (16.64x); list of 100 c1 201 (8.32x), c8 382 (19.67x), c64 501 (16.6x) req/s, with the Codename One ratio for the cell in brackets"
+      - "Spring Boot native image: start 182 ms, idle RSS 97.3 MB; POST c1 5,365 (3.09x), c8 14,516 (5.35x), c64 20,848 (3.57x); GET c1 6,998 (3.58x), c8 25,895 (6.35x), c64 32,387 (6.3x); list of 100 c1 565 (3.19x), c8 2,198 (3.57x), c64 1,864 (3.77x) req/s, with the Codename One ratio for the cell in brackets"
+      - "Quarkus native image: start 119 ms, idle RSS 70.3 MB; POST c1 2,051 (5.96x), c8 23,358 (3.29x), c64 13,393 (4.69x); GET c1 9,946 (2.07x), c8 49,640 (3.39x), c64 60,711 (3.35x); list of 100 c1 1,315 (2.75x), c8 2,411 (3.06x), c64 793 (7.78x) req/s, with the Codename One ratio for the cell in brackets"
+      - "Quarkus JVM: start 1,001 ms, idle RSS 111.9 MB; POST c1 108 (187.37x), c8 647 (91.06x), c64 0 (2827.31x); GET c1 438 (93.31x), c8 45 (2626.0x), c64 44 (4734.85x); list of 100 c1 143 (11.46x), c8 206 (37.57x), c64 not served req/s, with the Codename One ratio for the cell in brackets"
+      - "Micronaut JVM: start 816 ms, idle RSS 113.2 MB; POST c1 584 (25.77x), c8 1,499 (46.07x), c64 919 (60.28x); GET c1 2,867 (3.55x), c8 12,442 (11.32x), c64 14,693 (12.63x); list of 100 c1 326 (10.43x), c8 582 (12.08x), c64 651 (13.84x) req/s, with the Codename One ratio for the cell in brackets"
+      - "Spring Boot on the JVM never came up inside 128 MB: 0 of 6 rounds served, resident memory 112.8 MB at the cap. Quarkus on the JVM was out of memory in 12 cells"
+      - "Node inside the 128 MB cap: Express and NestJS served the single-connection list at 613 and 407 req/s; their other cells on this busy host are in RESULTS.md and not quoted"
+  - id: orders-samerun-jvm-2026-12
+    kind: benchmark
+    title: "Orders JSON service in a 128 MB container, server on two cores: Codename One against JVM and GraalVM native Java servers in one interleaved run of 6 rounds, plus a second run of 5 rounds for Ktor and Dropwizard with and without the C1-only JIT"
+    path: scripts/compare/backend-bench/orders-samerun-jvm-results.json
+    harness: scripts/compare/backend-bench
+    date: 2026-12-20
+    competitors: [micronaut, helidon, javalin, vertx, ktor, dropwizard, jakarta-ee]
+    numbers:
+      - "One interleaved run of 6 rounds with every arm in it, same harness, limits and service as the first same-run (orders_grid.py, two-core load generator). The host was busy (1-minute load average 23.2, 26.8, 30.5, 18.3, 33.7, 29.3), so rates are below a quiet host; each ratio is Codename One over the arm inside one round, then the median of the 6"
+      - "Codename One: start 22 ms, idle RSS 31.0 MB; POST c1 23,511, c8 59,745, c64 67,878; GET c1 25,586, c8 165,731, c64 225,657; list of 100 c1 3,822, c8 9,227, c64 8,650 req/s"
+      - "Micronaut native image: start 79 ms, idle RSS 78.8 MB; POST c1 4,542 (6.2x), c8 11,457 (5.43x), c64 10,798 (6.42x); GET c1 9,421 (2.26x), c8 31,807 (5.28x), c64 35,075 (6.87x); list of 100 c1 668 (5.94x), c8 1,268 (7.14x), c64 1,436 (5.94x) req/s, with the Codename One ratio for the cell in brackets"
+      - "Micronaut JVM: start 852 ms, idle RSS 113.0 MB; POST c1 285 (62.17x), c8 2,146 (29.21x), c64 2,064 (34.57x); GET c1 4,245 (4.58x), c8 8,565 (17.8x), c64 12,917 (15.4x); list of 100 c1 301 (8.26x), c8 433 (20.96x), c64 492 (17.6x) req/s, with the Codename One ratio for the cell in brackets"
+      - "Same run, p99 ms at c8 (GET one / POST / list of 100): Codename One 0.19 / 1.63 / 2.02, Micronaut native image 4.17 / 8.38 / 21.98, Micronaut JVM 16.42 / 47.68 / 125.91"
+      - "Micronaut native image against Codename One, lowest per-round ratio over the 6 rounds: GET c8 0.73x (one round where Micronaut native was faster), every other cell 1.4x or more"
+      - "Executable size: Micronaut native image 66.3 MB (GraalVM 21 native-image of the same 73-line service), Codename One 12.5 MB static binary"
+      - "Helidon SE JVM: start 366 ms, idle RSS 85.9 MB; POST c1 11,697 (2.33x), c8 49,448 (1.4x), c64 40,592 (1.8x); GET c1 12,502 (1.77x), c8 71,465 (2.19x), c64 67,772 (3.25x); list of 100 c1 30 (110.55x), c8 268 (33.65x), c64 1,806 (4.79x) req/s, with the Codename One ratio for the cell in brackets"
+      - "Helidon SE native image: start 44 ms, idle RSS 57.5 MB; POST c1 9,853 (2.52x), c8 33,520 (2.19x), c64 42,876 (1.65x); GET c1 11,580 (2.39x), c8 57,339 (2.71x), c64 70,171 (3.2x); list of 100 c1 32 (113.58x), c8 279 (33.27x), c64 2,053 (4.22x) req/s, with the Codename One ratio for the cell in brackets"
+      - "Javalin JVM: start 423 ms, idle RSS 98.1 MB, 12 cells out of memory; POST c1 8,636 (2.62x), c8 29,202 (2.43x), c64 0 (96.27x); GET c1 12,773 (2.07x), c8 35,710 (4.78x), c64 2,529 (82.73x); list of 100 c1 353 (9.42x), c8 385 (26.84x), c64 not served req/s, with the Codename One ratio for the cell in brackets"
+      - "Vert.x JVM: start 417 ms, idle RSS 101.9 MB; POST c1 13,672 (1.92x), c8 66,934 (1.0x), c64 74,152 (0.91x); GET c1 19,486 (1.34x), c8 112,365 (1.6x), c64 138,363 (1.56x); list of 100 c1 2,562 (1.51x), c8 4,150 (2.05x), c64 4,426 (1.93x) req/s, with the Codename One ratio for the cell in brackets"
+      - "Ktor JVM: start 578 ms, idle RSS 112.3 MB, 6 cells out of memory; POST c1 20 (1230.04x), c8 553 (147.65x), c64 0 (953.11x); GET c1 193 (94.78x), c8 2,051 (74.39x), c64 186 (1327.6x); list of 100 c1 98 (38.96x), c8 379 (22.11x), c64 not served req/s, with the Codename One ratio for the cell in brackets"
+      - "Dropwizard JVM: start 1,109 ms, idle RSS 113.3 MB, 20 cells out of memory; POST c1 2 (9184.85x), c8 32 (1530.31x), c64 not served; GET c1 6 (3726.41x), c8 28 (3454.31x), c64 not served; list of 100 c1 3 (1156.57x), c8 5 (1087.07x), c64 not served req/s, with the Codename One ratio for the cell in brackets"
+      - "Jakarta EE 10 (Jakarta REST, JSON-B, Bean Validation, CDI) on Open Liberty 24.0.0.9 as a runnable jar on the JVM with -Xmx96m: it never answered a request inside 128 MB in any of the 6 rounds (idle RSS 114.1 MB at the cap, 15 cells killed for memory). Started once without the cap, it answered after 3 s and its resident memory was 279.7 MB"
+      - "Same run, p99 ms at c8 (GET one / POST / list of 100): Helidon SE JVM 0.44 / 0.65 / 47.5, Helidon SE native 0.52 / 1.4 / 45.72, Javalin 1.79 / 3.44 / 80.1, Vert.x 0.4 / 0.71 / 6.49, Ktor 43.09 / 94.46 / 92.38, Dropwizard 650.22 / 457.11 / 1515.66"
+      - "Where an arm beat Codename One: Vert.x on POST at 64 connections by median (Codename One 0.91x) and level on POST at 8 connections (1.0x); lowest single-round ratios: Vert.x GET c8 0.23x, Helidon SE JVM GET c8 0.32x and POST c8 0.64x, Helidon SE native GET c8 0.36x, Javalin GET c8 0.59x"
+      - "Ktor and Dropwizard with the JIT stopped at its first tier (-XX:TieredStopAtLevel=1, same jar, same -Xmx96m, same 128 MB container): a second interleaved run of 5 rounds with Codename One and the plain arms (orders-jvm-c1-results.json; 1-minute load average 20.7, 37.6, 9.3, 18.4, 10.2). At 8 connections, GET one / POST / list of 100 req/s: Codename One 165,762 / 62,605 / 9,542; Ktor 1,353 / 697 / 646; Ktor C1 15,889 / 7,152 / 1,130; Dropwizard 506 / 71 / 85; Dropwizard C1 17,487 / 9,225 / 935"
+      - "Same run, at 64 connections, GET one / POST req/s: Codename One 205,852 / 63,170; Ktor 280 / 32; Ktor C1 5,827 / 8,504; Dropwizard not served / not served; Dropwizard C1 2,792 / served in 1 of 5 rounds (median 0)"
+      - "Same run, cells that failed for memory (OOM kill, Java OutOfMemoryError or server gone) out of 50, and rounds with at least one such cell out of 5: Codename One 0 (0 of 5), Ktor 8 (5 of 5), Ktor C1 0 (0 of 5), Dropwizard 15 (5 of 5), Dropwizard C1 8 (5 of 5). Idle RSS: Ktor 112.7 MB, Ktor C1 96.5 MB, Dropwizard 111.7 MB, Dropwizard C1 106.3 MB"
+      - "JVM native memory tracking after warm-up (POST, GET and list load, read once with the container cap lifted so the process survived; committed, includes about 2-3 MB for the tracker itself): Ktor 128.0 MB in total (heap 31.2, metaspace 23.0, JIT code 28.5, JIT compiler arenas 4.2, shared class archive 13.7); Ktor C1 100.3 MB (JIT code 9.5, arenas 0.5); Dropwizard 131.6 MB (heap 26.9, metaspace 28.1, JIT code 32.2, JIT compiler arenas 11.3, shared class archive 13.7); Dropwizard C1 93.8 MB (JIT code 11.3, arenas 0.1)"
+      - "Executable size: Helidon SE native image 43.1 MB; JVM jars: Javalin 8.1 MB, Vert.x 8.6 MB, Ktor 17.0 MB, Dropwizard 19.1 MB, Open Liberty runnable jar 41.0 MB, each plus a JDK"
+  - id: embedded-json-service-2026
+    title: Embedded JSON service on two cores, Codename One backend vs Rust, Go, Node.js, Python, Spring Boot
+    path: docs/developer-guide/embedded-benchmarks.adoc
+    harness: scripts/embedded/bench
+    competitors: [rust, go, nodejs-express, fastapi, spring-boot, axum, go-net-http, cpython]
+    numbers:
+      - "Codename One backend: start 40 ms, idle PSS 9.2 MB, steady CPU 3.1%, steady PSS 9.2 MB, peak 379,900 requests/s, peak p99 0.22 ms, disk mapped 21 MB (34 files)"
+      - "Rust, axum: start 35 ms, idle PSS 1.6 MB, steady CPU 3.2%, steady PSS 1.6 MB, peak 290,200 requests/s, peak p99 0.25 ms, disk mapped 3.3 MB (5 files)"
+      - "Go, net/http: start 48 ms, idle PSS 5.2 MB, steady CPU 8.3%, steady PSS 10.2 MB, peak 178,900 requests/s, peak p99 0.59 ms, disk mapped 5.2 MB (1 file)"
+      - "Node.js, http: start 147 ms, idle PSS 48 MB, steady CPU 11%, steady PSS 58 MB, peak 63,500 requests/s, peak p99 1.1 ms, disk mapped 90 MB (19 files)"
+      - "Python, FastAPI and uvicorn: start 270 ms, idle PSS 42 MB, steady CPU 22%, steady PSS 42 MB, peak 6,700 requests/s, peak p99 11 ms, disk mapped 21 MB (30 files)"
+      - "Spring Boot 3.5, JDK 21: start 1,340 ms, idle PSS 164 MB, steady CPU 16%, steady PSS 181 MB, peak 33,300 requests/s, peak p99 3.3 ms, disk mapped 183 MB (20 files)"
+      - "Codename One serves 1.3 times Rust's peak and 2.1 times Go's"
+      - "Against the managed runtimes, Codename One starts 33 times faster than Spring Boot, uses an eighteenth of its memory and serves over 11 times its peak"
+      - "A Codename One process grows to about 23 MB at peak load, against Go's 12 MB and Rust's 2 MB"
+
+  - id: embedded-linux-blog-2026-11
+    title: Embedded Linux UI in 18 MB, release write-up
+    path: docs/website/content/blog/embedded-linux-ui-in-18-mb.md
+    harness: scripts/embedded/bench
+    date: 2026-11-06
+    competitors: [chromium-kiosk, javafx, flutter, rust, go, nodejs-express, fastapi, spring-boot, axum, go-net-http, cpython]
+    numbers:
+      - "Animated gauge drawn in 18 MB of memory with no GPU, about a twentieth of what a Chromium kiosk needed"
+      - "Headless backend served 379,900 requests per second on two cores, 1.3 times Rust's axum"
+      - "Kiosk browser needs 22 times our memory and 25 times our disk to draw one gauge; JavaFX needs six times our memory"
+      - "Codename One first frame 46 ms, 57 frames per second, 18 MB memory, 15 MB disk mapped"
+      - "Slint 1.8: 45 ms, 51 frames per second, 23 MB, 4.3 MB; Qt 6.4 Widgets: 73 ms, 62 frames per second, 23 MB, 73 MB"
+      - "JavaFX 26: 327 ms, 62 frames per second, 116 MB, 102 MB; Chromium kiosk: 717 ms, 60 frames per second, 398 MB, 378 MB"
+      - "flutter-pi, GPU emulated on the CPU: 767 ms, 59 frames per second, 112 MB, 233 MB"
+      - "Codename One backend: 40 ms start, 9.2 MB idle, 379,900 peak requests per second, 0.22 ms peak p99"
+
+  - id: desktop-compat-linux-size
+    title: Linux distributed size, Swing and JavaFX samples, jlink image vs Codename One native build
+    path: docs/developer-guide/desktop-compat-benchmarks.adoc
+    harness: scripts/desktop-compat-benchmarks
+    competitors: [openjdk-jlink, swing, javafx]
+    numbers:
+      - "Installed: native build is smaller in 8 applications, of the 8 measured"
+      - "Installed, best result: 3.5x for Mandelbrot explorer (17.7 MB against 61.3 MB)"
+      - "Zipped: native build is smaller in 8 applications, of the 8 measured"
+      - "Zipped, best result: 6.0x for Mandelbrot explorer (6.5 MB against 38.9 MB)"
+      - "swing-gallery sample: jlink image 56.3 MB, native build 19.6 MB (2.9x); zipped jlink 34.6 MB, zipped native 7.2 MB (4.8x)"
+
+  - id: desktop-compat-macos-size
+    title: macOS arm64 size, Swing and JavaFX samples, jlink image vs Codename One native app
+    path: docs/developer-guide/desktop-compat-benchmarks.adoc
+    harness: scripts/desktop-compat-benchmarks
+    competitors: [openjdk-jlink, swing, javafx]
+    numbers:
+      - "Installed: native .app is smaller in 8 applications, of the 8 measured"
+      - "Installed, best result: 2.5x for Mandelbrot explorer (23.2 MB against 56.8 MB)"
+      - "Zipped: native .app is smaller in 8 applications, of the 8 measured"
+      - "Zipped, best result: 4.7x for Mandelbrot explorer (7.9 MB against 36.9 MB)"
+
+  - id: desktop-compat-linux-startup-cold
+    title: Linux cold start, Swing and JavaFX samples, default and tuned JVM vs Codename One native build
+    path: docs/developer-guide/desktop-compat-benchmarks.adoc
+    harness: scripts/desktop-compat-benchmarks
+    competitors: [openjdk-jlink, swing, javafx]
+    numbers:
+      - "Against the default JVM the native build is quicker in 8 applications, of the 8 measured"
+      - "Against the default JVM, best result: 5.5x for javafx-gallery sample (116 ms against 637 ms)"
+      - "Against the tuned JVM the native build is quicker in 8 applications, of the 8 measured"
+      - "Against the tuned JVM, best result: 3.6x for javafx-gallery sample (116 ms against 422 ms)"
+
+  - id: desktop-compat-linux-memory-idle
+    title: Linux memory 10 seconds after first frame, Swing and JavaFX samples, default and tuned JVM vs Codename One native build
+    path: docs/developer-guide/desktop-compat-benchmarks.adoc
+    harness: scripts/desktop-compat-benchmarks
+    competitors: [openjdk-jlink, swing, javafx]
+    numbers:
+      - "Against the default JVM the native build is smaller in 8 applications, of the 8 measured"
+      - "Against the default JVM, best result: 4.2x for Address book (55.6 MB against 233.6 MB)"
+      - "Against the tuned JVM the native build is smaller in 6 applications and within 5% of it in 2 applications, of the 8 measured"
+      - "Against the tuned JVM, best result: 3.1x for Address book (55.6 MB against 171.5 MB)"
+
+  - id: swing-javafx-phones-blog-2026-11
+    title: Swing and JavaFX on phones, Linux zipped size against JVM image
+    path: docs/website/content/blog/swing-and-javafx-on-phones.md
+    date: 2026-11-01
+    competitors: [openjdk-jlink, swing, javafx]
+    numbers:
+      - "SwingSet2, the JDK demo: JVM image zipped 34.1 MB, native zipped 8.2 MB, smaller by 4.2x"
+      - "Notepad, the JDK demo: JVM image zipped 32.8 MB, native zipped 6.5 MB, smaller by 5.0x"
+      - "JavaFX gallery: JVM image zipped 39.1 MB, native zipped 7.1 MB, smaller by 5.5x"
+      - "Address book (JavaFX): JVM image zipped 39.1 MB, native zipped 6.5 MB, smaller by 6.0x"
+
+
+  - id: desktop-bench-2026-12
+    kind: benchmark
+    title: "Desktop app benchmark: one list app (1,000 records, filter, detail pane) in nine stacks, Linux arm64, medians of 5 interleaved rounds"
+    path: scripts/compare/desktop-bench/RESULTS.md
+    harness: scripts/compare/desktop-bench
+    date: 2026-12-16
+    competitors: [electron, tauri, swing, javafx, qt, fyne, avalonia, flutter]
+    numbers:
+      - "Unpacked size (MB): Codename One 7.9, Electron 276.5, Tauri 4.1, Swing 58.8, JavaFX 66.2, Qt 6 56.0, Fyne 21.0, Avalonia 32.3, Flutter 21.4"
+      - "Compressed .tar.gz (MB): Codename One 2.8, Electron 106.3, Tauri 1.3, Swing 34.5, JavaFX 41.0, Qt 6 22.2, Fyne 9.9, Avalonia 12.6, Flutter 8.6"
+      - "Idle PSS, whole app (MB): Codename One 40.4, Electron 260.4, Tauri 288.7, Swing 74.2, JavaFX 187.1, Qt 6 27.3, Fyne 102.2, Avalonia 75.3, Flutter 207.4"
+      - "PSS after 50 filters (MB): Codename One 54.3, Electron 358.3, Tauri 317.5, Swing 102.1, JavaFX 205.5, Qt 6 27.4, Fyne 106.6, Avalonia 82.0, Flutter 224.3"
+      - "Processes: Electron 6, Tauri 3, every other arm 1"
+      - "Start times in this run were taken under heavy host load and are not used"
+
+  - id: desktop-bench-quiet-2026-12
+    kind: benchmark
+    title: "Desktop app benchmark, first run on a quiet host (Codename One, Electron, Tauri): start to first frame, Linux arm64"
+    path: scripts/compare/desktop-bench/RESULTS.md
+    harness: scripts/compare/desktop-bench
+    note: "The table under Start times on a quiet host in RESULTS.md."
+    date: 2026-12-15
+    competitors: [electron, tauri]
+    numbers:
+      - "Cold start to first frame (ms, median): Codename One 189, Electron 973, Tauri 1124"
+      - "Warm start to first frame (ms, median): Codename One 92, Electron 302, Tauri 406"
+  - id: mobile-bench-android-2026-12
+    kind: benchmark
+    title: "Mobile app benchmark: one list app (1,000 records, filter, detail screen) in Codename One, Jetpack Compose, Flutter and React Native, API 34 Android emulator, medians of 5 interleaved rounds"
+    path: scripts/compare/mobile-bench/RESULTS.md
+    note: "Emulator, not a phone."
+    date: 2026-12-16
+    competitors: [jetpack-compose, flutter, react-native]
+    numbers:
+      - "APK size (MB): Codename One 2.0, Compose 1.1, Flutter 15.7, React Native 18.7"
+      - "Installed code dir incl. odex/oat (MB): Codename One 4.3, Compose 2.8, Flutter 15.6, React Native 29.5"
+      - "Cold start, am start -W (ms): Codename One 296, Compose 307, Flutter 760, React Native 310"
+      - "PSS idle (MB): Codename One 27.2, Compose 28.5, Flutter 76.6, React Native 69.6"
+      - "PSS after 50 filters (MB): Codename One 35.2, Compose 38.4, Flutter 81.4, React Native 136.6"
+      - "Application code lines: Codename One 67, Compose 40, Flutter 59, React Native 29"
+
+  - id: mobile-bench-android-scroll-2026-12
+    kind: benchmark
+    title: "Android scroll rerun: the same four list apps on an API 34 arm64 emulator (cn1Api34Arm, sdk_gphone64_arm64, headless), 20 flings per run, medians of 6 interleaved rounds"
+    path: scripts/compare/mobile-bench/scroll-2026-12-20/RESULTS.md
+    harness: scripts/compare/mobile-bench
+    note: "Emulator with software rendering on a loaded host: 1-minute load average 11.95 to 71.24 across the runs (recorded per run in runs.jsonl). Round-to-round spread: Codename One 6.6-29.7%, Compose 1.8-19.9%, Flutter 20.5-87.9%, React Native 1.0-15.1%; Compose and Flutter are too wide to rank closely."
+    date: 2026-12-20
+    competitors: [jetpack-compose, flutter, react-native]
+    numbers:
+      - "Scroll frames over 1.5x refresh, swipes 4-20 (%): Codename One 9.5, Compose 13.4, Flutter 40.1, React Native 8.0"
+      - "Scroll frame interval p90 (ms): Codename One 25.0, Compose 28.4, Flutter 41.6, React Native 24.1"
+      - "Scroll frame interval p99 (ms): Codename One 49.3, Compose 59.5, Flutter 84.4, React Native 53.0"
+
+  - id: ios-bench-2026-12
+    kind: benchmark
+    title: "iOS app benchmark: the same list app in Codename One, SwiftUI, Flutter (size only) and React Native, iPhone 17 Pro simulator, Release builds"
+    path: scripts/compare/ios-bench/RESULTS.md
+    harness: scripts/compare/ios-bench
+    note: "Simulator on an Apple-silicon Mac, not a phone; Flutter cannot run release builds on the simulator, so it has size only."
+    date: 2026-12-16
+    competitors: [swiftui, flutter, react-native]
+    numbers:
+      - "Device app, unsigned (MB): Codename One 12.0, SwiftUI 0.3, Flutter 15.0, React Native 14.3"
+      - ".ipa-equivalent zip (MB): Codename One 4.6, SwiftUI 0.041 (41 KB), Flutter 6.3, React Native 4.8"
+      - "Cold start to first frame (ms): Codename One 731.8, SwiftUI 901.6, React Native 762.0"
+      - "Footprint idle (MB): Codename One 46, SwiftUI 48, React Native 74"
+      - "Footprint after 50 filters (MB): Codename One 82, SwiftUI 54, React Native 111"
+  - id: web-bench-html-views-2026-12
+    kind: benchmark
+    title: "Web benchmark: the same list app (1,000 records, filter, detail view) as Codename One HTML views + htmx, React 19 and Angular 20, headless Chrome, medians of 5 interleaved rounds"
+    path: scripts/compare/web-bench/RESULTS.md
+    harness: scripts/compare/web-bench
+    note: "The HTML-views server ran natively in a podman container (2 CPUs, 128 MB) reached over loopback, so filter latency has no real network in it; React and Angular read a static JSON file, and the API server they would need is not counted."
+    date: 2026-12-16
+    competitors: [react, angular]
+    numbers:
+      - "Transferred KB brotli: HTML views 22, React 72, Angular 74"
+      - "Requests: HTML views 3, React 4, Angular 5"
+      - "Time to interactive, unthrottled (ms): HTML views 9, React 28, Angular 33"
+      - "Time to interactive, Slow 4G + 4x CPU (ms): HTML views 192, React 926, Angular 916"
+      - "JS heap after load (MB): HTML views 1.4, React 1.9, Angular 3.4"
+      - "Filter p50 / p99 (ms): HTML views 12.0 / 31.0, React 11.8 / 15.0, Angular 11.3 / 18.0"
+      - "HTML-views server: 13.9 MB executable, 8.6 MB RSS idle, 0.34 ms p50 per filter fragment"
+  - id: web-bench-js-port-2026-12
+    kind: benchmark
+    title: "Web benchmark: the same list app as a whole app in the browser, Codename One JavaScript port against Blazor WebAssembly (.NET 9, no AOT), headless Chrome, medians of 5 interleaved rounds"
+    path: scripts/compare/web-bench/RESULTS.md
+    harness: scripts/compare/web-bench
+    note: "Static files from a local server with brotli; the Codename One app draws to a canvas, so its time to interactive is the first painted frame of the form; Blazor's heap figure excludes its wasm memory."
+    date: 2026-12-16
+    competitors: [blazor]
+    numbers:
+      - "Transferred KB brotli: Codename One 1212, Blazor WebAssembly 1535"
+      - "Requests: Codename One 13, Blazor WebAssembly 43"
+      - "Time to interactive, unthrottled (ms): Codename One 339, Blazor WebAssembly 289"
+      - "Time to interactive, Slow 4G + 4x CPU (ms): Codename One 7633, Blazor WebAssembly 9771"
+  - {id: doc-backend-views, kind: doc, title: "Developer guide: server-rendered HTML views and htmx", path: docs/developer-guide/Backend-Views.asciidoc, url: "/developer-guide/backend-views/"}
+  - id: backend-go-readme
+    note: "The RSS-under-load row predates later runtime work; embedded-json-service-2026 is the current measurement of memory under load."
+    title: Backend against Go net/http, static binary, startup, memory and throughput
+    path: vm/backend/benchmarks/README.md
+    harness: vm/backend/benchmarks
+    competitors: [go, go-net-http]
+    numbers:
+      - "Static binary, stripped: Codename One 8.18 MB, Go 5.05 MB, Go 1.6x smaller"
+      - "Cold start, mean of 15: Codename One 2.69 ms, Go 4.56 ms, CN1 1.7x faster"
+      - "Idle RSS: Codename One 3.5-4.8 MB, Go 4.5-4.6 MB, comparable"
+      - "RSS under load: Codename One 289-550 MB, Go 11-15 MB, Go ~30x lower"
+      - "Median req/s, 64 connections, five interleaved repetitions: Codename One 209,013 (min 206,780, max 214,304, spread 3.6%); go net/http 199,038 (min 194,597, max 204,330, spread 5.0%)"
+
+  - id: why-another-java-server-2026-09
+    title: Native ParparVM server binary against Go, GraalVM Native Image and the JVM
+    path: docs/website/content/blog/why-another-java-server.md
+    date: 2026-09-18
+    competitors: [go, graalvm-native-image, openjdk-jlink, go-net-http]
+    numbers:
+      - "Static ParparVM server handles about 20% more requests than the Go reference in this run and accepts its first connection in under a millisecond"
+      - "Static server binary 7.95 MB, resident memory 10 to 40 MB under load"
+      - "Dynamically linked build 3.19 MB, used 14 MB under load"
+      - "Go static binary 5.63 MB, used 6.3 MB under load; JVM handler used 190 MB"
+      - "Hello World: ParparVM executable 392 KB; GraalVM executable 8.18 MB"
+      - "Hello World table (files to deploy, median elapsed, median peak RSS): ParparVM, native release build 0.39 MB, 3.40 ms, 2.51 MB; GraalVM Native Image 21.0.11 8.18 MB, 4.91 ms, 8.40 MB; JDK 25 with AOT cache and a minimal runtime 55.54 MB, 18.02 ms, 40.68 MB"
+
+  - id: parparvm-hotspot-2026-07
+    title: ParparVM against warmed HotSpot (Java 25), before and after PR 5327
+    path: docs/website/content/blog/beating-hotspot-performance.md
+    harness: vm/benchmarks
+    date: 2026-07-10
+    competitors: [openjdk-jlink]
+    numbers:
+      - "Geomean before: 4.21x slower than warmed Java 25"
+      - "Geomean after: 1.00x, with six of the ten benchmarks at or below HotSpot"
+      - "Before, per benchmark: hashMapChurn 36.2x slower, stringBuilding 22.7x slower, objectAllocation 19.6x slower, recursion 7.6x slower, arraySequential 3.7x slower, quicksort 1.8x slower, longArithmetic 1.5x slower, intArithmetic 1.3x slower, mathTranscendental 1.1x slower"
+
+  - id: rust-wordcraft-2026-10
+    title: Java (Codename One) word processor against the Rust version, Wordcraft
+    path: docs/website/content/blog/rewrite-everything-in-java-not-rust.md
+    date: 2026-10-23
+    competitors: [rust, axum]
+    numbers:
+      - "Java wins 38 of the 42 desktop measurements"
+      - "macOS, Rust divided by Java: undo 5.9x, type a character 5.8x, CI time per test 5.8x, reopen a DOCX 4.2x, startup 2.2x, paste 1.7x, tokens 1.6x, executable size 1.6x"
+      - "Startup with a one-paragraph document: Linux 166 ms against 170 ms; macOS 320 ms against 651 ms; Windows 189 ms against 343 ms"
+      - "Type a character to painted frame: 8.9 ms on macOS against 51.9 ms"
+      - "Reopening the test DOCX: 31.6 ms on macOS against 132 ms; 31.5 ms against 261 ms on Windows"
+      - "10,000-paragraph document: Rust needs between 65% and 95% more memory; startup 917 ms against 1,670 ms on macOS"
+      - "CI time per test: 86 ms (Java) against 500 ms (Rust)"
+      - "Cold build plus full test suite: 97 seconds for the Java app against 961 seconds for Wordcraft, on the same runner"
+
+  - id: server-one-dollar-2026-12
+    title: Several Codename One backends on one 1 GB, one CPU server
+    path: docs/website/content/blog/server-for-1-dollar-per-month.md
+    date: 2026-12-04
+    competitors: []
+    numbers:
+      - "One small backend, idle: 20-23 MB"
+      - "Six backends, idle: 160 MB"
+      - "Six backends, 50 active users each: 710 MB peak, 3 failures in 10,000 requests"
+      - "One storefront, 52 stores, 1,560 products, 120 shoppers: 360 MB, product pages under 60 ms"
+
+  - id: ios-base64-simd-2026-04
+    title: Base64 on iOS, Codename One SIMD against Apple's native implementation
+    path: docs/website/content/blog/ios-density-scroll-and-accessibility.md
+    date: 2026-04-24
+    competitors: [swiftui]
+    numbers:
+      - "Base64 native encode 1078 ms, Codename One scalar 1224 ms, Codename One SIMD 379 ms"
+      - "Base64 native decode 713 ms, Codename One scalar 903 ms, Codename One SIMD 365 ms"
+
+  - id: kmp-compose-keynote
+    title: Keynote Compose app, Codename One vs Compose Multiplatform on iOS simulator
+    path: scripts/kmp-bench/README.md
+    harness: scripts/kmp-bench
+    competitors: [kotlin-multiplatform]
+    numbers:
+      - "iPhone 17 Pro simulator, Xcode 27, Apple silicon, Release builds, 5 runs"
+      - "Cold start: Codename One Compose 961 ms, Codename One Java 805 ms, Compose Multiplatform 1008 ms"
+      - "Executable, stripped: 16.8 MB, 8.9 MB, 22.9 MB"
+      - "Physical footprint: 47.0 MB, 47.0 MB, 48.0 MB"
+      - "Recomposition, day change to drawn (median): 4.58 ms, 1.49 ms, 19.24 ms"
+      - "Scroll, work per frame (median): 4.04 ms, 1.76 ms, 17.03 ms"
+      - "A day change is 1.5 ms, thirteen times faster than CMP; a scroll step is 1.8 ms, nearly ten times faster; the executable is 8.9 MB, 39% of CMP's"
+
+  - id: crypto-bench-jvm-bouncycastle
+    title: Crypto core against BouncyCastle 1.84, JVM engine
+    path: scripts/crypto-bench/results/jvm.txt
+    harness: scripts/crypto-bench
+    competitors: [openjdk-jlink]
+    numbers:
+      - "secp256k1.sign core=24109 ref=16220 ratio=1.49"
+      - "secp256k1.pubkey core=30583 ref=17391 ratio=1.76"
+      - "keccak256.1k core=484694 ref=503524 ratio=0.96"
+      - "sha256.1k core=238253 ref=218499 ratio=1.09"
+      - "ed25519.sign.jdk core=49946 ref=2484 ratio=20.10"
+      - "ed25519.verify.jdk core=7599 ref=2469 ratio=3.08"
+
+  - id: crypto-bench-native-bouncycastle
+    title: Crypto core against BouncyCastle, native build (Apple clang 21)
+    path: scripts/crypto-bench/results/native.txt
+    harness: scripts/crypto-bench
+    competitors: [openjdk-jlink]
+    numbers:
+      - "secp256k1.pubkey core=95819 ref=93050 ratio=1.03"
+      - "secp256k1.sign core=60770 ref=59453 ratio=1.02"
+
+  - id: crypto-bench-android-bouncycastle
+    title: Crypto core against BouncyCastle 1.84, Android emulator (API 36, arm64), Java engine
+    path: scripts/crypto-bench/results/android.txt
+    harness: scripts/crypto-bench
+    competitors: [openjdk-jlink]
+    numbers:
+      - "secp256k1.pubkey core=45203 ref=13278 ratio=3.40"
+  # Documentation: what the framework does, as its own guide describes it.
+  - {id: doc-wearables, kind: doc, title: "Developer guide: watches", path: docs/developer-guide/Wearables.asciidoc}
+  - {id: doc-tv, kind: doc, title: "Developer guide: TV platforms", path: docs/developer-guide/TVPlatforms.asciidoc}
+  - {id: doc-embedded-linux, kind: doc, title: "Developer guide: embedded Linux", path: docs/developer-guide/Embedded-Linux.asciidoc}
+  - {id: doc-embedded-windows, kind: doc, title: "Developer guide: embedded Windows devices", path: docs/developer-guide/Embedded-Windows.asciidoc}
+  - {id: doc-browser-extensions, kind: doc, title: "Developer guide: browser extensions"}
+  - {id: doc-backend, kind: doc, title: "Developer guide: the backend", path: docs/developer-guide/Backend.asciidoc}
+  - {id: doc-backend-security, kind: doc, title: "Developer guide: backend security", path: docs/developer-guide/Backend-Security.asciidoc}
+  - {id: doc-cloud-clients, kind: doc, title: "Developer guide: Cloud Firestore and Supabase clients", path: docs/developer-guide/Authentication-And-Identity.asciidoc}
+  - {id: doc-python-backend, kind: doc, title: "Developer guide: Python servers (Flask and FastAPI)", path: docs/developer-guide/Python-Backend.asciidoc, url: /python/developer-guide/python-backend/}
+  - {id: doc-realtime, kind: doc, title: "Developer guide: real-time threads", path: docs/developer-guide/Realtime.asciidoc}
+  - {id: doc-python, kind: doc, title: "Developer guide: Python", path: docs/developer-guide/Python-Getting-Started.asciidoc}
+  - {id: doc-javascript, kind: doc, title: "Developer guide: the web target", path: docs/developer-guide/Working-With-Javascript.asciidoc}
+  - {id: doc-linux, kind: doc, title: "Developer guide: Linux", path: docs/developer-guide/Working-With-Linux.asciidoc}
+  - {id: doc-windows, kind: doc, title: "Developer guide: Windows desktop", path: docs/developer-guide/Desktop-Windows.asciidoc}
+  - {id: doc-ios, kind: doc, title: "Developer guide: iOS", path: docs/developer-guide/Working-With-iOS.asciidoc}
+  - {id: doc-css, kind: doc, title: "Developer guide: CSS", path: docs/developer-guide/css.asciidoc}
+  - {id: doc-testing, kind: doc, title: "Developer guide: tests", path: docs/developer-guide/Testing-with-JUnit.adoc}
+  - {id: doc-android-interop, kind: doc, title: "Developer guide: Android projects", path: docs/developer-guide/Android-Interop.asciidoc}
+  - {id: doc-desktop-interop, kind: doc, title: "Developer guide: Swing and JavaFX projects", path: docs/developer-guide/Desktop-Interop.asciidoc}
+  - {id: doc-unity-interop, kind: doc, title: "Developer guide: Unity projects", path: docs/developer-guide/Unity-Interop.asciidoc}
+  - {id: doc-kmp-interop, kind: doc, title: "Developer guide: Kotlin Multiplatform projects", path: docs/developer-guide/Kotlin-Multiplatform-Interop.asciidoc}
+  - {id: doc-buildcloud-mcp, kind: doc, title: "Developer guide: BuildCloud MCP server", path: docs/developer-guide/BuildCloud-MCP.asciidoc}
+  - {id: doc-ai, kind: doc, title: "Developer guide: AI and speech", path: docs/developer-guide/Ai-And-Speech.asciidoc}
+  - {id: cap-index, kind: doc, title: "Capability index, generated from the sources", path: scripts/initializr/common/src/main/resources/skill/references/capabilities/README.md}
+  - {id: license, kind: doc, title: "License: GPL v2 with Classpath Exception", path: LICENSE}
+  - {id: casts-parparvm, kind: doc, title: "ParparVM: Java bytecode to C, concurrent GC", path: vm/README.md}
+  - {id: ci-screenshots, kind: doc, title: "CI: screenshot suites on every target", path: .github/workflows/ci.yml}
+  - {id: doc-intro, kind: doc, title: "Developer guide: introduction (cloud builds)", path: docs/developer-guide/Introduction.asciidoc}
+  - {id: doc-gradle, kind: doc, title: "Developer guide: project workflow and hot reload", path: docs/developer-guide/Gradle-Project-Workflow.asciidoc}
+  - id: server-frameworks-2026-12
+    kind: benchmark
+    title: JSON service, one interleaved series - Codename One against Spring Boot, Quarkus, Micronaut and ASP.NET Core, JVM and native
+    path: scripts/embedded/bench/headless/results-frameworks.txt
+    harness: scripts/embedded/bench/headless
+    date: 2026-12-20
+    competitors: [spring-boot, quarkus, micronaut, aspnet-core, graalvm-native-image]
+    note: "Medians of 5 interleaved rounds (summary.py results-frameworks.txt --all: every run kept, because the calibration filter kept one run in five on this host). Rootful podman VM on Apple silicon, Debian arm64, server pinned to two cores. The Mac was heavily loaded throughout (uptime 1-minute load 8.8 to 110 over the run; inside the VM 3.1 to 11.2 at round starts), so absolute rates are below a quiet host's; read the bars against each other."
+    numbers:
+      - "Codename One: start 34 ms, idle 6.2 MB, 112,587 req/s, p99 1.11 ms, peak 17.5 MB"
+      - "Spring Boot 3.5.6 (JVM): start 4,884 ms, idle 161.7 MB, 27,136 req/s, p99 7.06 ms, peak 271.8 MB"
+      - "Spring Boot 3.5.6 native (Mandrel): start 874 ms, idle 89.3 MB, 13,496 req/s, p99 14.48 ms, peak 87.6 MB"
+      - "Quarkus 4.0.2 (JVM): start 2,903 ms, idle 99.9 MB, 35,307 req/s, p99 8.19 ms, peak 220.9 MB"
+      - "Quarkus 4.0.2 native (Mandrel): start 288 ms, idle 38.0 MB, 16,429 req/s, p99 16.36 ms, peak 47.9 MB"
+      - "Micronaut 5.2.10 (JDK 25): start 3,711 ms, idle 113.2 MB, 55,450 req/s, p99 4.46 ms, peak 227.7 MB"
+      - "Micronaut 5.2.10 native (Mandrel 25.0.5.1): start 474 ms, idle 53.6 MB, 28,454 req/s, p99 8.99 ms, peak 62.9 MB"
+      - "ASP.NET Core (.NET 10): start 5,054 ms, idle 73.7 MB, 36,674 req/s, p99 7.73 ms, peak 81.3 MB"
+      - "Codename One's throughput over each arm's, inside each round, median of 5: Micronaut JVM 1.4x, Micronaut native 2.8x, Quarkus JVM 3.0x, Quarkus native 4.8x, Spring JVM 3.2x, Spring native 4.2x, ASP.NET Core 1.4x (lowest single round 0.99x, ASP.NET Core)"
+  - {id: blog-heavyweight, kind: doc, title: "Blog: Shopify Was Wrong and Right to Dump React Native (heavyweight against lightweight UI)", path: docs/website/content/blog/shopify-was-wrong-and-right-to-dump-react-native.md, url: "https://www.codenameone.com/blog/shopify-was-wrong-and-right-to-dump-react-native/"}
+  - {id: blog-peers, kind: doc, title: "Blog: Understanding peer (native) components and why Codename One is so portable", path: docs/website/content/blog/understanding-peer-native-components-why-codename-one-is-so-portable.md, url: "https://www.codenameone.com/blog/understanding-peer-native-components-why-codename-one-is-so-portable/"}
+  - {id: blog-bait-switch, kind: doc, title: "Blog: Funding Open Source Without The Bait And Switch", path: docs/website/content/blog/funding-open-source-without-the-bait-and-switch.md, url: "https://www.codenameone.com/blog/funding-open-source-without-the-bait-and-switch/"}
+  - {id: blog-flutter-java, kind: doc, title: "Blog: Flutter, better in Java (what ships in the app, dead code elimination)", path: docs/website/content/blog/flutter-better-in-java.md, url: "https://www.codenameone.com/blog/flutter-better-in-java/"}
+  - {id: blog-dart-debug, kind: doc, title: "Blog: Debug Dart in a Java debugger (source maps for the one source transpiler we ship)", path: docs/website/content/blog/debug-dart-in-a-java-debugger.md, url: "https://www.codenameone.com/blog/debug-dart-in-a-java-debugger/"}
+  - {id: contributing, kind: doc, title: "CONTRIBUTING.md: how to contribute; no contributor license agreement or copyright assignment is requested", path: CONTRIBUTING.md}
+  - id: game-bench-2026-12
+    kind: benchmark
+    title: "2D game benchmark: 1,000 to 20,000 bouncing rectangles with grid collision, Codename One (native Linux build, ordinary 2D drawing, not GameView) vs libGDX, Godot 4.3 GDScript, Godot 4.3 C# (.NET 8) and Bevy 0.14, arm64 Linux with software GL, medians of 4 interleaved rounds"
+    path: scripts/compare/game-bench/RESULTS.md
+    harness: scripts/compare/game-bench
+    date: 2026-12-20
+    competitors: [libgdx, godot, bevy]
+    numbers:
+      - "Load average inside the podman VM at each round's start: 4.05, 4.21, 2.96, 4.22 (1 minute)"
+      - "PSS mid-run: Codename One 46-71 MB, libGDX 167-229 MB, Godot GDScript 172-193 MB, Godot C# 213-238 MB, Bevy 128-203 MB"
+      - "Unpacked size: Codename One 8.6 MB, libGDX 13.1 MB plus a JDK, Bevy 40.0 MB; Godot measured as its editor binaries (98.8 MB, C# 153.8 MB without the .NET runtime), an upper bound"
+      - "Slowest step at 5k and 20k: Codename One 8.94 and 26.32 ms (20k ranged 9.0 to 111 ms over rounds), libGDX 13.99 and 16.26 ms, Godot GDScript 19.67 and 62.47 ms, Godot C# 2.42 and 7.52 ms, Bevy 1.73 and 6.07 ms"
+      - "Median step at 5k and 20k: Codename One 0.625 and 2.495 ms, libGDX 0.19 and 1.63 ms, Godot GDScript 9.075 and 45.53 ms, Godot C# 0.19 and 1.575 ms, Bevy 0.175 and 1.10 ms"
+      - "Median step at 1k: Codename One 0.23 ms, libGDX 0.035, Godot GDScript 2.12, Godot C# 0.035, Bevy 0.05; Godot GDScript 9x to 18x slower than Codename One, Godot C# 6.6x (1k), 3.3x (5k) and 1.6x (20k) faster"
+      - "Cold start (first run of each round, page cache drop requested): Bevy 205 ms, Codename One 276 ms, libGDX 730 ms, Godot GDScript 759 ms, Godot C# 971 ms"
+  - id: python-awfy-2026
+    kind: benchmark
+    title: "Python on CPython 3.14, PyPy 3.11, GraalPy and Codename One: startup and the Are We Fast Yet suite, interleaved rounds"
+    path: docs/developer-guide/Python-Interop.asciidoc
+    harness: scripts/python-bench
+    competitors: [cpython, pypy]
+    numbers:
+      - "Startup wall time: Codename One 6.1 ms, CPython 18.1 ms, PyPy 16.5 ms, GraalPy 31.9 ms"
+      - "Startup peak footprint: Codename One 4.5 MB, CPython 6.6 MB, PyPy 21.9 MB, GraalPy 30.0 MB"
+      - "AWFY geometric mean of run time relative to CPython: Codename One 0.09, PyPy 0.13 (lower is faster)"
+  - id: rust-cost-2026-12
+    kind: benchmark
+    title: "CommonWorkloads, Rust against Codename One: elapsed time, CPU time on every thread and peak resident memory of the whole run, median of 5 interleaved rounds, macOS arm64"
+    path: vm/benchmarks/rust/cost.json
+    harness: vm/benchmarks/rust/cost.sh
+    competitors: [rust]
+    numbers:
+      - "Elapsed (s): Codename One 21.58, Rust 24.97"
+      - "CPU time, all threads (s): Codename One 13.82, Rust 16.98"
+      - "Peak resident memory (MB): Codename One 298.38, Rust 55.36"
+      - "The host was shared with other jobs during the run; elapsed time carries that noise, CPU time and memory much less"
+
+  - id: rust-commonworkloads-2026-12
+    kind: benchmark
+    title: "CommonWorkloads in idiomatic safe Rust against Codename One (ParparVM) and HotSpot, 11 workloads with identical checksums, 5 interleaved rounds"
+    path: vm/benchmarks/rust/RESULTS.md
+    harness: vm/benchmarks/rust/run.sh
+    competitors: [rust]
+    numbers:
+      - "Integer, long, array and sort workloads: Codename One within 1% of Rust (ratios 1.00 to 1.01)"
+      - "Allocation-heavy workloads: Codename One faster (object allocation 0.17 of Rust's time, string building 0.45, map churn 0.84)"
+      - "Deep recursion: Codename One takes 1.52 times Rust's time"
+      - "Geometric mean, Codename One time over Rust time: 0.74 (idiomatic Rust with a Box or String per allocation; an arena allocator would change the allocation rows)"

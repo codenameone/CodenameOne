@@ -3386,6 +3386,20 @@ struct ThreadLocalData* getThreadLocalData() {
     return i;
 }
 
+// getThreadLocalData() without the side effect: answers 0 for a pthread the
+// VM has never registered instead of registering it (see cn1_globals.h).
+struct ThreadLocalData* cn1ThreadLocalDataIfAttached(void) {
+    struct cn1VirtualThread* __vt = cn1VirtualThreadCurrent();
+    if(__vt != 0) {
+        struct ThreadLocalData* __s = (struct ThreadLocalData*)cn1VirtualThreadState(__vt);
+        if(__s != 0) {
+            return __s;
+        }
+    }
+    pthread_once(&cn1ThreadIdKeyOnce, cn1ThreadIdKeyCreate);
+    return (struct ThreadLocalData*)pthread_getspecific(threadIdKey);
+}
+
 JAVA_LONG currentThreadId() {
     struct ThreadLocalData* i = getThreadLocalData();
     return i->threadId;
@@ -4174,7 +4188,7 @@ JAVA_VOID java_lang_Object_wait___long_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJEC
     if(interruptedBeforeWait) {
         // already interrupted: the JDK throws without waiting
     } else if(timeout == 0 && nanos == 0) {
-        errCode = pthread_cond_wait(&data->__codenameOneCondition, &data->__codenameOneMutex);
+        errCode = pthread_cond_wait(&data->__codenameOneCondition, &data->__codenameOneMutex); // cn1-blocking: hand-parked above (capture + threadActive FALSE), resumed by the cn1GcTryResumeActive loop below
         if(errCode != 0) {
             printf("Error with wait %i EINVAL %i, ETIMEDOUT %i, EPERM %i\n", errCode, EINVAL, ETIMEDOUT, EPERM);
         }
@@ -4208,7 +4222,7 @@ JAVA_VOID java_lang_Object_wait___long_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJEC
                        + (JAVA_LONG)nanos;
         ts.tv_sec = (time_t)((JAVA_LONG)tv.tv_sec + addSeconds + nsec / 1000000000);
         ts.tv_nsec = (long)(nsec % 1000000000);
-        pthread_cond_timedwait(&data->__codenameOneCondition, &data->__codenameOneMutex, &ts);
+        pthread_cond_timedwait(&data->__codenameOneCondition, &data->__codenameOneMutex, &ts); // cn1-blocking: hand-parked above, resumed by the cn1GcTryResumeActive loop below
     }
 
     // Gone active through cn1GcTryResumeActive's handshake: a block the collector raises
@@ -4225,7 +4239,7 @@ JAVA_VOID java_lang_Object_wait___long_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJEC
                 ts.tv_nsec -= 1000000000;
                 ts.tv_sec++;
             }
-            pthread_cond_timedwait(&data->__codenameOneCondition, &data->__codenameOneMutex, &ts);
+            pthread_cond_timedwait(&data->__codenameOneCondition, &data->__codenameOneMutex, &ts); // cn1-blocking: still parked: this is the resume handshake waiting out the collector
         }
     } while(!cn1GcTryResumeActive(threadStateData));
 #ifdef CN1_CONSERVATIVE_GC_ROOTS
@@ -4401,7 +4415,7 @@ JAVA_VOID java_lang_Thread_sleepImpl___long(CODENAME_ONE_THREAD_STATE, JAVA_LONG
         }
         // JAVA_INT cast, not useconds_t: the MSVC/clang-cl target's cn1_win_compat
         // usleep shim has no useconds_t typedef (same reason the old code cast here)
-        usleep((JAVA_INT)remainMicros);
+        usleep((JAVA_INT)remainMicros); // cn1-blocking: hand-parked above (capture + threadActive FALSE), resumed by CN1_GC_RESUME_ACTIVE below
     }
     CN1_GC_RESUME_ACTIVE(threadStateData);
 #ifdef CN1_CONSERVATIVE_GC_ROOTS
@@ -4535,12 +4549,20 @@ JAVA_VOID java_lang_Thread_start__(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT th) {
 	// fixes the "error 35" problem that occurred after a 
 	// finite number of threads. [ddyer 5/2017]
     pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
-#if defined(__linux__) && !defined(__ANDROID__)
+#if (defined(__linux__) && !defined(__ANDROID__)) || defined(__APPLE__)
     // musl's default thread stack is only 128KB (glibc defaults to 8MB). ParparVM's
     // recursive C interpreter painting a deep component tree (e.g. a Replace/Fade
     // transition) easily overflows 128KB, corrupting the thread stack and crashing
     // at a varying site. Pin a JVM-sized 16MB stack so CN1 threads behave the same
     // as on every other port regardless of the linked libc.
+    //
+    // Apple too: a secondary pthread there gets 512KB, and translated methods with
+    // many locals have frames of 10-20KB each. The Python transpiler that
+    // Codename One Instant runs on the device exhausted it 35 frames deep, and the
+    // guard-page fault reached Java as a RuntimeException with no message. The
+    // size (4MB on Apple, see cn1_globals.h) is a reservation; pages are
+    // committed only as they are touched, and cn1ComputeNativeStackLimit reads
+    // the real size back for the overflow check.
     pthread_attr_setstacksize(&attr, CN1_THREAD_STACK_BYTES);
 #endif
     int rc = pthread_create(&pt, &attr, threadRunner, (void *)th);
@@ -4603,7 +4625,7 @@ JAVA_VOID java_lang_Thread_interrupt0__(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT m
         if(!retry) {
             return;
         }
-        usleep(50);
+        usleep(50); // cn1-blocking: 50us retry, bounded to 2000 attempts (100 ms) by the monitor-owner check above
     }
 }
 
@@ -5187,6 +5209,9 @@ static void cn1HsGrow(CODENAME_ONE_THREAD_STATE, struct obj__java_util_HashSet* 
         occupied++;
     }
     s->java_util_HashSet_cn1Cap = cap;
+    // Already an atomic publication: the field is volatile in Java, which the
+    // translator declares _Atomic, so this assignment is a seq_cst atomic store that
+    // pairs with the marker's acquire load.
     s->java_util_HashSet_cn1KeysBlock = keys;
     s->java_util_HashSet_cn1Occupied = occupied;
     cn1RefBlockRetire(oldKeys);
@@ -5362,7 +5387,7 @@ JAVA_INT java_util_ArrayList_addAllNative___int_java_util_Collection_R_int(
         } else cn1CollectionCopy(&source, data + index);
     }
     if(marking && !deferred) cn1SatbEnqueueRangeLocked((JAVA_ARRAY_OBJECT*)(data + index), n);
-    if(block != old) list->java_util_ArrayList_cn1Storage = block;
+    if(block != old) list->java_util_ArrayList_cn1Storage = block; // _Atomic field: an atomic store
     // No capacity store: the block it was describing already records it.
     list->java_util_ArrayList_size = required;
     list->java_util_AbstractList_modCount++;

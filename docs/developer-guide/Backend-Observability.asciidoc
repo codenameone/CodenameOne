@@ -281,8 +281,14 @@ server has it).
 | `cn1.jvm.gc.collections`
 | gauge, cumulative
 | 
-| JVM
+| always
 | `jvm.gc.pause` (count)
+
+| `cn1.jvm.gc.memory.allocated`
+| gauge, cumulative, bytes
+| 
+| native
+| `jvm.gc.memory.allocated`
 
 | `cn1.jvm.gc.time`
 | gauge, cumulative, ms
@@ -407,7 +413,7 @@ instead, or read the schema.
 
 The schema also lists, under `unmeasured`, the Micrometer meters a Spring Boot
 dashboard commonly reads that neither runtime reports, each with its reason:
-`jvm.gc.pause` as a per-pause histogram, `jvm.gc.memory.allocated` and
+`jvm.gc.pause` as a per-pause histogram,
 `jvm.gc.memory.promoted`, per-pool `jvm.memory.used`, `jvm.buffer.memory.used`,
 `jvm.threads.states`, `process.cpu.usage`, `system.cpu.usage`,
 `system.load.average.1m`, `process.files.open`, `hikaricp.connections.usage`,

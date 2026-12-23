@@ -1,0 +1,10 @@
+# As `Sim.java flow` records it: the row is one control, and its name is all the text in it.
+form com.example.SettingsForm
+tap Send me news
+tap Language, English
+shot Picked
+# Two names without a letter in common with ASCII, which are two screens all the same.
+shot 设置
+# From here on, and where the form is shown by itself.
+ignore mobile data
+shot 语言

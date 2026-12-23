@@ -108,7 +108,9 @@ static NSString *cn1IdentifyLanguage(NSString *text, float threshold,
         requestError = error;
         dispatch_semaphore_signal(semaphore);
     }];
+    CN1_YIELD_THREAD;
     dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
+    CN1_RESUME_THREAD;
     if (requestError != nil) {
         return cn1LanguageError(requestError, @"Language identification failed");
     }
@@ -170,7 +172,9 @@ static NSString *cn1TranslateLanguage(NSString *text, NSString *source,
             dispatch_semaphore_signal(semaphore);
         }];
     }];
+    CN1_YIELD_THREAD;
     dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
+    CN1_RESUME_THREAD;
     if (requestError != nil) {
         return cn1LanguageError(requestError, @"Translation failed");
     }
@@ -209,7 +213,9 @@ static NSString *cn1SmartReply(NSString *conversationJSON) {
         requestError = error;
         dispatch_semaphore_signal(semaphore);
     }];
+    CN1_YIELD_THREAD;
     dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
+    CN1_RESUME_THREAD;
     if (requestError != nil) {
         return cn1LanguageError(requestError, @"Smart Reply failed");
     }

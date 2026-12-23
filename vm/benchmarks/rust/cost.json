@@ -1,0 +1,12 @@
+{
+ "Rust": {
+  "wall_s": 24.97,
+  "cpu_s": 16.98,
+  "peak_rss_mb": 55.36
+ },
+ "Codename One": {
+  "wall_s": 21.58,
+  "cpu_s": 13.82,
+  "peak_rss_mb": 298.38
+ }
+}

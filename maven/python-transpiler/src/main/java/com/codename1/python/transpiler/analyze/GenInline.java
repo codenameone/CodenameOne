@@ -679,30 +679,15 @@ public final class GenInline {
 
     /// Calls `v` for every AST node directly under `o`.
     private static void children(Node o, Visit v) {
-        for (Class<?> c = o.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
-                if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
-                    continue;
-                }
-                Class<?> t = f.getType();
-                if (!Node.class.isAssignableFrom(t) && !List.class.isAssignableFrom(t)) {
-                    continue;
-                }
-                Object x;
-                try {
-                    x = f.get(o);
-                } catch (IllegalAccessException e) {
-                    throw new IllegalStateException(e);
-                }
-                if (x instanceof List) {
-                    for (Object y : (List<?>) x) {
-                        if (y instanceof Node) {
-                            v.on((Node) y);
-                        }
+        for (Object x : Node.childrenOf(o)) {
+            if (x instanceof List) {
+                for (Object y : (List<?>) x) {
+                    if (y instanceof Node) {
+                        v.on((Node) y);
                     }
-                } else if (x instanceof Node) {
-                    v.on((Node) x);
                 }
+            } else if (x instanceof Node) {
+                v.on((Node) x);
             }
         }
     }

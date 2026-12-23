@@ -1,0 +1,6 @@
+build/classes
+build/src
+build/cn1res
+build/out/stage
+*/node_modules
+tauri/src-tauri/target

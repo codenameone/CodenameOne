@@ -1803,6 +1803,10 @@ public class DeviceRuntimeService {
      */
     private String runProgram(InterpRuntime rt) throws Throwable {
         Form before = Display.getInstance().getCurrent();
+        // The Python runtime is the host's, so its module table outlives a
+        // program: without this, the next one -- typed in the editor or
+        // pushed -- would import the previous program's modules.
+        com.codename1.python.runtime.PyModule.resetAll();
         Object result = rt.runMain(new String[0]);
         if (result instanceof Form) {
             ((Form)result).show();

@@ -93,6 +93,13 @@ jobs:
           #define CN1_THREAD_STATE_PASS_SINGLE_ARG threadStateData
           #define CN1_THREAD_GET_STATE_PASS_ARG threadStateData,
           #define CN1_THREAD_GET_STATE_PASS_SINGLE_ARG threadStateData
+          // CN1Call.m parks the thread around its blocking calls; the real
+          // cn1_globals.h marks it inactive for the GC. ThreadLocalData is
+          // incomplete here, so the stubs run the statement and use the
+          // thread state without reading it.
+          #define CN1_PARKED(...) do { __VA_ARGS__; } while (0)
+          #define CN1_PARKED_TS(ts, ...) do { (void)(ts); __VA_ARGS__; } while (0)
+          #define CN1_KEEP_ALIVE(obj) __asm__ __volatile__("" : : "r"(obj) : "memory")
           EOF
           cat > "$STUB/java_lang_String.h" <<'EOF'
           #import "xmlvm.h"

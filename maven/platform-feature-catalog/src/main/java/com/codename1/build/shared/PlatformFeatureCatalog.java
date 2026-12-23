@@ -1137,6 +1137,15 @@ public final class PlatformFeatureCatalog {
                 .androidGradle("com.android.installreferrer:installreferrer:2.2")
                 .description("Invite button (Play Install Referrer)"));
 
+        // The Codename One analytics provider records each install's Play
+        // campaign (source, medium, campaign) as dimensions, read from the same
+        // Play Install Referrer. An exact class, like InviteButton: the
+        // Analytics facade in the same package is referenced by nearly every
+        // application, while this provider is opted into.
+        e.add(new Entry("com/codename1/analytics/CodenameOneAnalyticsProvider")
+                .androidGradle("com.android.installreferrer:installreferrer:2.2")
+                .description("Codename One analytics install source (Play Install Referrer)"));
+
         ENTRIES = Collections.unmodifiableList(e);
         Set<String> classPrefixes = new LinkedHashSet<String>();
         Set<String> methodKeys = new LinkedHashSet<String>();

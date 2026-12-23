@@ -57,7 +57,7 @@ class VirtualThreadStackTest {
         Map<String, String> sources = new TreeMap<String, String>();
         sources.put("main.py", "import _cn1server\n");
         Map<String, String> out = PythonTranspiler.transpile(sources, "main",
-                Collections.singletonList(tmp.toFile()), Collections.<String, String>emptyMap(), stack);
+                com.codename1.python.transpiler.jvm.JvmClassSource.of(Collections.singletonList(tmp.toFile())), Collections.<String, String>emptyMap(), stack);
         String server = out.get("com/codename1/generated/python/BackendServer.java");
         assertTrue(server != null, String.valueOf(out.keySet()));
         return server;

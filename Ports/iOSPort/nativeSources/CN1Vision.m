@@ -451,7 +451,9 @@ static NSString *cn1MLKitVisionPerform(NSData *data, CGImageRef rawImage,
             requestError = error;
             dispatch_semaphore_signal(semaphore);
         }];
+        CN1_YIELD_THREAD;
         dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
+        CN1_RESUME_THREAD;
         if (requestError != nil) return cn1VisionError(requestError);
         NSMutableArray *items = [NSMutableArray array];
         for (MLKTextBlock *block in result.blocks ?: @[]) {
@@ -486,7 +488,9 @@ static NSString *cn1MLKitVisionPerform(NSData *data, CGImageRef rawImage,
             requestError = error;
             dispatch_semaphore_signal(semaphore);
         }];
+        CN1_YIELD_THREAD;
         dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
+        CN1_RESUME_THREAD;
         if (requestError != nil) return cn1VisionError(requestError);
         NSMutableArray *items = [NSMutableArray array];
         for (MLKBarcode *barcode in result ?: @[]) {
@@ -535,7 +539,9 @@ static NSString *cn1MLKitVisionPerform(NSData *data, CGImageRef rawImage,
             requestError = error;
             dispatch_semaphore_signal(semaphore);
         }];
+        CN1_YIELD_THREAD;
         dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
+        CN1_RESUME_THREAD;
         if (requestError != nil) return cn1VisionError(requestError);
         NSMutableArray *items = [NSMutableArray array];
         for (MLKFace *face in result ?: @[]) {
@@ -575,7 +581,9 @@ static NSString *cn1MLKitVisionPerform(NSData *data, CGImageRef rawImage,
             requestError = error;
             dispatch_semaphore_signal(semaphore);
         }];
+        CN1_YIELD_THREAD;
         dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
+        CN1_RESUME_THREAD;
         if (requestError != nil) return cn1VisionError(requestError);
         NSMutableArray *items = [NSMutableArray array];
         for (MLKImageLabel *label in result ?: @[]) {
@@ -599,7 +607,9 @@ static NSString *cn1MLKitVisionPerform(NSData *data, CGImageRef rawImage,
             requestError = error;
             dispatch_semaphore_signal(semaphore);
         }];
+        CN1_YIELD_THREAD;
         dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
+        CN1_RESUME_THREAD;
         if (requestError != nil) return cn1VisionError(requestError);
         NSMutableArray *items = [NSMutableArray array];
         MLKPose *pose = result.firstObject;
@@ -626,7 +636,9 @@ static NSString *cn1MLKitVisionPerform(NSData *data, CGImageRef rawImage,
             requestError = error;
             dispatch_semaphore_signal(semaphore);
         }];
+        CN1_YIELD_THREAD;
         dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
+        CN1_RESUME_THREAD;
         if (requestError != nil) return cn1VisionError(requestError);
         CVPixelBufferRef buffer = result.buffer;
         if (buffer == nil) {

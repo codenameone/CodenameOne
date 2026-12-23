@@ -1,0 +1,114 @@
+name: FastAPI
+slug: fastapi
+category: backend
+vendor: Sebastian Ramirez (tiangolo)
+license: MIT
+languages:
+- Python
+website: https://fastapi.tiangolo.com/
+summary: Python web framework for building APIs from standard Python type hints, served by Uvicorn.
+blurb: Python API framework. In one run Codename One served 3 to 20 times FastAPI's rate on every cell, from FastAPI-style Python or Java, as a native binary.
+cells:
+  lang.primary:
+    v: Python
+    r: par
+    src: https://fastapi.tiangolo.com/
+    at: 2026-12-16
+  lang.python:
+    v: 'Yes: the framework and its applications are Python'
+    r: par
+    src: https://fastapi.tiangolo.com/
+    at: 2026-12-16
+  backend.startup:
+    v: '443 ms to first response (uvicorn); Codename One 21 ms in the same run'
+    r: win
+    src: ev:orders-samerun-2026-12
+  backend.rss:
+    v: '59.1 MB idle; Codename One 28.8 MB in the same run'
+    r: win
+    src: ev:orders-samerun-2026-12
+  backend.throughput:
+    v: 'GET 12,716 req/s, POST 9,961, list of 100 382 at 8 connections (one uvicorn worker); Codename One served 12.9, 7.5 and 19.7 times those in the same run'
+    r: win
+    src: ev:orders-samerun-2026-12
+  backend.image:
+    v: 38.8 MB app with site-packages, plus Python
+    r: win
+    src: ev:orders-grid-2026-12
+  perf.gc:
+    v: 'Reference counting with a cycle collector in CPython'
+    r: par
+    src: https://docs.python.org/3/library/gc.html
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'fastapi dev reloads on every change; debug with any Python debugger'
+    r: par
+    src: https://fastapi.tiangolo.com/fastapi-cli/
+    at: 2026-12-21
+  backend.protocols:
+    v: 'ASGI: HTTP and WebSocket; TLS and HTTP/2 come from the ASGI server (Uvicorn, Hypercorn)'
+    r: win
+    src: https://fastapi.tiangolo.com/
+    at: 2026-12-21
+  backend.included:
+    v: 'Routing, Pydantic validation, dependency injection and OpenAPI docs; ORM, migrations and sessions are separate packages'
+    r: win
+    src: https://fastapi.tiangolo.com/
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'No: FastAPI serves the API; the client is a separate codebase'
+    r: win
+    src: https://github.com/fastapi/fastapi
+    at: 2026-12-21
+strengths: []
+edge:
+- claim: Three to twenty times FastAPI's rate. In one interleaved run Codename One was ahead on all nine cells, by 3.1 to 19.7 times. At 8 connections it served 156k GETs, 76k POSTs and 7.3k lists of 100 a second; FastAPI with one uvicorn worker served 12.7k, 10.0k and 382.
+  src: ev:orders-samerun-2026-12
+- claim: No interpreter to ship. A native binary that answered in 21 ms and idled at 28.8 MB, against FastAPI's 443 ms start and 59.1 MB idle in the same run, plus a Python runtime.
+  src: ev:orders-samerun-2026-12
+- claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
+    writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
+    on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
+  src: ev:orders-grid-2026-12
+- claim: A shallow supply chain. The Codename One orders service has 0 third-party runtime packages; the same service on FastAPI
+    resolved 17.
+  src: ev:orders-grid-2026-12
+- claim: Develop on the JVM, deploy native. While you work, the backend runs on the JVM under any Java debugger; the native
+    binary is a build step for deployment.
+  src: ev:doc-backend
+- claim: APIs developers and coding assistants already know. Java code uses Spring-style controllers, dependency injection,
+    security and tests; Python code is a Flask or FastAPI application. Both compile to the same native executable.
+  src: ev:doc-python-backend
+- claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
+    app that calls it.
+  src: ev:doc-backend
+abstract: |-
+  FastAPI builds Python APIs from type hints and is served by Uvicorn. On the same orders service, in one run on two cores in a 128 MB container, Codename One was ahead of FastAPI on every cell, by 3 to 20 times. At eight connections it served 156,483 reads a second to FastAPI's 12,716, from a 12.5 MB native binary with no interpreter to ship. A Codename One server can be written in Java or as a FastAPI-style Python application.
+
+  A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. FastAPI gives you an API server; Codename One gives you one too, and then the rest of the product.
+story:
+  - title: Ahead on every cell, by 3 to 20 times
+    body: |-
+      Both servers ran in one interleaved run of six rounds, each on two cores in a 128 MB container. Codename One was ahead of FastAPI on all nine cells, by **3.1 to 19.7 times**. The host was busy during the run, so each ratio is taken inside a round and the median is reported.
+
+      At eight connections Codename One returned a 2.4 KB order **156,483 times a second to FastAPI's 12,716**. It served 76,028 validated POSTs to 9,961, and 7,284 lists of 100 orders to 382. Lists are the widest gap.
+
+      FastAPI ran with one Uvicorn worker, and the Codename One arm is the Java version of the service.
+    charts: [orders-samerun]
+  - title: No interpreter to ship
+    body: |-
+      Codename One's deployable is a 12.5 MB static binary with the runtime inside it. In the same run it answered its first request **21 ms** after launch and idled at 28.8 MB. FastAPI took 443 ms to start and idled at 59.1 MB, in a 38.8 MB application with site-packages, plus Python itself.
+  - title: Keep the Python, or the type hints
+    body: |-
+      FastAPI's best idea is that the types are the contract. Codename One works the same way. The Codename One orders service is 73 lines in 5 files. Its request and response types are four Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. There is no reflection, and a constraint on a type that cannot carry it fails the build.
+
+      You do not have to leave Python to use it. A Codename One server can be a Flask or FastAPI application, compiled ahead of time to the same native executable as the Java form. Java servers use Spring-style controllers, dependency injection, security and tests.
+
+      The Codename One orders service has **no third-party runtime packages**; the same service on FastAPI resolved 17. Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
+  - title: The server is one part of the stack
+    body: |-
+      FastAPI is an API framework. The apps that call it are separate projects, typically a Swift codebase, a Kotlin codebase and a web front end, each with its own copy of the model, written by hand or generated from the OpenAPI schema.
+
+      FastAPI produces the API. Codename One is a full stack that produces the API's callers too: one codebase in Java, Kotlin or Python builds apps for iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux, and the server shares that language. Its entity and ORM classes are the classes the apps use, so validation rules are stated once, and the build, a single one, reports a model change as a compile error wherever it matters.
+
+      If your service leans on Python libraries at run time and throughput is not the constraint, FastAPI on CPython is the direct route. If you want a compiled server that does more with a small container, and apps from the same codebase, choose Codename One.

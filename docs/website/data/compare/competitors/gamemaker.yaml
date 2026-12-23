@@ -1,0 +1,122 @@
+name: GameMaker
+slug: gamemaker
+category: game
+vendor: YoYo Games
+license: Proprietary (Free non-commercial tier, Professional and Enterprise licences)
+languages:
+- GML
+website: https://gamemaker.io
+summary: Game engine with its own editor, the GML scripting language and a visual scripting option, exporting to desktop,
+  mobile, web and, on the Enterprise tier, consoles.
+blurb: 2D game engine with its own editor and GML. Codename One writes games in Java, Kotlin or Python,
+  imports Unity 2D projects, and ships the store screens and the server from the same code.
+cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://gamemaker.io/en/
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://gamemaker.io/en/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'No: a client UI framework; no server target is listed'
+    r: win
+    src: https://gamemaker.io/en/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://gamemaker.io/en/
+    at: 2026-12-21
+  reach.console:
+    v: 'Yes: Xbox Series X|S, PS5 and Nintendo Switch; console export needs a paid licence'
+    r: loss
+    src: https://gamemaker.io/en/get
+    at: 2026-12-16
+  reach.ios:
+    v: 'Yes: the pricing page lists Mobile Exports, and the home page names iOS as a platform'
+    r: par
+    src: https://gamemaker.io/en/
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: the home page names Android as a platform'
+    r: par
+    src: https://gamemaker.io/en/
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: the home page names HTML5 as a platform'
+    r: par
+    src: https://gamemaker.io/en/
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: the home page names Windows as a platform'
+    r: par
+    src: https://gamemaker.io/en/
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: the home page names Mac as a platform'
+    r: par
+    src: https://gamemaker.io/en/
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: the home page names Linux as a platform'
+    r: par
+    src: https://gamemaker.io/en/
+    at: 2026-12-16
+  reach.tv:
+    v: 'tvOS export; the home page names consoles and no Android TV target'
+    r: par
+    src: https://gamemaker.io/en/
+    at: 2026-12-16
+  lang.primary:
+    v: GML, the scripting language the manual describes as the code that builds games, used alongside GML Visual
+    r: par
+    src: https://manual.gamemaker.io/monthly/en/GameMaker_Language/GML_Overview/GML_Overview.htm
+    at: 2026-12-16
+strengths: []
+edge:
+- claim: Java, Kotlin or Python. Game code is written in a mainstream language with a garbage collector, and the same project
+    builds the app's menus, store screens and its server.
+  src: ev:doc-python
+- claim: Watches from the same code. Codename One builds for Apple Watch and Wear OS as well
+    as phones, desktop and the web.
+  src: ev:doc-wearables
+- claim: Unity 2D projects come along. cn1:import-unity-project brings a Unity project's Assets in; its C# scripts, scenes
+    and prefabs are compiled to Java classes at build time, with no reflection at run time.
+  src: ev:doc-unity-interop
+- claim: Measured on a 2D game benchmark against libGDX, Godot (in GDScript and C#) and Bevy, Codename One used the least memory (46 to 71 MB
+    PSS) and the least disk (8.6 MB). GameMaker was not in that run.
+  src: ev:game-bench-2026-12
+abstract: |-
+  GameMaker is a 2D game engine with its own editor, the GML scripting language and a visual scripting option, exporting to desktop, mobile, web and consoles. Codename One writes games in Java, Kotlin or Python and builds them for the same phones, desktops and browsers, plus Apple Watch and Wear OS. GameMaker keeps the consoles, which Codename One does not target.
+
+  GameMaker's scope is the game. Codename One's is wider: an application framework that has a game layer, where one project builds the menus and the store screens, and the server behind them, for phones, the web, desktops, watches, TV and embedded Linux.
+story:
+  - title: A language that outlives the engine
+    body: |-
+      GameMaker games are written in GML, a language that exists inside GameMaker, or assembled with its visual scripting. The language and the editor are made for each other, and the code and the skills stay with the engine.
+
+      Codename One game code is Java, Kotlin or Python. The source sits in your own repository and builds with Maven or Gradle, locally or on BuildCloud, and the people who can work on it are the people who already know those languages.
+
+      On reach, both cover iOS, Android, the web, Windows, macOS and Linux. GameMaker exports to Xbox Series X|S, PS5 and Nintendo Switch on its Enterprise tier, and Codename One has no console targets. Codename One builds for Apple Watch and Wear OS, which GameMaker does not target.
+  - title: What has been measured, and what has not
+    body: |-
+      GameMaker has not been measured by us. It was absent from Codename One's 2D game benchmark, which ran against libGDX, Godot (in GDScript and C#) and Bevy. That run still describes Codename One on its own terms: of the four it used the least memory, **46 to 71 MB** PSS with 1,000 to 20,000 moving entities, and the least disk at 8.6 MB unpacked. The slowest simulation step it took in a minute was 8.94 ms with 5,000 entities and 26.32 ms with 20,000, a figure that ranged from 9 to 111 ms between rounds.
+  - title: Unity 2D projects come along
+    body: |-
+      There is also a path for games that already exist as Unity 2D projects. Run `cn1:import-unity-project` and the project's Assets are brought in; C# scripts, scenes and prefabs turn into Java classes at build time, and nothing uses reflection at run time. Physics, tilemaps, animation and particles are compiled into code from the assets, so no scene files are parsed on the device.
+  - title: The game is one part of the product
+    body: |-
+      GameMaker is built for the game. A game that ships has more in it than the loop, namely menus, settings, a store screen, accounts and a server keeping them.
+
+      Codename One is an application framework first, with a game layer on top, and that is why one project can hold everything on that list. Game code is Java, Kotlin or Python rather than GML. The menus and store screens are in the same codebase, built with the framework's own components, and the server is the same language compiled to a native binary, bringing security, sessions and an ORM that shares entity classes with the apps. iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux are covered by one build.
+
+      If you are a solo developer making a first 2D game, or you need a console release, GameMaker is a well-worn path. If you want a 2D game in a mainstream language, placed in an app with screens and a server, pick Codename One.

@@ -1,0 +1,182 @@
+name: SwiftUI
+slug: swiftui
+category: native
+vendor: Apple
+license: Apple SDK license (proprietary)
+languages:
+- Swift
+website: https://developer.apple.com/swiftui/
+summary: Apple's declarative UI framework for Apple platforms, written in Swift.
+blurb: Apple's native UI, Apple platforms only. One Codename One codebase covers iOS and Android, and reached first
+  frame sooner on the iOS simulator.
+cells:
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://developer.apple.com/documentation/swiftui
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'No: no Windows desktop build, so nothing for Windows IoT Enterprise'
+    r: win
+    src: https://developer.apple.com/documentation/swiftui
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://developer.apple.com/documentation/swiftui
+    at: 2026-12-21
+  reach.ios:
+    v: 'Yes: iOS 13.0 minimum'
+    r: par
+    src: https://developer.apple.com/documentation/swiftui
+    at: 2026-12-16
+  reach.android:
+    v: 'No: Apple platforms only, no Android target'
+    r: win
+    src: https://developer.apple.com/documentation/swiftui
+    at: 2026-12-16
+  reach.web:
+    v: 'No: no browser target'
+    r: win
+    src: https://developer.apple.com/documentation/swiftui
+    at: 2026-12-16
+  reach.windows:
+    v: 'No: no Windows target'
+    r: win
+    src: https://developer.apple.com/documentation/swiftui
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: macOS 10.15 minimum'
+    r: par
+    src: https://developer.apple.com/documentation/swiftui
+    at: 2026-12-16
+  reach.linux:
+    v: 'No: no Linux target'
+    r: win
+    src: https://developer.apple.com/documentation/swiftui
+    at: 2026-12-16
+  reach.watch:
+    v: 'Yes: watchOS 6.0 minimum'
+    r: par
+    src: https://developer.apple.com/documentation/swiftui
+    at: 2026-12-16
+  reach.tv:
+    v: 'Yes: tvOS 13.0 minimum'
+    r: par
+    src: https://developer.apple.com/documentation/swiftui
+    at: 2026-12-16
+  reach.server:
+    v: 'No: no server target'
+    r: win
+    src: https://developer.apple.com/documentation/swiftui
+    at: 2026-12-16
+  lang.primary:
+    v: Swift
+    r: par
+    src: https://developer.apple.com/documentation/xcode-release-notes/xcode-27_3-release-notes
+    at: 2026-12-16
+  lang.python:
+    v: 'No: Swift and Objective-C only'
+    r: win
+    src: https://developer.apple.com/documentation/xcode-release-notes/xcode-27_3-release-notes
+    at: 2026-12-16
+  ui.model:
+    v: 'Platform controls: the OS draws them, and SwiftUI declares them'
+    r: loss
+    src: https://developer.apple.com/documentation/swiftui
+    at: 2026-12-16
+  ui.stability:
+    v: 'Yes: the controls belong to the OS, so an OS update restyles the shipped UI'
+    r: win
+    src: https://developer.apple.com/documentation/swiftui
+    at: 2026-12-16
+  perf.app_size:
+    v: '0.3 MB device app, against Codename One''s 12.0 MB: SwiftUI links the system''s framework, same list app'
+    r: loss
+    src: ev:ios-bench-2026-12
+  perf.startup:
+    v: 902 ms to first frame on an iPhone 17 Pro simulator, against Codename One's 732 ms, same list app
+    r: win
+    src: ev:ios-bench-2026-12
+  perf.memory:
+    v: 48 MB footprint idle, 54 MB after 50 filters on an iPhone 17 Pro simulator, against Codename One's 46 and
+      82 MB
+    r: loss
+    src: ev:ios-bench-2026-12
+  build.ios_without_mac:
+    v: 'No: Xcode 27.3 requires a Mac running macOS Tahoe 26.6 or later'
+    r: win
+    src: https://developer.apple.com/documentation/xcode-release-notes/xcode-27_3-release-notes
+    at: 2026-12-16
+  build.ci_cost:
+    v: 'macOS runner: Xcode runs only on macOS'
+    r: win
+    src: https://developer.apple.com/documentation/xcode-release-notes/xcode-27_3-release-notes
+    at: 2026-12-16
+  dev.reload:
+    v: 'Previews: the preview macro renders SwiftUI views in Xcode''s canvas'
+    r: par
+    src: https://developer.apple.com/xcode/
+    at: 2026-12-16
+  dev.ide:
+    v: Xcode only, on macOS
+    r: win
+    src: https://developer.apple.com/xcode/
+    at: 2026-12-16
+edge:
+- claim: 'One Java, Kotlin or Python codebase replaces a native codebase per platform: the same source builds for iOS, Android,
+    Windows, macOS, Linux and the web.'
+  src: ev:doc-intro
+- claim: On an iPhone 17 Pro simulator the same list app reached its first frame in 732 ms in Codename One and 902
+    ms in SwiftUI. SwiftUI's app was 0.3 MB against 12.0 MB, because it links the system's framework, and used 54
+    MB after 50 filters against 82 MB.
+  src: ev:ios-bench-2026-12
+- claim: Codename One's SIMD Base64 ran encode in 379 ms against 1,078 ms for Apple's native implementation on iOS.
+  src: ev:ios-base64-simd-2026-04
+- claim: Codename One builds for Android, the web, Windows, Linux and the server from the same codebase; SwiftUI's
+    own documentation lists no such target.
+  src: https://developer.apple.com/documentation/swiftui
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index
+abstract: |-
+  SwiftUI is Apple's own UI framework, and it runs on Apple platforms only. We built the same list app in SwiftUI and in Codename One and ran both on an iPhone 17 Pro simulator. The Codename One app reached its first frame in 731.8 ms against 901.6 ms. That puts an app that carries its own UI ahead of the platform's own toolkit at launch.
+
+  SwiftUI covers Apple's devices. Codename One is one Java, Kotlin or Python codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+story:
+  - title: First frame sooner than the platform's own toolkit
+    body: |-
+      The app is a list of 1,000 records with a filter field and a detail screen, built as a Release build for each toolkit. From launch, Codename One drew its first frame in **731.8 ms against SwiftUI's 901.6 ms**. Idle footprint was 46 MB against 48 MB.
+
+      SwiftUI is ahead after the app has worked. Following 50 filter operations it held 54 MB against Codename One's 82 MB. These are simulator runs on an Apple-silicon Mac, not a phone.
+
+      Compiled Java is not the slow option on iOS. In a separate measurement, Codename One's SIMD Base64 encoded in 379 ms against 1,078 ms for Apple's own implementation, and decoded in 365 ms against 713 ms.
+    charts: [ios-runtime]
+  - title: Size is the trade for bringing your own UI
+    body: |-
+      The SwiftUI device app is 0.3 MB. The Codename One app is **12.0 MB**, or 4.6 MB zipped the way an .ipa is. SwiftUI links the system's framework, which Apple installed with the OS. Codename One links its runtime and its renderer into the app.
+
+      That is the trade in one number. The 12 MB is the reason the same app also runs on Android, the web and three desktops, and the reason an iOS update cannot restyle it. The other cross-platform toolkits in the chart pay more for the same thing: React Native 14.3 MB and Flutter 15.0 MB.
+    charts: [ios-size]
+  - title: One codebase, not one per platform
+    body: |-
+      SwiftUI reaches iOS, macOS, watchOS and tvOS. It has no Android, web, Windows or Linux target, so a product on those platforms is a second codebase, and often a third, each with its own bugs.
+
+      Codename One builds every one of them, and Apple Watch and Apple TV too, from one Java, Kotlin or Python source. The UI is drawn by its own renderer, so the app is the same on each, and screenshot suites run on every target in CI to prove it. SwiftUI's controls belong to the OS, so an OS update can restyle an app that has already shipped.
+  - title: No Mac, no Xcode
+    body: |-
+      SwiftUI development means Xcode on a Mac, and CI on macOS runners. Codename One's hosted build compiles and signs the iOS app. You work in IntelliJ IDEA, VS Code, Eclipse or NetBeans on any desktop, and every target builds from a Linux runner.
+  - title: The app is half of a product
+    body: |-
+      SwiftUI is a client toolkit with no server target. The backend is usually another language and another copy of the model.
+
+      Codename One's server is compiled to a native binary and written in the Java, Kotlin or Python used for the apps, with dependency injection, annotated controllers and an ORM. The classes that describe an entity in the apps are the server's classes too, so you write validation once and a model change that breaks anything fails the build everywhere.
+
+      If you ship only to Apple devices and want the system's own look as it changes each year, SwiftUI is the right choice. If you must also run on Android, the web, the desktop, Wear OS watches, Android TV or embedded Linux, pick Codename One: one codebase for all of them, and it started faster on the iPhone simulator.

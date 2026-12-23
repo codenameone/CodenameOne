@@ -4811,6 +4811,8 @@ public class Component implements Animation, StyleListener, Editable {
         HoverTracker tracker = HoverTracker.prepareLeadChange(this);
         this.blockLead = blockLead;
         hasLead = !blockLead && getLeadComponent() != null;
+        // Which descendants a merged lead node keeps depends on blockLead.
+        accessibilityChanged(AccessibilityManager.CHANGE_ALL);
         repaintTextSelection();
         if (tracker != null) {
             tracker.finishLeadChange(this);

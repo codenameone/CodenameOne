@@ -168,7 +168,9 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_appleSignInIsLoggedIn___R_boolean(
         state = s;
         dispatch_semaphore_signal(sem);
     }];
+    CN1_YIELD_THREAD;
     dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)));
+    CN1_RESUME_THREAD;
     return state == ASAuthorizationAppleIDProviderCredentialAuthorized ? JAVA_TRUE : JAVA_FALSE;
 }
 
@@ -223,7 +225,9 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_appleSignIn___java_lang_String_java
         [controller performRequests];
     });
 
+    CN1_YIELD_THREAD;
     dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3600 * NSEC_PER_SEC)));
+    CN1_RESUME_THREAD;
 
     CN1AppleSignInDelegate *del = (CN1AppleSignInDelegate *)g_cn1AppleCurrentDelegate;
     g_cn1AppleCurrentDelegate = nil;

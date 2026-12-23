@@ -444,6 +444,29 @@ static int cn1DbFileRemove(const char* utf8) {
 }
 
 #endif /* _WIN32 */
+
+/*
+ * Runs a script from a copy of its own. sqlite3_exec reads the script as it goes, and a SQL
+ * function written in Java (Database.createFunction) runs inside it on this thread. Anything that
+ * function does that reaches stringToUTF8 rewrites this thread's buffer -- or frees it for a
+ * larger one -- under the statements sqlite3_exec has not reached yet. The source buffer is used
+ * only if the copy cannot be made.
+ */
+static int cn1DbExecScript(CODENAME_ONE_THREAD_STATE, sqlite3* db, JAVA_OBJECT sql, char** err) {
+    const char* utf8 = stringToUTF8(threadStateData, sql);
+    char* script = NULL;
+    int rc;
+    if (utf8 != NULL) {
+        size_t length = strlen(utf8);
+        script = (char*)malloc(length + 1);
+        if (script != NULL) {
+            memcpy(script, utf8, length + 1);
+        }
+    }
+    rc = sqlite3_exec(db, script != NULL ? script : utf8, NULL, NULL, err);
+    free(script);
+    return rc;
+}
 #define CN1_DB_DEFINE_NATIVES(PREFIX)                                                              \
                                                                                                    \
 JAVA_BOOLEAN PREFIX##_sqlDbExists___java_lang_String(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT path) { \
@@ -583,7 +606,7 @@ JAVA_LONG PREFIX##_sqlDbLastInsertRowid___long_R_long(CODENAME_ONE_THREAD_STATE,
 JAVA_VOID PREFIX##_sqlDbExecScript___long_java_lang_String(CODENAME_ONE_THREAD_STATE, JAVA_LONG dbPeer, JAVA_OBJECT sql) { \
     sqlite3* db = (sqlite3*)(intptr_t)dbPeer;                                                       \
     char* err = NULL;                                                                               \
-    if (sqlite3_exec(db, stringToUTF8(threadStateData, sql), NULL, NULL, &err) != SQLITE_OK) {      \
+    if (cn1DbExecScript(threadStateData, db, sql, &err) != SQLITE_OK) {                             \
         char buffer[512];                                                                           \
         snprintf(buffer, sizeof(buffer), "SQL error: %s", err != NULL ? err : "unknown");           \
         if (err != NULL) {                                                                          \

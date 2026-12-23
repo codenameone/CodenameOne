@@ -1,0 +1,2 @@
+{{- $labels := dict "win" "Codename One ahead" "loss" "They are ahead" "par" "Even" "na" "" -}}
+{{- with . }}{{ if ne . "na" }}<span class="cn1-vs-verdict cn1-vs-verdict--{{ . }}">{{ index $labels . }}</span>{{ end }}{{ end -}}

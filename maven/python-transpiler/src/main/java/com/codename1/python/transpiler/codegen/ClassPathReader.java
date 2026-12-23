@@ -23,26 +23,18 @@
  */
 package com.codename1.python.transpiler.codegen;
 
-import java.io.ByteArrayOutputStream;
+import com.codename1.python.transpiler.api.ClassSource;
+
 import java.io.DataInputStream;
-import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.URI;
-import java.nio.file.FileSystem;
-import java.nio.file.FileSystems;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
 
 /// Reads the public shape of compiled classes -- access, supertypes, fields
-/// and methods -- from a class path of jars and directories, and from the
-/// running JDK for `java.*`. Only what the interop generator needs, and no
+/// and methods -- from a [ClassSource]: a build's class path of jars and
+/// directories with the running JDK for `java.*`, or a device's stub library. Only what the interop generator needs, and no
 /// bytecode library: a class file's constant pool and member tables.
 public final class ClassPathReader implements AutoCloseable {
     public static final int PUBLIC = 0x1;
@@ -101,37 +93,18 @@ public final class ClassPathReader implements AutoCloseable {
         }
     }
 
-    private final List<Object> roots = new ArrayList<Object>();
+    private final ClassSource source;
     /// Whether the class path carries a class library of its own (an
-    /// application's `java-runtime`, ParparVM's `JavaAPI`): then `java.*`
-    /// resolves there alone, and an API the device lacks is reported at the
-    /// import instead of being bridged from the host JDK.
+    /// application's `java-runtime`, ParparVM's `JavaAPI`, the device's stub
+    /// library): then `java.*` resolves there alone, and an API the device
+    /// lacks is reported at the import instead of being bridged from the host
+    /// JDK.
     private final boolean ownClassLibrary;
     private final Map<String, ClassInfo> cache = new HashMap<String, ClassInfo>();
-    /// The names in each class directory, read once, for [#exactName(File)].
-    private final Map<String, java.util.Set<String>> dirNames = new HashMap<String, java.util.Set<String>>();
-    private FileSystem jrt;
-    private ZipFile rtJar;
-    private ZipFile ctSym;
-    /// `java/lang/Math.class` to its Java 17 entry in `ct.sym`.
-    private Map<String, ZipEntry> release17;
 
-    /// The release the generated Java is compiled for (`javac --release
-    /// 17`), as `ct.sym` spells releases: one base-36 digit each.
-    private static final char RELEASE = Character.toUpperCase(Character.forDigit(17, 36));
-
-    public ClassPathReader(List<File> classPath) throws IOException {
-        for (File f : classPath) {
-            if (f.isDirectory()) {
-                roots.add(f);
-            } else if (f.isFile() && !f.getName().endsWith(".pom")) {
-                // A cn1lib reaches a project's class path as a pom-type
-                // dependency (cn1-app-kit-lib), and Maven lists the .pom file
-                // itself; it holds no classes, and is no archive to open.
-                roots.add(new ZipFile(f));
-            }
-        }
-        ownClassLibrary = fromRoots("java/lang/Object.class") != null;
+    public ClassPathReader(ClassSource source) throws IOException {
+        this.source = source;
+        ownClassLibrary = source.classFile("java/lang/Object.class") != null;
     }
 
     /// The class with internal name `name` (`java/util/List`), or null.
@@ -163,7 +136,7 @@ public final class ClassPathReader implements AutoCloseable {
     /// compile; one only the JDK has is already absent here. A class Java 17
     /// does not know is left as it is: there is nothing to compare it with.
     private ClassInfo compilable(ClassInfo device, String name) throws IOException {
-        byte[] jdk = jdkClass(name + ".class");
+        byte[] jdk = source.jdkClass(name + ".class");
         if (jdk == null) {
             return device;
         }
@@ -195,39 +168,12 @@ public final class ClassPathReader implements AutoCloseable {
     /// when the class path has no class there. These are the names such
     /// classes may look up in a module or on an object.
     public java.util.Set<String> names(String prefix) throws IOException {
-        java.util.Set<String> out = new java.util.HashSet<String>();
-        boolean any = false;
-        for (Object r : roots) {
-            if (r instanceof File) {
-                File d = new File((File) r, prefix);
-                if (d.isDirectory()) {
-                    try (java.util.stream.Stream<Path> w = Files.walk(d.toPath())) {
-                        for (Path c : (Iterable<Path>) w::iterator) {
-                            if (c.toString().endsWith(".class")) {
-                                poolNames(Files.readAllBytes(c), out);
-                                any = true;
-                            }
-                        }
-                    }
-                }
-            } else {
-                ZipFile z = (ZipFile) r; // NOPMD CloseResource - a class path root, closed by close()
-                java.util.Enumeration<? extends ZipEntry> en = z.entries();
-                while (en.hasMoreElements()) {
-                    ZipEntry e = en.nextElement();
-                    if (e.getName().startsWith(prefix) && e.getName().endsWith(".class")) {
-                        try (InputStream in = z.getInputStream(e)) {
-                            poolNames(readAll(in), out);
-                            any = true;
-                        }
-                    }
-                }
-            }
-        }
-        return any ? out : null;
+        return source.poolNames(prefix);
     }
 
-    private static void poolNames(byte[] b, java.util.Set<String> out) throws IOException {
+    /// Adds to `out` every identifier among the constant pool strings of the
+    /// class file `b`; see [ClassSource#poolNames(String)].
+    public static void poolNames(byte[] b, java.util.Set<String> out) throws IOException {
         DataInputStream in = new DataInputStream(new java.io.ByteArrayInputStream(b));
         if (in.readInt() != 0xCAFEBABE) {
             return;
@@ -278,128 +224,14 @@ public final class ClassPathReader implements AutoCloseable {
     }
 
     private byte[] bytes(String path) throws IOException {
-        byte[] b = fromRoots(path);
+        byte[] b = source.classFile(path);
         if (b != null) {
             return b;
         }
         if (!ownClassLibrary && (path.startsWith("java/") || path.startsWith("javax/"))) {
-            return jdkClass(path);
+            return source.jdkClass(path);
         }
         return null;
-    }
-
-    /// Whether `f` is spelled on disk the way it was asked for. A case
-    /// insensitive file system (macOS, Windows) answers `isFile` for
-    /// `CityRoute$LANDMARK.class` with `CityRoute$Landmark.class`, so a
-    /// constant read off a class that has a nested class of the same letters
-    /// was taken for that class, and the generated interop named a class
-    /// that does not exist. A jar's entries are matched exactly already.
-    private boolean exactName(File f) {
-        File dir = f.getParentFile();
-        String key = dir.getPath();
-        java.util.Set<String> names = dirNames.get(key);
-        if (names == null) {
-            names = new java.util.HashSet<String>();
-            String[] listed = dir.list();
-            if (listed != null) {
-                java.util.Collections.addAll(names, listed);
-            }
-            dirNames.put(key, names);
-        }
-        return names.contains(f.getName());
-    }
-
-    private byte[] fromRoots(String path) throws IOException {
-        for (Object r : roots) {
-            if (r instanceof File) {
-                File f = new File((File) r, path);
-                if (f.isFile() && exactName(f)) {
-                    return Files.readAllBytes(f.toPath());
-                }
-            } else {
-                ZipFile z = (ZipFile) r; // NOPMD CloseResource - a class path root, closed by close()
-                ZipEntry e = z.getEntry(path);
-                if (e != null) {
-                    try (InputStream in = z.getInputStream(e)) {
-                        return readAll(in);
-                    }
-                }
-            }
-        }
-        return null;
-    }
-
-    /// A JDK class, as Java 17 declares it. The generated Java is compiled
-    /// with `--release 17`, which checks it against the JDK's own record of
-    /// each release's API (`lib/ct.sym`); a member read from a newer
-    /// running JDK instead (`Math.TAU`, from 19) would be bridged and then
-    /// fail to compile. Without `ct.sym`, from the module image on JDK 9 and
-    /// newer and from `rt.jar` on JDK 8.
-    private byte[] jdkClass(String path) throws IOException {
-        if (jrt == null && rtJar == null) {
-            File home = new File(System.getProperty("java.home"));
-            File rt = new File(home, "lib/rt.jar");
-            File ct = new File(home, "lib/ct.sym");
-            if (rt.isFile()) {
-                rtJar = new ZipFile(rt);
-            } else {
-                jrt = FileSystems.getFileSystem(URI.create("jrt:/"));
-                if (ct.isFile()) {
-                    ctSym = new ZipFile(ct);
-                    release17 = indexRelease(ctSym);
-                }
-            }
-        }
-        if (release17 != null && !release17.isEmpty()) {
-            ZipEntry e = release17.get(path);
-            if (e == null) {
-                return null;
-            }
-            try (InputStream in = ctSym.getInputStream(e)) {
-                return readAll(in);
-            }
-        }
-        if (rtJar != null) {
-            ZipEntry e = rtJar.getEntry(path);
-            if (e == null) {
-                return null;
-            }
-            try (InputStream in = rtJar.getInputStream(e)) {
-                return readAll(in);
-            }
-        }
-        Path p = jrt.getPath("modules", "java.base", path);
-        return Files.isRegularFile(p) ? Files.readAllBytes(p) : null;
-    }
-
-    /// The `java.base` classes of Java 17 in `ct.sym`, whose entries are
-    /// `<releases>/java.base/java/lang/Math.sig`: the directory names every
-    /// release that class file holds for.
-    private static Map<String, ZipEntry> indexRelease(ZipFile ct) {
-        Map<String, ZipEntry> out = new HashMap<String, ZipEntry>();
-        java.util.Enumeration<? extends ZipEntry> en = ct.entries();
-        String module = "/java.base/";
-        while (en.hasMoreElements()) {
-            ZipEntry e = en.nextElement();
-            String n = e.getName();
-            int slash = n.indexOf('/');
-            if (slash < 0 || !n.endsWith(".sig") || !n.startsWith(module, slash)
-                    || n.substring(0, slash).indexOf(RELEASE) < 0) {
-                continue;
-            }
-            out.put(n.substring(slash + module.length(), n.length() - 4) + ".class", e);
-        }
-        return out;
-    }
-
-    private static byte[] readAll(InputStream in) throws IOException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        byte[] buf = new byte[8192];
-        int n;
-        while ((n = in.read(buf)) > 0) {
-            out.write(buf, 0, n);
-        }
-        return out.toByteArray();
     }
 
     private static ClassInfo parse(byte[] b) throws IOException {
@@ -500,16 +332,6 @@ public final class ClassPathReader implements AutoCloseable {
 
     @Override
     public void close() throws IOException {
-        for (Object r : roots) {
-            if (r instanceof ZipFile) {
-                ((ZipFile) r).close();
-            }
-        }
-        if (rtJar != null) {
-            rtJar.close();
-        }
-        if (ctSym != null) {
-            ctSym.close();
-        }
+        source.close();
     }
 }

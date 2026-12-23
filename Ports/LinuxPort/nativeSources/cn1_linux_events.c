@@ -213,7 +213,7 @@ static int cn1LinuxEvictOldestTerminationLocked(void) {
 }
 
 void cn1LinuxPushWindowEvent(int windowId, int type, int x, int y, int keyCode) {
-    pthread_mutex_lock(&cn1EventLock);
+    pthread_mutex_lock(&cn1EventLock); // cn1-blocking: cn1EventLock guards the native event queue; holders never wait
     int next = (cn1EventTail + 1) % CN1_EVENT_RING;
     if (next == cn1EventHead && cn1LinuxIsProtectedEvent(type, x, y)) {
         /* Full, and this one must not be the casualty. Supersede this window's own
@@ -249,7 +249,7 @@ void cn1LinuxPushWindowEvent(int windowId, int type, int x, int y, int keyCode) 
 
 int cn1LinuxPopEvent(int* out) {
     int has = 0;
-    pthread_mutex_lock(&cn1EventLock);
+    pthread_mutex_lock(&cn1EventLock); // cn1-blocking: cn1EventLock guards the native event queue; holders never wait
     if (cn1EventHead != cn1EventTail) {
         out[0] = cn1EventRing[cn1EventHead].type;
         out[1] = cn1EventRing[cn1EventHead].x;

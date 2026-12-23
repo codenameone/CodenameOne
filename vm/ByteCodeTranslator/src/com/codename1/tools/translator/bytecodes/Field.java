@@ -60,6 +60,16 @@ public class Field extends Instruction implements AssignableExpression {
     public String getDesc() {
         return desc;
     }
+
+    /// The receiver expression tryReduce fused into this access, or null.
+    public Instruction getTargetOp() {
+        return targetOp;
+    }
+
+    /// The stored value expression tryReduce fused into this PUTFIELD/PUTSTATIC, or null.
+    public Instruction getValueOp() {
+        return valueOp;
+    }
     
     @Override
     public void addDependencies(List<String> dependencyList) {

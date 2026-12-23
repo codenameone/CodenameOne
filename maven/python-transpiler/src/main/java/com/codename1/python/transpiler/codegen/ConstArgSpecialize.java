@@ -36,8 +36,6 @@ import com.codename1.python.transpiler.parser.Lexer;
 import com.codename1.python.transpiler.parser.Parser;
 import com.codename1.python.transpiler.parser.Token;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -1341,23 +1339,11 @@ public final class ConstArgSpecialize {
             return;
         }
         b.append(o.getClass().getSimpleName()).append('(');
-        for (Class<?> c = o.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : c.getDeclaredFields()) {
-                if (Modifier.isStatic(f.getModifiers()) || "line".equals(f.getName()) || "col".equals(f.getName())) {
-                    continue;
-                }
-                Class<?> t = f.getType();
-                if (!Node.class.isAssignableFrom(t) && !List.class.isAssignableFrom(t) && !t.isPrimitive()
-                        && t != String.class && !t.isEnum()) {
-                    continue;
-                }
-                try {
-                    dump(f.get(o), b);
-                } catch (IllegalAccessException e) {
-                    throw new IllegalStateException(e);
-                }
-                b.append(';');
-            }
+        List<Object> fields = new ArrayList<Object>();
+        ((Node) o).structure(fields);
+        for (Object f : fields) {
+            dump(f, b);
+            b.append(';');
         }
         b.append(')');
     }

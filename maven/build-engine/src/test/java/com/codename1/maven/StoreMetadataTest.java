@@ -63,6 +63,38 @@ class StoreMetadataTest {
     }
 
     @Test
+    void ageRatingIsSentOnlyWhenAnswered() throws Exception {
+        File store = tmp.resolve("apple").toFile();
+        write(new File(store, "en-US/name.txt"), "App");
+        // The scaffold's template answers nothing, so nothing is sent.
+        new StoreMetadata(new SystemStreamLog()).scaffold(tmp.toFile(), "apple", "en-US");
+        assertTrue(new File(store, StoreMetadata.APPLE_AGE_RATING_FILE).isFile());
+        assertEquals("{\"primaryLocale\":\"en-US\",\"locales\":{\"en-US\":{\"name\":\"App\"}}}",
+                StoreMetadata.descriptor(store));
+
+        write(new File(store, StoreMetadata.APPLE_AGE_RATING_FILE), "sharedLocation=false\n");
+        assertEquals("{\"primaryLocale\":\"en-US\",\"ageRating\":{\"sharedLocation\":false},"
+                + "\"locales\":{\"en-US\":{\"name\":\"App\"}}}", StoreMetadata.descriptor(store));
+
+        write(new File(store, StoreMetadata.APPLE_AGE_RATING_FILE),
+                "# answered\ndatingAndRelationships = TRUE\nsharedLocation=false\n");
+        assertTrue(StoreMetadata.descriptor(store).contains(
+                "\"ageRating\":{\"sharedLocation\":false,\"datingAndRelationships\":true}"));
+    }
+
+    @Test
+    void ageRatingRejectsAnythingButTrueOrFalse() throws Exception {
+        File store = tmp.resolve("apple").toFile();
+        write(new File(store, StoreMetadata.APPLE_AGE_RATING_FILE), "sharedLocation=yes\n");
+        assertThrows(BuildException.class, () -> StoreMetadata.descriptor(store));
+        write(new File(store, StoreMetadata.APPLE_AGE_RATING_FILE), "sharedLocations=true\n");
+        assertThrows(BuildException.class, () -> StoreMetadata.descriptor(store));
+        // validate() runs before the sign-in, so the mistake costs no browser round trip.
+        assertThrows(BuildException.class, () -> StoreMetadata.validate("a.b", "apple", tmp.toFile()));
+        StoreMetadata.validate("a.b", "google", tmp.toFile());
+    }
+
+    @Test
     void descriptorSkipsEmptyFieldsAndEscapes() throws Exception {
         File store = tmp.resolve("apple").toFile();
         write(new File(store, "en-US/name.txt"), "Way \"line\"\n");

@@ -1,0 +1,129 @@
+name: NativeScript
+slug: nativescript
+category: mobile
+vendor: not stated on the pages read
+license: MIT
+languages:
+- TypeScript
+- JavaScript
+website: https://nativescript.org
+summary: TypeScript and JavaScript framework that builds native iOS and Android UI through platform APIs.
+blurb: JavaScript calling native APIs directly. Codename One compiles Java ahead of time and ships one UI that an
+  OS update cannot restyle.
+cells:
+  reach.web:
+    v: 'No: no web browser target is listed'
+    r: win
+    src: https://nativescript.org/docs
+    at: 2026-12-21
+  reach.windows:
+    v: 'No: no Windows desktop target is listed'
+    r: win
+    src: https://nativescript.org/docs
+    at: 2026-12-21
+  reach.macos:
+    v: 'No: no macOS desktop target is listed'
+    r: win
+    src: https://nativescript.org/docs
+    at: 2026-12-21
+  reach.linux:
+    v: 'No: no Linux desktop target is listed'
+    r: win
+    src: https://nativescript.org/docs
+    at: 2026-12-21
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://nativescript.org/docs
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://nativescript.org/docs
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://nativescript.org/docs
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'No: no Windows desktop build, so nothing for Windows IoT Enterprise'
+    r: win
+    src: https://nativescript.org/docs
+    at: 2026-12-21
+  reach.server:
+    v: 'No: a client UI framework; no server target is listed'
+    r: win
+    src: https://nativescript.org/docs
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://nativescript.org/docs
+    at: 2026-12-21
+  reach.ios:
+    v: 'Yes: iOS and visionOS'
+    r: par
+    src: https://nativescript.org/docs
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: Android'
+    r: par
+    src: https://nativescript.org/docs
+    at: 2026-12-16
+  lang.primary:
+    v: TypeScript (also usable with JavaScript)
+    r: par
+    src: https://nativescript.org/docs
+    at: 2026-12-16
+  ui.model:
+    v: Renders native platform UI with direct access to native APIs
+    r: loss
+    src: https://nativescript.org/docs
+    at: 2026-12-16
+  ui.stability:
+    v: 'Yes: the UI is made of the platform''s own views, so an OS update can restyle it'
+    r: win
+    src: https://nativescript.org/docs
+    at: 2026-12-16
+edge:
+- claim: One codebase for iOS, Android, desktop and the web, and the server in the same language, instead of one
+    codebase per platform.
+  src: ev:doc-intro
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index
+abstract: |-
+  NativeScript runs TypeScript or JavaScript that calls the iOS and Android APIs directly and builds the platform's own UI. The comparison is architectural: Codename One compiles Java, Kotlin or Python ahead of time, draws one UI that an operating system update cannot restyle, and covers the desktop and the web as well as the phones.
+
+  The client is what NativeScript provides. Codename One covers Android, iOS, the web, Linux, macOS, Windows, watches, TV and embedded Linux out of one Java, Kotlin or Python codebase. It adds a server in that language, compiled to a native binary, whose entity and validation classes are shared with the apps.
+story:
+  - title: One UI that stays as shipped
+    body: |-
+      NativeScript renders the platform's own UI, so the same screen is drawn twice, by two operating systems, and an OS update can restyle an app that is already in the store.
+
+      Codename One draws its UI with its own renderer, linked into the app. The screen is identical on every target and unchanged by an update, and screenshot suites run on every target in CI so a visual change is caught before release.
+
+      NativeScript's direct access to every platform API from TypeScript is its strength, and it is a good one. Codename One embeds the platform's maps, browser and video as peer components inside its own UI, and the rest is drawn by the app.
+  - title: Compiled, and on more targets
+    body: |-
+      A Codename One app has no script engine. The Java is compiled ahead of time, to C on iOS, and on Android it runs on the system's own ART runtime.
+
+      NativeScript targets iOS, visionOS and Android. Codename One builds the phones, the web, Windows, macOS, Linux, watches, TV and embedded Linux from the same source.
+  - title: Building it
+    body: |-
+      Codename One's hosted build compiles and signs the iOS app, so no Mac is needed, and every target builds from a Linux runner. A new project resolves one framework dependency, because the runtime, the UI and every port come from one repository.
+  - title: The client is half of a product
+    body: |-
+      NativeScript is a client framework. The server is a separate project, usually with its own copy of the model.
+
+      With Codename One the server is in the Java, Kotlin or Python the apps are written in. It has annotated controllers, dependency injection and an ORM and is compiled to a native binary. Its entity classes are the apps' entity classes, so there is one copy of the validation, and changing the model breaks the build everywhere it is used.
+
+      If you are a TypeScript team that wants the platform's own UI and its APIs at your fingertips on two phones, NativeScript fits. If you want one tested UI on every screen you ship to, from phones to watches, TV and embedded Linux, and the server with it, pick Codename One.

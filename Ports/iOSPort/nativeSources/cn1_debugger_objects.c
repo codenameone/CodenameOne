@@ -53,7 +53,7 @@ static pthread_mutex_t g_classRegMutex = PTHREAD_MUTEX_INITIALIZER;
 
 void cn1_debugger_register_class(int classId, struct clazz* cls) {
     if (classId < 0 || cls == NULL) return;
-    pthread_mutex_lock(&g_classRegMutex);
+    pthread_mutex_lock(&g_classRegMutex); // cn1-blocking: g_classRegMutex guards the class registry array; holders never wait
     if (classId >= g_classByIdCap) {
         int newCap = g_classByIdCap == 0 ? CN1_CLASS_REG_INITIAL_CAP : g_classByIdCap * 2;
         while (classId >= newCap) newCap *= 2;
@@ -79,7 +79,7 @@ void cn1_debugger_register_class(int classId, struct clazz* cls) {
  */
 struct clazz* cn1_reflect_clazz_for(int classId) {
     if (classId < 0) return NULL;
-    pthread_mutex_lock(&g_classRegMutex);
+    pthread_mutex_lock(&g_classRegMutex); // cn1-blocking: g_classRegMutex guards the class registry array; holders never wait
     struct clazz* result = classId < g_classByIdCap ? g_classById[classId] : NULL;
     pthread_mutex_unlock(&g_classRegMutex);
     return result;
@@ -468,7 +468,7 @@ static int issued_reserve(void) {
 int cn1_debugger_note_issued_for(JAVA_OBJECT obj, int64_t owner) {
     if (obj == JAVA_NULL) return 1;   /* null needs no record */
     int ok;
-    pthread_mutex_lock(&g_issuedMutex);
+    pthread_mutex_lock(&g_issuedMutex); // cn1-blocking: g_issuedMutex guards the issued-object table; holders only touch C memory and never wait
     ok = issued_reserve();
     if (ok) {
         int created = 0;
@@ -505,7 +505,7 @@ int cn1_debugger_note_issued(JAVA_OBJECT obj) {
 int cn1_debugger_note_issued_inheriting(JAVA_OBJECT obj, JAVA_OBJECT parent) {
     if (obj == JAVA_NULL) return 1;
     int ok;
-    pthread_mutex_lock(&g_issuedMutex);
+    pthread_mutex_lock(&g_issuedMutex); // cn1-blocking: g_issuedMutex guards the issued-object table; holders only touch C memory and never wait
     ok = issued_reserve();
     if (ok) {
         struct issued_entry* from = issued_find((uintptr_t)parent);
@@ -544,7 +544,7 @@ static struct issued_entry* issued_find(uintptr_t key) {
 
 int cn1_debugger_was_issued(JAVA_OBJECT obj) {
     if (obj == JAVA_NULL) return 0;
-    pthread_mutex_lock(&g_issuedMutex);
+    pthread_mutex_lock(&g_issuedMutex); // cn1-blocking: g_issuedMutex guards the issued-object table; holders only touch C memory and never wait
     int found = issued_find((uintptr_t)obj) != NULL;
     pthread_mutex_unlock(&g_issuedMutex);
     return found;
@@ -552,7 +552,7 @@ int cn1_debugger_was_issued(JAVA_OBJECT obj) {
 
 int64_t cn1_debugger_owner_of(JAVA_OBJECT obj) {
     if (obj == JAVA_NULL) return 0;
-    pthread_mutex_lock(&g_issuedMutex);
+    pthread_mutex_lock(&g_issuedMutex); // cn1-blocking: g_issuedMutex guards the issued-object table; holders only touch C memory and never wait
     struct issued_entry* e = issued_find((uintptr_t)obj);
     int64_t owner = (e != NULL && e->ownerCount > 0) ? e->owners[0] : 0;
     pthread_mutex_unlock(&g_issuedMutex);
@@ -560,7 +560,7 @@ int64_t cn1_debugger_owner_of(JAVA_OBJECT obj) {
 }
 
 void cn1_debugger_forget_issued(void) {
-    pthread_mutex_lock(&g_issuedMutex);
+    pthread_mutex_lock(&g_issuedMutex); // cn1-blocking: g_issuedMutex guards the issued-object table; holders only touch C memory and never wait
     if (g_issued != NULL) {
         memset(g_issued, 0, g_issuedCap * sizeof(struct issued_entry));
     }
@@ -637,7 +637,7 @@ static void issued_propagate_parents(unsigned cap) {
 }
 
 void cn1_debugger_begin_thread_list(void) {
-    pthread_mutex_lock(&g_issuedMutex);
+    pthread_mutex_lock(&g_issuedMutex); // cn1-blocking: g_issuedMutex guards the issued-object table; holders only touch C memory and never wait
     g_listGen++;
     if (g_listGen == 0) g_listGen = 1;   /* 0 means "never claimed" */
     pthread_mutex_unlock(&g_issuedMutex);
@@ -654,7 +654,7 @@ void cn1_debugger_begin_thread_list(void) {
  * Thread objects and the graphs they retain.
  */
 void cn1_debugger_end_thread_list(void) {
-    pthread_mutex_lock(&g_issuedMutex);
+    pthread_mutex_lock(&g_issuedMutex); // cn1-blocking: g_issuedMutex guards the issued-object table; holders only touch C memory and never wait
     if (g_issued != NULL) {
         unsigned cap = g_issuedCap;
         for (unsigned i = 0; i < cap; i++) {
@@ -694,7 +694,7 @@ void cn1_debugger_end_thread_list(void) {
 
 void cn1_debugger_forget_issued_for(int64_t owner) {
     if (owner == 0) return;
-    pthread_mutex_lock(&g_issuedMutex);
+    pthread_mutex_lock(&g_issuedMutex); // cn1-blocking: g_issuedMutex guards the issued-object table; holders only touch C memory and never wait
     if (g_issued != NULL) {
         /* Rebuilt rather than tombstoned: deletion from a linear probe would
          * otherwise cut the chains that later lookups walk. */
@@ -750,7 +750,7 @@ void cn1_debugger_forget_issued_for(int64_t owner) {
  * failure this whole mechanism exists to prevent.
  */
 void cn1_debugger_mark_issued_roots(struct ThreadLocalData* threadStateData) {
-    pthread_mutex_lock(&g_issuedMutex);
+    pthread_mutex_lock(&g_issuedMutex); // cn1-blocking: g_issuedMutex guards the issued-object table; holders only touch C memory and never wait
     if (g_issued == NULL || g_issuedCount == 0) {
         pthread_mutex_unlock(&g_issuedMutex);
         return;

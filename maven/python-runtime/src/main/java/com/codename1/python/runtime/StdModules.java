@@ -2023,6 +2023,14 @@ public final class StdModules {
     private static PyModule sysModule;
     private static Object originalStdout;
 
+    /// Drops the sys module of the previous program (`PyModule.resetAll`):
+    /// a `sys.stdout` it replaced, and never restored because it failed
+    /// first, must not keep swallowing the next program's `print`.
+    static void forgetSys() {
+        sysModule = null;
+        originalStdout = null;
+    }
+
     /// `sys.stdout` when the program replaced it, else null (print writes
     /// to the platform output directly).
     static Object redirectedStdout() {

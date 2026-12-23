@@ -1,0 +1,92 @@
+name: Django
+slug: django
+category: backend
+vendor: Django Software Foundation
+license: BSD-3-Clause
+languages:
+- Python
+website: https://www.djangoproject.com/
+summary: High-level Python web framework for building database-backed web applications, with a support table of Python versions
+  per release.
+blurb: Python's full-stack web framework. Codename One compiles Python or Java servers ahead of time into one native binary.
+cells:
+  lang.primary:
+    v: Python
+    r: par
+    src: https://www.djangoproject.com/
+    at: 2026-12-16
+  lang.python:
+    v: 'Yes: the framework and its applications are Python'
+    r: par
+    src: https://docs.djangoproject.com/en/stable/faq/install/
+    at: 2026-12-16
+  perf.gc:
+    v: 'Reference counting with a cycle collector in CPython'
+    r: par
+    src: https://docs.python.org/3/library/gc.html
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'runserver reloads on every code change; debug with pdb or any Python debugger'
+    r: par
+    src: https://docs.djangoproject.com/en/stable/ref/django-admin/#runserver
+    at: 2026-12-21
+  backend.protocols:
+    v: 'WSGI and ASGI; HTTP and TLS come from the server in front (Gunicorn, Uvicorn)'
+    r: win
+    src: https://docs.djangoproject.com/en/stable/intro/overview/
+    at: 2026-12-21
+  backend.included:
+    v: 'ORM with migrations, auth, sessions, admin, templates and forms; scheduling and dependency injection are not included'
+    r: par
+    src: https://docs.djangoproject.com/en/stable/intro/overview/
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'No: Django serves the API; the client is a separate codebase'
+    r: win
+    src: https://docs.djangoproject.com/en/stable/intro/overview/
+    at: 2026-12-21
+strengths: []
+edge:
+- claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
+    writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
+    on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
+  src: ev:orders-grid-2026-12
+- claim: A shallow supply chain. A Codename One backend has no third-party runtime dependency; Maven Central and PyPI are
+    still there when you want a library.
+  src: ev:supply-chain-2026-12
+- claim: Develop on the JVM, deploy native. While you work, the backend runs on the JVM under any Java debugger; the native
+    binary is a build step for deployment.
+  src: ev:doc-backend
+- claim: APIs developers and coding assistants already know. Java code uses Spring-style controllers, dependency injection,
+    security and tests; Python code is a Flask or FastAPI application. Both compile to the same native executable.
+  src: ev:doc-python-backend
+- claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
+    app that calls it.
+  src: ev:doc-backend
+abstract: |-
+  Django is Python's high-level framework for database-backed web applications. Codename One compiles a Python or Java server ahead of time into one native binary, 12.5 MB in our orders benchmark, with a first response 8 ms after launch and no interpreter on the host. The comparison that follows is how each is built and deployed.
+
+  A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Django gives you the server side of a web application; Codename One gives you a server and the apps that call it.
+story:
+  - title: Compiled ahead of time, deployed as one file
+    body: |-
+      Django was not in our orders benchmark, so there is no head-to-head number on this page. What we can state is what a Codename One server measured on its own: a **12.5 MB** static binary with the runtime inside it, a first response 8 ms after launch, 34 MB idle in a 128 MB container, and 253k reads of a 2.4 KB order a second at eight connections on two cores.
+
+      The deployment is that one file. There is no interpreter to install on the host, no virtual environment to rebuild and no application server in front of the program.
+  - title: Python or Java, same executable
+    body: |-
+      A Codename One server can be written in Python as a Flask or FastAPI application, or in Java with Spring-style controllers, dependency injection, security and tests. Both compile to the same native executable. It is not a Django runtime: Django code does not run on it, and a team choosing Codename One is choosing its controllers and its ORM.
+
+      A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change.
+  - title: What is in the box
+    body: |-
+      Like Django, Codename One arrives with the pieces already chosen. One dependency supplies web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability. TLS, HTTP/1.1 and HTTP/2 are part of the server itself, and it gives each connection a virtual thread of its own.
+
+      A Codename One backend has no third-party runtime dependency. Maven Central is still there when you want a library, but nothing you did not choose arrives with the framework. In our orders service that meant 73 lines in 5 files and **0 third-party runtime packages**. Request and response types are Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time, with no reflection.
+  - title: The server is one part of the stack
+    body: |-
+      Django serves HTML and APIs from the server. A native iOS or Android app, a desktop app or a watch app is a separate project in another language, with its own copy of the model.
+
+      Django builds the database-backed web application, and a Codename One project also contains every client. The apps for iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux are built from one codebase in Java, Kotlin or Python, the language the server is written in too. Entity and ORM classes are not copied between the two sides, they are the same classes, so a validation rule has one home and one build flags a model change as a compile error in each place that depends on it.
+
+      If you are building a database-backed website and your team knows Django, it is a proven way to build one. If you are building a server plus iOS, Android, web and desktop apps, pick Codename One and build all of them from one codebase.

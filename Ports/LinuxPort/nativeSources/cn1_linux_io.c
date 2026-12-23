@@ -166,7 +166,7 @@ JAVA_VOID com_codename1_impl_linux_LinuxNative_runHeadlessLoop__(CODENAME_ONE_TH
      * offscreen buffer; the EDT exits the process once the screenshot is saved. */
     /* Parked for good: this thread never runs Java again, and the process exits from
      * the EDT. Not parking made every collection wait for it; see parkMainThread. */
-    CN1_YIELD_THREAD;
+    CN1_YIELD_THREAD; // cn1-parking-helper: parks the main thread for good; the process exits from the EDT, so no resume is ever reached
     for (;;) {
         struct timespec ts;
         ts.tv_sec = 1;
@@ -297,7 +297,11 @@ JAVA_LONG com_codename1_impl_linux_LinuxNative_fileLockExclusive___java_lang_Str
     if (fd < 0) {
         return 0;
     }
-    if (flock(fd, LOCK_EX) != 0) {
+    int locked;
+    CN1_YIELD_THREAD;
+    locked = flock(fd, LOCK_EX);
+    CN1_RESUME_THREAD;
+    if (locked != 0) {
         close(fd);
         return 0;
     }
@@ -309,7 +313,7 @@ JAVA_LONG com_codename1_impl_linux_LinuxNative_fileLockExclusive___java_lang_Str
 JAVA_VOID com_codename1_impl_linux_LinuxNative_fileUnlock___long(CODENAME_ONE_THREAD_STATE, JAVA_LONG handle) {
     if (handle > 0) {
         int fd = (int) (handle - 1);
-        flock(fd, LOCK_UN);
+        flock(fd, LOCK_UN); // cn1-blocking: LOCK_UN releases and never waits
         close(fd);
     }
 }

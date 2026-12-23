@@ -80,6 +80,23 @@ class NativeThemesJava001Snippet {
     BrowserComponent browserComponent;
     Resources theme;
     
+    void tabBarAccent() {
+        // tag::native-themes-tab-bar-accent[]
+        Hashtable<String, Object> accent = new Hashtable<>();
+        accent.put("@accent-color", "ff2d95");
+        accent.put("@accent-color-dark", "ff5fb0");
+        // The iOS light mode drop over the selected tab: decimal 0xff2d95
+        accent.put("@tabSelLensTintColorInt", "16723349");
+        UIManager.getInstance().addThemeProps(accent);
+        // Components already on screen keep the styles they resolved, so refresh them
+        Form current = Display.getInstance().getCurrent();
+        if (current != null) {
+            current.refreshTheme();
+            current.revalidate();
+        }
+        // end::native-themes-tab-bar-accent[]
+    }
+
     void snippet() throws Exception {
         // tag::native-themes-java-001[]
         Hashtable override = new Hashtable();

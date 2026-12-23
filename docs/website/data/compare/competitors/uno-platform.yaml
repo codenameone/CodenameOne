@@ -1,0 +1,118 @@
+name: Uno Platform
+slug: uno-platform
+category: mobile
+vendor: Uno Platform
+license: Apache-2.0
+languages:
+- C#
+- XAML
+website: https://platform.uno
+summary: Open-source .NET platform that runs WinUI-API apps on Windows, macOS, Linux, the web, Android, iOS and
+  Apple TV.
+blurb: C# and WinUI XAML on many targets. Codename One is Java, Kotlin or Python, with iOS builds in the cloud and a server
+  in the same language.
+cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://raw.githubusercontent.com/unoplatform/uno/master/README.md
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://raw.githubusercontent.com/unoplatform/uno/master/README.md
+    at: 2026-12-21
+  reach.embedded:
+    v: 'Yes: a Linux framebuffer target runs without a desktop'
+    r: par
+    src: https://platform.uno/docs/articles/features/using-linux-framebuffer.html
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: ASP.NET Core runs C# servers on the same .NET runtime'
+    r: par
+    src: https://learn.microsoft.com/en-us/aspnet/core/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://raw.githubusercontent.com/unoplatform/uno/master/README.md
+    at: 2026-12-21
+  reach.ios:
+    v: 'Yes'
+    r: par
+    src: https://raw.githubusercontent.com/unoplatform/uno/master/README.md
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes'
+    r: par
+    src: https://raw.githubusercontent.com/unoplatform/uno/master/README.md
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes'
+    r: par
+    src: https://raw.githubusercontent.com/unoplatform/uno/master/README.md
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes'
+    r: par
+    src: https://raw.githubusercontent.com/unoplatform/uno/master/README.md
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes'
+    r: par
+    src: https://raw.githubusercontent.com/unoplatform/uno/master/README.md
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes'
+    r: par
+    src: https://raw.githubusercontent.com/unoplatform/uno/master/README.md
+    at: 2026-12-16
+  lang.primary:
+    v: C# and XAML
+    r: par
+    src: https://raw.githubusercontent.com/unoplatform/uno/master/README.md
+    at: 2026-12-16
+edge:
+- claim: One codebase for iOS, Android, desktop and the web, and the server in the same language, instead of one
+    codebase per platform.
+  src: ev:doc-intro
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index
+abstract: |-
+  Uno Platform runs C# and WinUI XAML on Windows, macOS, Linux, the web, Android, iOS and Apple TV. Its reach on phones, desktops and the web matches Codename One's. The differences are the language, the build pipeline and what ships beyond the client.
+
+  Uno gives you the client. Codename One is one Java, Kotlin or Python codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+story:
+  - title: Java and Kotlin, not C# and XAML
+    body: |-
+      Uno is the answer for a team that has WinUI code and wants it everywhere. Codename One is the same answer for a team that writes Java or Kotlin: one codebase, the IDE you already use (IntelliJ IDEA, VS Code, Eclipse or NetBeans), Maven or Gradle, and JUnit tests that run headless with no device. Python apps run on the same targets.
+
+      Codename One also imports existing Android, Swing, JavaFX, Unity and Kotlin Multiplatform projects, so the code a Java team already has is a starting point.
+  - title: A UI the OS cannot restyle, tested on every target
+    body: |-
+      Codename One draws its UI with its own renderer, linked into the app, so an operating system update cannot restyle what you shipped. Screenshot suites run on every target in CI, and a visual change is caught before a release.
+
+      Beyond the targets both share, Codename One covers Apple Watch, Wear OS and Android TV.
+  - title: Building it
+    body: |-
+      Codename One's hosted build compiles and signs the iOS app, so no Mac is needed, and every target builds from a Linux runner. A new project resolves one framework dependency: the runtime, the UI and every port come from one repository.
+  - title: The client is half of a product
+    body: |-
+      Uno is a UI platform, and the server is another project in another framework.
+
+      Codename One ships the server, compiled to a native binary from the Kotlin or Java the apps use, with an ORM, annotated controllers and dependency injection. Because the server's entity classes and the apps' entity classes are one and the same, validation is written a single time and a model change fails the build on every side.
+
+      If your code and your team are WinUI and C#, Uno carries them furthest. If they are Java, Kotlin or Python, pick Codename One: the same reach with watches, TV and embedded Linux in the list, iOS builds without a Mac, and the server in the same build.

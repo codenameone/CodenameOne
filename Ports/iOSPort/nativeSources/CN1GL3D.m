@@ -732,7 +732,9 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_gl3dCreateContext___R_long(
     if ([NSThread isMainThread]) {
         create();
     } else {
+        CN1_YIELD_THREAD;
         dispatch_sync(dispatch_get_main_queue(), create);
+        CN1_RESUME_THREAD;
     }
     if (view == nil) {
         return 0;

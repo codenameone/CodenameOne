@@ -1,0 +1,113 @@
+name: Quarkus
+slug: quarkus
+category: backend
+vendor: Quarkus project (quarkusio)
+license: Apache-2.0
+languages:
+- Java
+website: https://quarkus.io/guides/building-native-image
+summary: Java framework for server applications that builds JVM programs or GraalVM native executables and runs a development
+  mode.
+blurb: Kubernetes-oriented Java framework. In one run Codename One's native binary served 2 to 8 times Quarkus native's rate on every cell, in the same 128 MB container.
+cells:
+  backend.startup:
+    v: 'Native image: 119 ms to first response; JVM: 1,001 ms; Codename One 21 ms in the same run'
+    r: win
+    src: ev:orders-samerun-2026-12
+  backend.rss:
+    v: 'Native image: 70.3 MB idle; JVM: 111.9 MB at a 128 MB cap; Codename One 28.8 MB in the same run'
+    r: win
+    src: ev:orders-samerun-2026-12
+  backend.throughput:
+    v: 'Native image: GET 49,640 req/s, POST 23,358, list of 100 2,411 at 8 connections, where Codename One served 3.4, 3.3 and 3.1 times those in the same run; JVM: 45 GET, out of memory in 12 cells at 128 MB'
+    r: win
+    src: ev:orders-samerun-2026-12
+  backend.image:
+    v: Native image 65.0 MB; JVM app 19.3 MB plus a JDK
+    r: win
+    src: ev:orders-grid-2026-12
+  lang.primary:
+    v: 'Java; Kotlin and Scala supported'
+    r: par
+    src: https://quarkus.io/guides/
+    at: 2026-12-21
+  lang.python:
+    v: 'No: JVM languages only'
+    r: win
+    src: https://quarkus.io/guides/
+    at: 2026-12-21
+  perf.gc:
+    v: 'JVM garbage collector; native images use the Serial GC by default'
+    r: par
+    src: https://quarkus.io/guides/
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'Dev mode live reload with continuous testing and any Java debugger; native image is a separate GraalVM build'
+    r: par
+    src: https://quarkus.io/guides/maven-tooling
+    at: 2026-12-21
+  backend.protocols:
+    v: 'HTTP/1.1, HTTP/2, TLS, WebSocket and gRPC on a Vert.x event loop; virtual threads optional'
+    r: par
+    src: https://quarkus.io/guides/
+    at: 2026-12-21
+  backend.included:
+    v: 'REST, CDI, Hibernate ORM with Panache, Flyway or Liquibase migrations, security and a scheduler'
+    r: par
+    src: https://quarkus.io/guides/
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'No: Quarkus serves the API; the client is a separate codebase'
+    r: win
+    src: https://github.com/quarkusio/quarkus
+    at: 2026-12-21
+strengths: []
+edge:
+- claim: Faster than Quarkus native. In one run in a 128 MB container Codename One was ahead of Quarkus as a GraalVM native image on all nine cells, by 2.1 to 7.8 times. At 8 connections it served 156k GETs, 76k POSTs and 7.3k lists of 100 a second to Quarkus native's 50k, 23k and 2.4k. On the JVM Quarkus sat at 111.9 MB and ran out of memory in 12 cells.
+  src: ev:orders-samerun-2026-12
+- claim: Less than half the memory. In the same run Codename One idled at 28.8 MB to Quarkus native's 70.3 MB, and answered after 21 ms to its 119 ms.
+  src: ev:orders-samerun-2026-12
+- claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
+    writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
+    on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
+  src: ev:orders-grid-2026-12
+- claim: A shallow supply chain. The Codename One orders service has 0 third-party runtime packages; the same service on Quarkus
+    resolved 121.
+  src: ev:orders-grid-2026-12
+- claim: Develop on the JVM, deploy native. While you work, the backend runs on the JVM under any Java debugger; the native
+    binary is a build step for deployment.
+  src: ev:doc-backend
+- claim: APIs developers and coding assistants already know. Java code uses Spring-style controllers, dependency injection,
+    security and tests; Python code is a Flask or FastAPI application. Both compile to the same native executable.
+  src: ev:doc-python-backend
+- claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
+    app that calls it.
+  src: ev:doc-backend
+abstract: |-
+  Quarkus is the Java framework built for containers, with a GraalVM native executable as its headline deployment. In one run in the same 128 MB container on the same two cores, Codename One's native binary was ahead of Quarkus native on every cell, by 2 to 8 times, with 156,483 reads a second at eight connections to its 49,640, from a 12.5 MB binary against a 65 MB image.
+
+  A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Quarkus gives you a container-ready Java server; Codename One gives you one too, and the apps that call it in the same Java.
+story:
+  - title: Three times Quarkus native in the same container
+    body: |-
+      We ran the same orders service on two cores in a 128 MB container, with every server in one interleaved run of six rounds. Codename One was ahead of Quarkus as a GraalVM native image on all nine cells, by **2.1 to 7.8 times**. At eight connections Quarkus native served 49,640 GETs of a 2.4 KB order, 23,358 validated POSTs and 2,411 lists of 100 orders a second. Codename One served **156,483**, 76,028 and 7,284, about three times each. At 64 connections the gap on lists widened to 7.8 times.
+
+      On the JVM, Quarkus sat at 111.9 MB under the 128 MB cap and ran out of memory in 12 cells. The native image is the fair comparison, and it is the one above. The host was busy during the run, so each ratio is taken inside a round and the median is reported.
+    charts: [orders-samerun]
+  - title: A fifth of the image, under half the memory
+    body: |-
+      Codename One's deployable is a **12.5 MB** static binary. In the same run it idled at 28.8 MB and answered its first request 21 ms after launch. Quarkus native is a 65.0 MB image that idled at 70.3 MB and answered after 119 ms. On the JVM Quarkus took 1,001 ms and needs a JDK beside its 19.3 MB application.
+  - title: Java you already write, compiled without reflection
+    body: |-
+      Both frameworks move work to build time. Codename One takes it to the end. The Codename One orders service is 73 lines in 5 files. Its request and response types are four Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. There is no reflection, and a constraint on a type that cannot carry it fails the build.
+
+      A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change. Quarkus has a development mode of its own, and Java developers will be at home in either loop.
+
+      The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know. The Codename One orders service has **no third-party runtime packages**; the same service on Quarkus resolved 121.
+  - title: The same Java runs in the apps
+    body: |-
+      Quarkus covers the server. Whatever calls it from a phone or a browser is a different project, usually written in a different language, keeping its own copy of the model.
+
+      The Java in a Quarkus project is server Java. In a Codename One project it is the full stack: one Java, Kotlin or Python codebase builds the server and the iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps. The apps carry the same entity and ORM classes the server does, so you write the validation rules once, and one build shows a model change as a compile error in all the places where it matters.
+
+      If your services live in a Kubernetes estate built around Quarkus extensions, stay with it. If you want the most requests from a small container, or one Java codebase for the server and every app, Codename One is the stronger fit.

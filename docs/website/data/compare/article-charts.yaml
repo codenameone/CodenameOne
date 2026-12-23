@@ -1,0 +1,39 @@
+# Charts used only by the "How we win, and what it costs" article (content/how-we-win.md),
+# through the vs-chart shortcode. Kept apart from charts.yaml because a chart there is drawn
+# on the page of every competitor it names. Every value is a number stated by evidence `ev`.
+charts:
+  - id: rust-allocation
+    ev: rust-commonworkloads-2026-12
+    title: Allocation against Rust
+    note: "The same workloads in idiomatic safe Rust (a Box or String per allocation) and in Java on Codename One, identical checksums, median of 5 interleaved rounds."
+    unit: ms
+    better: lower
+    decimals: 1
+    groups:
+      - {label: Object allocation}
+      - {label: String building}
+      - {label: Map churn}
+      - {label: Deep recursion}
+    series:
+      - {slug: cn1, values: [15.0, 15.4, 17.1, 91.4]}
+      - {slug: rust, label: Rust, values: [89.0, 34.0, 20.3, 60.3]}
+  - id: rust-cost
+    ev: rust-cost-2026-12
+    title: What the collector costs
+    note: "The whole CommonWorkloads run, median of 5 interleaved rounds: elapsed time, CPU time on every thread, and peak resident memory."
+    groups:
+      - {label: Elapsed, unit: s, better: lower, decimals: 1}
+      - {label: CPU time, unit: s, better: lower, decimals: 1}
+      - {label: Peak memory, unit: MB, better: lower}
+    series:
+      - {slug: cn1, values: [21.58, 13.82, 298.38]}
+      - {slug: rust, label: Rust, values: [24.97, 16.98, 55.36]}
+  - id: supply-chain
+    ev: supply-chain-2026-12
+    title: Third-party packages in a server
+    note: "Third-party packages a hello-world server pulls in, counted by each ecosystem's own resolver."
+    groups:
+      - {label: Third-party packages, unit: packages, better: lower}
+    series:
+      - {slug: cn1, values: [0]}
+      - {slug: actix-web, label: Actix Web (Rust), values: [138]}

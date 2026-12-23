@@ -38,7 +38,6 @@ import org.w3c.dom.NodeList;
 
 import javax.imageio.ImageIO;
 import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 import java.awt.image.BufferedImage;
 import java.io.*;
 import java.lang.reflect.Method;
@@ -1550,6 +1549,10 @@ public class IPhoneBuilder extends Executor {
     /// Whether the Call Directory extension target is generated.
     private boolean callDirectoryExtensionEnabled;
 
+    /// The top-level names of the Safari web extension's resources (folders end in "/"), or null
+    /// when the project has no browser extension.
+    private List<String> safariExtensionResources;
+
     /**
      * Whether the API scan saw {@code com.codename1.wearable}.
      *
@@ -1768,6 +1771,11 @@ public class IPhoneBuilder extends Executor {
      *  the same package) can use the same escaping helper. */
     static String escapeRubyStr(String input) {
         return escapeRuby(input);
+    }
+
+    /** Package-private accessor for {@link #escapeRubyDoubleQuoted(String)}. */
+    static String escapeRubyDoubleQuotedStr(String input) {
+        return escapeRubyDoubleQuoted(input);
     }
 
     static String createLldbSchemeSetupScript() {
@@ -2722,10 +2730,9 @@ public class IPhoneBuilder extends Executor {
         if (googleServicePlistFile.exists()) {
             googleServicePlist = new GoogleServicePlist();
             
-            DocumentBuilderFactory dbFactory = DocumentBuilderFactory.newInstance();
             Document doc;
             try {
-                DocumentBuilder dBuilder = dbFactory.newDocumentBuilder();
+                DocumentBuilder dBuilder = SecureXml.newPlistDocumentBuilder();
                 doc = dBuilder.parse(googleServicePlistFile);
             } catch (Exception ex) {
                 throw new BuildException("Failed to parse google services Plist File", ex);
@@ -2946,6 +2953,13 @@ public class IPhoneBuilder extends Executor {
                         } else {
                             usesCryptoAPI = true;
                         }
+                    }
+                    if (cls.indexOf("com/codename1/io/oidc/") == 0) {
+                        // OidcClient verifies ID-token signatures through the crypto
+                        // natives. An application that names only the OIDC classes used
+                        // to get the CN1Crypto stubs, and every signature check failed
+                        // with code -5 (CN1_CRYPTO_E_UNSUPPORTED).
+                        usesCryptoAPI = true;
                     }
                     // Deliberately not scanned here. This callback cannot say which class made
                     // the reference, and the tree it walks is the application merged with the
@@ -7538,20 +7552,40 @@ public class IPhoneBuilder extends Executor {
             // The app signs, the association file lists it, and every iOS
             // install settles as no_match for ever, because the clip that was
             // supposed to hand the code over does not exist.
+            // The project's browser extension, as a Safari web extension the app embeds. Built
+            // here, after the Xcode project exists, by the JavaScript builder through this
+            // build's own ports; it is a no-op for a project without one.
+            safariExtensionResources = null;
+            File safariExtensionDir = SafariWebExtension.buildExtension(this, sourceZip, request,
+                    new File(tmpFile, "browser-extension"), "iOS");
+            if (safariExtensionDir != null) {
+                try {
+                    safariExtensionResources = SafariWebExtension.writeSources(this, new File(tmpFile, "dist"),
+                            request.getMainClass(), safariExtensionDir, true);
+                } catch (IOException ex) {
+                    throw new BuildException("Safari extension: could not write its sources (" + ex.getMessage()
+                            + ")", ex);
+                }
+            }
             boolean needsXcodeProjectMutation = runPods || walletExtensionEnabled
                     || surfacesExtensionEnabled || matterExtensionEnabled
                     || callDirectoryExtensionEnabled
+                    || safariExtensionResources != null
                     || vpnTunnelBuilder.isEnabled()
                     || documentProviderEnabled
                     || inviteAppClipTargetWanted
-                    // The ARC sources (CN1Vision.m and its siblings) get their
-                    // per-file -fobjc-arc from arcPhaseFixScript, which runs only
-                    // inside this block. An app with Vision and no pods or
-                    // extension got the define switched on and no flag, and
-                    // failed on the file's own "#error ... requires ARC".
-                    || usesCn1Vision || usesCn1Language || usesCn1Inference
-                    || usesWebRtc
-                    || hasAppExtensionArchives(appExtensionArchiveDir);
+                    || hasAppExtensionArchives(appExtensionArchiveDir)
+                    // The two below are fix-ups made by the same Ruby script, so
+                    // they need this block as much as any target does. Left out,
+                    // an app with no pods and no extension (the default shape)
+                    // got neither: CN1Vision.m, CN1Language.m, CN1Inference.m
+                    // and CN1WebRTC.m compiled without -fobjc-arc and failed
+                    // with "requires ARC", and the localized .strings files were
+                    // never added to the project. BuildDaemon has carried both
+                    // conditions, and this copy had drifted from it.
+                    || installLocalizedStringsScript.length() > 0
+                    || needsArcPhaseFix(usesCn1Vision, usesCn1Language,
+                            usesCn1Inference, usesWebRtc);
             if (needsXcodeProjectMutation) {
                 try {
                     List<File> podSpecFileList = new ArrayList<File>();
@@ -7992,6 +8026,20 @@ public class IPhoneBuilder extends Executor {
                                 request, new File(tmpFile, "dist"));
                     }
 
+                    if (safariExtensionResources != null) {
+                        // After the global deployment-target pass, so the extension keeps
+                        // its own iOS 15 floor (Safari web extensions start there) while the
+                        // app keeps whatever it targets.
+                        String safariBundleId = request.getPackageName() + SafariWebExtension.BUNDLE_SUFFIX;
+                        appExtensionsBuilder.append(SafariWebExtension.iosRuby(request.getMainClass(),
+                                safariExtensionResources, safariBundleId,
+                                AppleSdkFloor.raiseTo(SafariWebExtension.IOS_DEPLOYMENT_TARGET, sdkDeploymentFloor),
+                                embeddedExtensionShortVersion(request), embeddedExtensionBundleVersion(request),
+                                embeddedExtensionDeviceFamily(request.getArg("ios.project_type", "ios")),
+                                macNativeBuilder.isEnabled()));
+                        log("Adding Safari web extension target (" + safariBundleId + ")");
+                    }
+
                     if (vpnTunnelBuilder.isEnabled()) {
                         // Same ordering note: after the global
                         // deployment-target pass, so the extension keeps its
@@ -8061,8 +8109,8 @@ public class IPhoneBuilder extends Executor {
                     // manual reference counting") -- so every WebRTC app
                     // failed to compile until it was given -fobjc-arc too.
                     String arcPhaseFixScript =
-                            usesCn1Vision || usesCn1Language || usesCn1Inference
-                                    || usesWebRtc
+                            needsArcPhaseFix(usesCn1Vision, usesCn1Language,
+                                    usesCn1Inference, usesWebRtc)
                             ? "    arc_sources = ['CN1Vision.m', 'CN1Language.m', 'CN1Inference.m', 'CN1WebRTC.m']\n"
                             + "    main_target.source_build_phase.files.each do |bf|\n"
                             + "      ref = bf.file_ref\n"
@@ -13333,6 +13381,17 @@ public class IPhoneBuilder extends Executor {
                 }
             }
         }
+    }
+
+    /// Whether a port native that requires ARC is in the build: the on-device
+    /// AI bridges (`CN1Vision.m`, `CN1Language.m`, `CN1Inference.m`), which are
+    /// written for ARC, and `CN1WebRTC.m`, whose framework headers declare
+    /// `__weak` properties. The port compiles with ARC off, so each needs a
+    /// per-file `-fobjc-arc`, and that flag is set by the project fix-up script
+    /// -- which therefore has to run whenever this answers true.
+    static boolean needsArcPhaseFix(boolean usesVision, boolean usesLanguage,
+            boolean usesInference, boolean usesWebRtc) {
+        return usesVision || usesLanguage || usesInference || usesWebRtc;
     }
 
     private boolean hasAppExtensionArchives(File sourceDirectory) {

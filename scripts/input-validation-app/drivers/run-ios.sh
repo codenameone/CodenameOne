@@ -143,7 +143,12 @@ xcrun simctl install "$SIM_UDID" "$APP_BUNDLE"
 # we'll wait on the file after the XCUITest run.
 iv_log "Starting log stream -> $LOG_FILE"
 : > "$LOG_FILE"
-xcrun simctl spawn "$SIM_UDID" log stream \
+# simctl itself, not xcrun: this pid is killed later, and on the runner xcrun has
+# been seen to spawn simctl as a CHILD (scripts/ci/boot-ios-simulator.sh), which
+# then outlives the kill and keeps writing to the log.
+SIMCTL="$(xcrun -f simctl 2>/dev/null || true)"
+if [ -z "$SIMCTL" ] || [ ! -x "$SIMCTL" ]; then iv_log "xcrun could not resolve simctl" >&2; exit 3; fi
+"$SIMCTL" spawn "$SIM_UDID" log stream \
     --style compact --level debug \
     --predicate '(processImagePath CONTAINS[c] "'"$BUNDLE_ID"'") OR (eventMessage CONTAINS "CN1IV:")' \
     > "$LOG_FILE" 2>&1 &

@@ -221,7 +221,7 @@ static pthread_mutex_t cn1WidgetEventLock = PTHREAD_MUTEX_INITIALIZER;
 static void cn1WidgetPushEvent(gint64 id, const char* kind, int x, int y) {
     char* msg = g_strdup_printf("%" G_GINT64_FORMAT ";%s;%d;%d", id, kind, x, y);
     int next;
-    pthread_mutex_lock(&cn1WidgetEventLock);
+    pthread_mutex_lock(&cn1WidgetEventLock); // cn1-blocking: cn1WidgetEventLock guards the widget event queue; holders never wait
     next = (cn1WidgetEvTail + 1) % CN1_WIDGET_EVENT_QUEUE;
     if (next != cn1WidgetEvHead) {
         cn1WidgetEvents[cn1WidgetEvTail] = msg;
@@ -235,7 +235,7 @@ static void cn1WidgetPushEvent(gint64 id, const char* kind, int x, int y) {
 /* Next queued widget event, or NULL. The caller owns the string (g_free). */
 char* cn1LinuxWidgetPollEvent(void) {
     char* msg = 0;
-    pthread_mutex_lock(&cn1WidgetEventLock);
+    pthread_mutex_lock(&cn1WidgetEventLock); // cn1-blocking: cn1WidgetEventLock guards the widget event queue; holders never wait
     if (cn1WidgetEvHead != cn1WidgetEvTail) {
         msg = cn1WidgetEvents[cn1WidgetEvHead];
         cn1WidgetEvHead = (cn1WidgetEvHead + 1) % CN1_WIDGET_EVENT_QUEUE;
@@ -302,7 +302,7 @@ static gboolean cn1WidgetOnButton(GtkWidget* widget, GdkEventButton* e, gpointer
     }
     x = (int) e->x;
     y = (int) e->y;
-    pthread_mutex_lock(&cn1WidgetLock);
+    pthread_mutex_lock(&cn1WidgetLock); // cn1-blocking: cn1WidgetLock guards the widget table; holders never wait
     id = s->id;
     for (i = 0; i < s->hitRectCount; i++) {
         int rx = s->hitRects[i * 4];
@@ -353,7 +353,7 @@ static gboolean cn1WidgetOnMotion(GtkWidget* widget, GdkEventMotion* e, gpointer
     if (dx == 0 && dy == 0) {
         return TRUE;
     }
-    pthread_mutex_lock(&cn1WidgetLock);
+    pthread_mutex_lock(&cn1WidgetLock); // cn1-blocking: cn1WidgetLock guards the widget table; holders never wait
     id = s->id;
     nx = s->x;
     ny = s->y;
@@ -371,7 +371,7 @@ static gboolean cn1WidgetOnMotion(GtkWidget* widget, GdkEventMotion* e, gpointer
         ny = 0;
     }
     cn1WidgetLayerPosition(s->window, nx, ny);
-    pthread_mutex_lock(&cn1WidgetLock);
+    pthread_mutex_lock(&cn1WidgetLock); // cn1-blocking: cn1WidgetLock guards the widget table; holders never wait
     s->x = nx;
     s->y = ny;
     pthread_mutex_unlock(&cn1WidgetLock);
@@ -393,7 +393,7 @@ static gboolean cn1WidgetOnRelease(GtkWidget* widget, GdkEventButton* e, gpointe
         return FALSE;
     }
     s->dragging = 0;
-    pthread_mutex_lock(&cn1WidgetLock);
+    pthread_mutex_lock(&cn1WidgetLock); // cn1-blocking: cn1WidgetLock guards the widget table; holders never wait
     id = s->id;
     x = s->x;
     y = s->y;
@@ -414,7 +414,7 @@ static gboolean cn1WidgetOnConfigure(GtkWidget* widget, GdkEventConfigure* e, gp
          * cached by cn1WidgetLayerPosition are the authoritative geometry. */
         return FALSE;
     }
-    pthread_mutex_lock(&cn1WidgetLock);
+    pthread_mutex_lock(&cn1WidgetLock); // cn1-blocking: cn1WidgetLock guards the widget table; holders never wait
     if (s->x != e->x || s->y != e->y) {
         s->x = e->x;
         s->y = e->y;
@@ -454,7 +454,7 @@ static gboolean cn1WidgetCreateOnMain(gpointer data) {
     GdkScreen* screen;
     GdkVisual* rgba;
     int defX, defY, index;
-    pthread_mutex_lock(&cn1WidgetLock);
+    pthread_mutex_lock(&cn1WidgetLock); // cn1-blocking: cn1WidgetLock guards the widget table; holders never wait
     s = cn1WidgetById(op->id);
     pthread_mutex_unlock(&cn1WidgetLock);
     if (!s) {
@@ -514,7 +514,7 @@ static gboolean cn1WidgetCreateOnMain(gpointer data) {
         /* Silent no-op on Wayland without layer-shell (see the file header). */
         gtk_window_move(GTK_WINDOW(win), defX, defY);
     }
-    pthread_mutex_lock(&cn1WidgetLock);
+    pthread_mutex_lock(&cn1WidgetLock); // cn1-blocking: cn1WidgetLock guards the widget table; holders never wait
     s->window = win;
     s->x = defX;
     s->y = defY;
@@ -533,7 +533,7 @@ JAVA_LONG com_codename1_impl_linux_LinuxNative_widgetCreate___int_int_R_long(COD
         /* Headless / no GTK loop: no surface to materialize on. */
         return 0;
     }
-    pthread_mutex_lock(&cn1WidgetLock);
+    pthread_mutex_lock(&cn1WidgetLock); // cn1-blocking: cn1WidgetLock guards the widget table; holders never wait
     for (i = 0; i < CN1_WIDGET_SLOTS; i++) {
         if (cn1Widgets[i].id == 0) {
             s = &cn1Widgets[i];
@@ -587,7 +587,7 @@ static gboolean cn1WidgetPixelsOnMain(gpointer data) {
     cairo_surface_t* surface;
     unsigned char* dst;
     int stride, row;
-    pthread_mutex_lock(&cn1WidgetLock);
+    pthread_mutex_lock(&cn1WidgetLock); // cn1-blocking: cn1WidgetLock guards the widget table; holders never wait
     s = cn1WidgetById(op->id);
     pthread_mutex_unlock(&cn1WidgetLock);
     if (!s || !s->window) {
@@ -654,7 +654,7 @@ static gboolean cn1WidgetMoveOnMain(gpointer data) {
     CN1WidgetMoveOp* op = (CN1WidgetMoveOp*) data;
     CN1WidgetSlot* s;
     int x = op->x;
-    pthread_mutex_lock(&cn1WidgetLock);
+    pthread_mutex_lock(&cn1WidgetLock); // cn1-blocking: cn1WidgetLock guards the widget table; holders never wait
     s = cn1WidgetById(op->id);
     pthread_mutex_unlock(&cn1WidgetLock);
     if (s && s->window) {
@@ -678,7 +678,7 @@ static gboolean cn1WidgetMoveOnMain(gpointer data) {
             /* Silent no-op under Wayland (see the file header). */
             gtk_window_move(GTK_WINDOW(s->window), x, op->y);
         }
-        pthread_mutex_lock(&cn1WidgetLock);
+        pthread_mutex_lock(&cn1WidgetLock); // cn1-blocking: cn1WidgetLock guards the widget table; holders never wait
         s->x = x;
         s->y = op->y;
         pthread_mutex_unlock(&cn1WidgetLock);
@@ -702,7 +702,7 @@ JAVA_VOID com_codename1_impl_linux_LinuxNative_widgetSetPosition___long_int_int(
 JAVA_INT com_codename1_impl_linux_LinuxNative_widgetGetX___long_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG peer) {
     CN1WidgetSlot* s;
     int x = 0;
-    pthread_mutex_lock(&cn1WidgetLock);
+    pthread_mutex_lock(&cn1WidgetLock); // cn1-blocking: cn1WidgetLock guards the widget table; holders never wait
     s = cn1WidgetById((gint64) peer);
     if (s) {
         x = s->x;
@@ -714,7 +714,7 @@ JAVA_INT com_codename1_impl_linux_LinuxNative_widgetGetX___long_R_int(CODENAME_O
 JAVA_INT com_codename1_impl_linux_LinuxNative_widgetGetY___long_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG peer) {
     CN1WidgetSlot* s;
     int y = 0;
-    pthread_mutex_lock(&cn1WidgetLock);
+    pthread_mutex_lock(&cn1WidgetLock); // cn1-blocking: cn1WidgetLock guards the widget table; holders never wait
     s = cn1WidgetById((gint64) peer);
     if (s) {
         y = s->y;
@@ -743,7 +743,7 @@ JAVA_VOID com_codename1_impl_linux_LinuxNative_widgetSetHitRects___long_int_1ARR
             }
         }
     }
-    pthread_mutex_lock(&cn1WidgetLock);
+    pthread_mutex_lock(&cn1WidgetLock); // cn1-blocking: cn1WidgetLock guards the widget table; holders never wait
     s = cn1WidgetById((gint64) peer);
     if (s) {
         free(s->hitRects);
@@ -760,7 +760,7 @@ JAVA_VOID com_codename1_impl_linux_LinuxNative_widgetSetHitRects___long_int_1ARR
 static gboolean cn1WidgetDestroyOnMain(gpointer data) {
     CN1WidgetIdOp* op = (CN1WidgetIdOp*) data;
     CN1WidgetSlot* s;
-    pthread_mutex_lock(&cn1WidgetLock);
+    pthread_mutex_lock(&cn1WidgetLock); // cn1-blocking: cn1WidgetLock guards the widget table; holders never wait
     s = cn1WidgetById(op->id);
     pthread_mutex_unlock(&cn1WidgetLock);
     if (s) {
@@ -774,7 +774,7 @@ static gboolean cn1WidgetDestroyOnMain(gpointer data) {
             cairo_surface_destroy(s->surface);
             s->surface = 0;
         }
-        pthread_mutex_lock(&cn1WidgetLock);
+        pthread_mutex_lock(&cn1WidgetLock); // cn1-blocking: cn1WidgetLock guards the widget table; holders never wait
         free(s->hitRects);
         s->hitRects = 0;
         s->hitRectCount = 0;

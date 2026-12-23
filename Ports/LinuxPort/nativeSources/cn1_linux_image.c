@@ -388,7 +388,7 @@ JAVA_VOID com_codename1_impl_linux_LinuxNative_releaseImage___long(CODENAME_ONE_
     if (!img) {
         return;
     }
-    pthread_mutex_lock(&cn1ReleasedLock);
+    pthread_mutex_lock(&cn1ReleasedLock); // cn1-blocking: cn1ReleasedLock guards the released image list; holders never wait
     if (cn1ReleasedCount == cn1ReleasedCapacity) {
         int capacity = cn1ReleasedCapacity == 0 ? 64 : cn1ReleasedCapacity * 2;
         CN1Image** grown = (CN1Image**) realloc(cn1Released, sizeof(CN1Image*) * (size_t) capacity);
@@ -407,7 +407,7 @@ JAVA_VOID com_codename1_impl_linux_LinuxNative_releaseImage___long(CODENAME_ONE_
 
 JAVA_LONG com_codename1_impl_linux_LinuxNative_nextReleasedImage___R_long(CODENAME_ONE_THREAD_STATE) {
     CN1Image* img = 0;
-    pthread_mutex_lock(&cn1ReleasedLock);
+    pthread_mutex_lock(&cn1ReleasedLock); // cn1-blocking: cn1ReleasedLock guards the released image list; holders never wait
     if (cn1ReleasedCount > 0) {
         img = cn1Released[--cn1ReleasedCount];
     }

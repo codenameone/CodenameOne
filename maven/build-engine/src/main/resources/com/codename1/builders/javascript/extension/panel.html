@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026, Codename One and/or its affiliates. Licensed under GPLv2 with the Classpath exception. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Guide</title>
+<link rel="stylesheet" href="ui.css">
+</head>
+<body>
+<div class="panel" id="panel">
+  <header>
+    <div class="title" id="guide-title"></div>
+    <div class="small muted" id="step-count"></div>
+    <div class="progress"><div id="progress-bar" style="width:0"></div></div>
+  </header>
+  <main id="body" aria-live="polite"></main>
+  <footer>
+    <button id="cancel" type="button">Cancel</button>
+    <span class="grow"></span>
+    <button id="back" type="button">Back</button>
+    <button id="next" class="primary" type="button">Next</button>
+  </footer>
+</div>
+<script src="panel.js"></script>
+</body>
+</html>

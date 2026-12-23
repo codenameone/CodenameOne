@@ -45,6 +45,8 @@ public class Thread implements java.lang.Runnable{
      * thread, which is what stops the per-thread entries leaking.
      */
     ThreadLocal.Entry[] threadLocalValues;
+    /// Lookups that found their entry since the last stale-entry sweep (ThreadLocal).
+    int threadLocalHits;
 
     /**
      * The maximum priority that a thread can have.

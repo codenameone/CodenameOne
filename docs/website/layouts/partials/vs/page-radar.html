@@ -1,0 +1,34 @@
+{{- /* Every measurement on this page at a glance: one axis per chart panel where both Codename One
+       and this competitor have a number. On each axis the better of the two sits on the outer ring
+       and the other at its ratio to it (higher-is-better: theirs / best; lower: best / theirs), so
+       a shape that reaches the edge everywhere never loses. A value carrying a note (a number the
+       chart explains as distorted) is left off. Context: dict "charts" "slug" "name". */ -}}
+{{- $slug := .slug }}{{ $axes := slice }}
+{{- range .charts }}{{ $ch := . }}
+  {{- $mine := dict }}{{ $theirs := dict }}{{ $gotMine := false }}{{ $gotTheirs := false }}
+  {{- range .series }}{{ if and (eq .slug "cn1") (not $gotMine) }}{{ $mine = . }}{{ $gotMine = true }}{{ else if and (eq .slug $slug) (not $gotTheirs) }}{{ $theirs = . }}{{ $gotTheirs = true }}{{ end }}{{ end }}
+  {{- if and $gotMine $gotTheirs (not $theirs.note) (not $mine.note) }}
+    {{- range $gi, $g := $ch.groups }}
+      {{- $a := index $mine.values $gi }}{{ $b := index $theirs.values $gi }}
+      {{- $na := index ($mine.notes | default slice) $gi }}{{ $nb := index ($theirs.notes | default slice) $gi }}
+      {{- if and (ne $a nil) (ne $b nil) (not $na) (not $nb) }}{{ $a = float $a }}{{ $b = float $b }}
+        {{- if and (gt $a 0.0) (gt $b 0.0) }}
+          {{- $better := $g.better | default $ch.better }}{{ $unit := $g.unit | default $ch.unit }}{{ $dec := $g.decimals | default $ch.decimals | default 0 }}
+          {{- $sa := 1.0 }}{{ $sb := 1.0 }}
+          {{- if eq $better "lower" }}{{ if lt $a $b }}{{ $sb = div $a $b }}{{ else }}{{ $sa = div $b $a }}{{ end }}{{ else }}{{ if gt $a $b }}{{ $sb = div $b $a }}{{ else }}{{ $sa = div $a $b }}{{ end }}{{ end }}
+          {{- $axes = $axes | append (dict "label" $g.label "title" ($ch.short | default $ch.title) "a" $sa "b" $sb "tip" (printf "%s, %s: Codename One %s, %s %s %s (%s is better)" $ch.title $g.label (lang.FormatNumber $dec $a) $.name (lang.FormatNumber $dec $b) $unit (cond (eq $better "lower") "lower" "higher"))) }}
+        {{- end }}
+      {{- end }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+{{- if gt (len $axes) 10 }}{{ $axes = first 10 $axes }}{{ end }}
+{{- $k := len $axes }}
+{{- if ge $k 3 }}
+{{- $labels := slice }}{{ range $axes }}{{ $labels = $labels | append .label }}{{ end }}
+<figure class="cn1-vs-radar">
+  <figcaption><strong>Every measurement at a glance</strong> <span>One corner per measured comparison on this page. On each, the better result reaches the outer ring and the other is drawn at its fraction of it, so the larger shape won more often and by more. Hover a corner for the numbers.</span></figcaption>
+  <ul class="cn1-vs-legend" aria-hidden="true"><li><i class="cn1-vs-bar--cn1"></i>Codename One</li><li><i class="cn1-vs-bar--them"></i>{{ .name }}</li></ul>
+  {{ partial "vs/radar-svg.html" (dict "axes" $axes "aria" (printf "Codename One and %s on %d measurements; the table of each chart below gives the numbers" .name $k)) }}
+</figure>
+{{- end }}

@@ -1,0 +1,116 @@
+name: Node.js and Express
+slug: nodejs-express
+category: backend
+vendor: Node.js project; Express by the expressjs organization
+license: MIT
+languages:
+- JavaScript
+website: https://expressjs.com
+summary: JavaScript runtime whose built-in http module serves HTTP requests; Express is a web framework for Node.js.
+blurb: Minimal Node.js server. Codename One is a native binary that starts in 21 ms, idles at 28.8 MB and served 3.8 times Express's lists on one connection, inside 128 MB.
+cells:
+  lang.primary:
+    v: JavaScript
+    r: par
+    src: https://github.com/expressjs/express
+    at: 2026-12-16
+  lang.python:
+    v: 'No: Node.js runs JavaScript; the http module documentation describes no Python API'
+    r: win
+    src: https://nodejs.org/api/http.html
+    at: 2026-12-16
+  backend.startup:
+    v: '381 ms to first response; Codename One 21 ms in the same run'
+    r: win
+    src: ev:orders-samerun-2026-12
+  backend.rss:
+    v: '106 MB idle at a 128 MB cap; Codename One 28.8 MB in the same run'
+    r: win
+    src: ev:orders-samerun-2026-12
+  backend.throughput:
+    v: 'List of 100 at 1 connection 613 req/s, where Codename One served 3.8 times that in the same run (median of per-round ratios)'
+    r: win
+    src: ev:orders-samerun-2026-12
+  backend.image:
+    v: 10.4 MB app with node_modules, plus Node
+    r: win
+    src: ev:orders-grid-2026-12
+  perf.gc:
+    v: 'V8 generational garbage collector'
+    r: par
+    src: https://v8.dev/blog/trash-talk
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'node --watch restarts on change; debug with the Node inspector and Chrome DevTools'
+    r: par
+    src: https://nodejs.org/api/cli.html#--watch
+    at: 2026-12-21
+  backend.protocols:
+    v: 'HTTP/1.1 and TLS through the http and https modules'
+    r: win
+    src: https://expressjs.com/
+    at: 2026-12-21
+  backend.included:
+    v: 'Routing and middleware only; ORM, sessions and validation come from npm packages'
+    r: win
+    src: https://expressjs.com/
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'Partial: TypeScript types and validation code can be shared with a web or React Native client'
+    r: par
+    src: https://github.com/expressjs/express
+    at: 2026-12-21
+strengths: []
+edge:
+- claim: Works in 128 MB. In one run Express idled at 106 MB in a 128 MB container to Codename One's 28.8 MB. On one connection it served 613 lists of 100 a second and Codename One served 3.8 times that by the median of per-round ratios.
+  src: ev:orders-samerun-2026-12
+- claim: Starts in 21 ms where Express took 381 ms in the same run, and needs no Node runtime beside its binary.
+  src: ev:orders-samerun-2026-12
+- claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
+    writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
+    on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
+  src: ev:orders-grid-2026-12
+- claim: A shallow supply chain. The Codename One orders service has 0 third-party runtime packages; the same service on Node.js
+    and Express resolved 72.
+  src: ev:orders-grid-2026-12
+- claim: Develop on the JVM, deploy native. While you work, the backend runs on the JVM under any Java debugger; the native
+    binary is a build step for deployment.
+  src: ev:doc-backend
+- claim: APIs developers and coding assistants already know. Java code uses Spring-style controllers, dependency injection,
+    security and tests; Python code is a Flask or FastAPI application. Both compile to the same native executable.
+  src: ev:doc-python-backend
+- claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
+    app that calls it.
+  src: ev:doc-backend
+abstract: |-
+  Express on Node.js is the minimal JavaScript server most web developers have written at least once. Codename One compiles a Java server to a 12.5 MB native binary. In one run in a 128 MB container on two cores, Codename One started in 21 ms to Express's 381 ms, idled at 28.8 MB to its 106 MB, and served 3.8 times its lists on a single connection.
+
+  A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Express gives you a server; Codename One gives you one too, and then the rest of the product.
+story:
+  - title: Two cores, 128 MB and a Node server
+    body: |-
+      We ran the same orders service on two cores in a 128 MB container, the size a small cloud instance or a scale-to-zero function gives you, with both servers in one interleaved run of six rounds. Express on Node idled at 106 MB under that cap, 22 MB below it. Codename One idled at **28.8 MB**.
+
+      On a single connection Express served 613 lists of 100 orders a second and 2,009 reads of a 2.4 KB order. Codename One served 3,375 and 17,618, which is **3.8 times the lists** and 5.6 times the reads by the median of the per-round ratios. Codename One was ahead on all nine cells.
+
+      The list on one connection is the cell we quote. The run was on a busy host, so each ratio is taken inside a round.
+    charts: [orders-samerun]
+  - title: Start time and what you ship
+    body: |-
+      In the same run Codename One answered its first request **21 ms** after launch; Express took 381 ms. Codename One's deployable is a 12.5 MB static binary with the runtime inside it. The Express service is a 10.4 MB application directory with node_modules, plus Node itself.
+
+      A separate benchmark, an embedded JSON service on two cores, shows Node with room to breathe, using its built-in http module without Express. Node started in 147 ms, idled at 48 MB and peaked at 63,500 requests a second. Codename One started in 40 ms, idled at 9.2 MB and peaked at 379,900.
+  - title: The code you write
+    body: |-
+      In Codename One the orders service takes 73 lines in 5 files. It declares four Java records for requests and responses, whose JSON codecs, like the `@Valid`, `@Min` and `@NotEmpty` checks on them, become plain code that the framework generates during the build. No reflection runs, and the build rejects any constraint attached to a type unable to carry it.
+
+      The Codename One service has **no third-party runtime packages**. The same service on Express resolved 72.
+
+      A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change. Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
+  - title: The server is one part of the stack
+    body: |-
+      Express is a server framework. The apps that call it are separate projects. A JavaScript front end can share code with it, and native Swift and Kotlin apps keep their own copy of the model.
+
+      Node.js and Express serve the requests. Codename One, as a full stack, also builds what sends them: iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps from one Java, Kotlin or Python codebase, the server included and written in the same language. Server-side entity and ORM classes are the same classes on the client side, validation rules are written once, and one build makes a model change a compile error everywhere it matters.
+
+      If your team writes JavaScript and your hosts give Node more room than this one did, Express is a simple and well understood way to serve HTTP. If you want a server that fits a small container and apps built from the same codebase, choose Codename One.

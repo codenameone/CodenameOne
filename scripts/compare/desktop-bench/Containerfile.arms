@@ -1,0 +1,96 @@
+# Extra arms of the desktop benchmark (Swing, JavaFX, Qt 6, Fyne, Avalonia, Flutter).
+# Layered on the image built from Containerfile (BASE), which already holds the
+# Codename One, Electron and Tauri apps, Xvfb and the GTK runtime. Each arm builds
+# in its own stage so a slow or failing one does not hold up the others.
+ARG BASE=localhost/cn1-desktop-bench
+
+FROM debian:bookworm AS jdk
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl binutils unzip xz-utils && rm -rf /var/lib/apt/lists/*
+RUN mkdir /opt/jdk && curl -fsSL https://api.adoptium.net/v3/binary/latest/21/ga/linux/aarch64/jdk/hotspot/normal/eclipse | tar xz -C /opt/jdk --strip-components=1
+RUN mkdir /fx && cd /fx && for m in base graphics controls; do \
+      curl -fsSLO https://repo1.maven.org/maven2/org/openjfx/javafx-$m/22.0.2/javafx-$m-22.0.2-linux-aarch64.jar; done
+ENV PATH=/opt/jdk/bin:$PATH
+
+# Swing: jlink'd runtime with java.desktop only, wrapped by jpackage as an app image.
+FROM jdk AS swing
+COPY swing /src
+COPY shared/records.json /src/
+RUN cd /src && mkdir cls && javac -d cls BenchApp.java && cp records.json cls/ && mkdir in && jar cf in/bench.jar -C cls . \
+ && jlink --add-modules java.desktop --strip-debug --no-header-files --no-man-pages --compress=2 --output /rt \
+ && jpackage --type app-image --name benchswing --input in --main-jar bench.jar --main-class BenchApp --runtime-image /rt --dest /out
+
+# JavaFX: OpenJFX 17 from Maven Central, linked into the runtime; natives are copied beside it.
+FROM jdk AS javafx
+COPY javafx /src
+COPY shared/records.json /src/
+RUN cd /src && mkdir cls && javac --module-path /fx --add-modules javafx.controls -d cls BenchFx.java && cp records.json cls/ \
+ && mkdir in && jar cf in/bench.jar -C cls . \
+ && jlink --module-path /opt/jdk/jmods:/fx --add-modules java.desktop,javafx.controls --strip-debug --no-header-files --no-man-pages --compress=2 --output /rt \
+ && for j in /fx/*.jar; do unzip -oj -q $j '*.so' -d /rt/lib; done \
+ && jpackage --type app-image --name benchfx --input in --main-jar bench.jar --main-class BenchFx --runtime-image /rt \
+      --java-options "--add-modules=javafx.controls" --dest /out
+
+# Qt 6 Widgets, release build; the Qt libraries it needs are copied beside it like windeployqt would.
+FROM debian:bookworm AS qt
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake qt6-base-dev && rm -rf /var/lib/apt/lists/*
+COPY qt /src
+COPY shared/records.json /src/
+RUN cmake -S /src -B /b -DCMAKE_BUILD_TYPE=Release >/dev/null && cmake --build /b -j8 2>&1 | tail -2 \
+ && mkdir -p /out/lib /out/platforms && cp /b/bench-qt /out/ && strip /out/bench-qt && P=$(ls /usr/lib/*/qt6/plugins/platforms/libqxcb.so) \
+ && cp $P /out/platforms/ && for f in /out/bench-qt $P; do ldd $f; done | awk '/=> \//{print $3}' | sort -u \
+    | grep -E '/(libQt6|libicu|libdouble-conversion|libpcre2-16|libmd4c|libb2)' | xargs -I{} cp -L {} /out/lib/ \
+ && ls -la /out/bench-qt | awk '{print $5}' > /out/exe_bytes.txt
+
+# Fyne (Go), release flags.
+FROM debian:bookworm AS fyne
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential ca-certificates curl pkg-config libgl1-mesa-dev xorg-dev && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL https://go.dev/dl/go1.23.4.linux-arm64.tar.gz | tar xz -C /usr/local
+ENV PATH=/usr/local/go/bin:$PATH
+COPY fyne /src
+COPY shared/records.json /src/
+RUN cd /src && go mod tidy && go build -trimpath -ldflags "-s -w" -o /out/bench-fyne . && go clean -cache -modcache
+
+# Avalonia on .NET 8: native AOT if it publishes, otherwise a self-contained publish (recorded in mode.txt).
+FROM debian:bookworm AS avalonia
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl clang zlib1g-dev libicu72 libssl3 && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 8.0 --install-dir /usr/share/dotnet
+ENV PATH=/usr/share/dotnet:$PATH DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+COPY avalonia /src
+COPY shared/records.json /src/
+RUN cd /src && (dotnet publish -c Release -r linux-arm64 -p:PublishAot=true -o /out 2>&1 | tail -3 && test -x /out/bench-avalonia && echo aot > /out/mode.txt) \
+    || (rm -rf /out obj bin && dotnet publish -c Release -r linux-arm64 --self-contained -p:PublishTrimmed=false -o /out 2>&1 | tail -3 && echo self-contained > /out/mode.txt)
+RUN rm -f /out/*.pdb /out/*.dbg
+
+# Flutter desktop (Linux), release bundle.
+FROM debian:bookworm AS flutter
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git unzip xz-utils clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev && rm -rf /var/lib/apt/lists/*
+RUN git clone --depth 1 -b stable https://github.com/flutter/flutter.git /opt/flutter
+ENV PATH=/opt/flutter/bin:$PATH
+RUN flutter config --no-analytics >/dev/null 2>&1; flutter precache --linux 2>&1 | tail -2
+COPY flutter /src
+RUN mkdir -p /src/assets && cp /dev/null /src/assets/.keep
+COPY shared/records.json /src/assets/records.json
+RUN cd /src && flutter create --platforms=linux --project-name bench_app . 2>&1 | tail -1 && flutter build linux --release 2>&1 | tail -3 \
+ && mkdir -p /out && cp -r build/linux/*/release/bundle /out/flutter
+
+# Runtime: Xvfb, the GTK/WebKit libraries the older arms need, Qt and X libraries, and the three existing apps.
+FROM debian:bookworm AS runtime
+ARG BASE
+RUN apt-get update && apt-get install -y --no-install-recommends procps python3 xvfb xauth fonts-dejavu-core \
+      libgtk-3-0 libwebkit2gtk-4.1-0 libnss3 libatk-bridge2.0-0 libgbm1 libasound2 libxss1 libxtst6 libcups2 libxkbcommon0 libdrm2 \
+      libegl-mesa0 libgl1-mesa-dri libepoxy0 libsoup-3.0-0 \
+      libqt6widgets6 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxkbcommon-x11-0 libxcb-xkb1 libxcb-render-util0 \
+      libxcb-image0 libxcb-xinerama0 libgl1 libxrandr2 libxcursor1 libxinerama1 libxi6 libxxf86vm1 libfontconfig1 libice6 libsm6 \
+      libxrender1 libxext6 libicu72 libssl3 \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=${BASE} /w/cn1build/BenchApp /w/cn1build/BenchApp
+COPY --from=${BASE} /w/electron-out /w/electron-out
+COPY --from=${BASE} /w/tauri/src-tauri/target/release/bench-app /w/tauri/src-tauri/target/release/bench-app
+# The final image; bench can also mount the stage outputs read-only when the disk is short.
+FROM runtime AS final
+COPY --from=swing /out/benchswing /w/swing/benchswing
+COPY --from=javafx /out/benchfx /w/javafx/benchfx
+COPY --from=qt /out /w/qt
+COPY --from=fyne /out /w/fyne
+COPY --from=avalonia /out /w/avalonia
+COPY --from=flutter /out/flutter /w/flutter

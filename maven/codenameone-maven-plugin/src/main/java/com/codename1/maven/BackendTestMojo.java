@@ -177,6 +177,13 @@ public class BackendTestMojo extends AbstractMojo {
                 for (Object root : project.getTestCompileSourceRoots()) {
                     roots.add(String.valueOf(root));
                 }
+                // kotlin-maven-plugin's own sourceDirs are not test compile roots of
+                // the project, so the conventional Kotlin directory is added here, as
+                // the Gradle task adds it: its classes are staged for the run.
+                File kotlin = new File(project.getBasedir(), "src/test/kotlin");
+                if (kotlin.isDirectory() && !roots.contains(kotlin.getAbsolutePath())) {
+                    roots.add(kotlin.getAbsolutePath());
+                }
                 return roots;
             }
 

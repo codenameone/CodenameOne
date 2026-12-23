@@ -18,6 +18,7 @@ from syndicate_browser_posts import (
     AdapterError,
     HashnodeAdapter,
     _completed_hashnode_result,
+    _pending_draft_url,
     _retryable_failed_draft,
 )
 
@@ -106,6 +107,25 @@ class HashnodeCompletionTest(unittest.TestCase):
         )
         self.assertTrue(_retryable_failed_draft(failed, "example", "hashnode"))
         self.assertFalse(_retryable_failed_draft(complete, "example", "hashnode"))
+
+    def test_failed_hashnode_draft_is_reused_not_counted_as_done(self) -> None:
+        draft = "https://hashnode.com/draft/6b287a32fa31f82b58637fd9"
+        state = State(raw={"posts": {"example": {"hashnode": {
+            "published": False, "draft_url": draft}}}})
+        self.assertEqual(_pending_draft_url(state, "example", "hashnode"), draft)
+        self.assertFalse(state.is_syndicated("example", "hashnode"))
+        done = State(raw={"posts": {"example": {"hashnode": {
+            "url": "https://debugagent.com/example", "published": True,
+            "draft_url": draft}}}})
+        self.assertIsNone(_pending_draft_url(done, "example", "hashnode"))
+        odd = State(raw={"posts": {"example": {"hashnode": {
+            "published": False, "draft_url": "https://evil.example/draft/1"}}}})
+        self.assertIsNone(_pending_draft_url(odd, "example", "hashnode"))
+
+    def test_tag_suggestion_is_matched_by_content_not_classes(self) -> None:
+        source = inspect.getsource(HashnodeAdapter._click_exact_tag_suggestion)
+        self.assertNotIn("button.flex.w-full.items-start", source)
+        self.assertIn(":scope > span", source)
 
     def test_hashnode_publish_sheet_selectors_match_current_controls(self) -> None:
         self.assertIn("button#republish-canonical", HashnodeAdapter.CANONICAL_TOGGLE_SELECTOR)

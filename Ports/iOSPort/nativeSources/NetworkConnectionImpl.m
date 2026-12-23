@@ -94,9 +94,11 @@ int connections = 0;
 #endif
     [[urlSession dataTaskWithRequest:request] resume];
 #else
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
          connection = [[NSURLConnection alloc] initWithRequest:request delegate:self startImmediately:YES];
     });
+    CN1_RESUME_THREAD;
 #endif
 }
 
@@ -149,11 +151,15 @@ int connections = 0;
         NSInputStream * input = [NSInputStream inputStreamWithFileAtPath:fixFilePath(file)];
         [request setHTTPBodyStream: input];
      } else {
-         NSData* d = [[NSFileManager defaultManager] contentsAtPath:fixFilePath(file)];
+         NSString* path = fixFilePath(file);
+         NSData* d = nil;
+         CN1_PARKED(d = [[NSFileManager defaultManager] contentsAtPath:path]);
          [request setHTTPBody: d];
      }
 #else
-    NSData* d = [[NSFileManager defaultManager] contentsAtPath:fixFilePath(file)];
+    NSString* path = fixFilePath(file);
+    NSData* d = nil;
+    CN1_PARKED(d = [[NSFileManager defaultManager] contentsAtPath:path]);
     [request setHTTPBody: d];
 #endif
 }

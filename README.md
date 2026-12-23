@@ -10,7 +10,7 @@
 
 ## 100% native. Fast. Full-stack Java.
 
-[Codename One](https://www.codenameone.com/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=overview) takes Java from your UI to your server, compiled to native code. Share models and typed APIs across the full stack, control the UI you ship, and deploy your server without a JVM. Target iOS, Android, desktop, watch and TV, with a JavaScript port for the web. Import supported Flutter, Swing/JavaFX, Kotlin Multiplatform/Compose and Android code. Published benchmarks below compare application size, startup and runtime costs, plus backend and crypto performance.
+Java from UI to server to serverless. Full-stack programming with shared code as WORA always intended on iOS, Android, Windows, Linux, Mac and JavaScript (web). Ship native apps and a native backend executable with no JVM install. Open source and free. [Create a project](https://www.codenameone.com/initializr/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=project-start). Import supported Flutter, Swing/JavaFX, Kotlin Multiplatform/Compose and Android code. Published benchmarks below compare application size, startup and runtime costs, plus backend and crypto performance.
 
 The UI ships with your app, so you control its components and theme. Native interfaces and peer components give you access to platform SDKs and views. The framework is GPLv2 with the Classpath Exception: free for commercial applications, with no royalties.
 

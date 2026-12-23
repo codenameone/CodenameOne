@@ -1,0 +1,134 @@
+name: Dioxus
+slug: dioxus
+category: mobile
+vendor: Dioxus Labs
+license: Apache-2.0 and MIT
+languages:
+- Rust
+website: https://dioxuslabs.com
+summary: Rust framework for web, desktop and mobile apps; mobile apps render through the platform's WebView by default.
+blurb: Rust UI across web, desktop and mobile. Codename One is Java, Kotlin or Python, with cloud iOS builds and screenshot
+  tests on every target.
+cells:
+  reach.windows:
+    v: 'Yes: desktop apps in a system webview'
+    r: par
+    src: https://dioxuslabs.com/learn/0.6/
+    at: 2026-12-21
+  reach.macos:
+    v: 'Yes: desktop apps in a system webview'
+    r: par
+    src: https://dioxuslabs.com/learn/0.6/
+    at: 2026-12-21
+  reach.linux:
+    v: 'Yes: desktop apps in a system webview'
+    r: par
+    src: https://dioxuslabs.com/learn/0.6/
+    at: 2026-12-21
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://dioxuslabs.com/learn/0.6/guides/mobile
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://dioxuslabs.com/learn/0.6/guides/mobile
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://dioxuslabs.com/learn/0.6/guides/mobile
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: fullstack server functions in Rust'
+    r: par
+    src: https://dioxuslabs.com/learn/0.6/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser-extension target; its web build can only be copied into an extension page by hand'
+    r: win
+    src: https://developer.chrome.com/docs/extensions/get-started
+    at: 2026-12-21
+  reach.ios:
+    v: 'Yes: iOS, built with Xcode'
+    r: par
+    src: https://dioxuslabs.com/learn/0.6/guides/mobile
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: mobile apps through the platform''s WebView'
+    r: par
+    src: https://dioxuslabs.com/learn/0.6/guides/mobile
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: web apps'
+    r: par
+    src: https://dioxuslabs.com/learn/0.7/
+    at: 2026-12-16
+  lang.primary:
+    v: Rust
+    r: par
+    src: https://dioxuslabs.com/learn/0.6/guides/mobile
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the docs describe Rust as the language of the mobile ecosystem and name no Python support'
+    r: win
+    src: https://dioxuslabs.com/learn/0.7/
+    at: 2026-12-16
+  ui.model:
+    v: Mobile apps render in the platform's WebView by default; the WGPU renderer is experimental
+    r: win
+    src: https://dioxuslabs.com/learn/0.6/guides/mobile
+    at: 2026-12-16
+  ui.stability:
+    v: 'Yes: the WebView is provided by the operating system, so an OS update can change how the UI draws'
+    r: win
+    src: https://dioxuslabs.com/learn/0.6/guides/mobile
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: the mobile guide requires Xcode for iOS development'
+    r: win
+    src: https://dioxuslabs.com/learn/0.6/guides/mobile
+    at: 2026-12-16
+edge:
+- claim: One codebase for iOS, Android, desktop and the web, and the server in the same language, instead of one
+    codebase per platform.
+  src: ev:doc-intro
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index
+abstract: |-
+  Dioxus is a Rust framework for web, desktop and mobile apps. On mobile it renders through the platform's WebView by default, and its GPU renderer is experimental. The comparison is architectural: Codename One draws its own UI on every target, builds iOS apps in the cloud, and runs screenshot tests on all of them.
+
+  Dioxus is a UI framework with server functions added in its fullstack mode. Codename One is one Java, Kotlin or Python codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+story:
+  - title: A renderer, not a WebView
+    body: |-
+      A Dioxus mobile app draws inside the WebView the operating system provides. The app's rendering engine is therefore not part of the app, and an OS update can change how the UI draws.
+
+      Codename One's renderer is linked into the app. It draws the same UI on a phone, a desktop, a watch and a board with no GPU, and an OS update cannot restyle it. Screenshot suites run on every target in CI, so a visual change is caught before release.
+  - title: Building for iOS
+    body: |-
+      The Dioxus mobile guide requires Xcode for iOS development, which means a Mac. Codename One's hosted build compiles and signs the iOS app, and every target can be built from a Linux runner.
+  - title: Java, Kotlin or Python instead of Rust
+    body: |-
+      Dioxus is Rust, and for a team that already writes Rust and wants one language from the browser to the phone, that is the reason to choose it.
+
+      Codename One is Java or Kotlin, with the tools that come with them: IntelliJ IDEA, VS Code, Eclipse or NetBeans, Maven or Gradle, JUnit tests that run headless, and code hot reload in the simulator. Python apps run on the same targets. A project resolves one framework dependency from one repository.
+  - title: The client is half of a product
+    body: |-
+      Codename One ships the server in the same Java, Kotlin or Python as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the classes in the iOS, Android, web and desktop apps, so validation is written once and a model change fails the build everywhere.
+
+      If your team is committed to Rust and a web-first UI, Dioxus fits. If you want a UI drawn by the app on every target, watches, TV and embedded Linux among them, with iOS builds that need no Mac and the server in the same build, pick Codename One.

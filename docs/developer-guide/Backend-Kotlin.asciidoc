@@ -1,0 +1,215 @@
+[[backend-kotlin]]
+== Kotlin on the backend
+
+A backend can be written in Kotlin as well as Java. The annotations, the beans,
+the data layer and the tests are the ones the other backend chapters describe,
+and a Kotlin server runs on the JVM during development and packages into the
+same native binary. The idioms Spring Boot supports for Kotlin work here too:
+data classes as request and response bodies, null safety deciding what's
+required, constructor injection, `suspend` handlers, `Flow` results and a
+`router { }` DSL.
+
+No Kotlin compiler plugin is needed. The build reads what it needs from the
+compiled classes, so a class doesn't have to be `open` for a transaction or a
+bean to be woven into it, and an entity doesn't need a no-argument constructor.
+Nothing uses `kotlin-reflect`, which the native binary doesn't have.
+
+The complete sample in `scripts/backend-kotlin-sample` holds every snippet in
+this chapter, and CI runs its tests on the JVM and as a native binary.
+
+=== Setting up a Kotlin backend
+
+A Maven backend adds the Kotlin standard library and the `codenameone-backend-kotlin`
+extensions. `kotlinx-coroutines-core` is only needed for `suspend` handlers and
+`Flow` results:
+
+[source,xml]
+----
+include::../../scripts/backend-kotlin-sample/pom.xml[tag=backend-kotlin-dependencies,indent=0]
+----
+
+The extensions are compiled with Kotlin 2.2, so the project needs Kotlin 2.2 or
+newer. An older compiler can't read their metadata and stops with an error
+about an incompatible metadata version.
+
+The Kotlin compiler then compiles `src/main/kotlin` and `src/test/kotlin`.
+Declare those directories as the module's source directories, as Kotlin's own
+Maven guide does, so that every goal finds the sources:
+
+[source,xml]
+----
+include::../../scripts/backend-kotlin-sample/pom.xml[tag=backend-kotlin-build,indent=0]
+----
+
+The Kotlin compiler goes in the module's `<plugins>`:
+
+[source,xml]
+----
+include::../../scripts/backend-kotlin-sample/pom.xml[tag=backend-kotlin-plugin,indent=0]
+----
+
+The `codenameone-maven-plugin` executions don't change: the plugin reads
+the classes Kotlin compiled into `target/classes`.
+
+A Gradle backend applies the `org.jetbrains.kotlin.jvm` plugin in its
+`build.gradle.kts` and adds the same two dependencies. The Codename One plugin
+processes the output of `compileKotlin` as it processes `compileJava`'s, and
+`runBackend`, `test`, `backendTest` and `backendPackage` take the Kotlin classes
+with no further setting. Gradle compiles the two languages into separate
+directories, so the annotated classes -- controllers, beans, entities -- have to
+be in one of them: a backend that declares them in both languages fails the build
+with a message naming the files both produced. Plain Kotlin or Java helpers can
+be in either.
+
+=== Controllers and data classes
+
+A controller is a Kotlin class with the usual annotations. Constructor
+parameters are injected, and a data class can be a request or a response body:
+
+[source,kotlin]
+----
+include::../../scripts/backend-kotlin-sample/src/main/kotlin/com/example/kotlinsample/Orders.kt[tag=backend-kotlin-controller,indent=0]
+----
+
+A data class body is read through its primary constructor, the way
+`jackson-module-kotlin` reads one for Spring:
+
+* A member the JSON leaves out takes the constructor's default, so
+  `{"item":"pen"}` reads as a quantity of 1 and no note.
+* A non-nullable member with no default that the JSON leaves out answers 400.
+* A `null` for a member whose type isn't nullable answers 400. Kotlin would
+  throw on it, so it never reaches the handler.
+* A nullable member with no default reads as `null` when the JSON leaves it out.
+
+The response is written from the class's properties, in the order the
+constructor declares them.
+
+The same rules apply to request parameters, headers and path variables. A
+parameter whose type is nullable is optional, and it's `null` when the request
+doesn't carry it. A parameter with a default is optional, and the default is
+used when the request doesn't carry it. Any other parameter is required. In the controller above,
+`/search` answers with `q=<none> limit=10`.
+
+Name a parameter in its annotation, as in `@PathVariable("name")`. The annotations
+have no default name, so `@PathVariable name: String` doesn't compile.
+
+=== Beans and settings
+
+Beans are the classes <<backend-beans>> describes. Kotlin adds two things:
+
+* A constructor parameter whose type is nullable is an optional dependency. It
+  receives the bean when the application has one and `null` when it doesn't,
+  where a non-null parameter with no bean fails the build.
+* `@Autowired lateinit var` injects a field, as `@Autowired` does on a Java field.
+
+`@ConfigurationProperties` binds a Kotlin class through its `var` properties.
+The initial values are the defaults, and a property the configuration sets
+replaces its default:
+
+[source,kotlin]
+----
+include::../../scripts/backend-kotlin-sample/src/main/kotlin/com/example/kotlinsample/Store.kt[tag=backend-kotlin-properties,indent=0]
+----
+
+=== Entities and repositories
+
+A Kotlin class can be an entity, and its properties are the columns. The build
+gives the class the no-argument constructor the data layer creates rows with,
+which is what the `kotlin-jpa` compiler plugin does for a Spring application:
+
+[source,kotlin]
+----
+include::../../scripts/backend-kotlin-sample/src/main/kotlin/com/example/kotlinsample/Store.kt[tag=backend-kotlin-entity,indent=0]
+----
+
+The `com.codename1.backend.kotlin` package adds two extensions.
+`entities.dao<Memo>()` is `entities.dao(Memo::class.java)` without the class
+literal. `repository.findByIdOrNull(id)` returns the entity or `null`, matching
+the Spring Data extension of the same name.
+
+=== Coroutines
+
+A handler can be a `suspend` function. It can call other suspending functions,
+such as `delay` or a suspending client, and its result is written as if the
+function had returned it directly:
+
+[source,kotlin]
+----
+include::../../scripts/backend-kotlin-sample/src/main/kotlin/com/example/kotlinsample/Async.kt[tag=backend-kotlin-suspend,indent=0]
+----
+
+The request's thread waits for the coroutine to finish. The backend already
+runs each request on a virtual thread, so the wait holds no platform thread.
+An exception the coroutine throws reaches the error handling a Java handler's
+exception reaches.
+
+A `suspend` function can't carry `@Transactional`, `@Async`, `@Timed`,
+`@Counted`, the caching annotations or method security such as
+`@PreAuthorize`, and the build stops on one. A suspend function returns at its
+first suspension and is called again to resume, so a transaction would commit
+early and a security check would run again without the request. Put that work
+in a function that doesn't suspend and call it from the suspend one, and guard
+a suspend route with the security configuration's request rules. A coroutine
+that resumes on another thread doesn't carry the signed-in user with it, so
+call a secured function before the first suspension, not after it.
+
+A handler that returns a `Flow` answers with a JSON array of what the flow
+emitted:
+
+[source,kotlin]
+----
+include::../../scripts/backend-kotlin-sample/src/main/kotlin/com/example/kotlinsample/Async.kt[tag=backend-kotlin-flow,indent=0]
+----
+
+The flow is collected before the response is written, so the client receives
+the whole array at once. For results that should reach the client as soon as each one
+is produced, use the server-sent events that <<backend-web>> describes.
+
+=== The router DSL
+
+`router { }` declares routes as functions, as Spring's Kotlin router DSL does.
+Return it from a `@Bean` method and the server answers those routes after the
+controllers:
+
+[source,kotlin]
+----
+include::../../scripts/backend-kotlin-sample/src/main/kotlin/com/example/kotlinsample/Routes.kt[tag=backend-kotlin-router,indent=0]
+----
+
+`GET`, `POST`, `PUT`, `PATCH` and `DELETE` take a path and a handler. A
+`{name}` segment matches one path segment, and the handler reads it with
+`pathVariable`. The request also offers `param`, `header` and `body`. A handler
+answers with `ok(text)`, `json(value)` or `status(code, text)`, or with `null`
+to pass the request on as if no route matched. The `@Bean` method's parameters
+are injected, so a route can use any bean. Only a bean whose declared type is
+`RouterFunction`, the type `router { }` returns, is mounted this way. Let Kotlin
+infer the method's type or declare `RouterFunction`, since a method declared to
+return `HttpServer.Handler` isn't mounted. Any other handler bean stays yours to
+use or mount.
+
+=== Testing
+
+Kotlin tests use `@BackendTest`, `MockMvc` and JUnit 5 as <<backend-testing>>
+describes, from `src/test/kotlin`:
+
+[source,kotlin]
+----
+include::../../scripts/backend-kotlin-sample/src/test/kotlin/com/example/kotlinsample/KotlinSampleTest.kt[tag=backend-kotlin-test,indent=0]
+----
+
+`mvn test` runs them on the JVM. With `-Dcn1.backend.compiledTests=true` they
+also run as a native binary, and in Gradle `backendTest` does the same.
+
+=== What differs from Spring Boot
+
+* There is no `runApplication<App>()`. The build generates the entry point, as
+  it does for a Java backend.
+* There is no `beans { }` DSL. Beans are resolved when the server is built, so
+  they're declared with annotations or `@Bean` methods.
+* `@ConfigurationProperties` binds `var` properties. A class whose settings are
+  `val` constructor parameters isn't bound.
+* A `Flow` result is collected into one JSON array and isn't streamed.
+* Kotlin's standard library and `kotlinx-coroutines` are translated into the
+  native binary with the application, so a Kotlin library that relies on JDK
+  classes the backend's class library lacks fails the native build, as a Java
+  one does.

@@ -394,21 +394,10 @@ public final class LiteralAttrStore {
             return;
         }
         if (o instanceof Node) {
-            final List<Object> lists = new ArrayList<Object>();
-            for (Class<?> k = o.getClass(); k != null && k != Object.class; k = k.getSuperclass()) {
-                for (java.lang.reflect.Field f : k.getDeclaredFields()) {
-                    if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) || !List.class.isAssignableFrom(f.getType())) {
-                        continue;
-                    }
-                    try {
-                        lists.add(f.get(o));
-                    } catch (IllegalAccessException e) {
-                        throw new IllegalStateException(e);
-                    }
+            for (Object l : Node.childrenOf(o)) {
+                if (l instanceof List) {
+                    replace(l, wanted);
                 }
-            }
-            for (Object l : lists) {
-                replace(l, wanted);
             }
         }
     }

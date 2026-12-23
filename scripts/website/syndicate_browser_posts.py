@@ -120,6 +120,9 @@ class AdapterContext:
     body_markdown: str
     headed: bool
     validate_only: bool
+    # A draft an earlier failed run left on Hashnode. The retry reopens it
+    # instead of clicking "Write", so a failure can never multiply drafts.
+    resume_draft_url: str | None = None
 
 
 # --------------------------------------------------------------------------- #
@@ -128,7 +131,26 @@ class AdapterContext:
 
 
 class AdapterError(RuntimeError):
-    """Raised when an adapter cannot complete its flow."""
+    """Raised when an adapter cannot complete its flow.
+
+    ``draft_url`` names a draft the failed flow left behind, so the next run
+    can reopen it rather than start another one.
+    """
+
+    def __init__(self, message: str, draft_url: str | None = None) -> None:
+        super().__init__(message)
+        self.draft_url = draft_url
+
+
+def _pending_draft_url(state: State, slug: str, platform: str) -> str | None:
+    """Return the unpublished draft a previous failed run recorded, if any."""
+    post = state.raw.get("posts", {}).get(slug, {})
+    entry = post.get(platform) if isinstance(post, dict) else None
+    if isinstance(entry, dict) and entry.get("published") is False:
+        url = entry.get("draft_url")
+        if isinstance(url, str) and re.match(r"^https://hashnode\.com/draft/[0-9a-f]+$", url):
+            return url
+    return None
 
 
 def _retryable_failed_draft(state: State, slug: str, platform: str) -> bool:
@@ -165,7 +187,8 @@ def _completed_hashnode_result(
     ):
         raise AdapterError(
             "Hashnode retained the article as an unpublished draft; "
-            f"retry required: {draft_url}"
+            f"retry required: {draft_url}",
+            draft_url=draft_url,
         )
     return {
         "url": published_url,
@@ -485,7 +508,18 @@ class HashnodeAdapter:
         # there (Hashnode does this when an in-progress draft is open
         # in another tab), skip the click — wait_for_url would never
         # fire since the URL never changes.
-        if "/draft/" not in page.url:
+        if ctx.resume_draft_url:
+            # Reopen the draft a failed run left behind. Hashnode's Write
+            # button happened to reopen it too (2026-12-21), but nothing
+            # promises that; going straight to it is what rules out a second
+            # copy. The body/title are cleared and refilled below as usual.
+            page.goto(ctx.resume_draft_url, wait_until="domcontentloaded", timeout=45000)
+            if "/draft/" not in page.url:
+                raise AdapterError(
+                    f"Recorded Hashnode draft no longer opens: {ctx.resume_draft_url}"
+                )
+            print(f"  [hashnode] reusing earlier draft {ctx.resume_draft_url}", file=sys.stderr)
+        elif "/draft/" not in page.url:
             write = page.locator("button:has-text('Write')").first
             try:
                 write.wait_for(state="visible", timeout=30000)
@@ -790,21 +824,27 @@ class HashnodeAdapter:
     def _click_exact_tag_suggestion(page, tag: str) -> bool:
         """Click the dropdown suggestion whose first line is exactly ``#<tag>``.
 
-        Suggestions render as ``button.flex.w-full.items-start`` and
-        their innerText is two lines: ``#<slug>\\n<post-count> posts``.
+        Matched by content, not utility classes: the 2026-12 editor changed
+        the buttons from ``items-start`` to ``items-center``, the old class
+        selector found nothing, and every run fell back to Enter, which
+        commits the tag only some of the time. A suggestion is a visible
+        ``<button>`` whose first ``<span>`` (older markup: first text line)
+        reads exactly ``#<tag>``, followed by a post-count span.
         """
         clicked = page.evaluate(
             """
             (tag) => {
                 const wanted = '#' + tag;
-                const buttons = Array.from(document.querySelectorAll(
-                    "button.flex.w-full.items-start"
-                ));
+                const buttons = Array.from(document.querySelectorAll("button"));
                 const match = buttons.find(b => {
+                    if (b.getAttribute('aria-label')) return false;  // pill remove buttons
                     const r = b.getBoundingClientRect();
                     if (r.width === 0) return false;
-                    const firstLine = (b.innerText || '').split('\\n', 1)[0].trim();
-                    return firstLine === wanted;
+                    const span = b.querySelector(':scope > span');
+                    const first = span ? span.textContent
+                        : (b.innerText || '').split('\\n', 1)[0];
+                    return (first || '').trim() === wanted
+                        && /posts?\\s*$/i.test((b.innerText || '').trim());
                 });
                 if (!match) return null;
                 const r = match.getBoundingClientRect();
@@ -950,7 +990,8 @@ def _running_in_ci() -> bool:
 # --------------------------------------------------------------------------- #
 
 
-def run_adapter(adapter, post: Post, body_markdown: str, headed: bool, validate_only: bool) -> dict[str, Any]:
+def run_adapter(adapter, post: Post, body_markdown: str, headed: bool, validate_only: bool,
+                resume_draft_url: str | None = None) -> dict[str, Any]:
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as pw:
@@ -984,14 +1025,18 @@ def run_adapter(adapter, post: Post, body_markdown: str, headed: bool, validate_
             pass
 
         page = context.new_page()
-        ctx = AdapterContext(post=post, body_markdown=body_markdown, headed=headed, validate_only=validate_only)
+        ctx = AdapterContext(post=post, body_markdown=body_markdown, headed=headed,
+                             validate_only=validate_only, resume_draft_url=resume_draft_url)
 
         try:
             adapter.login(page)
             result = adapter.submit_draft(page, ctx)
         except Exception as err:  # noqa: BLE001
             shot = _save_screenshot(page, post.slug, f"{adapter.name}-error")
-            raise AdapterError(f"{adapter.name} flow failed (screenshot: {shot}): {err}") from err
+            raise AdapterError(
+                f"{adapter.name} flow failed (screenshot: {shot}): {err}",
+                draft_url=getattr(err, "draft_url", None),
+            ) from err
         finally:
             context.close()
             browser.close()
@@ -1138,10 +1183,20 @@ def main(argv: list[str]) -> int:
                   f"canonical {candidate.canonical_url}")
             continue
         try:
-            result = run_adapter(adapter, candidate, body_markdown, args.headed, args.validate_only)
+            result = run_adapter(
+                adapter, candidate, body_markdown, args.headed, args.validate_only,
+                resume_draft_url=_pending_draft_url(state, candidate.slug, adapter.name),
+            )
         except Exception as err:  # noqa: BLE001
             print(f"  [{adapter.name}] FAILED: {err}", file=sys.stderr)
             failures.append(adapter.name)
+            draft_url = getattr(err, "draft_url", None)
+            if draft_url and not args.validate_only:
+                # No "url" key, so is_syndicated stays False and the normal
+                # rotation retries this post -- in the same draft.
+                state.record(candidate.slug, adapter.name,
+                             {"published": False, "draft_url": draft_url})
+                any_change = True
             continue
 
         if args.validate_only:

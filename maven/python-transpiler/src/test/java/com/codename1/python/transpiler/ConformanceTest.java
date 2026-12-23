@@ -187,7 +187,7 @@ class ConformanceTest {
         Path strict = ROOT.resolve(stem + ".strict");
         if (Files.isRegularFile(strict)) {
             IllegalStateException e = org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
-                    () -> PythonTranspiler.transpile(sources, "main", classPath, natives),
+                    () -> PythonTranspiler.transpile(sources, "main", com.codename1.python.transpiler.jvm.JvmClassSource.of(classPath), natives),
                     "strict mode accepted a program it must refuse");
             String[] lines = String.valueOf(e.getMessage()).split("\n");
             assertTrue(lines[0].startsWith("cn1.python.strict: "), e.getMessage());
@@ -206,7 +206,7 @@ class ConformanceTest {
             assertEquals(String.join("\n", expected), String.join("\n", actual), "strict refusals differ");
             return;
         }
-        Map<String, String> generated = PythonTranspiler.transpile(sources, "main", classPath, natives);
+        Map<String, String> generated = PythonTranspiler.transpile(sources, "main", com.codename1.python.transpiler.jvm.JvmClassSource.of(classPath), natives);
         if ("liveness_".equals(stem)) {
             // What nothing live imports is left out: neither emitted nor
             // registered.

@@ -1,0 +1,133 @@
+name: Chromium kiosk
+slug: chromium-kiosk
+category: embedded
+vendor: Google and the Chromium Authors
+license: BSD 3-Clause
+languages:
+- HTML
+- CSS
+- JavaScript
+website: https://github.com/chromium/chromium
+summary: Chromium web browser run in kiosk mode, which shows one full-screen web page with no browser chrome, used
+  here as the screen of an embedded Linux display.
+blurb: A web page in a full-screen browser. On one gauge Chromium needed 22 times Codename One's memory and 25 times
+  its disk, and 16 times as long to a cold first frame.
+cells:
+  reach.ios:
+    v: 'No: Chromium on iOS has no kiosk mode'
+    r: win
+    src: https://www.chromium.org/developers/how-tos/run-chromium-with-flags/
+    at: 2026-12-21
+  reach.android:
+    v: 'No: Chrome for Android has no kiosk flag; Android kiosks use the OS''s lock task mode'
+    r: win
+    src: https://developer.android.com/work/dpc/dedicated-devices/lock-task-mode
+    at: 2026-12-21
+  reach.windows:
+    v: 'Yes: Chromium''s kiosk flag runs on Windows'
+    r: par
+    src: https://www.chromium.org/developers/how-tos/run-chromium-with-flags/
+    at: 2026-12-21
+  reach.macos:
+    v: 'Yes: Chromium''s kiosk flag runs on macOS'
+    r: par
+    src: https://www.chromium.org/developers/how-tos/run-chromium-with-flags/
+    at: 2026-12-21
+  reach.linux:
+    v: 'Yes: Chromium''s kiosk flag runs on desktop Linux'
+    r: par
+    src: https://www.chromium.org/developers/how-tos/run-chromium-with-flags/
+    at: 2026-12-21
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://github.com/chromium/chromium
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://github.com/chromium/chromium
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'No: a browser shows the page; the server it reads from is a separate application'
+    r: win
+    src: https://github.com/chromium/chromium
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: a kiosk shows one web page; an extension is a separate project'
+    r: win
+    src: https://github.com/chromium/chromium
+    at: 2026-12-21
+  reach.embedded:
+    v: 'Yes: measured kiosk drew the gauge on embedded Linux with a framebuffer'
+    r: par
+    src: ev:embedded-gauge-2026
+  reach.web:
+    v: 'Yes: a web browser; the measured gauge ran as a canvas page'
+    r: par
+    src: ev:embedded-gauge-2026
+  perf.startup:
+    v: Cold first frame 16 times Codename One's, warm 7.9 times, on the embedded gauge (same arm64 container, 2
+      pinned cores, no GPU)
+    r: win
+    src: ev:embedded-gauge-2026
+  perf.memory:
+    v: PSS 22 times Codename One's, private memory 13 times, on the embedded gauge (same arm64 container, 2 pinned
+      cores, no GPU)
+    r: win
+    src: ev:embedded-gauge-2026
+  perf.app_size:
+    v: 378 MB of files mapped (149 files), 25 times Codename One's 15 MB, on the embedded gauge (same arm64 container,
+      2 pinned cores, no GPU)
+    r: win
+    src: ev:embedded-gauge-2026
+edge:
+- claim: On one animated gauge (same arm64 container, 2 pinned cores, no GPU), Chromium in kiosk mode used 398 MB
+    PSS against Codename One's 18 MB, and mapped 378 MB of files (149) against 15 MB (15).
+  src: ev:embedded-gauge-2026
+- claim: 'First frame: 46 ms cold and 53 ms warm, against Chromium''s 717 and 419 ms. Both held about 60 frames
+    per second; Chromium used 50% CPU or more, Codename One 6%.'
+  src: ev:embedded-gauge-2026
+- claim: 'No browser engine to ship or patch on the device: the app is one native executable with its own renderer.'
+  src: ev:casts-parparvm
+- claim: Same code beyond the device. The Java, Kotlin or Python that drives the screen also builds for iOS, Android, desktop
+    and the web, and the device's server side can be the same language compiled to a native binary.
+  src: ev:doc-embedded-linux
+- claim: Develop on the desktop. The app runs in the simulator with CSS reload and code hot reload, under any Java
+    debugger; the device build is a build step.
+  src: ev:doc-gradle
+abstract: |-
+  A Chromium kiosk is a web page shown full screen in a browser, and it is a common way to put a UI on an embedded Linux display. We drew one animated gauge that way and with Codename One, in the same container with no GPU. Chromium needed 398 MB of memory to Codename One's 18 MB, and 717 ms to its first frame against 46 ms.
+
+  Codename One is one native executable with its own renderer. The same Java, Kotlin or Python also builds for phones, desktop and the web, and the server is the same language compiled to a native binary.
+story:
+  - title: Twenty-two times the memory
+    body: |-
+      The test is an animated gauge in an arm64 Linux container on two pinned cores with no GPU. The kiosk drew it as a canvas page.
+
+      Chromium used **398 MB of memory against 18 MB**, 22 times as much. Its private memory was 224 MB against 17 MB. It mapped 378 MB of files from disk, in 149 files, against Codename One's 15 MB in 15, which is 25 times the disk.
+
+      Memory and storage decide which board you can buy. A UI that fits in 18 MB leaves room for a much smaller one.
+    charts: [embedded-gauge-footprint]
+  - title: First frame and processor
+    body: |-
+      From a cold start the kiosk took **717 ms** to draw its first frame and Codename One took 46 ms. Warm, it was 419 ms against 53 ms.
+
+      The kiosk held 60 frames a second, a little above Codename One's 57. It used half a core or more to do it, where Codename One used 6%. A browser is a general-purpose document engine, and a gauge is a small thing to ask of it.
+  - title: No browser to patch on the device
+    body: |-
+      A kiosk ships a browser engine on every device, and that engine has to be kept patched for as long as the device is in the field. A Codename One application is one native executable with its own renderer and no browser inside.
+
+      What the kiosk offers is real: the UI is a web page, written with web skills and tools, and it can be the same page you serve elsewhere. Codename One answers that from the other side. You also work on the desktop. The app runs in the simulator with CSS reload and code hot reload, under any Java debugger, and the device build is a build step at the end. The same code also builds as a web app when a browser is where it needs to run.
+  - title: The screen, the phone and the server
+    body: |-
+      A kiosk shows a page, and something has to serve it. A device is rarely only a screen. It usually has a service behind it, and a phone app that talks to it. The Codename One backend, measured on two cores, started in 40 ms, idled in 9.2 MB and served 379,900 requests a second. It is the same language as the screen, compiled to a native binary, and its entity and ORM classes are the ones the screen and the phone app use.
+
+      A kiosk page in Chromium is one screen. Codename One is a full stack in which that embedded Linux screen, the TV and watch apps, the web app, the apps for Android and iOS and the ones for Linux, macOS and Windows are built from one Java, Kotlin or Python codebase. The server is written in the same language and ships as a native binary. Entity and ORM classes are not copied between tiers: the server and every app compile the same ones, and so the model and its validation rules are stated once.
+
+      If you have a web UI and a board with memory to spare, a kiosk is the quickest path to a screen. If the board is small, or the device has to boot to its UI quickly, Codename One does it in a twentieth of the memory.

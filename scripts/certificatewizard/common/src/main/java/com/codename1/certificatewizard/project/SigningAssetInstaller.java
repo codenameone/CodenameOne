@@ -144,6 +144,23 @@ public final class SigningAssetInstaller {
         update(settingsPath, updates);
     }
 
+    /// The profile keys of one generated iOS app extension target. The unqualified key keeps the
+    /// distribution profile, so tooling that predates the debug/release split keeps working. The
+    /// debug key is blanked rather than skipped when no development profile was produced: a
+    /// stale path from an earlier wizard run would otherwise override the unqualified fallback
+    /// for debug device builds, and a blank qualified key is dropped during build-type resolution.
+    private static void putAppExtensionProfiles(Map<String, String> updates, String target,
+            String releaseProfilePath, String debugProfilePath) {
+        if (releaseProfilePath != null) {
+            updates.put("codename1.ios.appext." + target + ".provision", releaseProfilePath);
+            updates.put("codename1.ios.release.appext." + target + ".provision", releaseProfilePath);
+            updates.put("codename1.ios.debug.appext." + target + ".provision",
+                    debugProfilePath == null ? "" : debugProfilePath);
+        } else if (debugProfilePath != null) {
+            updates.put("codename1.ios.debug.appext." + target + ".provision", debugProfilePath);
+        }
+    }
+
     public static void applyWidgetExtensionSigning(String settingsPath, String appGroupIdentifier,
                                                    String releaseProfilePath, String debugProfilePath)
             throws IOException {
@@ -151,23 +168,38 @@ public final class SigningAssetInstaller {
         if (appGroupIdentifier != null) {
             updates.put("codename1.arg.ios.surfaces.appGroup", appGroupIdentifier);
         }
-        if (releaseProfilePath != null) {
-            // The unqualified key stays populated with the distribution profile so builds
-            // through tooling that predates the debug/release split keep working.
-            updates.put("codename1.ios.appext.CN1Widgets.provision", releaseProfilePath);
-            updates.put("codename1.ios.release.appext.CN1Widgets.provision", releaseProfilePath);
-            // Blank rather than skip the debug key when no development profile was
-            // produced: a stale path left by an earlier wizard run would otherwise keep
-            // overriding the unqualified fallback for debug device builds. A blank
-            // qualified key is dropped during build-type resolution.
-            updates.put("codename1.ios.debug.appext.CN1Widgets.provision",
-                    debugProfilePath == null ? "" : debugProfilePath);
-        } else if (debugProfilePath != null) {
-            updates.put("codename1.ios.debug.appext.CN1Widgets.provision", debugProfilePath);
-        }
+        putAppExtensionProfiles(updates, "CN1Widgets", releaseProfilePath, debugProfilePath);
         if (updates.isEmpty()) {
             return;
         }
+        update(settingsPath, updates);
+    }
+
+    /// Installs the Safari web extension's iOS profiles. The extension shares no App Group with
+    /// the app, so there is no group to write -- only the profiles, under the target name the
+    /// builder generates (`<MainClass>SafariExtension`), which AppBuilder turns into the
+    /// `ios.appext.<name>.provisioningData` the cloud build signs it with.
+    public static void applySafariExtensionSigning(String settingsPath, String targetName,
+            String releaseProfilePath, String debugProfilePath) throws IOException {
+        Map<String, String> updates = new HashMap<String, String>();
+        putAppExtensionProfiles(updates, targetName, releaseProfilePath, debugProfilePath);
+        if (updates.isEmpty()) {
+            return;
+        }
+        update(settingsPath, updates);
+    }
+
+    /// Installs the Safari web extension's profile for one Mac channel, next to the app's own.
+    /// AppBuilder sends the file as `macos.safariExtensionProvisioningData.<channel>` and the
+    /// builder installs it and signs the extension target with it.
+    public static void applyMacSafariExtensionSigning(String settingsPath, String distribution,
+            String profilePath) throws IOException {
+        if (distribution == null || distribution.length() == 0) {
+            return;
+        }
+        Map<String, String> updates = new HashMap<String, String>();
+        updates.put("codename1.mac.safariExtension." + distribution + ".provision",
+                profilePath == null ? "" : profilePath);
         update(settingsPath, updates);
     }
 
@@ -182,20 +214,7 @@ public final class SigningAssetInstaller {
         if (appGroupIdentifier != null) {
             updates.put("codename1.arg.ios.documentProvider.appGroup", appGroupIdentifier);
         }
-        if (releaseProfilePath != null) {
-            // The unqualified key stays populated with the distribution profile so builds
-            // through tooling that predates the debug/release split keep working.
-            updates.put("codename1.ios.appext.CN1Documents.provision", releaseProfilePath);
-            updates.put("codename1.ios.release.appext.CN1Documents.provision", releaseProfilePath);
-            // Blank rather than skip the debug key when no development profile was produced: a
-            // stale path left by an earlier wizard run would otherwise keep overriding the
-            // unqualified fallback for debug device builds. A blank qualified key is dropped
-            // during build-type resolution.
-            updates.put("codename1.ios.debug.appext.CN1Documents.provision",
-                    debugProfilePath == null ? "" : debugProfilePath);
-        } else if (debugProfilePath != null) {
-            updates.put("codename1.ios.debug.appext.CN1Documents.provision", debugProfilePath);
-        }
+        putAppExtensionProfiles(updates, "CN1Documents", releaseProfilePath, debugProfilePath);
         update(settingsPath, updates);
     }
 

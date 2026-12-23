@@ -294,7 +294,8 @@ final class BuildHintsAndroid {
                 .def("play")
                 .platform("android")
                 .doc("The store an in-app-purchase app is built for: `play` (the default) or "
-                        + "`amazon`. An app is built for one store. `amazon` builds against the "
+                        + "`amazon`. On its own, `amazon` builds an Amazon-only app; to sell through "
+                        + "Play and other stores from one APK, use `android.billing.stores`. `amazon` builds against the "
                         + "Amazon Appstore SDK instead of the Play Billing Library, declares the "
                         + "receiver Amazon's client answers through, and leaves out the "
                         + "`com.android.vending.BILLING` permission, which the Amazon Appstore "
@@ -306,6 +307,73 @@ final class BuildHintsAndroid {
                         + "the app's public key from the Amazon developer console, "
                         + "`AppstoreAuthenticationKey.pem`, among the app's Android assets. Any "
                         + "other value fails the build."));
+
+        h.add(new Hint("android.billing.stores")
+                .group(HintGroup.ANDROID)
+                .type(HintType.STRING)
+                .platform("android")
+                .doc("Comma-separated stores whose in-app purchase the app carries beside Google "
+                        + "Play: `amazon`, `huawei`, `samsung`, `onestore` and `rustore`. One APK "
+                        + "serves them all: at run time the app bills through the store a store "
+                        + "variant was made for (`android.storeVariants`), else the store that "
+                        + "installed it, else Play. Opt-in, because each store adds its SDK to the "
+                        + "app. Receipts carry the store's code (`Receipt.STORE_CODE_*`). Each "
+                        + "store needs its own setup: `huawei` needs `agconnect-services.json` from "
+                        + "AppGallery Connect in `native/android`; `rustore` needs "
+                        + "`android.rustore.consoleAppId`; `onestore` needs "
+                        + "`android.onestore.publicKey`; `amazon` needs "
+                        + "`AppstoreAuthenticationKey.pem` among the Android assets. `samsung` "
+                        + "and `rustore` raise the minimum SDK to 23. A store whose own build hint is missing, or an "
+                        + "unknown store fails the build with the reason."));
+
+        h.add(new Hint("android.rustore.consoleAppId")
+                .group(HintGroup.ANDROID)
+                .type(HintType.STRING)
+                .platform("android")
+                .doc("The app's id in the RuStore Console, the number in its console address. "
+                        + "Required when `android.billing.stores` includes `rustore`."));
+
+        h.add(new Hint("android.onestore.publicKey")
+                .group(HintGroup.ANDROID)
+                .type(HintType.STRING)
+                .platform("android")
+                .doc("The base64 license key from ONE store's Developer Center (In-App, License "
+                        + "management), which the ONE store client checks purchase signatures "
+                        + "with. Required when `android.billing.stores` includes `onestore`."));
+
+        h.add(new Hint("android.samsung.iapMode")
+                .group(HintGroup.ANDROID)
+                .type(HintType.STRING)
+                .def("production")
+                .platform("android")
+                .doc("Samsung IAP's operation mode when `android.billing.stores` includes "
+                        + "`samsung`: `production` (the default, real charges), `test` (always "
+                        + "succeeds, nothing charged) or `testFailure` (always fails). Never "
+                        + "release a `test` build."));
+
+        h.add(new Hint("android.storeVariants")
+                .group(HintGroup.ANDROID)
+                .type(HintType.STRING)
+                .platform("android")
+                .doc("Comma-separated Android stores to return a build of their own for, beside "
+                        + "the Google Play one: `samsung`, `amazon`, `huawei`, `honor`, `xiaomi`, "
+                        + "`oppo`, `vivo`, `tencent`, `aptoide`, `rustore`, `onestore` or `none` "
+                        + "(stores with no billing, such as Meta Horizon). Each comes back as "
+                        + "`<app>.store-<store>.apk`, tagged with the store's channel id, and "
+                        + "Build Cloud's release fan-out sends every store its own variant. Variants are "
+                        + "made from the signed release APK only. An app with in-app purchases "
+                        + "gets a variant only for the stores whose billing it carries "
+                        + "(`android.billing.stores`); other stores are skipped, with the reason "
+                        + "in the build log. Cloud builds only."));
+
+        h.add(new Hint("android.distributionChannels")
+                .group(HintGroup.ANDROID)
+                .type(HintType.STRING)
+                .platform("android")
+                .doc("Comma-separated channel ids, or `default` (or `all`) for the large stores that take "
+                        + "plain APKs. Each returns a copy of the signed release APK, "
+                        + "`<app>-<channel>.apk`, with the channel id written into its signing "
+                        + "block, where the app reads it back at run time. Cloud builds only."));
 
         h.add(new Hint("android.billingclient.version")
                 .group(HintGroup.ANDROID)

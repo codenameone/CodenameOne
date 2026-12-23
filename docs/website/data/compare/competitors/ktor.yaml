@@ -1,0 +1,101 @@
+name: Ktor
+slug: ktor
+category: backend
+vendor: Ktor project (ktorio)
+license: Apache-2.0
+languages:
+- Kotlin
+website: https://ktor.io
+summary: Kotlin framework for creating asynchronous microservices and web applications.
+blurb: Kotlin's coroutine server framework. Codename One compiles Java, Kotlin or Python servers to a native binary with the ORM and
+  security built in.
+cells:
+  lang.primary:
+    v: Kotlin
+    r: par
+    src: https://github.com/ktorio/ktor
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the README names Kotlin as the implementation language and describes no Python API'
+    r: win
+    src: https://github.com/ktorio/ktor
+    at: 2026-12-16
+  perf.gc:
+    v: 'Garbage collected by the JVM (G1 by default; ZGC and Shenandoah available)'
+    r: par
+    src: https://docs.oracle.com/en/java/javase/21/gctuning/available-collectors.html
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'Development mode auto-reloads on the JVM; debug with any JVM debugger; a native image is a separate GraalVM build'
+    r: par
+    src: https://ktor.io/docs/server-auto-reload.html
+    at: 2026-12-21
+  backend.protocols:
+    v: 'HTTP/1.1, HTTP/2, TLS and WebSocket on Netty, CIO, Jetty or Tomcat engines; coroutines per request'
+    r: par
+    src: https://ktor.io/docs/server-engines.html
+    at: 2026-12-21
+  backend.included:
+    v: 'Routing and plugins for auth, sessions and content negotiation; ORM (Exposed) and DI are separate libraries'
+    r: win
+    src: https://ktor.io/docs/welcome.html
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'Partial: Kotlin Multiplatform modules can share models and validation with a Kotlin client'
+    r: par
+    src: https://github.com/ktorio/ktor
+    at: 2026-12-21
+strengths: []
+edge:
+- claim: Ahead of Ktor in a small container. In an interleaved 128 MB run at 8 connections, Codename One served 165,762 GETs and 62,605 validated POSTs a second. Ktor on the JVM served 1,353 and 697 and ran out of memory in every round; with its JIT stopped at the first tier it fit, never failed, and served 15,889 and 7,152.
+  src: ev:orders-samerun-jvm-2026-12
+- claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
+    writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
+    on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
+  src: ev:orders-grid-2026-12
+- claim: A shallow supply chain. A Codename One backend has no third-party runtime dependency; Maven Central and PyPI are
+    still there when you want a library.
+  src: ev:supply-chain-2026-12
+- claim: Develop on the JVM, deploy native. While you work, the backend runs on the JVM under any Java debugger; the native
+    binary is a build step for deployment.
+  src: ev:doc-backend
+- claim: APIs developers and coding assistants already know. Java code uses Spring-style controllers, dependency injection,
+    security and tests; Python code is a Flask or FastAPI application. Both compile to the same native executable.
+  src: ev:doc-python-backend
+- claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
+    app that calls it.
+  src: ev:doc-backend
+abstract: |-
+  Ktor is Kotlin's coroutine-based server framework. Codename One compiles Java, Kotlin or Python servers to a 12.5 MB native binary with the ORM, security and messaging built in, a first response 21 ms after launch, and no third-party runtime packages. They differ in what each includes and how it deploys. In one interleaved run of our orders benchmark in a 128 MB container, Ktor on the JVM idled at 112.7 MB and ran out of memory; with its JIT limited to the first tier it fit, and Codename One served 10 times its reads at eight connections.
+
+  A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Ktor gives you a Kotlin server; Codename One gives you a Java, Kotlin or Python server and the apps that call it.
+story:
+  - title: Ktor in 128 MB
+    body: |-
+      We ran the same orders service on Ktor 2 (Netty engine, Jackson content negotiation, on the JVM) in the same interleaved six-round run as Codename One: two server cores in a 128 MB container, load generator on two others. The host was busy, so each ratio is taken inside a round and the median is reported.
+
+      Every JVM server in this benchmark gets the same 128 MB container and the same 96 MB cap on its heap, the memory that holds the program's objects. A JVM needs memory beyond the heap: class metadata for every loaded class, the machine code its JIT compiler produces, the compiler's own working memory while it compiles, and a shared archive of preloaded classes. We read the JVM's own memory tracker after warm-up, with the cap lifted so the process survived: Ktor used 128.0 MB in total, of which the heap was 31.2 MB, class metadata 23.0 MB, compiled code 28.5 MB, compiler working memory 4.2 MB and the class archive 13.7 MB. That is the whole container. At the limit the kernel kills the process, or it spends its time reclaiming memory instead of serving.
+
+      So we ran Ktor twice in a second interleaved run of five rounds with Codename One. Plain, it idled at 112.7 MB, and in every round at least one cell failed for memory, 8 of 50 in all; at eight connections it served 1,353 GETs of a 2.4 KB order, 697 validated POSTs and 646 lists of 100 orders a second. With `-XX:TieredStopAtLevel=1` the JIT stops at its first, quick tier (C1) and never runs the optimizing compiler, which cut compiled code to 9.5 MB and compiler memory to 0.5 MB, 100.3 MB in total. The code it runs is less optimized, but it fit: it idled at 96.5 MB, **no cell failed in five rounds**, and it served 15,889, 7,152 and 1,130. Codename One served **165,762**, 62,605 and 9,542 in the same run, 10.4, 7.0 and 7.5 times the C1 figures by the median of per-round ratios, started in 25 ms against Ktor's 582 ms, and idled at 30.8 MB. Neither setting is what Ktor's documentation recommends; it recommends none for this.
+
+      What you deploy is a 12.5 MB static binary that contains its runtime, against a 17.0 MB jar plus a JDK.
+    charts: [orders-samerun-jvm]
+  - title: Kotlin or Java, with the framework included
+    body: |-
+      Ktor is a Kotlin framework for asynchronous services, built around plugins: you install what the service needs. Codename One servers are written in Java, Kotlin or Python and start from the other end, with the ORM, security and the rest already there and already tested together.
+
+      Every connection runs on its own virtual thread, so a handler is ordinary sequential code. The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know.
+
+      Development happens on the JVM. You debug with any Java debugger and keep the familiar edit and run loop of Java development. Only when you deploy does a build step create the native binary, which means it never holds up a change.
+  - title: What is in the box
+    body: |-
+      For a Ktor developer the first thing to read is what one Codename One dependency includes: web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability. Built into the same dependency are HTTP/1.1, HTTP/2 and TLS, and each connection is served on a virtual thread of its own.
+
+      A Codename One backend depends on no third-party code at run time. Any library on Maven Central is still available, and the framework itself pulls in nothing you did not choose. Measured on our orders service, that is 73 lines in 5 files and **0 third-party runtime packages**. The request and response types are Java records. Their JSON codecs, and their `@Valid`, `@Min` and `@NotEmpty` checks, are written by the framework as plain code during the build, so there is no reflection, and the build stops when a type cannot carry the constraint placed on it.
+  - title: The same Java runs in the apps
+    body: |-
+      Ktor is a server framework. The mobile and web apps that call it are separate projects. Kotlin Multiplatform can share model code with them, and they are still built separately.
+
+      Ktor puts Kotlin on the server, and Codename One lets Kotlin, or Java, carry the full stack. From one codebase come the server and the apps for iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux. The ORM and entity classes that the server persists are the classes the apps hold, which leaves validation rules written once and makes a model change a compile error in every place that matters, all in the same build.
+
+      If you want an idiomatic Kotlin server on the JVM and prefer to pick each piece yourself, Ktor is a good choice. If you want the server as one small native binary with the ORM and security included, and the iOS, Android, web and desktop apps from the same codebase, choose Codename One.

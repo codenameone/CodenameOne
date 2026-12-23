@@ -751,6 +751,26 @@ class JavascriptRuntimeSemanticsTest {
     }
 
     /**
+     * Pins the unwinding behind that error. A synchronized hashCode() that sleeps
+     * fails at a synchronous site, and the frame the driver abandons must still
+     * release the monitor it took: another thread locks the key afterwards. A
+     * synchronized method releases it in a JavaScript finally and a synchronized
+     * block in a catch-any handler, so the fixture holds it both ways.
+     */
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.MethodSource("com.codename1.tools.translator.BytecodeInstructionIntegrationTest#provideCompilerConfigs")
+    void suspendingHashCodeAtSynchronousSiteReleasesItsMonitor(CompilerHelper.CompilerConfig config) throws Exception {
+        WorkerRunResult result = translateAndRunFixture(config, "JsDrivenHashSleepApp.java", "JsDrivenHashSleepApp");
+
+        assertEquals(31, result.result,
+                "a hashCode() that sleeps at a synchronous site must throw 'sync virtual dispatch reached a"
+                        + " blocking method' and release its monitor, whether it holds it as a synchronized method"
+                        + " or a synchronized block (bits: 1 threw, 2 message, 4 another thread locked the key;"
+                        + " 8 and 16 the same for the block). raw=" + result.rawMessage + " err=" + result.errorMessage);
+        assertTrue(result.errorMessage == null || result.errorMessage.isEmpty(), "Worker should not emit an error message");
+    }
+
+    /**
      * Pins synchronized re-entrancy. A thread that already owns a
      * monitor must take the fast ``count++`` path on a nested entry
      * (otherwise it would park itself on its own monitor and

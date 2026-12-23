@@ -116,6 +116,16 @@ final class BuildHintsDynamic {
         family(h, "macNative.provisioningProfile.*", "mac",
                 "Per-profile provisioning data for a native macOS build, keyed by profile "
                         + "name.");
+        family(h, "macos.safariExtensionProvisioningProfile.*", "mac",
+                "The provisioning profile, by name or UUID, that signs the Safari web extension "
+                        + "a native macOS build embeds, per channel: .appStore or .developerID, like "
+                        + "macos.provisioningProfile.*. Needed when the app is signed manually with a "
+                        + "profile; the certificate wizard sets up the data form instead.");
+        family(h, "macos.safariExtensionProvisioningData.*", "mac",
+                "The Safari web extension's provisioning profile itself, base64, per channel "
+                        + "(.appStore or .developerID). Written by the build client from the "
+                        + "codename1.mac.safariExtension.<channel>.provision setting the certificate "
+                        + "wizard installs; the build installs it and signs the extension with it.");
         family(h, "var.*", "general",
                 "Defines a variable that any other hint can interpolate as ${var.name}, "
                         + "with ${var.name:default} for a fallback.");

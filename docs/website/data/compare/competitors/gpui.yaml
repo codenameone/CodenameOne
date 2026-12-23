@@ -1,0 +1,134 @@
+name: GPUI
+slug: gpui
+category: desktop
+vendor: Zed Industries
+license: Apache-2.0
+languages:
+- Rust
+website: https://github.com/zed-industries/gpui
+summary: Rust GPU-accelerated UI framework that combines immediate and retained modes, developed alongside
+  the Zed editor and pre-1.0.
+blurb: Rust GPU UI framework from the Zed editor, pre-1.0. Codename One is a Java, Kotlin or Python toolkit that
+  also builds for phones, the web and a server.
+cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-21
+  reach.macos:
+    v: 'Yes: the README says GPUI runs natively on macOS'
+    r: par
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: the README says GPUI runs natively on Windows'
+    r: par
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: the README says GPUI runs natively on Linux'
+    r: par
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: the README says GPUI runs in the browser via WebAssembly'
+    r: par
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-16
+  reach.ios:
+    v: 'Beta: the README marks iOS support as experimental'
+    r: win
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-16
+  reach.android:
+    v: 'No: the README names no Android target'
+    r: win
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-16
+  reach.server:
+    v: 'No: a GUI framework; the README names no server target'
+    r: win
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-16
+  lang.primary:
+    v: Rust
+    r: par
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the README names Rust as the language of the framework'
+    r: win
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-16
+  ui.model:
+    v: 'Hybrid: the README says GPUI combines immediate and retained modes'
+    r: par
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-16
+  ui.stability:
+    v: 'No: the README describes GPUI as its own GPU-accelerated UI framework and names no platform controls'
+    r: par
+    src: https://github.com/zed-industries/gpui
+    at: 2026-12-16
+edge:
+- claim: No runtime to ship. Bytecode is compiled to C ahead of time, so the desktop app is a native executable
+    with no VM, browser engine or interpreter inside.
+  src: ev:casts-parparvm
+- claim: One codebase, more targets. The same Java, Kotlin or Python source also builds for iOS, Android, the
+    web, watches and TV, and the server can be written in the same language.
+  src: ev:doc-intro
+- claim: One dependency. Runtime, UI and every port come from one repository, so a new project resolves
+    one framework artifact instead of a package tree.
+  src: ev:cap-index
+- claim: Shared code beyond the window. The entity and ORM classes the desktop app uses run unchanged
+    on a Codename One server and in the phone app.
+  src: ev:doc-backend
+- claim: Agent tooling in the box. Every project carries an agent skill, and MCP servers drive the running
+    app, the backend and the build service.
+  src: ev:doc-buildcloud-mcp
+abstract: |-
+  GPUI is the GPU-accelerated Rust UI framework developed alongside the Zed editor. It combines immediate and retained modes and is pre-1.0. Codename One is a Java, Kotlin or Python toolkit whose one codebase builds for the desktops and browser GPUI runs on, and for iOS and Android as supported targets, where GPUI marks iOS as experimental and names no Android target.
+
+  GPUI is a framework for a fast desktop UI. Codename One is a full stack: apps for every screen and a server in the same language, compiled to a native binary.
+story:
+  - title: Supported targets on every screen
+    body: |-
+      The GPUI README says it runs natively on macOS, Windows and Linux and in the browser through WebAssembly. iOS support is marked experimental, and Android is not named.
+
+      In Codename One the source for one desktop window is also the source for Android, iOS, the web, Linux, macOS, Windows, TV and watches.
+  - title: Built for an editor, built for applications
+    body: |-
+      GPUI was made for Zed, and it shows in what it is good at: a GPU-accelerated interface for a demanding desktop program, in Rust, mixing immediate and retained modes. It is pre-1.0, so its API is still moving with the editor it serves.
+
+      Codename One is a component toolkit with layout managers and CSS styling, aimed at the applications most teams ship. Both draw their own UI and neither uses the platform's controls.
+  - title: Java, Kotlin or Python, and one artifact
+    body: |-
+      GPUI is Rust. Codename One is Java, Kotlin or Python with a garbage collector. Codename One compiles bytecode to C ahead of time, so the desktop app is a native executable with no VM, browser engine or interpreter inside.
+
+      Where a Rust project pulls in a tree of crates, a new Codename One project resolves one framework artifact, because the UI, the runtime and every port live in one repository. Each project also includes an agent skill. MCP servers drive the build service, the backend and the app while it runs, which lets a coding assistant work across the whole product.
+  - title: Beyond the window
+    body: |-
+      GPUI is a GUI framework and names no server target. The entity and ORM classes a Codename One app uses run unchanged on a Codename One server and in the phone app. Codename One is a full stack. One Java, Kotlin or Python codebase builds the iOS, Android, web, Windows, macOS and Linux apps, the watch and TV apps and the embedded Linux screen, and the server is written in the same language and compiled to a native binary. The entity and ORM classes on the server are the same classes in every app, so the model and its validation rules are written once.
+
+      If you are building a high-performance desktop tool in Rust and can follow a pre-1.0 API, GPUI is an interesting foundation. If you need phone apps, a web app and a backend from one codebase, Codename One has them.

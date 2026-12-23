@@ -74,4 +74,15 @@ class DevicePushMojoModulesTest {
         assertTrue(DevicePushMojo.hasApplicationSources(base.toFile(), Arrays.asList(
                 base.resolve("src/main/java").toString(), kotlin.getPath())));
     }
+
+    /// A Python application's own sources are src/main/python, which is not
+    /// a compile source root; the Java made of it is generated under target.
+    @Test
+    void aPythonApplicationIsPushed(@TempDir Path base) throws Exception {
+        Files.write(base.resolve("codenameone_settings.properties"), new byte[0]);
+        dir(base, "src/main/python");
+        File gen = dir(base, "target/generated-sources/python");
+        assertTrue(DevicePushMojo.hasApplicationSources(base.toFile(),
+                Collections.singletonList(gen.getPath())));
+    }
 }

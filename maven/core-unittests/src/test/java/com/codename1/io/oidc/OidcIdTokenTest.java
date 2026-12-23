@@ -715,4 +715,39 @@ public class OidcIdTokenTest extends UITestBase {
                     "the X.509 form built from a JWK is the JDK's own for that key");
         }
     }
+
+    @Test
+    void theIosVerifierTakesTheP384PointOutOfTheKeyAnEs384TokenIsCheckedAgainst() throws Exception {
+        for (String curve : new String[] {"secp256r1", "secp384r1"}) {
+            KeyPairGenerator g = KeyPairGenerator.getInstance("EC");
+            g.initialize(new ECGenParameterSpec(curve));
+            ECPublicKey pub = (ECPublicKey) g.generateKeyPair().getPublic();
+            int width = curve.equals("secp256r1") ? 32 : 48;
+            byte[] expected = new byte[1 + 2 * width];
+            expected[0] = 4;
+            copyFixed(pub.getW().getAffineX(), expected, 1, width);
+            copyFixed(pub.getW().getAffineY(), expected, 1 + width, width);
+            // The JDK's encoding and the one IdTokenVerifier builds from a JWK must agree.
+            byte[] point = com.codename1.impl.EcP256Codec.verificationPointFromSpki(pub.getEncoded());
+            assertArrayEquals(expected, point, curve);
+            java.util.Map<String, Object> jwk = new java.util.HashMap<String, Object>();
+            jwk.put("kty", "EC");
+            jwk.put("crv", width == 32 ? "P-256" : "P-384");
+            jwk.put("x", b64url(Arrays.copyOfRange(expected, 1, 1 + width)));
+            jwk.put("y", b64url(Arrays.copyOfRange(expected, 1 + width, 1 + 2 * width)));
+            byte[] fromJwk = IdTokenVerifier.publicKey(jwk).getEncoded();
+            assertArrayEquals(pub.getEncoded(), fromJwk, curve);
+            assertArrayEquals(expected, com.codename1.impl.EcP256Codec.verificationPointFromSpki(fromJwk), curve);
+        }
+    }
+
+    private static void copyFixed(BigInteger n, byte[] out, int at, int width) {
+        byte[] b = n.toByteArray();
+        int from = Math.max(0, b.length - width);
+        System.arraycopy(b, from, out, at + width - (b.length - from), b.length - from);
+    }
+
+    private static String b64url(byte[] b) {
+        return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(b);
+    }
 }

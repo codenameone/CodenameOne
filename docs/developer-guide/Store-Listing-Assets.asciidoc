@@ -178,6 +178,180 @@ in a slot. It warns about ranking and price words or emoji in a title, Apple
 keywords with spaces or that repeat words from the title or subtitle (Apple
 already indexes those), and keyword stuffing in a description.
 
+[[search-rank-tracking]]
+=== Search rank tracking
+
+Listing copy is a guess until you see where the app ranks for what people type.
+The build cloud searches the App Store and Google Play once a day for each term
+an app tracks. It records the app's position, the top results and their strength,
+follows the competitors you name and records their listing changes,
+and keeps the app's rating and reviews. The app must be enrolled in analytics.
+Ranks come from public store search, so they approximate what a given device
+shows. A term several developers track is searched once a day and shared, so
+adding a common term costs nothing extra. How many keywords and competitors an
+app can track, and how much history is kept, depends on the plan; the
+https://www.codenameone.com/pricing/[pricing page] lists them.
+
+==== The loop from the command line
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/store-listing-assets.sh[tag=store-listing-assets-bash-003,indent=0]
+----
+
+`cn1:aso-track` starts tracking and prints where each term ranks today and how
+hard its top results are to beat, from 0 to 100:
+
+[source,text]
+----
+include::../demos/common/src/main/snippets/developer-guide/store-listing-assets.txt[tag=store-listing-assets-track-output,indent=0]
+----
+
+A week or two later, `cn1:aso-report` prints the terms that moved, the
+opportunities (terms close to the first page, or in demand with weak top
+results), terms whose demand rose or fell, competitor listing changes,
+new reviews, and how ranks moved after the last listing push:
+
+[source,text]
+----
+include::../demos/common/src/main/snippets/developer-guide/store-listing-assets.txt[tag=store-listing-assets-report-output,indent=0]
+----
+
+It also writes the full answer to `target/cn1-aso/insights.json`. This excerpt
+shows one keyword with the last two days of its history. Popularity is an
+estimate from 0 to 100 based on how many apps answer the term on the App Store
+(Google Play has none), because the
+stores don't publish search volume; `demandChange` is how far it moved over the
+period:
+
+[source,json]
+----
+include::../demos/common/src/main/snippets/developer-guide/store-listing-assets.json[tag=store-listing-assets-insights,indent=0]
+----
+
+`AsoAdvisor` reads that file with `cn1-metadata` and lists, per store, the words
+of the target terms that the listing doesn't index yet. The targets are the
+opportunities, the terms that fell, and the terms whose demand is rising. With
+`--write` it refits the Apple keyword field. It skips words the name or subtitle
+already index, and counts a plural as its singular. Here the subtitle
+doesn't index the word tracker, so the advisor adds it to the keyword field:
+
+[source,text]
+----
+include::../demos/common/src/main/snippets/developer-guide/store-listing-assets.txt[tag=store-listing-assets-advisor-output,indent=0]
+----
+
+It never rewrites a name, subtitle or description; you or the agent write
+those. Gradle has the same tasks as `cn1AsoTrack` and `cn1AsoReport`, and an
+agent reaches the same data through the `codenameone-cloud` MCP server.
+
+==== Ranks and demand in the console
+
+The build console's Analytics > Store funnel page shows the same data, under Impressions. The
+Search rank chart draws one line per keyword, with rank 1 at the top. A gap is a
+day the store couldn't be read, and the gray row at the bottom marks days the
+app wasn't in the results at all:
+
+image::img/aso-console-rank.png["The Search rank chart: one line per keyword, rank 1 at the top, gaps and a not ranked row",scaledwidth=90%]
+
+The Search demand chart shows each term's estimated popularity over the same
+days, so you can tell a rank that fell from a term people stopped searching
+for. Google Play has no estimate, because its search page lists about the same
+number of apps for any term. Each chart has a Data tab with the numbers behind it:
+
+image::img/aso-console-demand.png["The Search demand chart: estimated popularity from 0 to 100 per keyword over 30 days",scaledwidth=90%]
+
+[[store-funnel]]
+==== The store funnel
+
+Ranks say whether people can find the app. The funnel says what they do next.
+The build console's Analytics > Store funnel page follows them from the store
+to the app, one stage at a time:
+
+* *In the store*, from the store's own reports: impressions, product page
+  views and first-time downloads.
+* *In your app*, from Codename One analytics: first opens, users who came back
+  on day 1, 7 and 30, and each goal you defined, such as a purchase.
+
+A tool that reads only the store's reports stops at the download. Here the
+same chart continues into the app, so a listing that brings many downloads and
+few returning users shows up as what it is.
+
+The store stages need a connection the console walks you through. For the App
+Store, an App Store Connect API key with the Sales and Reports role. For Google
+Play, permission to view app information for the service account that the
+build cloud already uses, and the reports bucket id from Play Console > Download
+reports. Until a store is connected, its card says what to do next:
+
+image::img/aso-funnel-setup.png["The setup card: the App Store Connect key role to create and where to store it",scaledwidth=90%]
+
+Once connected, each stage shows its count, its conversion from the stage
+above and the drop-off between them. A stage below the target you set is red.
+Google Play doesn't report impressions, so that stage is a dashed placeholder
+saying so. The stores complete each day over several days; recent days are
+marked provisional. Apple counts impressions and product page views only for users who share
+analytics with developers, so those two stages are an undercount:
+
+image::img/aso-funnel-chart.png["The store funnel: impressions, product page views and downloads in the store, then first opens, day 1 and day 7 returns and a purchase goal in the app",scaledwidth=90%]
+
+The biggest leak card names the step furthest below its target, or below a
+typical rate when no target is set, and what usually fixes it: keywords for few
+impressions, the screenshots and the first lines of the description for page
+views that don't download, onboarding for downloads that never come back. The
+copy button puts a prompt with the numbers on the clipboard for your agent:
+
+image::img/aso-funnel-leak.png["The biggest leak card: 20% of product page views download, against a 35% target, with the suggested fix",scaledwidth=90%]
+
+Conversion over time draws each step's rate per day. Releases and listing
+pushes are marked on it automatically, so a change in a rate can be read
+against what changed in the app:
+
+image::img/aso-funnel-conversion.png["Conversion over time: page view to download and download to first open per day, with release and listing push markers",scaledwidth=90%]
+
+`cn1:aso-report` prints the same funnel, and `AsoAdvisor` turns its biggest
+leak into what to change in `cn1-metadata`. A leak after the download isn't a
+listing problem, and the advisor says so:
+
+[source,text]
+----
+include::../demos/common/src/main/snippets/developer-guide/store-listing-assets.txt[tag=store-listing-assets-funnel-output,indent=0]
+----
+
+===== Breakdowns, targets and milestones
+
+The breakdowns split every stage by source (App Store search, browse, web and
+app referrers; Google Play search, explore and third-party referrals), by
+campaign, by country, by product page (the default page against each custom
+one) and by device. Where an installation can be followed into the app, the app
+stages are split the same way: by country on both stores, and by campaign on
+Android, where the app reads the Play Install Referrer on the first launch
+where analytics consent allows it, and sends the campaign with its analytics:
+
+image::img/aso-funnel-breakdowns.png["Breakdowns by source: page view and download rates for App Store search, browse, web and app referrers",scaledwidth=90%]
+
+Stage targets set the rate you aim for per stage and store. Milestones list
+every release and listing push, and any note you add, such as a campaign
+or a price change, with each stage's rate in equal windows before and after.
+That comparison is indicative, not a controlled test: other changes in the
+same days aren't separated out:
+
+image::img/aso-funnel-targets-milestones.png["Stage targets and milestones with each stage's rate before and after a listing push",scaledwidth=90%]
+
+===== What each plan shows
+
+The funnel needs a paid plan; the breakdowns, targets and milestones need a
+higher one, and the https://www.codenameone.com/pricing/[pricing page] says
+which. A section your plan doesn't include stays on the page with its plan
+marked and the reason, rather than disappearing:
+
+image::img/aso-funnel-locked-pro.png["The funnel and conversion cards locked, each marked PRO with the reason and an upgrade button",scaledwidth=90%]
+
+image::img/aso-funnel-locked-enterprise.png["The breakdowns and targets cards locked, each marked ENTERPRISE with the reason",scaledwidth=90%]
+
+Change one field per release, so the next report can say what moved the rank.
+The before and after comparison isn't a controlled experiment: seasons and
+competitors move ranks too.
+
 === Try it on the samples
 
 The Wayline and Bazaar samples each carry a storyboard, skin list and listing

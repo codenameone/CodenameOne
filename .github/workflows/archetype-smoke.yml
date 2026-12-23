@@ -29,7 +29,12 @@ on:
       - 'maven/integration-tests/cn1app-staged-jar-test.sh'
       - 'maven/integration-tests/cn1app-minimal-layout-test.sh'
       - 'maven/integration-tests/cn1app-agent-loop-test.sh'
+      - 'maven/integration-tests/ui-diff-test.sh'
+      - 'maven/integration-tests/ui-diff/**'
+      - 'maven/ui-model/**'
       - 'scripts/initializr/common/src/main/resources/skill/tools/Sim.java'
+      - 'scripts/initializr/common/src/main/resources/skill/tools/DumpForm.java'
+      - 'scripts/initializr/common/src/main/resources/skill/tools/UiShots.java'
       - 'scripts/check-first-build-footprint.py'
       # Any module's dependencies can land on the class path a first build
       # downloads; the footprint gate has to see the change that adds one.
@@ -63,7 +68,12 @@ on:
       - 'maven/integration-tests/cn1app-staged-jar-test.sh'
       - 'maven/integration-tests/cn1app-minimal-layout-test.sh'
       - 'maven/integration-tests/cn1app-agent-loop-test.sh'
+      - 'maven/integration-tests/ui-diff-test.sh'
+      - 'maven/integration-tests/ui-diff/**'
+      - 'maven/ui-model/**'
       - 'scripts/initializr/common/src/main/resources/skill/tools/Sim.java'
+      - 'scripts/initializr/common/src/main/resources/skill/tools/DumpForm.java'
+      - 'scripts/initializr/common/src/main/resources/skill/tools/UiShots.java'
       - 'scripts/check-first-build-footprint.py'
       # Any module's dependencies can land on the class path a first build
       # downloads; the footprint gate has to see the change that adds one.
@@ -89,9 +99,9 @@ jobs:
   archetype-smoke:
     if: ${{ github.event.pull_request.draft != true }}
     runs-on: ubuntu-24.04
-    # A green run takes about 28 minutes (the reactor build alone is 8-9), so 30 left
-    # no room for a slow runner and cancelled healthy runs mid-step.
-    timeout-minutes: 45
+    # A green run takes over half an hour (the reactor build alone is 8-9 minutes), so 30
+    # left no room for a slow runner and cancelled healthy runs mid-step.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
       # A JDK that is NOT 8, for the `cn1:backend-package` check at the end of the
@@ -190,6 +200,12 @@ jobs:
         run: |
           cd maven/integration-tests
           env -u DISPLAY -u WAYLAND_DISPLAY bash cn1app-agent-loop-test.sh
+      # Every screen compared with a base revision, and an audit of the result from the
+      # shell. DISPLAY is cleared here too: cn1:ui-diff has to find Xvfb by itself.
+      - name: Check the UI diff
+        run: |
+          cd maven/integration-tests
+          CN1_UI_DIFF_REQUIRED=1 env -u DISPLAY -u WAYLAND_DISPLAY bash ui-diff-test.sh
       # The jar cn1:build would upload, for every target the generated build.sh
       # offers. #5380 put ~300 MB of ffmpeg natives into every desktop upload and
       # the build client refused them; nothing looked at this jar for two months.

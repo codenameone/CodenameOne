@@ -1,0 +1,125 @@
+name: Delphi FireMonkey
+slug: delphi-firemonkey
+category: mobile
+vendor: Embarcadero Technologies
+license: Commercial (RAD Studio and Delphi; perpetual license per version with Update Subscription)
+languages:
+- Object Pascal
+website: https://www.embarcadero.com/products/delphi
+summary: FireMonkey (FMX) is the cross-platform UI framework of RAD Studio and Delphi, drawing controls with styles
+  or with the platform's own controls per control.
+blurb: Object Pascal with its own renderer. Codename One is Java, Kotlin or Python and builds iOS without a Mac.
+cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: RAD Server builds Delphi REST servers'
+    r: par
+    src: https://docwiki.embarcadero.com/RADStudio/Florence/en/RAD_Server_(EMS)
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms
+    at: 2026-12-21
+  reach.ios:
+    v: 'Yes: iOS device, 64-bit'
+    r: par
+    src: https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: Android 32-bit and 64-bit ARM devices; no emulator support'
+    r: par
+    src: https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms
+    at: 2026-12-16
+  reach.web:
+    v: 'No: the supported target list names no web or WebAssembly target'
+    r: win
+    src: https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: Windows desktop'
+    r: par
+    src: https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: macOS on Intel and ARM 64-bit'
+    r: par
+    src: https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms
+    at: 2026-12-16
+  reach.linux:
+    v: 'Partial: Linux desktop needs the FmxLinux add-on from GetIt; supported Linux targets are Ubuntu 22 and 24,
+      RHEL 10 and WSL2'
+    r: win
+    src: https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms
+    at: 2026-12-16
+  ui.model:
+    v: Controls are drawn by FireMonkey styles by default; setting ControlType to Platform gives a control the platform's
+      own look
+    r: par
+    src: https://docwiki.embarcadero.com/Libraries/Berlin/en/FMX.Controls.Presentation.TPresentedControl.ControlType
+    at: 2026-12-16
+  ui.stability:
+    v: 'No: by default the controls are FireMonkey-drawn styles shipped inside the app; controls set to Platform
+      use the platform''s controls'
+    r: par
+    src: https://docwiki.embarcadero.com/Libraries/Berlin/en/FMX.Controls.Presentation.TPresentedControl.ControlType
+    at: 2026-12-16
+edge:
+- claim: Codename One builds for the web from the same codebase; Delphi FireMonkey's own documentation lists no
+    such target.
+  src: https://docwiki.embarcadero.com/RADStudio/Florence/en/Supported_Target_Platforms
+- claim: One codebase for iOS, Android, desktop and the web, and the server in the same language, instead of one
+    codebase per platform.
+  src: ev:doc-intro
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index
+abstract: |-
+  FireMonkey is the cross-platform UI framework of Delphi and RAD Studio. It draws its controls with its own styles by default, as Codename One does. The comparison is about reach and the build: Codename One runs on the web, treats Linux as a first-class target, and builds iOS apps without a Mac.
+
+  FireMonkey gives you the client. Codename One is one Java, Kotlin or Python codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+story:
+  - title: The web and Linux, from the same source
+    body: |-
+      FireMonkey's supported target list names no web or WebAssembly target. Linux desktop needs the FmxLinux add-on, and is supported on a short list of distributions.
+
+      Codename One compiles the same codebase to JavaScript for the browser and to a native executable for Linux, beside iOS, Android, Windows and macOS. It also covers Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux.
+  - title: The same rendering model
+    body: |-
+      The two toolkits agree on how a UI should be drawn. FireMonkey's controls are styles shipped inside the app unless you set a control to use the platform's own. Codename One draws all of its UI with its own renderer, linked into the app, so an OS update cannot restyle it. Screenshot suites run on every target in CI to hold the pixels in place.
+  - title: Java, Kotlin or Python, built in the cloud
+    body: |-
+      FireMonkey is Object Pascal in RAD Studio. Codename One is Java or Kotlin in IntelliJ IDEA, VS Code, Eclipse or NetBeans, built with Maven or Gradle.
+
+      The hosted build compiles and signs the iOS app, so no Mac is needed, and every target builds from a Linux runner. A project resolves one framework dependency: the runtime, the UI and every port come from one repository.
+  - title: The client is half of a product
+    body: |-
+      FireMonkey is a UI framework. Codename One also ships the server, in the same Java, Kotlin or Python as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the classes in the apps, so validation is written once and a model change fails the build everywhere.
+
+      If you have a Delphi codebase and a team that knows it, FireMonkey keeps that investment working on phones. If you are choosing fresh, pick Codename One: it reaches the web and Linux, builds iOS without a Mac, includes the server, and takes the same project to watches, TV and embedded Linux.

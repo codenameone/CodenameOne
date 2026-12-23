@@ -24,6 +24,7 @@
 package com.codename1.ui;
 
 import com.codename1.impl.CodenameOneImplementation;
+import com.codename1.ui.accessibility.AccessibilityManager;
 import com.codename1.ui.animations.Animation;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.animations.AnimationTime;
@@ -591,6 +592,10 @@ public class Container extends Component implements Iterable<Component> {
         if (tracker != null) {
             tracker.finishLeadChange(this);
         }
+        // The accessibility tree exposes a lead container as one node carrying its
+        // lead's role, state and actions, so a new (or removed) lead changes this
+        // node's semantics; a cached tree would otherwise keep serving the old lead.
+        accessibilityChanged(AccessibilityManager.CHANGE_ALL);
     }
 
     /// Returns the lead container thats handling the leading, this is useful for

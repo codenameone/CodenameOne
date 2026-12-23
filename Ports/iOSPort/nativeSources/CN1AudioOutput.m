@@ -77,7 +77,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_audioOutOpen___int_int_R_long(CN1_THR
         @autoreleasepool {
         int ch = channels == 1 ? 1 : 2;
 #if TARGET_OS_IOS || TARGET_OS_TV
-        [[AVAudioSession sharedInstance] setActive:YES error:nil];
+        CN1_PARKED_TS(threadStateData, [[AVAudioSession sharedInstance] setActive:YES error:nil]);
 #endif
         AVAudioEngine* engine = [[AVAudioEngine alloc] init];
         double hw = [engine.outputNode outputFormatForBus:0].sampleRate;
@@ -158,7 +158,7 @@ JAVA_VOID com_codename1_impl_ios_IOSNative_audioOutStart___long(CN1_THREAD_STATE
     CN1AudioOut* o = (CN1AudioOut*)(intptr_t)handle;
     if (o != NULL) {
         @autoreleasepool {
-        [(__bridge AVAudioEngine*)o->engine startAndReturnError:nil];
+        CN1_PARKED_TS(threadStateData, [(__bridge AVAudioEngine*)o->engine startAndReturnError:nil]);
         }
     }
 #endif

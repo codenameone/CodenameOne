@@ -310,7 +310,7 @@ if selected pr; then
     [ -f "$CN1BIN/jfxrt.jar" ] || CN1BIN="$ROOT/../cn1-binaries"
     export CN1BIN
     gate "Maven verify (SpotBugs/PMD/Checkstyle reports)" bash -c '
-      cd maven && mvn -B -q -DskipTests=true -Dcn1.binaries="$CN1BIN" -Pcompile-android -pl android,ios,project-model,android-res-compiler,android-compat,build-engine,codenameone-maven-plugin,codenameone-gradle-plugin,javac,code-model -am verify &&
+      cd maven && mvn -B -q -DskipTests=true -Dcn1.binaries="$CN1BIN" -Pcompile-android -pl android,ios,project-model,android-res-compiler,android-compat,build-engine,codenameone-maven-plugin,codenameone-gradle-plugin,javac,code-model,db-model,ui-model -am verify &&
       mvn -B -q -DunitTests -DskipTests=true -pl core-unittests verify &&
       mvn -B -q -DskipTests=true -f ../vm/ByteCodeTranslator/pom.xml verify'
     # The report script reads only the directories in QUALITY_REPORT_TARGET_DIRS
@@ -322,7 +322,7 @@ if selected pr; then
     QUALITY_REPORT_TARGET_DIRS="$(sed -n 's/^ *QUALITY_REPORT_TARGET_DIRS: *//p' .github/workflows/pr.yml | head -1)"
     [ -n "$QUALITY_REPORT_TARGET_DIRS" ] || { echo "pr.yml names no QUALITY_REPORT_TARGET_DIRS" >&2; exit 1; }
     export QUALITY_REPORT_TARGET_DIRS
-    export QUALITY_REPORT_REQUIRED_SPOTBUGS=core-unittests:android:ios:ByteCodeTranslator:codenameone-maven-plugin:build-engine:project-model:codenameone-gradle-plugin:javac:code-model:android-res-compiler:android-compat
+    export QUALITY_REPORT_REQUIRED_SPOTBUGS=core-unittests:android:ios:ByteCodeTranslator:codenameone-maven-plugin:build-engine:project-model:codenameone-gradle-plugin:javac:code-model:db-model:ui-model:android-res-compiler:android-compat
     export QUALITY_REPORT_REQUIRED_PMD=core-unittests
     gate "quality report (zero SpotBugs/PMD findings)" python3 .github/scripts/generate-quality-report.py
     gate "build hint catalog" scripts/check-build-hint-catalog.sh

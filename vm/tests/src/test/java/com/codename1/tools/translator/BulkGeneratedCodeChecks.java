@@ -53,6 +53,9 @@ final class BulkGeneratedCodeChecks {
         if (groups.contains("StringFormatChecks")) {
             stringFormatOwnership(generated, failures);
         }
+        if (groups.contains("ParkedLoopChecks")) {
+            parkedLoops(read(generated.resolve("ParkedLoopApp.c")), failures);
+        }
         if (groups.contains("CollectionSemanticsChecks")) {
             collectionTraversal(read(generated.resolve("CollectionSemanticsApp.c")), failures);
         }
@@ -267,5 +270,112 @@ final class BulkGeneratedCodeChecks {
 
     static String read(Path file) throws IOException {
         return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+    }
+
+    /// The backward `goto label_X;` lines of a function body that a CN1_LOOP_KEEP line
+    /// directly precedes. An exit trampoline (`cn1lp_...: CN1_LOOP_KEEP(...)...; goto`)
+    /// is one line of its own and is not counted.
+    static int keptBackEdges(String body) {
+        String[] lines = body.split("\n");
+        int count = 0;
+        int offset = 0;
+        String previous = "";
+        for (String line : lines) {
+            String t = line.trim();
+            if (t.startsWith("goto label_") && t.endsWith(";")) {
+                String label = t.substring("goto ".length(), t.length() - 1);
+                int defined = body.indexOf("\n" + label + ":\n");
+                if (defined >= 0 && defined < offset && previous.startsWith("CN1_LOOP_KEEP(")) {
+                    count++;
+                }
+            }
+            if (!t.isEmpty()) {
+                previous = t;
+            }
+            offset += line.length() + 1;
+        }
+        return count;
+    }
+
+    /// LoopParking brackets exactly the loops that cannot change what the collector
+    /// sees: present in the primitive loops, absent where the loop allocates or loads
+    /// a reference from the heap.
+    private static void parkedLoops(String c, List<String> failures) {
+        String[][] expect = {
+            {"ParkedLoopApp_sumBytes___", "true"},
+            {"ParkedLoopApp_sumOrMinusOne___", "true"},
+            {"ParkedLoopApp_indexOf___", "true"},
+            {"ParkedLoopApp_nested___", "true"},
+            {"ParkedLoopApp_sumNull___", "true"},
+            {"ParkedLoopApp_hash___", "true"},
+            // `(c ? a : b)[i]`: the array is a stack temporary, but refCheck proves
+            // both sources are ALOADs inside the loop and keeps both locals.
+            {"ParkedLoopApp_pickHash___", "true"},
+            {"ParkedLoopApp_pickLength___", "true"},
+            {"ParkedLoopApp_sumToEnd___", "true"},
+            {"ParkedLoopApp_scanToEnd___", "true"},
+            {"ParkedLoopApp_allocating___", "false"},
+            {"ParkedLoopApp_walk___", "false"},
+        };
+        for (String[] e : expect) {
+            int at;
+            int def = -1;
+            for (int from = 0; (at = c.indexOf(e[0], from)) >= 0; from = at + 1) {
+                int eol = c.indexOf('\n', at);
+                if (eol > 0 && c.substring(at, eol).trim().endsWith("{")) {
+                    def = at;
+                    break;
+                }
+            }
+            if (def < 0) {
+                failures.add("ParkedLoopApp.c: no definition of " + e[0]);
+                continue;
+            }
+            int end = c.indexOf("\n}\n", def);
+            String body = c.substring(def, end < 0 ? c.length() : end);
+            boolean parked = body.contains("CN1_LOOP_PARK(");
+            if (parked != Boolean.parseBoolean(e[1])) {
+                failures.add("ParkedLoopApp.c: " + e[0] + (parked ? " was" : " was not")
+                        + " bracketed with CN1_LOOP_PARK");
+            }
+            // sumToEnd has no exit: it leaves only by the index check's throw, which
+            // resumes in the throw helper (CN1_LOOP_UNPARK_IF_PARKED). The run is built
+            // with CN1_LOOP_PARK_VERIFY, so a throw that left it parked would abort.
+            if (parked && !body.contains("CN1_LOOP_RESUME") && !e[0].contains("sumToEnd")) {
+                failures.add("ParkedLoopApp.c: " + e[0] + " parks but never resumes");
+            }
+            // An implicit exception in a parked loop must resume before constructing the
+            // exception (THROW_NULL_POINTER_EXCEPTION and the throw helpers do): the raw
+            // spelling runs the class initializer, then allocates, on a parked thread.
+            if (parked && body.contains("throwException(threadStateData, __NEW_INSTANCE_")) {
+                failures.add("ParkedLoopApp.c: " + e[0] + " throws a raw exception inside a parked loop");
+            }
+            // Both ternary arms are temporaries only this frame holds: each needs its
+            // own CN1_LOOP_KEEP, or clang may hold just a pointer into its data.
+            // No exit to keep the array at: the keep must be on the back-edge.
+            if (parked && e[0].contains("sumToEnd") && !body.contains("CN1_LOOP_KEEP(")) {
+                failures.add("ParkedLoopApp.c: sumToEnd parks with no exit and keeps nothing live");
+            }
+            // scanToEnd's inner cycle reaches none of the outer loop's exits, so its
+            // back-edge carries the keep; nested's inner cycles all reach an exit, so an
+            // ordinary nest gets none (its output is unchanged).
+            int keptBackEdges = keptBackEdges(body);
+            if (parked && e[0].contains("scanToEnd") && keptBackEdges == 0) {
+                failures.add("ParkedLoopApp.c: scanToEnd's exitless inner cycle keeps nothing live");
+            }
+            if (parked && e[0].contains("nested") && keptBackEdges != 0) {
+                failures.add("ParkedLoopApp.c: nested keeps on " + keptBackEdges
+                        + " inner back-edges, whose cycles all reach an exit");
+            }
+            if (parked && e[0].contains("pickHash")) {
+                java.util.Set<String> kept = new java.util.HashSet<>();
+                for (int k = 0; (k = body.indexOf("CN1_LOOP_KEEP(", k)) >= 0; k++) {
+                    kept.add(body.substring(k, body.indexOf(')', k)));
+                }
+                if (kept.size() < 2) {
+                    failures.add("ParkedLoopApp.c: pickHash keeps " + kept + ", expected both arrays");
+                }
+            }
+        }
     }
 }

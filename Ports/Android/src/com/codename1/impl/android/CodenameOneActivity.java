@@ -340,6 +340,9 @@ public class CodenameOneActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         AndroidImplementation.dispatchNewIntentUrl(intent);
+        if (billingSupport instanceof StoreBillingBase) {
+            ((StoreBillingBase) billingSupport).onNewIntent(intent);
+        }
     }
     
     @Override

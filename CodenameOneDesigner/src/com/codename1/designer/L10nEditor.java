@@ -884,6 +884,9 @@ private void importResourceActionPerformed(java.awt.event.ActionEvent evt) {//GE
                     f = new FileInputStream(files[0]);
                     if(files[0].getName().toLowerCase().endsWith("xml")) {
                         SAXParserFactory spf = SAXParserFactory.newInstance();
+                        // an imported file may come from anyone; no DOCTYPE, no external entities
+                        spf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+                        spf.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
                         SAXParser saxParser = spf.newSAXParser();
                         XMLReader xmlReader = saxParser.getXMLReader();
                         xmlReader.setErrorHandler(new ErrorHandler() {

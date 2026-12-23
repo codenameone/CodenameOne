@@ -1,0 +1,170 @@
+# Publishes a module that a finished release left out, built from that release's own tag.
+#
+# 7.0.291 is the case this exists for: codenameone-python-runtime compiles at release 17,
+# release.yml's JDK 17 runtime pass built only the Dart and Flutter runtimes, and so the
+# release shipped the Python transpiler, the Gradle plugin that adds the runtime to every
+# project with Python sources, and the `codenameone` package on PyPI -- with no runtime.
+# Every Python project's first build failed with "Could not find
+# com.codenameone:codenameone-python-runtime:7.0.291". A runtime built from the 7.0.291
+# tag makes the published 7.0.291 CLI build a new project, so publishing it fixes that
+# release where it stands. A later release has release.yml's JDK 17 pass build it with
+# the other two; this completes one that did not.
+#
+# Manual by design. It refuses a tag that is not a complete release, and a module the
+# release already has: a published version is immutable.
+name: Publish a module a release missed
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'The release tag to build the module from, e.g. 7.0.291'
+        required: true
+      module:
+        description: 'The maven/ module the release left out'
+        required: true
+        type: choice
+        options:
+          - python-runtime
+
+# Shares the release group: this writes into the bucket, and the metadata regeneration
+# at the end is a read-modify-write over it, as a release's is.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ vars.R2_BUCKET }}
+      R2_BASE_URL: https://repo.codenameone.com/maven2
+      # Read as data from the environment, never as ${{ inputs.* }} inside a run: block,
+      # which GitHub would paste into the shell program before bash parses it.
+      TAG: ${{ inputs.tag }}
+      MODULE: ${{ inputs.module }}
+    steps:
+      - name: Refuse anything but a module a complete release lacks
+        run: |
+          if ! printf '%s\n' "$TAG" | grep -qxE '[0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "Refusing tag '$TAG': a release tag is three numbers, e.g. 7.0.291." >&2
+            exit 1
+          fi
+          artifact="codenameone-$MODULE"
+          cb="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            "$R2_BASE_URL/com/codenameone/_cn1-releases/$TAG/complete?cb=$cb")
+          if [ "$code" != 200 ]; then
+            echo "Release $TAG is not marked complete on R2 (HTTP $code); a release still running publishes its own modules." >&2
+            exit 1
+          fi
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            "$R2_BASE_URL/com/codenameone/$artifact/$TAG/$artifact-$TAG.pom?cb=$cb")
+          if [ "$code" != 404 ]; then
+            echo "$artifact $TAG is already on R2 (HTTP $code); a published version is immutable." >&2
+            exit 1
+          fi
+          echo "ARTIFACT=$artifact" >> "$GITHUB_ENV"
+          echo "ok: release $TAG is complete and has no $artifact"
+
+      # This workflow's own branch, for the R2 scripts and the Central mirror action.
+      - uses: actions/checkout@v6
+        with:
+          path: ci
+      # The release's sources: the module must match the transpiler and plugin it shipped with.
+      # Nothing here pushes, and update-version.sh commits and tags in this checkout, so
+      # its token is not kept where that commit could ever be pushed with it.
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          path: release
+          persist-credentials: false
+
+      - name: Set up JDK 17 and the signing key
+        uses: actions/setup-java@v5
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          # As in release.yml: central-publishing-maven-plugin NPEs before staging without
+          # this server entry, and staging is what produces the signed, checksummed tree.
+          server-id: central
+          gpg-private-key: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }}
+          gpg-passphrase: MAVEN_GPG_PASSPHRASE
+      - name: Use Google's copy of Maven Central first
+        uses: ./ci/.github/actions/maven-central-mirror
+
+      # The module builds against the release's own artifacts (codenameone-core and the
+      # parent pom at the tag's version), which are on R2 and nowhere else. In release.yml
+      # the core pass had just installed them; here they are resolved.
+      - name: Resolve the release's artifacts from R2
+        run: |
+          cat > "$RUNNER_TEMP/r2-repository.xml" <<'XML'
+          <settings>
+            <profiles>
+              <profile>
+                <id>cn1-r2</id>
+                <repositories>
+                  <repository>
+                    <id>cn1-r2</id>
+                    <url>https://repo.codenameone.com/maven2</url>
+                    <releases><enabled>true</enabled></releases>
+                    <snapshots><enabled>false</enabled></snapshots>
+                  </repository>
+                </repositories>
+              </profile>
+            </profiles>
+            <activeProfiles><activeProfile>cn1-r2</activeProfile></activeProfiles>
+          </settings>
+          XML
+
+      - name: Build and stage the module at the release's version
+        working-directory: release/maven
+        run: |
+          # update-version.sh commits the version change and tags it, which needs an
+          # identity; the runner has none. Local to this throwaway checkout, never pushed.
+          git config user.name "GitHub Actions Bot"
+          git config user.email "github-actions@codenameone.com"
+          bash update-version.sh "$TAG"
+          export GPG_TTY=$(tty)
+          mvn -B -gs "$RUNNER_TEMP/r2-repository.xml" deploy -Psign-artifacts \
+            -Dgpg.passphrase="$MAVEN_GPG_PASSPHRASE" -pl "$MODULE" -DskipTests -DskipPublishing=true
+          staged="$MODULE/target/central-staging/com/codenameone/$ARTIFACT/$TAG"
+          for f in "$ARTIFACT-$TAG.pom" "$ARTIFACT-$TAG.pom.asc" "$ARTIFACT-$TAG.jar" \
+                   "$ARTIFACT-$TAG.jar.asc" "$ARTIFACT-$TAG.jar.sha1"; do
+            [ -f "$staged/$f" ] || { echo "not staged: $staged/$f" >&2; exit 1; }
+          done
+          ls -l "$staged"
+        env:
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+
+      - name: Publish to R2
+        # R2_RELEASE_VERSION names the release being completed: it is marked complete, so
+        # the script refuses to replace anything already there, and only adds what is not.
+        run: |
+          R2_RELEASE_VERSION="$TAG" bash ci/maven/scripts/r2/publish-staging-to-r2.sh \
+            "release/maven/$MODULE/target/central-staging"
+
+      - name: Regenerate R2 metadata
+        # The module's maven-metadata.xml has to list the version, or a range or LATEST
+        # resolution reads it as absent.
+        working-directory: ci
+        run: python3 maven/scripts/r2/regen-maven-metadata.py
+
+      - name: Verify the module is served
+        run: |
+          cb="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          base="$R2_BASE_URL/com/codenameone/$ARTIFACT"
+          for f in "$TAG/$ARTIFACT-$TAG.pom" "$TAG/$ARTIFACT-$TAG.jar" "$TAG/$ARTIFACT-$TAG.jar.sha1"; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$base/$f?cb=$cb")
+            [ "$code" = 200 ] || { echo "MISSING on R2: $f (HTTP $code)" >&2; exit 1; }
+            echo "ok: $f"
+          done
+          curl -s "$base/maven-metadata.xml?cb=$cb" | grep -q "<version>$TAG</version>" \
+            || { echo "maven-metadata.xml for $ARTIFACT does not list $TAG" >&2; exit 1; }
+          echo "ok: $ARTIFACT $TAG is listed in its maven-metadata.xml"

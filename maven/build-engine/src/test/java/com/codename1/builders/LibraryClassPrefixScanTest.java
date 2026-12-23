@@ -119,6 +119,80 @@ public class LibraryClassPrefixScanTest {
         assertTrue(LibraryClassPrefixScan.prefixesFound(dir, PREFIXES).isEmpty());
     }
 
+    private static final String PROVIDER =
+            "com/codename1/analytics/CodenameOneAnalyticsProvider";
+
+    @Test
+    public void exactClassReferenceIgnoresALongerNameInBothForms() throws Exception {
+        String other = PROVIDER + "X";
+        assertTrue(LibraryClassPrefixScan.classesReferenced(
+                jarWith(classReferencingAsClass(other)), new String[] {PROVIDER}).isEmpty());
+        assertTrue(LibraryClassPrefixScan.classesReferenced(
+                jarWith(classReferencingAsDescriptor(other)), new String[] {PROVIDER}).isEmpty());
+        assertTrue(LibraryClassPrefixScan.prefixesFound(jarWith(classReferencingAsClass(other)),
+                        new String[] {PROVIDER}).contains(PROVIDER),
+                "the prefix scan still matches by substring");
+    }
+
+    @Test
+    public void exactClassReferenceFindsTheClassInBothForms() throws Exception {
+        assertTrue(LibraryClassPrefixScan.classesReferenced(
+                jarWith(classReferencingAsClass(PROVIDER)), new String[] {PROVIDER})
+                .contains(PROVIDER));
+        assertTrue(LibraryClassPrefixScan.classesReferenced(
+                jarWith(classReferencingAsDescriptor(PROVIDER)), new String[] {PROVIDER})
+                .contains(PROVIDER));
+    }
+
+    @Test
+    public void exactReferenceForms() {
+        assertTrue(LibraryClassPrefixScan.exactReference(PROVIDER, PROVIDER));
+        assertTrue(LibraryClassPrefixScan.exactReference("(L" + PROVIDER + ";)V", PROVIDER));
+        assertFalse(LibraryClassPrefixScan.exactReference(PROVIDER + "X", PROVIDER));
+        assertFalse(LibraryClassPrefixScan.exactReference("L" + PROVIDER + "X;", PROVIDER));
+    }
+
+    /// A class whose only reference is a CONSTANT_Class (bare internal name).
+    private static byte[] classReferencingAsClass(String name) {
+        org.objectweb.asm.ClassWriter cw = new org.objectweb.asm.ClassWriter(0);
+        cw.visit(org.objectweb.asm.Opcodes.V1_8, org.objectweb.asm.Opcodes.ACC_PUBLIC,
+                "lib/Probe", null, "java/lang/Object", null);
+        org.objectweb.asm.MethodVisitor mv = cw.visitMethod(
+                org.objectweb.asm.Opcodes.ACC_PUBLIC | org.objectweb.asm.Opcodes.ACC_STATIC,
+                "probe", "()Ljava/lang/Object;", null, null);
+        mv.visitCode();
+        mv.visitTypeInsn(org.objectweb.asm.Opcodes.NEW, name);
+        mv.visitInsn(org.objectweb.asm.Opcodes.ARETURN);
+        mv.visitMaxs(1, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    /// A class whose only reference is a field descriptor `L<name>;`.
+    private static byte[] classReferencingAsDescriptor(String name) {
+        org.objectweb.asm.ClassWriter cw = new org.objectweb.asm.ClassWriter(0);
+        cw.visit(org.objectweb.asm.Opcodes.V1_8, org.objectweb.asm.Opcodes.ACC_PUBLIC,
+                "lib/Probe", null, "java/lang/Object", null);
+        cw.visitField(org.objectweb.asm.Opcodes.ACC_PUBLIC, "p", "L" + name + ";", null, null)
+                .visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static File jarWith(byte[] classBytes) throws Exception {
+        File dir = tempDir();
+        ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(new File(dir, "lib.jar")));
+        try {
+            zip.putNextEntry(new ZipEntry("lib/Probe.class"));
+            zip.write(classBytes);
+            zip.closeEntry();
+        } finally {
+            zip.close();
+        }
+        return dir;
+    }
+
     private static File tempDir() throws Exception {
         File dir = File.createTempFile("cn1scantest", "");
         dir.delete();

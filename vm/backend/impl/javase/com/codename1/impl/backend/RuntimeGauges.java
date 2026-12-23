@@ -89,6 +89,11 @@ public final class RuntimeGauges {
         return gcSum(false);
     }
 
+    /// NaN: the JVM's allocation counter is per thread and not in every JDK.
+    public static double gcAllocatedBytes() {
+        return Double.NaN;
+    }
+
     /// Milliseconds spent collecting since start, over every collector.
     public static double gcTime() {
         return gcSum(true);

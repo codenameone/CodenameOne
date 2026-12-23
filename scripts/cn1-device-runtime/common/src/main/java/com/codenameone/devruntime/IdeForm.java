@@ -18,6 +18,7 @@
  */
 package com.codenameone.devruntime;
 
+import com.codename1.io.Preferences;
 import com.codename1.tools.javac.Diagnostic;
 import com.codename1.ui.Button;
 import com.codename1.ui.CodeDiagnostic;
@@ -27,6 +28,7 @@ import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Dialog;
 import com.codename1.ui.Display;
+import com.codename1.ui.Font;
 import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
 import com.codename1.ui.Label;
@@ -88,6 +90,10 @@ public class IdeForm extends Form {
         }
     };
     private boolean busy;
+    private final IdeCompletion completion = new IdeCompletion();
+    private final IdeRepl repl = new IdeRepl();
+    /// Whether the build or run under way is a console cell's.
+    private boolean replRun;
 
     public IdeForm(IdeProject project) {
         super(APP_TITLE, new BorderLayout());
@@ -96,18 +102,21 @@ public class IdeForm extends Form {
 
         editor.setLanguage("java");
         editor.setShowLineNumbers(true);
-        editor.setCompletionProvider(new IdeCompletion());
+        editor.setCompletionProvider(completion);
         // The completion index reads every class name in a 5 MB library; do
         // it now, off the event thread, rather than on the first keystroke.
         new Thread(IdeCompletion::warmUp, "cn1-ide-index").start();
 
         buildToolbar();
         Container center = new Container(new BorderLayout());
+        Container north = new Container(BoxLayout.y());
+        north.add(languageBar());
         if (!tablet) {
             tabs.setScrollableX(true);
             tabs.setUIID("IdeTabBar");
-            center.add(BorderLayout.NORTH, tabs);
+            north.add(tabs);
         }
+        center.add(BorderLayout.NORTH, north);
         center.add(BorderLayout.CENTER, editor);
         center.add(BorderLayout.SOUTH, buildConsole());
         add(BorderLayout.CENTER, center);
@@ -137,6 +146,11 @@ public class IdeForm extends Form {
                 e -> run());
         describe(tb.findCommandComponent(connect), "Connect to a computer");
         describe(tb.findCommandComponent(run), "Run");
+        if (IdePython.isPython(project)) {
+            Command console = tb.addMaterialCommandToRightBar(tablet ? "Console" : "", FontImage.MATERIAL_TERMINAL,
+                    e -> saveThen(this::showReplSheet));
+            describe(tb.findCommandComponent(console), "Python console");
+        }
         if (!tablet) {
             // The title is the project switcher: one tap away, no menu to hunt
             // through. It reads "Instant", never the project's name: the
@@ -151,6 +165,63 @@ public class IdeForm extends Form {
             tb.setTitleComponent(title);
         }
     }
+
+    /// The Java | Python switch: the same app written in either language,
+    /// one tap apart. It opens the project last used in the other language,
+    /// else any project in it, else creates that language's starter, so the
+    /// two can be compared without hunting through the project list.
+    private Container languageBar() {
+        boolean py = IdePython.isPython(project);
+        Container bar = new Container(new FlowLayout(Component.CENTER), "IdeTabBar");
+        bar.add(languageButton("Java", !py, false)).add(languageButton("Python", py, true));
+        Preferences.set(lastKey(py), project.getName());
+        return bar;
+    }
+
+    private Button languageButton(String text, boolean selected, final boolean python) {
+        Button b = new Button(text, selected ? "IdeTabSelected" : "IdeTab");
+        b.setAccessibilityText(selected ? text + ", current language" : "Switch to " + text);
+        if (!selected) {
+            b.addActionListener(e -> saveThen(() -> showProject(projectIn(python))));
+        }
+        return b;
+    }
+
+    private static String lastKey(boolean python) {
+        return python ? "cn1ide.last.python" : "cn1ide.last.java";
+    }
+
+    /// The project to open for `python`: see [#languageBar()].
+    static IdeProject projectIn(boolean python) {
+        List<String> names = IdeProject.listNames();
+        String last = Preferences.get(lastKey(python), null);
+        if (last != null && names.contains(last)) {
+            IdeProject p = IdeProject.open(last);
+            if (IdePython.isPython(p) == python) {
+                return p;
+            }
+        }
+        for (String name : names) {
+            IdeProject p = IdeProject.open(name);
+            if (IdePython.isPython(p) == python) {
+                return p;
+            }
+        }
+        if (!python) {
+            return IdeProject.open(IdeProject.DEFAULT_NAME);
+        }
+        java.util.Map<String, String> files = new java.util.HashMap<String, String>();
+        files.put("main.py", IdeProject.pythonStarter());
+        // A Java project may already hold the name; never write over it.
+        String name = PYTHON_STARTER_NAME;
+        for (int i = 2; names.contains(name); i++) {
+            name = PYTHON_STARTER_NAME + i;
+        }
+        return IdeProject.create(name, files);
+    }
+
+    /// The project the Python side of the switch creates when there is none.
+    static final String PYTHON_STARTER_NAME = "HelloPython";
 
     private static void describe(Component c, String text) {
         if (c != null) {
@@ -320,8 +391,11 @@ public class IdeForm extends Form {
             sidebar.add(b);
         }
         Button addProject = actionRow(FontImage.MATERIAL_CREATE_NEW_FOLDER, "New project");
-        addProject.addActionListener(e -> newProject());
+        addProject.addActionListener(e -> newProject(false));
         sidebar.add(addProject);
+        Button addPython = actionRow(FontImage.MATERIAL_CODE, "New Python project");
+        addPython.addActionListener(e -> newProject(true));
+        sidebar.add(addPython);
         sidebar.revalidate();
     }
 
@@ -372,9 +446,15 @@ public class IdeForm extends Form {
         Button create = actionRow(FontImage.MATERIAL_CREATE_NEW_FOLDER, "New project");
         create.addActionListener(e -> {
             sheet.back();
-            newProject();
+            newProject(false);
         });
         c.add(create);
+        Button createPython = actionRow(FontImage.MATERIAL_CODE, "New Python project");
+        createPython.addActionListener(e -> {
+            sheet.back();
+            newProject(true);
+        });
+        c.add(createPython);
         if (path != null && project.getPaths().size() > 1) {
             Button del = row(FontImage.MATERIAL_DELETE_OUTLINE, "Delete " + fileName(path), false);
             del.addActionListener(e -> {
@@ -425,6 +505,9 @@ public class IdeForm extends Form {
 
     private void open(String p) {
         path = p;
+        boolean py = p != null && p.endsWith(".py");
+        editor.setLanguage(py ? "python" : "java");
+        completion.setPython(py);
         editor.setText(p == null ? "" : project.getText(p));
         editor.setDiagnostics(null);
         refreshFiles();
@@ -447,6 +530,10 @@ public class IdeForm extends Form {
     }
 
     private void newFile() {
+        if (IdePython.isPython(project)) {
+            newPythonFile();
+            return;
+        }
         String pkg = "com/example/";
         if (path != null && path.lastIndexOf('/') > 0) {
             pkg = path.substring(0, path.lastIndexOf('/') + 1);
@@ -481,6 +568,54 @@ public class IdeForm extends Form {
                 open(created);
             });
         });
+    }
+
+    /// A module of a Python project: `helper` or `pkg/helper`, saved as `.py`.
+    private void newPythonFile() {
+        askName("New file", "A module name, such as helper", "", name -> {
+            String p = name.trim();
+            while (p.startsWith("/")) {
+                p = p.substring(1);
+            }
+            if (!p.endsWith(".py")) {
+                p = p + ".py";
+            }
+            if (!isPythonPath(p)) {
+                Dialog.show("New file", "\"" + name + "\" is not a Python module name. Use letters, "
+                        + "digits and _, starting with a letter, such as helper.", "OK", null);
+                return;
+            }
+            final String created = p;
+            saveThen(() -> {
+                if (!project.contains(created)) {
+                    project.setText(created, "");
+                    project.save();
+                }
+                open(created);
+            });
+        });
+    }
+
+    /// Every segment a Python identifier: what `import` can name.
+    static boolean isPythonPath(String p) {
+        String body = p.substring(0, p.length() - ".py".length());
+        // tokenize drops empty segments, so pkg//a.py and pkg/.py are
+        // refused here: their module names would hold an empty part.
+        if (body.length() == 0 || body.startsWith("/") || body.endsWith("/") || body.indexOf("//") >= 0) {
+            return false;
+        }
+        for (String seg : com.codename1.util.StringUtil.tokenize(body, '/')) {
+            if (seg.length() == 0 || seg.charAt(0) >= '0' && seg.charAt(0) <= '9') {
+                return false;
+            }
+            for (int i = 0; i < seg.length(); i++) {
+                char c = seg.charAt(i);
+                if (!(c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9')) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /// Every segment a Java identifier that is not a keyword.
@@ -530,7 +665,7 @@ public class IdeForm extends Form {
         open(left.isEmpty() ? null : left.get(0));
     }
 
-    private void newProject() {
+    private void newProject(final boolean python) {
         askName("New project", "Letters and digits, such as MyApp", "", name -> {
             final String n = IdeProject.javaName(name);
             if (IdeProject.listNames().contains(n)) {
@@ -540,7 +675,13 @@ public class IdeForm extends Form {
                 Dialog.show("New project", "A project named " + n + " already exists.", "OK", null);
                 return;
             }
-            saveThen(() -> showProject(IdeProject.open(n)));
+            if (python) {
+                java.util.Map<String, String> files = new java.util.HashMap<String, String>();
+                files.put("main.py", IdeProject.pythonStarter());
+                saveThen(() -> showProject(IdeProject.create(n, files)));
+            } else {
+                saveThen(() -> showProject(IdeProject.open(n)));
+            }
         });
     }
 
@@ -556,22 +697,28 @@ public class IdeForm extends Form {
         if (busy) {
             return;
         }
+        replRun = false;
         busy = true;
         clearConsole();
         setStatus("Compiling...", BUSY);
         revalidate();
         saveThen(() -> {
-            final IdeProject p = project;
+            // A copy, taken here on the event thread: the editor can save
+            // while the build runs, and what is transpiled, compiled and
+            // packaged as the program's source must be one version.
+            final IdeProject p = IdeProject.snapshot(project);
             // Off the event thread: compiling takes a moment, and the screen
             // should keep drawing while it does.
             new Thread(() -> {
                 final IdeBuild.Result r = IdeBuild.build(p);
-                Display.getInstance().callSerially(() -> built(r));
+                Display.getInstance().callSerially(() -> built(r, null));
             }, "cn1-ide-compile").start();
         });
     }
 
-    private void built(IdeBuild.Result r) {
+    /// `onSuccess`, when not null, runs once the program has returned
+    /// without an error: the console keeps the cell it ran.
+    private void built(IdeBuild.Result r, final Runnable onSuccess) {
         System.out.println("CN1SS:IDE build " + r.summary());
         int errors = showDiagnostics(r);
         if (!r.isSuccess()) {
@@ -589,6 +736,12 @@ public class IdeForm extends Form {
                     if (error != null) {
                         setStatus("Stopped with an error", ERROR);
                         log(error, ERROR, null);
+                        if (replRun && !repl.cells().isEmpty()) {
+                            // Earlier cells run again first; one that cannot
+                            // (a file it read is gone) fails every later cell.
+                            log("Earlier cells ran again first. If one of them failed, Forget cells starts over.",
+                                    PLAIN, null);
+                        }
                         setConsoleOpen(true);
                         if (Display.getInstance().getCurrent() != IdeForm.this) {
                             show();
@@ -596,8 +749,104 @@ public class IdeForm extends Form {
                     } else {
                         setStatus("Ready", IDLE);
                         IdeRunOverlay.install();
+                        if (onSuccess != null) {
+                            onSuccess.run();
+                        }
                     }
                 });
+    }
+
+    // ---- the Python console ----
+
+    private void showReplSheet() {
+        final Sheet sheet = new Sheet(null, "Python console");
+        Container c = sheet.getContentPane();
+        c.setLayout(BoxLayout.y());
+        c.setUIID("IdeSheetBody");
+        final TextArea cell = new TextArea("", 4, 20);
+        cell.setHint("print(\"hello\")");
+        cell.getAllStyles().setFont(Font.createSystemFont(Font.FACE_MONOSPACE, Font.STYLE_PLAIN, Font.SIZE_SMALL));
+        int kept = repl.cells().size();
+        Label help = new Label(kept == 0
+                ? "Runs a cell with this project's modules importable. Names a cell defines stay for the next."
+                : kept + (kept == 1 ? " cell" : " cells") + " kept. They run again before each new cell, "
+                        + "with their output hidden.", "IdeHelpText");
+        Button runCell = new Button("Run", "IdePrimaryButton");
+        runCell.addActionListener(e -> {
+            String text = cell.getText();
+            sheet.back();
+            if (text.trim().length() > 0) {
+                runCell(text);
+            }
+        });
+        Button reset = new Button("Forget cells", "IdeSecondaryButton");
+        reset.setEnabled(kept > 0);
+        reset.addActionListener(e -> {
+            repl.clear();
+            sheet.back();
+            log("Console reset", IDLE, null);
+            setConsoleOpen(true);
+        });
+        c.add(cell).add(help).add(FlowLayout.encloseRight(reset, runCell));
+        sheet.show();
+        cell.startEditingAsync();
+    }
+
+    private void runCell(final String cell) {
+        if (busy) {
+            return;
+        }
+        replRun = true;
+        for (String line : com.codename1.util.StringUtil.tokenize(cell.trim(), '\n')) {
+            log(">>> " + line, PLAIN, null);
+        }
+        setConsoleOpen(true);
+        final String program;
+        try {
+            program = repl.program(cell);
+        } catch (com.codename1.python.transpiler.api.PythonSyntaxError err) {
+            log("line " + err.line + ": " + err.reason, ERROR, null);
+            return;
+        }
+        busy = true;
+        setStatus("Compiling...", BUSY);
+        final IdeProject p = IdeProject.withEntry(project, IdeRepl.PATH, program, IdeRepl.MODULE);
+        new Thread(() -> {
+            final IdeBuild.Result r = IdeBuild.build(p);
+            Display.getInstance().callSerially(() -> built(r, () -> repl.accept(cell)));
+        }, "cn1-ide-compile").start();
+    }
+
+    /// Writes what a program prints into the console of the editor that is
+    /// open, a line at a time, as well as to the platform output.
+    static final class ProgramOutput implements com.codename1.python.runtime.Builtins.Output {
+        private static boolean installed;
+        private final StringBuilder pending = new StringBuilder();
+
+        static void install() {
+            if (!installed) {
+                installed = true;
+                com.codename1.python.runtime.Builtins.setOutput(new ProgramOutput());
+            }
+        }
+
+        @Override
+        public void write(String s) {
+            System.out.print(s);
+            pending.append(s);
+            int nl;
+            while ((nl = pending.indexOf("\n")) >= 0) { //NOPMD AssignmentInOperand - drain every complete line
+                final String line = pending.substring(0, nl);
+                pending.delete(0, nl + 1);
+                Display.getInstance().callSerially(() -> {
+                    IdeForm f = current;
+                    if (f != null) {
+                        f.log(line, PLAIN, null);
+                        f.setConsoleOpen(true);
+                    }
+                });
+            }
+        }
     }
 
     private static String simpleName(String internal) {
@@ -614,6 +863,13 @@ public class IdeForm extends Form {
         for (final Diagnostic d : r.getDiagnostics()) {
             if (d.error) {
                 errors++;
+            }
+            if (replRun && d.file != null && d.file.endsWith(IdeRepl.PATH)) {
+                // A console cell: the file is generated and never shown, so
+                // the message names the cell's own line and links nowhere.
+                int l = repl.cellLine(d.line);
+                log((l > 0 ? "line " + l + "  " : "earlier cell  ") + d.message, d.error ? ERROR : BUSY, null);
+                continue;
             }
             String where = d.file == null ? "" : fileName(d.file) + ":" + d.line + "  ";
             log(where + d.message, d.error ? ERROR : BUSY,
@@ -675,10 +931,43 @@ public class IdeForm extends Form {
             fs.delete(marker);
             System.out.println("CN1SS:IDE autorun");
             current.run();
+        } else if (fs.exists(marker + "-python")) {
+            // The same for Python: a new project from the Python starter,
+            // translated, compiled and run on the device.
+            fs.delete(marker + "-python");
+            System.out.println("CN1SS:IDE autorun python");
+            java.util.Map<String, String> files = new java.util.LinkedHashMap<String, String>();
+            files.put("main.py", IdeProject.pythonStarter());
+            showProject(IdeProject.create("PythonAutorun", files));
+            current.run();
+        } else if (fs.exists(marker + "-toggle")) {
+            // The language switch: the Java editor first, then the switch to
+            // Python as a tap on it would do, then Run, with time between
+            // for a screenshot of each.
+            fs.delete(marker + "-toggle");
+            System.out.println("CN1SS:IDE toggle java " + current.project.getName());
+            new Thread(() -> {
+                pause(12000);
+                Display.getInstance().callSerially(() -> current.saveThen(() -> {
+                    showProject(projectIn(true));
+                    System.out.println("CN1SS:IDE toggle python " + current.project.getName());
+                }));
+                pause(12000);
+                Display.getInstance().callSerially(() -> current.run());
+            }, "cn1ide-toggle").start();
+        }
+    }
+
+    private static void pause(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 
     static void showProject(IdeProject p) {
+        ProgramOutput.install();
         current = new IdeForm(p);
         current.show();
     }

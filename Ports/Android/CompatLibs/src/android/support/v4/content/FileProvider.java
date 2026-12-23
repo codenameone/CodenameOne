@@ -351,7 +351,11 @@ public class FileProvider extends ContentProvider {
             Map.Entry<String, File> mostSpecific = null;
             for (Map.Entry<String, File> root : mRoots.entrySet()) {
                 final String rootPath = root.getValue().getPath();
-                if (path.startsWith(rootPath) && (mostSpecific == null
+                // Match whole path segments: a bare prefix test lets /data/files-evil
+                // pass as being under /data/files.
+                boolean inside = path.equals(rootPath) || path.startsWith(
+                        rootPath.endsWith(File.separator) ? rootPath : rootPath + File.separator);
+                if (inside && (mostSpecific == null
                         || rootPath.length() > mostSpecific.getValue().getPath().length())) {
                     mostSpecific = root;
                 }

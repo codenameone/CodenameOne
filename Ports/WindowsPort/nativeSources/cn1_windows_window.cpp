@@ -507,7 +507,7 @@ static int cn1WinEvictOldestTerminationLocked(void) {
 }
 
 void cn1WinPushWindowEvent(int windowId, CN1EventType type, int x, int y, int keyCode) {
-    EnterCriticalSection(&cn1Win.eventLock);
+    EnterCriticalSection(&cn1Win.eventLock); // cn1-blocking: cn1Win.eventLock guards a short critical section (8 lines) that never waits, enters Java or takes another lock
     LONG next = (cn1Win.eventTail + 1) % CN1_EVENT_QUEUE_CAPACITY;
     if (next == cn1Win.eventHead && cn1WinIsProtectedEvent(type, x, y)) {
         /* Full, and this one must not be the casualty. Supersede this window's own
@@ -548,7 +548,7 @@ void cn1WinPushWindowEvent(int windowId, CN1EventType type, int x, int y, int ke
 
 int cn1WinPollEvent(CN1Event* out) {
     int hasEvent = 0;
-    EnterCriticalSection(&cn1Win.eventLock);
+    EnterCriticalSection(&cn1Win.eventLock); // cn1-blocking: cn1Win.eventLock guards a short critical section (6 lines) that never waits, enters Java or takes another lock
     if (cn1Win.eventHead != cn1Win.eventTail) {
         *out = cn1Win.events[cn1Win.eventHead];
         cn1Win.eventHead = (cn1Win.eventHead + 1) % CN1_EVENT_QUEUE_CAPACITY;
@@ -1123,8 +1123,13 @@ JAVA_VOID com_codename1_impl_windows_WindowsNative_initDisplay___java_lang_Strin
      * not the app UI. The check lives here (the first native call of every
      * launch, before any window exists) because the process entry point is the
      * translator-generated C main, which is not in nativeSources. This call
-     * never returns in server mode -- it serves widgets and exits the process. */
+     * never returns in server mode -- it serves widgets and exits the process.
+     * Parked for the GC around the whole call: in server mode it blocks for the
+     * life of the process, and the widgetboard TU cannot use the VM macros
+     * itself. It touches no Java state. */
+    CN1_YIELD_THREAD;
     cn1WidgetBoardMaybeRunComServer();
+    CN1_RESUME_THREAD;
 #endif
     if (!cn1WinInitRuntime()) {
         return; /* already initialised */

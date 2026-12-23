@@ -285,6 +285,12 @@ if [ -z "$PROJECT_DIR" ]; then
 fi
 bia_log "Found generated iOS project at $PROJECT_DIR"
 
+# scripts/hellocodenameone carries a companion browser extension (HelloExtension); the build
+# must have embedded it. Other apps built by this script have none, so the check is scoped.
+if [ "$(basename "$APP_DIR")" = "hellocodenameone" ] && [ "$APP_MAIN_NAME" = "HelloCodenameOne" ] && [ -z "${CN1_SKIP_SAFARI_EXTENSION_CHECK:-}" ]; then
+  "$SCRIPT_DIR/check-safari-extension-output.sh" "$PROJECT_DIR" HelloCodenameOne
+fi
+
 stage_bytecode_translator_sources "$PROJECT_DIR" "$ARTIFACTS_DIR"
 
 if [ -f "$PROJECT_DIR/Podfile" ]; then

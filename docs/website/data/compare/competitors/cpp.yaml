@@ -1,0 +1,125 @@
+name: C++
+slug: cpp
+category: jvm-native
+vendor: ISO/IEC standard; implementations from compiler vendors
+license: 'Not a software license: an ISO/IEC standard; each compiler vendor licenses its own implementation'
+languages:
+- C++
+website: https://isocpp.org
+summary: Compiled, standardized language; the standard library headers define containers, I/O and threads, and no
+  user interface.
+blurb: Systems language with no standard UI toolkit. Codename One compiles Java to C itself, with a garbage collector,
+  one UI on every target and one dependency.
+cells:
+  reach.ios:
+    v: 'Community: the standard library index names no platform; iOS targets come from compiler and SDK vendors'
+    r: win
+    src: https://en.cppreference.com/w/cpp/header
+    at: 2026-12-16
+  reach.android:
+    v: 'Community: the standard library index names no platform; Android targets come from compiler and NDK vendors'
+    r: win
+    src: https://en.cppreference.com/w/cpp/header
+    at: 2026-12-16
+  reach.web:
+    v: 'Community: the standard library index names no browser target'
+    r: win
+    src: https://en.cppreference.com/w/cpp/header
+    at: 2026-12-16
+  reach.windows:
+    v: 'Community: the standard library index names no platform; Windows targets come from compiler vendors'
+    r: win
+    src: https://en.cppreference.com/w/cpp/header
+    at: 2026-12-16
+  reach.macos:
+    v: 'Community: the standard library index names no platform; macOS targets come from compiler vendors'
+    r: win
+    src: https://en.cppreference.com/w/cpp/header
+    at: 2026-12-16
+  reach.linux:
+    v: 'Community: the standard library index names no platform; Linux targets come from compiler vendors'
+    r: win
+    src: https://en.cppreference.com/w/cpp/header
+    at: 2026-12-16
+  reach.watch:
+    v: 'Community: the standard library index names no watch target'
+    r: win
+    src: https://en.cppreference.com/w/cpp/header
+    at: 2026-12-16
+  reach.tv:
+    v: 'Community: the standard library index names no TV target'
+    r: win
+    src: https://en.cppreference.com/w/cpp/header
+    at: 2026-12-16
+  reach.embedded:
+    v: 'Community: the standard library index names no embedded target; embedded toolchains come from vendors'
+    r: win
+    src: https://en.cppreference.com/w/cpp/header
+    at: 2026-12-16
+  reach.server:
+    v: 'Community: the standard library index names no server target; server programs use the standard headers'
+    r: win
+    src: https://en.cppreference.com/w/cpp/header
+    at: 2026-12-16
+  lang.primary:
+    v: C++
+    r: par
+    src: https://en.cppreference.com/w/cpp/header
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the standard defines C++ only; the standard library index names no Python target'
+    r: win
+    src: https://en.cppreference.com/w/cpp/header
+    at: 2026-12-16
+  ui.model:
+    v: No standard UI toolkit; third-party libraries
+    r: win
+    src: https://en.cppreference.com/w/cpp/header
+    at: 2026-12-16
+  ui.stability:
+    v: 'No: the standard library index has no GUI header, so any UI ships inside the application'
+    r: par
+    src: https://en.cppreference.com/w/cpp/header
+    at: 2026-12-16
+edge:
+- claim: 'Java compiled to C: the app is a native executable, with a concurrent garbage collector instead of manual
+    memory management.'
+  src: ev:casts-parparvm
+- claim: A UI on every client. The same source builds iOS, Android, desktop, web and embedded Linux apps, with its
+    own renderer.
+  src: ev:doc-intro
+- claim: On one embedded gauge Codename One used 18 MB PSS against Qt 6.4 Widgets' 23 MB, and mapped 15 MB of files
+    against 73 MB.
+  src: ev:embedded-gauge-2026
+- claim: One dependency. Runtime, UI and every port come from one repository, instead of picking a library per concern.
+  src: ev:cap-index
+abstract: |-
+  C++ is a standardized systems language whose standard library defines containers, I/O and threads, and no user interface. Codename One compiles Java to C itself, so the app is a native executable too, with a concurrent garbage collector instead of manual memory management and one UI on every target. There is no benchmark of C++ as a language on this page.
+
+  A language standard is not an application framework. With C++ the UI, the platform toolchains and the server are libraries and vendors you choose. Codename One is one dependency that includes the runtime, the UI, every port and a server whose entity classes the apps share.
+story:
+  - title: Native code without manual memory management
+    body: |-
+      The usual reason to reach for C++ in an application is native performance. Codename One produces native code too, by compiling Java to C and then to a native executable for each target. What changes is who manages memory: a concurrent garbage collector does, in place of ownership rules a team has to enforce by hand and by review.
+
+      You also develop differently. The Java runs on a JVM while you work, under any Java debugger, and the native build is a step for deployment.
+  - title: One UI on every client
+    body: |-
+      The C++ standard library has no GUI header. Any UI is a third-party library that ships inside the application, and the targets themselves come from compiler and SDK vendors: one toolchain for iOS, another for Android's NDK, another for Windows.
+
+      The same Codename One source builds iOS, Android, desktop, web and embedded Linux apps, drawn by its own renderer. The screens are written once.
+  - title: One measurement against a C++ toolkit
+    body: |-
+      We have one figure that touches C++ in practice. On an embedded gauge, Codename One used **18 MB PSS against 23 MB** for Qt 6.4 Widgets, a C++ toolkit, and mapped 15 MB of files against 73 MB. Its first frame came up cold in 46 ms against 73 ms.
+
+      Qt drew 62 frames a second to Codename One's 57 in that run, so the C++ toolkit was ahead on frame rate while using more memory and far more disk. It is one device and one toolkit, and it says nothing about hand-tuned C++.
+  - title: One dependency
+    body: |-
+      A C++ application is assembled: a UI library, a networking library, a JSON library, a build system, each with its own release schedule. Codename One's runtime, UI and every port come from one repository, so there is one version to track.
+  - title: A framework, a build and a server
+    body: |-
+      C++ remains the right language for engines, drivers and code where every byte and every cycle is yours to place. That control is the point of it, and Codename One does not offer it.
+
+      What Codename One offers is the application. One Java, Kotlin or Python codebase builds apps for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, and the server in the same language, compiled to a native binary, with entity and validation classes shared between them.
+
+      If you need that level of control, or have a large C++ codebase to build on, pick C++. If you need a product on every platform with a server behind it, and want native executables without managing memory by hand, pick Codename One.

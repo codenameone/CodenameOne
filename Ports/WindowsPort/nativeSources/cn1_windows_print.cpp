@@ -111,7 +111,9 @@ static HRESULT cn1PrintAwaitOp(IAsyncOperation<TOp>* op, TResultPtr result) {
     if (FAILED(hr)) {
         return hr;
     }
-    WaitForSingleObject(done.Get(), 120000);
+    /* No park here: printDocument already holds this thread parked, and the
+     * yield/resume macros do not nest (an inner resume would reactivate it). */
+    WaitForSingleObject(done.Get(), 120000); // cn1-blocking: wrapper; callers are checked
     return op->GetResults(result);
 }
 
@@ -130,7 +132,9 @@ static HRESULT cn1PrintAwaitAction(IAsyncAction* action) {
     if (FAILED(hr)) {
         return hr;
     }
-    WaitForSingleObject(done.Get(), 120000);
+    /* No park here: printDocument already holds this thread parked, and the
+     * yield/resume macros do not nest (an inner resume would reactivate it). */
+    WaitForSingleObject(done.Get(), 120000); // cn1-blocking: wrapper; callers are checked
     return action->GetResults();
 }
 
@@ -339,7 +343,7 @@ static int cn1PrintPdfPages(HDC hdc, const WCHAR* path) {
         return 0;
     }
     ComPtr<IStorageFile> file;
-    hr = cn1PrintAwaitOp(fileOp.Get(), file.GetAddressOf());
+    hr = cn1PrintAwaitOp(fileOp.Get(), file.GetAddressOf()); // cn1-blocking: wrapper; callers are checked
     if (FAILED(hr) || !file) {
         cn1PrintSetErrorHr("Could not open the PDF file", hr);
         return 0;
@@ -360,7 +364,7 @@ static int cn1PrintPdfPages(HDC hdc, const WCHAR* path) {
         return 0;
     }
     ComPtr<IPdfDocument> doc;
-    hr = cn1PrintAwaitOp(docOp.Get(), doc.GetAddressOf());
+    hr = cn1PrintAwaitOp(docOp.Get(), doc.GetAddressOf()); // cn1-blocking: wrapper; callers are checked
     if (FAILED(hr) || !doc) {
         /* A password-protected or corrupt PDF lands here. */
         cn1PrintSetErrorHr("Could not load the PDF document", hr);
@@ -445,7 +449,7 @@ static int cn1PrintPdfPages(HDC hdc, const WCHAR* path) {
             cn1PrintSetErrorHr("Could not render a PDF page", hr);
             return 0;
         }
-        hr = cn1PrintAwaitAction(renderAction.Get());
+        hr = cn1PrintAwaitAction(renderAction.Get()); // cn1-blocking: wrapper; callers are checked
         if (FAILED(hr)) {
             cn1PrintSetErrorHr("Could not render a PDF page", hr);
             return 0;
@@ -486,7 +490,7 @@ static int cn1PrintPdfPages(HDC hdc, const WCHAR* path) {
             return 0;
         }
         UINT32 loaded = 0;
-        hr = cn1PrintAwaitOp(loadOp.Get(), &loaded);
+        hr = cn1PrintAwaitOp(loadOp.Get(), &loaded); // cn1-blocking: wrapper; callers are checked
         if (FAILED(hr) || loaded == 0) {
             cn1PrintSetErrorHr("Could not read back a rendered PDF page", hr);
             return 0;

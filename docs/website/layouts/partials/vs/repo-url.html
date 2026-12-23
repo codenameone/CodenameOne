@@ -1,0 +1,12 @@
+{{- /* A repository path as the reader should open it: a page of the site where one exists (a guide chapter, a chapter an .adoc file is included in, a blog post), else the file on GitHub. */ -}}
+{{- $p := . -}}
+{{- $included := dict "docs/developer-guide/embedded-benchmarks.adoc" "/developer-guide/embedded-linux/" "docs/developer-guide/Testing-with-JUnit.adoc" "/developer-guide/testing-with-junit/" "docs/developer-guide/desktop-compat-benchmarks.adoc" "/developer-guide/desktop-interop/" "docs/website/layouts/_default/compare.html" "/compare/" -}}
+{{- if and (hasPrefix $p "docs/developer-guide/") (strings.HasSuffix $p ".asciidoc") -}}
+/developer-guide/{{ lower (strings.TrimSuffix ".asciidoc" (path.Base $p)) }}/
+{{- else if isset $included $p -}}
+{{ index $included $p }}
+{{- else if and (hasPrefix $p "docs/website/content/blog/") (strings.HasSuffix $p ".md") -}}
+/blog/{{ strings.TrimSuffix ".md" (path.Base $p) }}/
+{{- else -}}
+https://github.com/codenameone/CodenameOne/blob/master/{{ $p }}
+{{- end -}}

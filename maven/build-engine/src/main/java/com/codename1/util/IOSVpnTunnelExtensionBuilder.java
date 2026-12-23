@@ -379,6 +379,11 @@ public final class IOSVpnTunnelExtensionBuilder {
             sb.append("/// of the app target: a developer who wants the fault\n");
             sb.append("/// to stay a fault gets that here too.\n");
             sb.append("static void cn1tnSignalHandler(int sig) {\n");
+            // A fault inside a loop the translator parked must resume before the
+            // exception is built (its class initializer and its allocation would
+            // otherwise run on a thread the collector holds as stopped), as the
+            // app target's SignalHandler does.
+            sb.append("    CN1_LOOP_UNPARK_IF_PARKED(getThreadLocalData());\n");
             sb.append("    if (sig == SIGSEGV || sig == SIGBUS) {\n");
             sb.append("        throwException(getThreadLocalData(),\n");
             sb.append("                __NEW_INSTANCE_java_lang_NullPointerException(\n");

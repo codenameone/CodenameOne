@@ -185,7 +185,7 @@ static void cn1SslErrorText(char* out, size_t size, const char* what) {
 static int cn1SslIo(CN1Socket* s, int writing, char* data, int length, int timeoutMillis) {
     for (;;) {
         int n, err, ready;
-        pthread_mutex_lock(&s->sslLock);
+        pthread_mutex_lock(&s->sslLock); // cn1-blocking: s->sslLock serialises SSL calls on a non-blocking fd; the poll waits happen after unlocking, so holders never wait
         p_ERR_clear_error();
         n = writing ? p_SSL_write(s->ssl, data, length) : p_SSL_read(s->ssl, data, length);
         err = n > 0 ? SSL_ERROR_NONE : p_SSL_get_error(s->ssl, n);
@@ -269,7 +269,7 @@ static void cn1SocketReleaseLocked(CN1Socket* s) {
 
 static CN1Socket* cn1SocketAcquire(JAVA_LONG token) {
     CN1Socket* s;
-    pthread_mutex_lock(&cn1SocketMutex);
+    pthread_mutex_lock(&cn1SocketMutex); // cn1-blocking: cn1SocketMutex guards the socket handle table; holders never wait (socket/bind/listen do not block)
     s = cn1SocketFind(token);
     if (s) {
         s->refs++;
@@ -279,7 +279,7 @@ static CN1Socket* cn1SocketAcquire(JAVA_LONG token) {
 }
 
 static void cn1SocketRelease(CN1Socket* s) {
-    pthread_mutex_lock(&cn1SocketMutex);
+    pthread_mutex_lock(&cn1SocketMutex); // cn1-blocking: cn1SocketMutex guards the socket handle table; holders never wait (socket/bind/listen do not block)
     cn1SocketReleaseLocked(s);
     pthread_mutex_unlock(&cn1SocketMutex);
 }
@@ -354,7 +354,7 @@ JAVA_LONG com_codename1_impl_linux_LinuxNative_socketConnect___java_lang_String_
     if (fd < 0) {
         return 0;
     }
-    pthread_mutex_lock(&cn1SocketMutex);
+    pthread_mutex_lock(&cn1SocketMutex); // cn1-blocking: cn1SocketMutex guards the socket handle table; holders never wait (socket/bind/listen do not block)
     s = cn1SocketNew(fd, 0);
     if (s) {
         token = s->token;
@@ -370,7 +370,7 @@ JAVA_LONG com_codename1_impl_linux_LinuxNative_socketListenLoopback___int_R_long
     if (port < 1 || port > 65535) {
         return 0;
     }
-    pthread_mutex_lock(&cn1SocketMutex);
+    pthread_mutex_lock(&cn1SocketMutex); // cn1-blocking: cn1SocketMutex guards the socket handle table; holders never wait (socket/bind/listen do not block)
     for (listener = cn1Listeners; listener && listener->port != port; listener = listener->nextListener) {}
     if (!listener) {
         struct sockaddr_in address;
@@ -401,7 +401,7 @@ JAVA_LONG com_codename1_impl_linux_LinuxNative_socketListenLoopback___int_R_long
         accepted = accept4(listener->fd, NULL, NULL, SOCK_CLOEXEC);
     } while (accepted < 0 && errno == EINTR);
     CN1_RESUME_THREAD;
-    pthread_mutex_lock(&cn1SocketMutex);
+    pthread_mutex_lock(&cn1SocketMutex); // cn1-blocking: cn1SocketMutex guards the socket handle table; holders never wait (socket/bind/listen do not block)
     if (accepted >= 0) {
         if (listener->connected) {
             client = cn1SocketNew(accepted, 0);
@@ -419,7 +419,7 @@ JAVA_LONG com_codename1_impl_linux_LinuxNative_socketListenLoopback___int_R_long
 
 JAVA_VOID com_codename1_impl_linux_LinuxNative_socketStopListening___int(CODENAME_ONE_THREAD_STATE, JAVA_INT port) {
     CN1Socket* s;
-    pthread_mutex_lock(&cn1SocketMutex);
+    pthread_mutex_lock(&cn1SocketMutex); // cn1-blocking: cn1SocketMutex guards the socket handle table; holders never wait (socket/bind/listen do not block)
     for (s = cn1Listeners; s && s->port != port; s = s->nextListener) {}
     if (s) {
         cn1SocketCloseLocked(s);
@@ -464,7 +464,7 @@ JAVA_INT com_codename1_impl_linux_LinuxNative_socketRead___long_byte_1ARRAY_int_
         cn1SocketRelease(s);
         return 0;
     }
-    pthread_mutex_lock(&cn1SocketMutex);
+    pthread_mutex_lock(&cn1SocketMutex); // cn1-blocking: cn1SocketMutex guards the socket handle table; holders never wait (socket/bind/listen do not block)
     if (n <= 0) {
         s->lastError = savedError;
         s->connected = 0;
@@ -502,7 +502,7 @@ JAVA_INT com_codename1_impl_linux_LinuxNative_socketWrite___long_byte_1ARRAY_int
     }
     CN1_RESUME_THREAD;
     CN1_SOCKET_KEEP_ALIVE(buffer);
-    pthread_mutex_lock(&cn1SocketMutex);
+    pthread_mutex_lock(&cn1SocketMutex); // cn1-blocking: cn1SocketMutex guards the socket handle table; holders never wait (socket/bind/listen do not block)
     if (savedError) {
         s->lastError = savedError;
         s->connected = 0;
@@ -519,7 +519,7 @@ JAVA_INT com_codename1_impl_linux_LinuxNative_socketAvailable___long_R_int(CODEN
         if (s->ssl) {
             /* Only decrypted bytes count: the descriptor's count includes
              * record framing and partial records a read cannot return yet. */
-            pthread_mutex_lock(&s->sslLock);
+            pthread_mutex_lock(&s->sslLock); // cn1-blocking: s->sslLock serialises SSL calls on a non-blocking fd; the poll waits happen after unlocking, so holders never wait
             available = p_SSL_pending(s->ssl);
             pthread_mutex_unlock(&s->sslLock);
         } else if (ioctl(s->fd, FIONREAD, &available) != 0) {
@@ -532,7 +532,7 @@ JAVA_INT com_codename1_impl_linux_LinuxNative_socketAvailable___long_R_int(CODEN
 
 JAVA_VOID com_codename1_impl_linux_LinuxNative_socketClose___long(CODENAME_ONE_THREAD_STATE, JAVA_LONG socket) {
     CN1Socket* s;
-    pthread_mutex_lock(&cn1SocketMutex);
+    pthread_mutex_lock(&cn1SocketMutex); // cn1-blocking: cn1SocketMutex guards the socket handle table; holders never wait (socket/bind/listen do not block)
     s = cn1SocketFind(socket);
     if (s) {
         cn1SocketCloseLocked(s);
@@ -543,7 +543,7 @@ JAVA_VOID com_codename1_impl_linux_LinuxNative_socketClose___long(CODENAME_ONE_T
 JAVA_INT com_codename1_impl_linux_LinuxNative_socketErrorCode___long_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG socket) {
     CN1Socket* s;
     int result;
-    pthread_mutex_lock(&cn1SocketMutex);
+    pthread_mutex_lock(&cn1SocketMutex); // cn1-blocking: cn1SocketMutex guards the socket handle table; holders never wait (socket/bind/listen do not block)
     s = cn1SocketFind(socket);
     result = s ? s->lastError : -1;
     pthread_mutex_unlock(&cn1SocketMutex);
@@ -553,7 +553,7 @@ JAVA_INT com_codename1_impl_linux_LinuxNative_socketErrorCode___long_R_int(CODEN
 JAVA_BOOLEAN com_codename1_impl_linux_LinuxNative_socketConnected___long_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_LONG socket) {
     CN1Socket* s;
     int connected;
-    pthread_mutex_lock(&cn1SocketMutex);
+    pthread_mutex_lock(&cn1SocketMutex); // cn1-blocking: cn1SocketMutex guards the socket handle table; holders never wait (socket/bind/listen do not block)
     s = cn1SocketFind(socket);
     connected = s && s->connected;
     pthread_mutex_unlock(&cn1SocketMutex);
@@ -662,7 +662,7 @@ JAVA_OBJECT com_codename1_impl_linux_LinuxNative_socketErrorMessage___long_R_jav
     char copy[256];
     CN1Socket* s;
     copy[0] = 0;
-    pthread_mutex_lock(&cn1SocketMutex);
+    pthread_mutex_lock(&cn1SocketMutex); // cn1-blocking: cn1SocketMutex guards the socket handle table; holders never wait (socket/bind/listen do not block)
     s = cn1SocketFind(socket);
     if (s) {
         memcpy(copy, s->error, sizeof(copy));

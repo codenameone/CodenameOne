@@ -59,6 +59,9 @@ public enum HintGroup {
     WINDOWS(null, "windows."),
     LINUX(null, "linux."),
     STEAM(null, "steam."),
+    // Before JAVASCRIPT: its prefix is the longer one, and the companion browser extension's
+    // hints are the only javascript.* ones with an annotation.
+    WEB_EXTENSION("WebExtension", "javascript.extension."),
     JAVASCRIPT(null, "javascript."),
     TV_NATIVE(null, "tvNative."),
     WATCH_NATIVE(null, "watchNative."),

@@ -3780,11 +3780,18 @@ final class Attr {
         if (sam == null) {
             return false;
         }
+        // A raw target's function type is the erasure of the generic one
+        // (JLS 9.9): `(List l) -> ...` fits a raw `Gen` whose method takes
+        // `List<String>`, so the parameter checks below compare erasures.
+        boolean raw = rf.tag == Type.Tag.CLASS && ((Type.ClassType) rf).isRaw();
         if (a instanceof Tree.MethodRef) {
-            return methodRefPotentiallyCompatible((Tree.MethodRef) a, sam, env);
+            return methodRefPotentiallyCompatible((Tree.MethodRef) a, sam, raw, env);
         }
         Tree.Lambda l = (Tree.Lambda) a;
         if (l.params.size() != sam.params.size()) {
+            return false;
+        }
+        if (l.explicitParams && !explicitParamsMatch(l, sam, raw, env)) {
             return false;
         }
         boolean voidSam = sam.returnType.tag == Type.Tag.VOID;
@@ -3811,7 +3818,7 @@ final class Attr {
         return true;
     }
 
-    private boolean methodRefPotentiallyCompatible(Tree.MethodRef r, MethodSymbol sam, Env env) {
+    private boolean methodRefPotentiallyCompatible(Tree.MethodRef r, MethodSymbol sam, boolean raw, Env env) {
         if (r.name.equals("<init>")) {
             return true;
         }
@@ -3829,7 +3836,11 @@ final class Attr {
         if (site == null) {
             return true;
         }
-        for (MethodSymbol m : collectMethods(site, r.name)) {
+        List<MethodSymbol> candidates = collectMethods(site, r.name);
+        if (candidates.size() == 1 && !exactRefParamsMatch(candidates.get(0), sam, raw, typeQualified)) {
+            return false;
+        }
+        for (MethodSymbol m : candidates) {
             int p = m.params.size();
             boolean arityOk = p == n || m.isVarargs() && n >= p - 1;
             boolean unboundOk = typeQualified && !m.isStatic() && (p == n - 1 || m.isVarargs() && n - 1 >= p - 1);
@@ -3838,6 +3849,147 @@ final class Attr {
             }
         }
         return false;
+    }
+
+    /// An explicitly typed lambda is pertinent to applicability (JLS
+    /// 15.12.2.2): its parameter types must be the function type's, so
+    /// `(Object a) -> ...` is not a candidate for `run(Object[] a)`. Only a
+    /// parameter the interface declares without a type variable is compared;
+    /// one that mentions a type variable needs inference and is left to it.
+    private boolean explicitParamsMatch(Tree.Lambda l, MethodSymbol sam, boolean raw, Env env) {
+        compiler.quiet++;
+        try {
+            for (int i = 0; i < l.params.size(); i++) {
+                Tree.VarDef p = l.params.get(i);
+                if (p.vartype == null) {
+                    return true;
+                }
+                Type declared = sam.params.get(i);
+                if (mentionsTypeVar(declared)) {
+                    continue;
+                }
+                if (raw) {
+                    declared = Types.erasure(declared);
+                }
+                Type lt = attribType(p.vartype, env);
+                if (lt == null || lt.isErroneous()) {
+                    return true;
+                }
+                // The lambda's parameter must be the function type's own
+                // (JLS 15.27.3): equal erasures, and with type arguments
+                // (the interface's free of type variables here) equal
+                // arguments too -- (Box<Integer> x) is not a candidate for
+                // run(Box<String>). Nor is a raw (List l) one for
+                // run(List<String>): the types must be the same, and only a
+                // raw target (erased above) makes the raw form the right one.
+                if (!sameErasure(lt, declared)
+                        || isParameterized(declared) && !isParameterized(lt)
+                        || (isParameterized(lt) || isParameterized(declared)) && !types.isSameType(lt, declared)) {
+                    return false;
+                }
+            }
+            return true;
+        } finally {
+            compiler.quiet--;
+        }
+    }
+
+    /// An exact method reference (the name has one method, JLS 15.13.1) is
+    /// pertinent to applicability too: `Owner::load0` with `load0(int)` is not
+    /// a candidate for `exec(PyModule)`. Checked only for the plain shapes --
+    /// a static method, or a bound receiver, taking exactly the function
+    /// type's parameters, none generic -- and every other shape is left as a
+    /// candidate, which is what the arity check alone answered before.
+    private boolean exactRefParamsMatch(MethodSymbol m, MethodSymbol sam, boolean raw, boolean typeQualified) {
+        if (m.isVarargs() || !m.typeParams.isEmpty() || m.params.size() != sam.params.size()
+                || typeQualified && !m.isStatic()) {
+            return true;
+        }
+        for (int i = 0; i < m.params.size(); i++) {
+            Type from = sam.params.get(i);
+            Type to = m.params.get(i);
+            if (mentionsTypeVar(from) || mentionsTypeVar(to)) {
+                continue;
+            }
+            if (raw) {
+                from = Types.erasure(from);
+            }
+            // A parameterized type: the erasures must still convert (Box is
+            // never a String, so that overload is out), but the type
+            // arguments are left to the full check -- isAssignable lets one
+            // vary where a parameter must match it exactly, and would pick
+            // one overload of a call that is really ambiguous.
+            if (isParameterized(from) || isParameterized(to)) {
+                if (!types.isAssignable(Types.erasure(from), Types.erasure(to), true, null)) {
+                    return false;
+                }
+                // One generic class on both sides: its type arguments must be
+                // equal (List<String> is no List<Integer>). Across classes
+                // (List<String> to Collection<String>) the arguments are
+                // mapped through the hierarchy; that is the full check's.
+                // A raw side converts unchecked (loose invocation); only two
+                // parameterizations of one class must agree exactly.
+                if (isParameterized(from) && isParameterized(to)
+                        && sameErasure(from, to) && !types.isSameType(from, to)) {
+                    return false;
+                }
+                continue;
+            }
+            if (!types.isAssignable(from, to, true, null)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isParameterized(Type t) {
+        if (t == null) {
+            return false;
+        }
+        if (t.tag == Type.Tag.ARRAY) {
+            return isParameterized(((Type.ArrayType) t).elem);
+        }
+        return t.tag == Type.Tag.CLASS && !((Type.ClassType) t).args.isEmpty();
+    }
+
+    private static boolean mentionsTypeVar(Type t) {
+        if (t == null) {
+            return true;
+        }
+        switch (t.tag) {
+            case TYPEVAR:
+            case WILDCARD:
+            case INFERENCE:
+            case INTERSECTION:
+            case ERROR:
+                return true;
+            case ARRAY:
+                return mentionsTypeVar(((Type.ArrayType) t).elem);
+            case CLASS:
+                for (Type arg : ((Type.ClassType) t).args) {
+                    if (mentionsTypeVar(arg)) {
+                        return true;
+                    }
+                }
+                return false;
+            default:
+                return false;
+        }
+    }
+
+    private boolean sameErasure(Type a, Type b) {
+        Type x = types.erased(a);
+        Type y = types.erased(b);
+        if (x.tag != y.tag) {
+            return false;
+        }
+        if (x.tag == Type.Tag.ARRAY) {
+            return sameErasure(((Type.ArrayType) x).elem, ((Type.ArrayType) y).elem);
+        }
+        if (x.tag == Type.Tag.CLASS) {
+            return ((Type.ClassType) x).sym == ((Type.ClassType) y).sym;
+        }
+        return true;
     }
 
     private Object quietQualifier(Tree q, Env env) {

@@ -112,6 +112,12 @@ IdePrimaryButton, IdePrimaryButton.selected, IdePrimaryButton.pressed {
     padding: 1.6mm 3.5mm; margin: 2.5mm 0 0 0; font-family: "native:MainBold"; font-size: 3mm;
 }
 IdePrimaryButton.pressed { background-color: #0062cc; }
+IdeSecondaryButton, IdeSecondaryButton.selected, IdeSecondaryButton.pressed, IdeSecondaryButton.disabled {
+    color: #007aff; background-color: transparent; border: none; text-align: center;
+    padding: 1.6mm 3mm; margin: 2.5mm 1.5mm 0 0; font-family: "native:MainRegular"; font-size: 3mm;
+}
+IdeSecondaryButton.pressed { color: #0062cc; }
+IdeSecondaryButton.disabled { color: #aeaeb2; }
 
 /* The console under the editor. It is dark in both modes, as a terminal is. */
 IdeConsole { background-color: #1c1c1e; padding: 0; margin: 0; }
@@ -168,6 +174,9 @@ AboutSectionTitle { padding: 1mm; margin: 2mm 0 0 0; font-family: "native:MainBo
     IdeTitleButton.pressed { color: #98989f; }
     IdePrimaryButton, IdePrimaryButton.selected { background-color: #0a84ff; }
     IdePrimaryButton.pressed { background-color: #409cff; }
+    IdeSecondaryButton, IdeSecondaryButton.selected { color: #0a84ff; }
+    IdeSecondaryButton.pressed { color: #409cff; }
+    IdeSecondaryButton.disabled { color: #636366; }
     IdeSidebar { background-color: #1c1c1e; border-right: 1px solid #38383a; }
     IdeSidebarFooter { border-top: 1px solid #38383a; }
     IdeSectionHeader { color: #98989f; }

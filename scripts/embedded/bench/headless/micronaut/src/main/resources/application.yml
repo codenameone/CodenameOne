@@ -1,0 +1,5 @@
+micronaut:
+  application:
+    name: microbench
+  server:
+    port: ${PORT:8080}

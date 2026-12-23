@@ -2687,6 +2687,30 @@ bindNative([
   return null;
 });
 
+// The companion browser extension (com.codename1.extension). Everything happens in
+// js/cn1-extension-host.js on the main thread, which talks to the extension's content
+// script; this only carries the operation across. ``next`` stays pending until the
+// extension sends something, which parks only the dedicated receiving thread. Without the
+// host (a page from an older bundle) every operation answers null, and the receiving
+// thread takes that as the signal to stop.
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5ExtensionBridge_nativeCall_java_lang_String_java_lang_String_R_java_lang_String"
+], function*(op, body) {
+  if (typeof jvm.invokeHostNative !== "function") {
+    return null;
+  }
+  let answer;
+  try {
+    answer = yield jvm.invokeHostNative("__cn1_ext__", [{
+      op: jvm.toNativeString(op),
+      body: body == null ? null : jvm.toNativeString(body)
+    }]);
+  } catch (err) {
+    return null;
+  }
+  return answer == null ? null : jvm.wrapJsResult(String(answer), "java_lang_String");
+});
+
 // Display.execute("javascript:...") -> HTML5Implementation.eval_(js). The
 // stock @JSBody body is a bare ``eval(js)``, which runs inside the WORKER:
 // there is no document there and ``window`` is the worker global, so any
@@ -3777,6 +3801,21 @@ bindCiFallback("NetworkManager.addErrorListener", [
   return null;
 });
 
+// A script this worker loads on demand is versioned like the ones worker.js imports: the build
+// puts the bundle's version on the worker's own URL (worker.js?v=<hash>&cn1bundle=<hash>, from
+// browser_bridge.js),
+// and the same query goes on the lazy load so a cached copy from an older build is never used.
+function cn1BundleUrl(path) {
+  try {
+    // cn1bundle, not v: the page's own query is forwarded on the same URL and may carry a v of
+    // its own, which must not switch versioning on for an unstamped page.
+    const match = /[?&]cn1bundle=([^&#]*)/.exec(String(self.location && self.location.search || ""));
+    return match && match[1] ? path + "?v=" + match[1] : path;
+  } catch (e) {
+    return path;
+  }
+}
+
 // Load a TTF into the WORKER's own FontFaceSet (self.fonts) and return a promise
 // that resolves once it is added. The worker-side OffscreenCanvas that
 // HTML5Graphics.stringWidthOffscreen() measures against has its OWN font set,
@@ -3809,6 +3848,7 @@ function cn1WorkerFontFacePromise(fontName, rawPath, fontFormat) {
       if (url !== "icon.png" && url.indexOf("assets/") !== 0) {
         url = "assets/" + url;
       }
+      url = cn1BundleUrl(url);
     }
     // Cache the in-flight/settled load per (family,url) so repeated
     // createTrueTypeFont calls for the same font share one fetch and the
@@ -7366,14 +7406,14 @@ function cn1SqliteStartInit() {
     // unavailable in the ordinary way.
     try {
       // Classic worker, so importScripts is the load mechanism and is synchronous.
-      importScripts("js/sqlite3mc.js");
+      importScripts(cn1BundleUrl("js/sqlite3mc.js"));
       // locateFile is not optional here. importScripts does not change the worker's base URL, so
       // the loader resolves its .wasm against the worker script's directory rather than its own
       // and fetches /sqlite3.wasm from the site root - a 404, and then a fifteen second wait for
       // the init timeout before the engine reports itself unavailable. The bundle keeps both
       // files together under js/, so that is where the payload is.
       cn1Sqlite = await cn1SqliteWithin(sqlite3InitModule({
-        locateFile: function(path) { return "js/" + path; }
+        locateFile: function(path) { return cn1BundleUrl("js/" + path); }
       }), CN1_SQLITE_INIT_TIMEOUT_MS, "loading the SQLite WebAssembly module");
     } catch (err) {
       console.warn("Codename One: the SQLite engine could not be loaded, so databases are "
@@ -7745,11 +7785,18 @@ bindNative(["cn1_com_codename1_impl_html5_database_SQLiteNative_isCipherAvailabl
  *
  * The Java side runs synchronously inside sqlite3_step, so it must not block; a function that
  * does is reported as this function's error rather than suspending the statement.
+ *
+ * The names are QUOTED on purpose. Nothing in Java calls callFunction, and the translator's
+ * minifier keeps a function's name only when bridge JS spells it as a string literal
+ * (JavascriptBundleWriter.collectBridgeReferencedCn1Tokens). Read as a bare global.cn1_...
+ * property it was renamed in every production build, the lookup answered undefined and every
+ * Java SQL function failed its statement with "fn is not a function".
+ * JavascriptTargetIntegrationTest.keepsTheNamePortJsCallsSqlFunctionsThrough holds this.
  */
 function cn1SqliteCallJavaFunction(id, args, kinds) {
-  const fn = global.cn1_com_codename1_impl_html5_database_DatabaseImpl_callFunction_int_java_lang_Object_1ARRAY_int_1ARRAY_R_java_lang_Object_1ARRAY
-      || global.cn1_com_codename1_impl_html5_database_DatabaseImpl_callFunction___int_java_lang_Object_1ARRAY_int_1ARRAY_R_java_lang_Object_1ARRAY;
-  return cn1_ivsDrive(fn(id, args, kinds), "DatabaseImpl.callFunction");
+  const fn = global["cn1_com_codename1_impl_html5_database_DatabaseImpl_callFunction_int_java_lang_Object_1ARRAY_int_1ARRAY_R_java_lang_Object_1ARRAY"]
+      || global["cn1_com_codename1_impl_html5_database_DatabaseImpl_callFunction___int_java_lang_Object_1ARRAY_int_1ARRAY_R_java_lang_Object_1ARRAY"];
+  return global.cn1_ivsDrive(fn(id, args, kinds), "DatabaseImpl.callFunction");
 }
 
 bindNative(["cn1_com_codename1_impl_html5_database_SQLiteNative_createFunction_long_java_lang_String_int_int_R_boolean", "cn1_com_codename1_impl_html5_database_SQLiteNative_createFunction___long_java_lang_String_int_int_R_boolean"],
@@ -8296,7 +8343,7 @@ function cn1CryptoGpuOpen() {
         return false;
       }
       if (typeof CN1_CRYPTO_GPU_WGSL === "undefined") {
-        importScripts("js/cn1_crypto_gpu.js");
+        importScripts(cn1BundleUrl("js/cn1_crypto_gpu.js"));
       }
       const adapter = await gpu.requestAdapter();
       if (!adapter) {

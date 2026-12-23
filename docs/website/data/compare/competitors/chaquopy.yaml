@@ -1,0 +1,119 @@
+name: Chaquopy
+slug: chaquopy
+category: python
+vendor: Chaquopy (open source)
+license: MIT
+languages:
+- Python
+website: https://chaquo.com/chaquopy/
+summary: Python SDK for Android, built into Android Studio's Gradle build; Chaquopy 17.2 supports Python 3.10 to 3.15 and
+  requires Android API level 24.
+blurb: Python inside Android apps. Codename One builds whole Python apps, compiled ahead of time, for Android and also iOS,
+  desktop and the web.
+cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://github.com/chaquo/chaquopy
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://github.com/chaquo/chaquopy
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://github.com/chaquo/chaquopy
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'No: no Windows desktop build, so nothing for Windows IoT Enterprise'
+    r: win
+    src: https://github.com/chaquo/chaquopy
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://github.com/chaquo/chaquopy
+    at: 2026-12-21
+  reach.ios:
+    v: 'No: the repository describes Chaquopy as the Python SDK for Android; no iOS target is listed'
+    r: win
+    src: https://github.com/chaquo/chaquopy
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: Chaquopy 17.2 requires Android API level 24'
+    r: par
+    src: https://chaquo.com/chaquopy/doc/current/versions.html
+    at: 2026-12-16
+  reach.web:
+    v: 'No: Chaquopy is an Android SDK and the repository lists no web target'
+    r: win
+    src: https://github.com/chaquo/chaquopy
+    at: 2026-12-16
+  reach.windows:
+    v: 'No: Chaquopy is an Android SDK and the repository lists no Windows target'
+    r: win
+    src: https://github.com/chaquo/chaquopy
+    at: 2026-12-16
+  reach.macos:
+    v: 'No: Chaquopy is an Android SDK and the repository lists no macOS target'
+    r: win
+    src: https://github.com/chaquo/chaquopy
+    at: 2026-12-16
+  reach.linux:
+    v: 'No: Chaquopy is an Android SDK and the repository lists no Linux target'
+    r: win
+    src: https://github.com/chaquo/chaquopy
+    at: 2026-12-16
+  reach.server:
+    v: 'No: Chaquopy is an Android SDK and the repository lists no server target'
+    r: win
+    src: https://github.com/chaquo/chaquopy
+    at: 2026-12-16
+  lang.primary:
+    v: Python
+    r: par
+    src: https://github.com/chaquo/chaquopy
+    at: 2026-12-16
+  lang.python:
+    v: 'Yes: Python 3.10 to 3.15 in Chaquopy 17.2'
+    r: par
+    src: https://chaquo.com/chaquopy/doc/current/versions.html
+    at: 2026-12-16
+strengths: []
+edge:
+- claim: The same Python becomes an app. A Python program builds into an iOS, Android, desktop or web app, compiled ahead
+    of time rather than shipped with an interpreter.
+  src: ev:doc-python
+- claim: Measured against the interpreters. Compiled by Codename One, a Python program started in 6.1 ms against CPython
+    3.14's 18.1 ms and PyPy's 16.5 ms, with a 4.5 MB peak footprint against 6.6 MB and 21.9 MB.
+  src: ev:python-awfy-2026
+- claim: One UI toolkit on every target. The same Python and the same Codename One components run on iOS, Android, the desktop
+    and the web, drawn by Codename One's own renderer.
+  src: ev:doc-python
+- claim: Python on the server too. A Flask or FastAPI application builds into the same native server executable as a Java
+    backend.
+  src: ev:doc-python-backend
+abstract: |-
+  Chaquopy is the Python SDK for Android. It plugs into Android Studio's Gradle build and puts Python inside an Android app. Codename One builds whole Python apps, compiled ahead of time, for Android and also for iOS, the desktop and the web. Compiled that way, a Python program started in 6.1 ms against CPython 3.14's 18.1 ms.
+
+  Codename One also builds the server. A Flask or FastAPI application becomes a native server executable in the same build, and the framework underneath reaches watches, TV and embedded Linux from Java, Kotlin or Python. Chaquopy covers one platform; Codename One covers the product.
+story:
+  - title: Android is one target of many
+    body: |-
+      Chaquopy does one thing: it lets an Android project call Python. Its repository describes it as the Python SDK for Android and lists no iOS, web, Windows, macOS, Linux or server target.
+
+      Codename One starts from the other end. A Python program builds into an iOS, Android, desktop or web app, with the same Codename One components drawn by Codename One's own renderer on each. The iOS build runs in the cloud, so the iPhone version does not need a Mac. An Android app written this way already has its iPhone, desktop and browser versions.
+  - title: Compiled ahead of time
+    body: |-
+      Where Chaquopy puts Python inside an Android app, Codename One compiles the Python ahead of time and ships no interpreter in the app. That compiler was measured against two interpreters, CPython and PyPy, running the same programs in interleaved rounds. Startup took **6.1 ms**, against 18.1 ms for CPython 3.14 and 16.5 ms for PyPy, and peak footprint was 4.5 MB against 6.6 MB and 21.9 MB. The geometric mean run time on the Are We Fast Yet suite came to 0.09 of CPython's, where PyPy's was 0.13 and lower is faster.
+
+      One caution about those figures: Chaquopy was not measured. The run timed Python execution, and it says nothing about how a user interface draws.
+  - title: What else a product needs
+    body: |-
+      A single-platform SDK covers one target. Around it you still need the other platforms and a server.
+
+      Codename One supplies the other platforms and the server in one build. The server side can be a Flask or FastAPI application, built into the same native server executable a Codename One Java backend becomes, so screen Python and API Python share a single build. Beneath the Python sits the framework that Java and Kotlin teams use: one codebase for Android, iOS, web, Windows, macOS, Linux, watches, TV and embedded Linux, and a server in the same language that shares its entity and ORM classes with the apps.
+
+      If you have an Android app in Android Studio and want to call Python from it, Chaquopy is the tool made for that job. If you are starting a Python app that should reach every platform, pick Codename One.

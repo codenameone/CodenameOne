@@ -1,0 +1,125 @@
+name: Unity
+slug: unity
+category: game
+vendor: Unity Technologies
+license: Proprietary (Unity Personal, Pro and Enterprise plans)
+languages:
+- C#
+website: https://unity.com
+summary: Game engine with an editor, a C# scripting API and 2D and 3D runtimes, with Unity Pro targets that include Nintendo
+  Switch, PlayStation and Xbox.
+blurb: Unity is the engine many 2D games start in. Codename One imports a Unity 2D project and builds it, with its C# compiled
+  to Java classes, for the targets Codename One reaches.
+cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://unity.com/features/multiplatform
+    at: 2026-12-21
+  reach.tv:
+    v: 'Yes: tvOS and Android TV are build targets'
+    r: par
+    src: https://docs.unity3d.com/Manual/tvOS.html
+    at: 2026-12-21
+  reach.embedded:
+    v: 'Yes: Embedded Linux is a build target'
+    r: par
+    src: https://docs.unity3d.com/Manual/embedded-linux.html
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: the Dedicated Server build target'
+    r: par
+    src: https://docs.unity3d.com/Manual/dedicated-server.html
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://unity.com/features/multiplatform
+    at: 2026-12-21
+  lang.primary:
+    v: C#, the scripting language the Unity manual names for scripts
+    r: par
+    src: https://docs.unity.com/en-us/engine/current/manual/scripting
+    at: 2026-12-16
+  reach.ios:
+    v: 'Yes: iOS listed among mobile targets'
+    r: par
+    src: https://unity.com/features/multiplatform
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: Android listed among mobile targets'
+    r: par
+    src: https://unity.com/features/multiplatform
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: Windows listed as a desktop target'
+    r: par
+    src: https://unity.com/features/multiplatform
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: Linux listed as a desktop target'
+    r: par
+    src: https://unity.com/features/multiplatform
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: macOS listed as a desktop target'
+    r: par
+    src: https://unity.com/features/multiplatform
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: web, including web on mobile and WebGPU'
+    r: par
+    src: https://unity.com/features/multiplatform
+    at: 2026-12-16
+  reach.console:
+    v: 'Yes: PlayStation, Xbox and Nintendo Switch'
+    r: loss
+    src: https://unity.com/features/multiplatform
+    at: 2026-12-16
+  migrate.import:
+    v: 'No: Unity is the source of the import, not a target of it'
+    r: par
+    src: ev:doc-unity-interop
+strengths: []
+edge:
+- claim: Unity 2D projects come along. cn1:import-unity-project brings a Unity project's Assets in; its C# scripts, scenes
+    and prefabs are compiled to Java classes at build time, with no reflection at run time.
+  src: ev:doc-unity-interop
+- claim: Physics, tilemaps, animation and particles are compiled from the project's assets into code, so nothing parses
+    scene files on the device.
+  src: ev:doc-unity-interop
+- claim: Watches and TV from the same code. Codename One builds for Apple Watch, Wear OS, Apple TV and Android TV as well
+    as phones, desktop and the web.
+  src: ev:doc-wearables
+- claim: Java, Kotlin or Python. Game code is written in a mainstream language with a garbage collector, and the same project
+    builds the app's menus, store screens and its server.
+  src: ev:doc-python
+abstract: |-
+  Unity is the engine many 2D games start in: an editor, a C# scripting API, and 2D and 3D runtimes. Codename One imports a Unity 2D project and builds it, with its C# compiled to Java classes, for the targets Codename One reaches, including Apple Watch, Wear OS, Apple TV and Android TV.
+
+  A game engine covers the game. Codename One is an application framework with a game layer: the same Java, Kotlin or Python project builds the menus, the store screens and the server behind them, for phones, the web, desktops, watches, TV and embedded Linux.
+story:
+  - title: Your Unity 2D project comes along
+    body: |-
+      Codename One also takes in work that already exists. `cn1:import-unity-project` brings a Unity 2D project's Assets in, and its C# scripts, scenes and prefabs are compiled to Java classes at build time, with no reflection at run time. Physics, tilemaps, animation and particles are compiled from the project's assets into code, so nothing parses scene files on the device.
+
+      That makes this comparison different from the others. You do not have to choose before you start. A 2D game built in Unity's editor can be brought into a Codename One project and built from there, and the scripts keep working as compiled code.
+  - title: More places for the same game
+    body: |-
+      Unity and Codename One both build for iOS, Android, Windows, macOS, Linux and the web. From the same code Codename One also builds for Apple Watch and Wear OS, and for embedded Linux on a framebuffer.
+
+      Consoles go the other way. Unity Pro's targets include Nintendo Switch, PlayStation and Xbox, and Codename One has no console targets. If the game has to ship on a console, that decides it. Unity is also a 3D engine with a full editor, and the import covers 2D projects.
+
+      No benchmark sits behind this page. Unity was not in Codename One's game benchmark, and nothing here is a speed claim.
+  - title: The game is one part of the product
+    body: |-
+      Unity handles the game. Around the loop a shipped game still needs menus, settings, a store screen, accounts and the server that keeps them.
+
+      Those belong to the same project in Codename One, which is an application framework that includes a game layer. The imported game sits beside Java, Kotlin or Python code, and the same codebase builds the menus and store screens from the framework's own components. The server follows suit: same language, compiled to a native binary, with security, sessions, and an ORM whose entity classes are shared with the apps. From one build you get iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux.
+
+      If you are building in 3D, shipping to consoles, or your team lives in the Unity editor, Unity is the right tool. If you have a 2D game that also needs app screens, a server, and a place on watches and TV from one codebase, import it into Codename One.

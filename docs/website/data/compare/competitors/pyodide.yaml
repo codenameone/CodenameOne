@@ -1,0 +1,119 @@
+name: Pyodide
+slug: pyodide
+category: python
+vendor: Pyodide project (open source)
+license: Mozilla Public License 2.0
+languages:
+- Python
+- JavaScript
+website: https://pyodide.org
+summary: CPython ported to WebAssembly with Emscripten, running Python in the browser and Node.js with access to Web APIs.
+blurb: CPython compiled to WebAssembly for the browser. Codename One builds Python apps for the web and also iOS, Android
+  and desktop, compiled ahead of time.
+cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://pyodide.org/en/stable/
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://pyodide.org/en/stable/
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://pyodide.org/en/stable/
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'No: no Windows desktop build, so nothing for Windows IoT Enterprise'
+    r: win
+    src: https://pyodide.org/en/stable/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://pyodide.org/en/stable/
+    at: 2026-12-21
+  reach.ios:
+    v: 'No: Pyodide runs in the browser and Node.js, and its docs list no iOS app target'
+    r: win
+    src: https://pyodide.org/en/stable/
+    at: 2026-12-16
+  reach.android:
+    v: 'No: Pyodide runs in the browser and Node.js, and its docs list no Android app target'
+    r: win
+    src: https://pyodide.org/en/stable/
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: Python runs in the browser with full access to the Web APIs'
+    r: par
+    src: https://pyodide.org/en/stable/
+    at: 2026-12-16
+  reach.windows:
+    v: 'No: Pyodide runs in the browser and Node.js, not as a native Windows app'
+    r: win
+    src: https://pyodide.org/en/stable/
+    at: 2026-12-16
+  reach.macos:
+    v: 'No: Pyodide runs in the browser and Node.js, not as a native macOS app'
+    r: win
+    src: https://pyodide.org/en/stable/
+    at: 2026-12-16
+  reach.linux:
+    v: 'No: Pyodide runs in the browser and Node.js, not as a native Linux app'
+    r: win
+    src: https://pyodide.org/en/stable/
+    at: 2026-12-16
+  reach.server:
+    v: 'Yes: Pyodide runs under Node.js as a JavaScript-hosted runtime, not as a native server binary'
+    r: par
+    src: https://pyodide.org/en/stable/
+    at: 2026-12-16
+  lang.primary:
+    v: Python
+    r: par
+    src: https://pyodide.org/en/stable/
+    at: 2026-12-16
+  lang.python:
+    v: 'Yes: CPython compiled to WebAssembly; the Python version is not stated on the pages read'
+    r: par
+    src: https://pyodide.org/en/stable/
+    at: 2026-12-16
+strengths: []
+edge:
+- claim: The same Python becomes an app. A Python program builds into an iOS, Android, desktop or web app, compiled ahead
+    of time rather than shipped with an interpreter.
+  src: ev:doc-python
+- claim: Measured against the interpreters. Compiled by Codename One, a Python program started in 6.1 ms against CPython
+    3.14's 18.1 ms and PyPy's 16.5 ms, with a 4.5 MB peak footprint against 6.6 MB and 21.9 MB.
+  src: ev:python-awfy-2026
+- claim: One UI toolkit on every target. The same Python and the same Codename One components run on iOS, Android, the desktop
+    and the web, drawn by Codename One's own renderer.
+  src: ev:doc-python
+- claim: Python on the server too. A Flask or FastAPI application builds into the same native server executable as a Java
+    backend.
+  src: ev:doc-python-backend
+abstract: |-
+  Pyodide is CPython ported to WebAssembly with Emscripten. It runs Python in the browser and in Node.js, with access to Web APIs. Codename One builds Python apps for the web too, compiled ahead of time rather than shipped with an interpreter, and builds the same app for iOS, Android and the desktop. Compiled that way, a Python program started in 6.1 ms against CPython 3.14's 18.1 ms.
+
+  Codename One also builds the server. A Flask or FastAPI application becomes a native server executable in the same build, and the framework underneath reaches watches, TV and embedded Linux from Java, Kotlin or Python. Pyodide gives you an interpreter in a page; Codename One gives you the application.
+story:
+  - title: The browser, and then the app stores
+    body: |-
+      Pyodide runs in the browser and in Node.js. Its documentation lists no iOS or Android app target, and it does not produce a native Windows, macOS or Linux app.
+
+      Codename One compiles a Python program into a web app and into an iOS, Android or desktop app from the same source. The same Codename One components are drawn by Codename One's own renderer on each target, so the page and the store apps are one product, not a web front end with separate apps written beside it.
+  - title: Compiled ahead of time
+    body: |-
+      Pyodide is CPython ported to WebAssembly, so Python in the browser means an interpreter in the browser. Codename One has none in the app: it compiles Python ahead of time. Measured in interleaved rounds against the CPython and PyPy interpreters on the same programs, a compiled program started in **6.1 ms** (CPython 3.14: 18.1 ms, PyPy: 16.5 ms) and reached a peak footprint of 4.5 MB (6.6 MB and 21.9 MB). The Are We Fast Yet suite gave a geometric mean run time of 0.09 of CPython's, with PyPy at 0.13 and lower meaning faster.
+
+      Those are results about running Python, not about drawing a user interface. Pyodide itself was not measured in the run.
+  - title: An interpreter is not an application framework
+    body: |-
+      Pyodide gives you a runtime. The components, the layout, the navigation, the device APIs and the server are yours to find or write.
+
+      Codename One brings those pieces in one build. On the server side, a Flask or FastAPI application becomes the same native server executable as a Java backend written for Codename One. The screens and the API are both your Python, and one build handles both. All of it rests on the framework Java and Kotlin teams work in, where one codebase reaches the web, where Pyodide runs, and also iOS, Android, Windows, macOS, Linux, watches, TV and embedded Linux, next to a server in the same language that shares entity and ORM classes with the apps.
+
+      If you need CPython itself inside a web page, next to JavaScript and the Web APIs, Pyodide is the way to get it. If you are building an application in Python for the browser and for devices, pick Codename One.

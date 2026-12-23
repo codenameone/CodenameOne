@@ -1901,6 +1901,22 @@ public class Sheet extends Container {
         updateTrackedBounds();
     }
 
+    /// Re-measures the sheet, so content added after `#show()` resizes a sheet at
+    /// `BorderLayout#CENTER` as it does one at the bottom. A side or centred sheet is sized
+    /// from its preferred size; to make one wider, give its content a larger preferred
+    /// size -- `setWidth` is the layout's call and is overwritten by the next layout.
+    @Override
+    public void revalidate() {
+        super.revalidate();
+        Container parent = getParent();
+        if (parent != null && getPositionInt() != N && getPositionInt() != S) {
+            setShouldCalcPreferredSize(true);
+            parent.setShouldCalcPreferredSize(true);
+            parent.layoutContainer();
+            parent.repaint();
+        }
+    }
+
     @Override
     public void setHeight(int height) {
         super.setHeight(height);

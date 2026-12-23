@@ -328,21 +328,8 @@ public final class PytestLowering {
         }
         // Statement lists are walked as lists, so a call statement in any
         // block can be replaced in place.
-        for (Class<?> k = o.getClass(); k != null && k != Object.class; k = k.getSuperclass()) {
-            for (java.lang.reflect.Field f : k.getDeclaredFields()) {
-                if (java.lang.reflect.Modifier.isStatic(f.getModifiers())
-                        || !java.lang.reflect.Modifier.isPublic(f.getModifiers())) {
-                    continue;
-                }
-                try {
-                    Object x = f.get(o);
-                    if (x instanceof List || x instanceof Node) {
-                        monkeypatch(x, path, known);
-                    }
-                } catch (IllegalAccessException e) {
-                    throw new IllegalStateException(e);
-                }
-            }
+        for (Object x : Node.childrenOf(o)) {
+            monkeypatch(x, path, known);
         }
     }
 

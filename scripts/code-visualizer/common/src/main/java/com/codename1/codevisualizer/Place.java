@@ -23,8 +23,9 @@
 package com.codename1.codevisualizer;
 
 /// One stop of the drill-down: a view kind and what it shows. `kind` is one of
-/// `overview`, `packages`, `package`, `type`, `method`, `flow`, `source`, `diff` and
-/// `search`; `arg` is the module, package, type, method id, path or search text.
+/// `overview`, `packages`, `package`, `type`, `method`, `flow`, `source`, `diff`,
+/// `screens` and `search`; `arg` is the module, package, type, method id, path, screen or
+/// search text.
 /// For `source`, `line` and `endLine` are the 1-based lines to bring into view.
 final class Place {
     final String kind;
@@ -33,17 +34,43 @@ final class Place {
     String title;
     final int line;
     final int endLine;
+    /// For a `file`, the commit to show its changes since, or null for the base of the code.
+    final String since;
+    /// Whether `line` is of the file as it was then, and is not in it now.
+    final boolean removed;
 
     Place(String kind, String arg, String title) {
         this(kind, arg, title, 0, 0);
     }
 
     Place(String kind, String arg, String title, int line, int endLine) {
+        this(kind, arg, title, line, endLine, null, false);
+    }
+
+    /// The line of a file behind a change on a screen, which was compared with the commit `since`.
+    static Place cause(String path, int line, boolean removed, String since) {
+        return new Place("file", path, Data.fileName(path), line, line, since, removed);
+    }
+
+    private Place(String kind, String arg, String title, int line, int endLine, String since, boolean removed) {
+        this.since = since;
+        this.removed = removed;
         this.kind = kind;
         this.arg = arg == null ? "" : arg;
         this.title = title;
         this.line = line;
         this.endLine = endLine;
+    }
+
+    /// Whether this is where `o` is, whatever either is called.
+    boolean isSame(Place o) {
+        return o != null && kind.equals(o.kind) && arg.equals(o.arg) && line == o.line && removed == o.removed
+                && (since == null ? o.since == null : since.equals(o.since));
+    }
+
+    /// What to ask the model for the changes to a file, since a commit or, for null, the base.
+    static String fileDiff(String path, String since) {
+        return since == null ? "filediff " + path : "filediffsince " + since + " " + path;
     }
 
     /// A stable textual form, `kind:arg[@line-endLine]`, used by the MCP state.

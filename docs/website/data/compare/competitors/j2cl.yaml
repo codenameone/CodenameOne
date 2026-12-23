@@ -1,0 +1,127 @@
+name: J2CL
+slug: j2cl
+category: web
+vendor: Google
+license: Apache-2.0
+languages:
+- Java
+website: https://github.com/google/j2cl
+summary: J2CL is a Java-to-JavaScript transpiler from Google that emits Closure-style JavaScript.
+cn1_web: port
+cells:
+  reach.windows:
+    v: 'No: no desktop app target is named; the output runs in a browser'
+    r: win
+    src: https://github.com/google/j2cl
+    at: 2026-12-21
+  reach.macos:
+    v: 'No: no desktop app target is named; the output runs in a browser'
+    r: win
+    src: https://github.com/google/j2cl
+    at: 2026-12-21
+  reach.linux:
+    v: 'No: no desktop app target is named; the output runs in a browser'
+    r: win
+    src: https://github.com/google/j2cl
+    at: 2026-12-21
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://github.com/google/j2cl
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://github.com/google/j2cl
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://github.com/google/j2cl
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'No: no Windows desktop build, so nothing for Windows IoT Enterprise'
+    r: win
+    src: https://github.com/google/j2cl
+    at: 2026-12-21
+  reach.server:
+    v: 'No: J2CL output runs in a browser; a Java server is a separate JVM build'
+    r: win
+    src: https://github.com/google/j2cl
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser-extension target; its web build can only be copied into an extension page by hand'
+    r: win
+    src: https://developer.chrome.com/docs/extensions/get-started
+    at: 2026-12-21
+  reach.web:
+    v: 'Yes: transpiles Java to Closure-style JavaScript for browsers'
+    r: par
+    src: https://github.com/google/j2cl
+    at: 2026-12-16
+  reach.ios:
+    v: 'No: the output is JavaScript and no iOS app is produced'
+    r: win
+    src: https://github.com/google/j2cl
+    at: 2026-12-16
+  reach.android:
+    v: 'No: the output is JavaScript and no Android app is produced'
+    r: win
+    src: https://github.com/google/j2cl
+    at: 2026-12-16
+  lang.primary:
+    v: Java
+    r: par
+    src: https://github.com/google/j2cl
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the input is Java'
+    r: win
+    src: https://github.com/google/j2cl
+    at: 2026-12-16
+  perf.runtime:
+    v: The output is JavaScript that the browser runs
+    r: par
+    src: https://github.com/google/j2cl
+    at: 2026-12-16
+edge:
+- claim: J2CL transpiles Java and leaves the UI, the build pipeline and the server to the team. Codename One's JavaScript
+    port compiles the app together with its UI toolkit, and the same source builds iOS, Android and desktop apps.
+  src: ev:web-bench-js-port-2026-12
+- claim: 'Measured whole-app cost: 1.2 MB brotli in 13 requests and 7.6 s to interactive on Slow 4G with 4x CPU for a
+    1,000-row list app.'
+  src: ev:web-bench-js-port-2026-12
+- claim: Codename One's web pages are server-rendered HTML views updated by htmx. On a 1,000-row list app they were 22
+    KB brotli in 3 requests and interactive in 192 ms on Slow 4G with 4x CPU throttling, with 1.4 MB of browser heap,
+    served by a 13.9 MB native binary idling at 8.6 MB RSS.
+  src: ev:web-bench-html-views-2026-12
+- claim: One Java codebase for the page, the controller and the data layer, compiled to one native server; the same entity
+    classes run in Codename One's iOS, Android and desktop apps.
+  src: ev:doc-backend
+blurb: Java-to-Closure JavaScript transpiler with no UI layer. Codename One brings the UI toolkit, compiles it with the
+  app to JavaScript and native targets, and serves light pages as HTML views with htmx.
+abstract: |-
+  J2CL transpiles Java to Closure-style JavaScript and stops there: it has no UI layer. Codename One brings the UI toolkit, compiles it together with the app to JavaScript, and builds the same source for iOS, Android and desktop.
+
+  A transpiler leaves the UI, the build pipeline and the server to the team. Codename One supplies all three in one Java codebase, with entity classes shared between the native server and every app.
+story:
+  - title: A transpiler and a framework
+    body: |-
+      J2CL's input is Java and its output is JavaScript that the browser runs. What draws the screen, how the project is built and what the page talks to are decisions the team makes and maintains.
+
+      Codename One's JavaScript port compiles the app from bytecode together with its UI toolkit and renderer. The same UI code then builds for iOS, Android and desktop, where Codename One's own renderer draws it. No iOS or Android app comes out of J2CL.
+  - title: Measured cost in the browser
+    body: |-
+      On a 1,000-row list app the port downloaded 1.2 MB of brotli in 13 requests and was interactive in 7.6 s on Slow 4G with 4x CPU throttling.
+
+      That figure includes a complete UI toolkit, which a J2CL project would add on top of its transpiled code from somewhere else. The runtime is a fixed cost, so larger apps amortise it better than this small one.
+  - title: Pages that do not need a runtime
+    body: |-
+      Codename One's web pages are server-rendered HTML views updated by htmx. On a 1,000-row list app those pages were 22 KB of brotli in 3 requests and interactive in 192 ms on Slow 4G with 4x CPU throttling, with 1.4 MB of browser heap. The server behind them was a 13.9 MB native binary idling at 8.6 MB RSS.
+  - title: The rest of the product
+    body: |-
+      J2CL is a good piece of a toolchain when a team wants to share Java logic with a JavaScript application it builds by other means.
+
+      J2CL turns Java into JavaScript and leaves the rest of the product to you. Codename One has a single codebase, Java, Kotlin or Python, from which the web app and the apps for iOS, Android, Windows, macOS, Linux, watches, TV and embedded Linux are built. The server behind them is compiled to a native binary in that language. Every app and the server use the same entity and validation classes.
+
+      If you only need Java logic inside an existing JavaScript build, pick J2CL. If you want the UI, the apps for every platform and the server from the same Java, pick Codename One.

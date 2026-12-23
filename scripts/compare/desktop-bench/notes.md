@@ -1,0 +1,11 @@
+## Notes and limits
+
+- Host: Apple silicon Mac, podman machine (12 vCPU, 48 GiB), arm64 Debian bookworm, Xvfb 1280x800, software GL. Only the ratios travel. Caches for cold runs are dropped in the VM before each cold run.
+- Method follows scripts/embedded/bench/run.sh: PSS and RSS from smaps_rollup summed over the app's whole process tree. Cold and warm start come from separate runs; memory columns are from the warm runs. Idle CPU is utime+stime over 3 s starting 2 s after the first frame.
+- Sizes: the unpacked application directory (or executable) and its .tar.gz. Codename One, Tauri, Fyne and Flutter rely on system GTK (and WebKitGTK for Tauri), X11 and libc, not counted. Qt is counted with libQt6Core, Gui, Widgets, ICU and the xcb platform plugin copied beside the binary (as windeployqt would); the Qt binary alone is small. No installer is built for any arm.
+- Swing and JavaFX: Temurin 21, runtime from jlink (`java.desktop`, plus `javafx.controls` from OpenJFX 22.0.2 on Maven Central, natives copied into the runtime's lib), wrapped by `jpackage --type app-image`. OpenJFX 17 and 21 have no aarch64 jars on Maven Central and 17.0.20 needs a newer glibc than Debian bookworm, hence 22.0.2.
+- Avalonia 11.2.3 on .NET 8 was published with native AOT (mode.txt in the image said `aot`). Flutter is the stable channel `flutter build linux --release`. Fyne 2.5.4 on Go 1.23 with `-s -w`. Qt 6.4 from Debian, Release.
+- The older three arms (Codename One, Electron, Tauri) were copied from the original image into `Containerfile.arms`'s runtime stage; the app binaries are unchanged. This run's runtime is a fresh `debian:bookworm` plus apt packages, not the previous image, so the older arms' numbers differ slightly from the earlier table (mostly start times; memory matches within 1 MB).
+- Because the podman VM disk was nearly full, the arms were built one stage at a time and mounted read-only into the runtime image rather than assembled by the final stage of `Containerfile.arms`. The final stage does the same copies; it was not exercised.
+- Tauri idle CPU is measured, not tuned: WebKitGTK under Xvfb keeps repainting. No framework got extra flags beyond `--no-sandbox` for Electron as root.
+- Not measured: macOS or Windows builds, a real GPU, installers, battery, Wayland.

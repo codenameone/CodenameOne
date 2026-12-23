@@ -1,0 +1,114 @@
+name: Gin
+slug: gin
+category: backend
+license: MIT
+languages:
+- Go
+website: https://github.com/gin-gonic/gin
+summary: Go web framework for HTTP APIs, web applications and microservices, with a Martini-style routing API.
+blurb: Go web framework. In one run Codename One served about twice Gin's rate on every request type, 1.6 to 2.5 times, with no third-party packages.
+cells:
+  lang.primary:
+    v: Go
+    r: par
+    src: https://github.com/gin-gonic/gin
+    at: 2026-12-16
+  lang.python:
+    v: 'No: Gin is a Go framework; its README names no Python API'
+    r: win
+    src: https://github.com/gin-gonic/gin
+    at: 2026-12-16
+  backend.startup:
+    v: '29 ms to first response; Codename One 21 ms in the same run'
+    r: win
+    src: ev:orders-samerun-2026-12
+  backend.rss:
+    v: '19.1 MB idle; Codename One 28.8 MB in the same run'
+    r: par
+    src: ev:orders-samerun-2026-12
+  backend.throughput:
+    v: 'GET 57,543 req/s, POST 36,916, list of 100 2,262 at 8 connections; Codename One served 2.5, 2.0 and 2.0 times those in the same run (median of per-round ratios)'
+    r: win
+    src: ev:orders-samerun-2026-12
+  backend.image:
+    v: 7.9 MB binary
+    r: loss
+    src: ev:orders-grid-2026-12
+  perf.gc:
+    v: 'Go''s concurrent mark-and-sweep garbage collector'
+    r: par
+    src: https://go.dev/doc/gc-guide
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'go run recompiles in seconds; debug with Delve; reload needs a third-party tool'
+    r: par
+    src: https://github.com/gin-gonic/gin
+    at: 2026-12-21
+  backend.protocols:
+    v: 'HTTP/1.1, HTTP/2 and TLS from the standard library''s net/http'
+    r: par
+    src: https://github.com/gin-gonic/gin
+    at: 2026-12-21
+  backend.included:
+    v: 'Routing, middleware, validation and JSON binding; ORM and sessions are separate packages'
+    r: win
+    src: https://github.com/gin-gonic/gin
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'No: Gin serves the API; the client is a separate codebase'
+    r: win
+    src: https://github.com/gin-gonic/gin
+    at: 2026-12-21
+strengths: []
+edge:
+- claim: About twice Gin's rate on every cell. In one interleaved run of both servers Codename One was ahead on all nine cells, by 1.6 to 2.5 times. At 8 connections it served 156k GETs, 76k validated POSTs and 7.3k lists of 100 a second to Gin's 58k, 37k and 2.3k.
+  src: ev:orders-samerun-2026-12
+- claim: No validator package. Gin's binding tags come from a third-party validator (16 packages in its module graph); Codename
+    One generates the checks from annotations with none.
+  src: ev:orders-grid-2026-12
+- claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
+    writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
+    on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
+  src: ev:orders-grid-2026-12
+- claim: A shallow supply chain. The Codename One orders service has 0 third-party runtime packages; the same service on Gin
+    resolved 16.
+  src: ev:orders-grid-2026-12
+- claim: Develop on the JVM, deploy native. While you work, the backend runs on the JVM under any Java debugger; the native
+    binary is a build step for deployment.
+  src: ev:doc-backend
+- claim: APIs developers and coding assistants already know. Java code uses Spring-style controllers, dependency injection,
+    security and tests; Python code is a Flask or FastAPI application. Both compile to the same native executable.
+  src: ev:doc-python-backend
+- claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
+    app that calls it.
+  src: ev:doc-backend
+abstract: |-
+  Gin is the Go web framework many teams reach for when net/http feels too bare. On the same orders service, in one run on two cores in a 128 MB container, Codename One served about twice Gin's rate on every cell, 1.6 to 2.5 times across reads, validated writes and lists at one, eight and 64 connections, with no third-party packages where the Gin service resolves 16.
+
+  A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Gin gives you routing and binding for a Go server; Codename One gives you a server, and then the rest of the product.
+story:
+  - title: About twice Gin on every request type
+    body: |-
+      Both servers ran in one interleaved run of six rounds, each on two cores in a 128 MB container. Codename One was ahead of Gin on all nine cells, by **1.6 to 2.5 times**. The host was busy during the run, so each ratio is taken inside a round and the median is reported.
+
+      At eight connections Codename One returned a 2.4 KB order **156,483 times a second to Gin's 57,543**, and at 64 connections 192,795 times to 70,280. It served 7,284 lists of 100 orders a second to Gin's 2,262.
+
+      Validated POSTs ran at 76,028 a second to Gin's 36,916. Gin's binding tags come from a third-party validator. Codename One reads the same kind of declaration, an annotation on a record, and writes the check as plain code at build time.
+    charts: [orders-samerun]
+  - title: What it costs to run
+    body: |-
+      In the same run Codename One answered its first request 21 ms after launch, to Gin's 29 ms. Gin is the smaller process, as Go programs tend to be: it idled at 19.1 MB to Codename One's 28.8 MB and ships a 7.9 MB binary to our 12.5 MB. On a 128 MB container neither figure changes what you pay for. Requests served per core does.
+  - title: The code you write
+    body: |-
+      The Codename One orders service is 73 lines in 5 files. Its request and response types are four Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. There is no reflection, and a constraint on a type that cannot carry it fails the build.
+
+      The Codename One service has **no third-party runtime packages**. The same service on Gin resolved 16: Gin, its validator and what they bring with them.
+
+      A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change. The controllers, dependency injection, security and tests follow Spring's conventions, which your coding assistant already knows. Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
+  - title: The server is one part of the stack
+    body: |-
+      Gin is an HTTP framework. The apps that call it are separate projects, typically a Swift codebase, a Kotlin codebase and a web front end, each with its own copy of the order model and its own idea of what a valid order is.
+
+      Gin is for the HTTP API, web application or microservice. Codename One is for the full stack, meaning the server and its iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux apps, written as one codebase in Java, Kotlin or Python. The apps reuse the server's entity and ORM classes directly. That keeps each validation rule in one place and makes a model change a compile error, within a single build, everywhere it matters.
+
+      If your team writes Go and wants a small, familiar router, Gin does that well. If you are building a product with a server and apps, Codename One serves more from the same two cores and builds everything that talks to it.

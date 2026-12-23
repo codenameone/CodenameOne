@@ -175,7 +175,10 @@ jobs:
       - name: Build sample iOS app
         id: build_ios_app
         run: ./scripts/build-ios-app.sh -q -DskipTests
-        timeout-minutes: 30
+        # Measured 21, 24 and 25 minutes on green runs (translation alone 1168-1321s),
+        # so 30 left no room: a master run translated in 1651s and timed out right
+        # after pod install, with nothing hung.
+        timeout-minutes: 45
 
       - name: Cache iOS device release derived data
         id: release_derived

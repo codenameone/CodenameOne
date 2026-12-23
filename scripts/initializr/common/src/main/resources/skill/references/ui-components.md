@@ -30,6 +30,33 @@ Picking the right layout makes 90% of the work straightforward. Treat layouts li
 | `LayeredLayout` | Stack components on top of each other with percent-based insets. The "responsive" layout. | See `mobile-adaptability.md`. |
 | `GridBagLayout` | Swing-style absolute control. Avoid unless porting. | — |
 
+### What each layout gives a child
+
+A layout manager decides every child's position and size. The child only reports a preferred size (from its text, icon, padding and theme), and each layout uses it differently:
+
+| Layout | Width the child gets | Height the child gets |
+| --- | --- | --- |
+| `BoxLayout.y()` | The container's width | Its preferred height |
+| `BoxLayout.x()` | Its preferred width | The row's height |
+| `BorderLayout` NORTH / SOUTH | The container's width | Its preferred height |
+| `BorderLayout` EAST / WEST | Its preferred width | The height between NORTH and SOUTH |
+| `BorderLayout` CENTER | Everything left over | Everything left over |
+| `FlowLayout` | Its preferred width, limited to the row | Its preferred height |
+| `GridLayout` | The cell's width | The cell's height |
+| `TableLayout` | The column's width (set it in percent) | The row's height |
+| `LayeredLayout` | The container's size, less the layer's insets | The container's size, less the layer's insets |
+
+`BorderLayout` also has a **center behavior**, set with `setCenterBehavior(...)`:
+
+- `CENTER_BEHAVIOR_SCALE` (the default) stretches the CENTER component over all the space left.
+- `CENTER_BEHAVIOR_CENTER` keeps its preferred size and centres it in that space.
+- `CENTER_BEHAVIOR_CENTER_ABSOLUTE` keeps its preferred size and centres it horizontally in the whole container when the space between EAST and WEST allows (a wide side pushes it off the true centre, and a space narrower than its preferred width shrinks it); vertically it is centred between NORTH and SOUTH.
+- `CENTER_BEHAVIOR_TOTAL_BELOW` gives it the whole container and places the sides over it.
+
+`BorderLayout.centerCenter(cmp)` and `BorderLayout.centerAbsolute(cmp)` build a container with those behaviors.
+
+Never position or size a component yourself. `setX`, `setY`, `setWidth`, `setHeight`, `setSize` and `setBounds` are the calls a layout manager makes, and the next layout pass (a rotation, a `revalidate()`, a font change) overwrites whatever app code set. This holds for every component and container, including `Sheet`, `Dialog` and `Form`. To change a size, change what the layout reads: pick the layout or constraint that gives the space you want, or change the content and its padding, which changes the preferred size. After adding or removing children, call `revalidate()` on the container so the layout runs again.
+
 ### Convenience static helpers
 
 `BoxLayout.encloseX(...)`, `BoxLayout.encloseY(...)`, `BorderLayout.center(...)`, `FlowLayout.encloseCenter(...)` create a container and add children in one call:
@@ -66,7 +93,7 @@ Container row = BorderLayout.centerEastWest(new SpanLabel(description), null, ne
 
 A Codename One screen is sized by its layout managers, not by numbers in code. Three mistakes recur, and `tools/UiLint.java` reports each:
 
-- **Explicit sizes** (`explicit-size`). `setPreferredSize`, `setPreferredW` or `setPreferredH` with a constant is a pixel count, which is wrong on every other density, font scale and orientation, so it is an error. With a computed value (`CN.convertToPixels(mm)`) it is a warning: acceptable for a media tile or avatar of a fixed physical size, and otherwise a sign that a layout constraint was skipped. `setWidth`, `setHeight` and `setSize` are overwritten by the next layout pass (a warning). To fill the space, use `BorderLayout.CENTER`. For proportions, use `GridLayout` or `TableLayout` widths in percent. For spacing, use padding and margin in mm in theme.css.
+- **Explicit sizes** (`explicit-size`). `setPreferredSize`, `setPreferredW` or `setPreferredH` with a constant is a pixel count, which is wrong on every other density, font scale and orientation, so it is an error. With a computed value (`CN.convertToPixels(mm)`) it is a warning: acceptable for a media tile or avatar of a fixed physical size, and otherwise a sign that a layout constraint was skipped. `setWidth`, `setHeight` and `setSize` are overwritten by the next layout pass (a warning; see *What each layout gives a child*). To fill the space, use `BorderLayout.CENTER`. For proportions, use `GridLayout` or `TableLayout` widths in percent. For spacing, use padding and margin in mm in theme.css.
 - **Components that size themselves outside CENTER** (`needs-center`). A `BrowserComponent`, a video (`Media.getVideoComponent()`, `MediaPlayer`), a `PeerComponent`, a `MapComponent` (lightweight, but it fills what it is given) and anything that scrolls (a `List`, `DataGrid`, `InfiniteContainer`, a container with `setScrollableY(true)`) has no useful preferred size: it wants the space on screen. `BorderLayout.CENTER` is the one slot that stretches its component to everything left over, and a BorderLayout form's content pane does not scroll, so nothing fights it. In NORTH, SOUTH, a `BoxLayout` or a `FlowLayout` it gets a guess. EAST and WEST give the full height, which is fine for a vertical scroller but not for a native peer.
 - **Nested scrolling** (`nested-scroll`). A scrolling component inside a parent that also scrolls on Y never scrolls itself: the parent hands it its full height, and the gestures fight. A `Form`'s content pane scrolls on Y unless the form has a `BorderLayout` or `setScrollableY(false)`, so `new Form("Title", BoxLayout.y())` plus `add(browser)` is the classic case.
 

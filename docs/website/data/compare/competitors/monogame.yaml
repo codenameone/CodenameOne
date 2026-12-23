@@ -1,0 +1,125 @@
+name: MonoGame
+slug: monogame
+category: game
+license: Microsoft Public License (MS-PL)
+languages:
+- C#
+website: https://github.com/MonoGame/MonoGame
+summary: C# framework for creating games for desktop PC, mobile and video game console targets.
+blurb: C# game framework. Codename One writes games in Java, Kotlin or Python, imports Unity 2D projects, and
+  surrounds the game with an app and a server in the same language.
+cells:
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://raw.githubusercontent.com/MonoGame/MonoGame/develop/README.md
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'No: a client UI framework; no server target is listed'
+    r: win
+    src: https://raw.githubusercontent.com/MonoGame/MonoGame/develop/README.md
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://raw.githubusercontent.com/MonoGame/MonoGame/develop/README.md
+    at: 2026-12-21
+  reach.ios:
+    v: 'Yes: iOS and iPadOS 12.2 and up (OpenGL)'
+    r: par
+    src: https://raw.githubusercontent.com/MonoGame/MonoGame/develop/README.md
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: Android 6 (API 23) and up (OpenGL)'
+    r: par
+    src: https://raw.githubusercontent.com/MonoGame/MonoGame/develop/README.md
+    at: 2026-12-16
+  reach.web:
+    v: 'No: the README''s platform list names no web or browser target'
+    r: win
+    src: https://raw.githubusercontent.com/MonoGame/MonoGame/develop/README.md
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: Windows 10 (22H2+) and up (OpenGL and DirectX 10)'
+    r: par
+    src: https://raw.githubusercontent.com/MonoGame/MonoGame/develop/README.md
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: macOS 13 Ventura and up (OpenGL)'
+    r: par
+    src: https://raw.githubusercontent.com/MonoGame/MonoGame/develop/README.md
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: Linux (OpenGL), listed among its desktop targets'
+    r: par
+    src: https://raw.githubusercontent.com/MonoGame/MonoGame/develop/README.md
+    at: 2026-12-16
+  reach.watch:
+    v: 'No: the README names no watch target'
+    r: win
+    src: https://raw.githubusercontent.com/MonoGame/MonoGame/develop/README.md
+    at: 2026-12-16
+  reach.tv:
+    v: 'No: the README names no TV target'
+    r: win
+    src: https://raw.githubusercontent.com/MonoGame/MonoGame/develop/README.md
+    at: 2026-12-16
+  reach.console:
+    v: 'Yes: PlayStation 4, PlayStation 5, Xbox (GDKX and XDK), Nintendo Switch 1 and 2, for registered developers'
+    r: loss
+    src: https://raw.githubusercontent.com/MonoGame/MonoGame/develop/README.md
+    at: 2026-12-16
+  lang.primary:
+    v: 'C#: the README describes a .NET framework for games in the C# programming language'
+    r: par
+    src: https://raw.githubusercontent.com/MonoGame/MonoGame/develop/README.md
+    at: 2026-12-16
+  lang.python:
+    v: 'No: the README describes a C# framework and names no Python API'
+    r: win
+    src: https://raw.githubusercontent.com/MonoGame/MonoGame/develop/README.md
+    at: 2026-12-16
+strengths: []
+edge:
+- claim: Java, Kotlin or Python. Game code is written in a mainstream language with a garbage collector, and the same project
+    builds the app's menus, store screens and its server.
+  src: ev:doc-python
+- claim: Watches and TV from the same code. Codename One builds for Apple Watch, Wear OS, Apple TV and Android TV as well
+    as phones, desktop and the web.
+  src: ev:doc-wearables
+- claim: Unity 2D projects come along. cn1:import-unity-project brings a Unity project's Assets in; its C# scripts, scenes
+    and prefabs are compiled to Java classes at build time, with no reflection at run time.
+  src: ev:doc-unity-interop
+- claim: Measured on a 2D game benchmark against libGDX, Godot (in GDScript and C#) and Bevy, Codename One used the least memory (46 to 71 MB
+    PSS) and the least disk (8.6 MB). MonoGame was not in that run.
+  src: ev:game-bench-2026-12
+abstract: |-
+  MonoGame is a C# framework for creating games for desktop PC, mobile and video game console targets. Codename One writes games in Java, Kotlin or Python and builds them for the same phones and desktops, and also for the web, Apple Watch, Wear OS, Apple TV and Android TV, none of which MonoGame's README names. MonoGame keeps the consoles, which Codename One does not target.
+
+  A game framework covers the game. Codename One is an application framework with a game layer: the same project builds the menus, the store screens and the server behind them, for phones, the web, desktops, watches, TV and embedded Linux.
+story:
+  - title: The browser, the watch and the TV
+    body: |-
+      MonoGame and Codename One both build for iOS, Android, Windows, macOS and Linux. MonoGame's README platform list names no web or browser target, and no watch or TV target. Codename One compiles the same game to JavaScript for the browser and builds it for Apple Watch, Wear OS, Apple TV and Android TV.
+
+      Consoles go the other way. MonoGame supports PlayStation 4 and 5, Xbox and Nintendo Switch 1 and 2 for registered developers, and Codename One has no console targets.
+
+      MonoGame is a C# framework and names no Python API. Codename One game code is Java, Kotlin or Python.
+  - title: What has been measured, and what has not
+    body: |-
+      No MonoGame measurement exists here. The 2D game benchmark Codename One ran compared it with libGDX, Godot (in GDScript and C#) and Bevy, without MonoGame. Taken as a statement about Codename One only, the results are these: across 1,000 to 20,000 moving entities its memory was the lowest of the four at **46 to 71 MB** PSS, its unpacked size on disk was the lowest at 8.6 MB, and its slowest simulation step in a minute measured 8.94 ms at 5,000 entities and 26.32 ms at 20,000, a figure that ranged from 9 to 111 ms between rounds.
+  - title: Unity 2D projects come along
+    body: |-
+      Work already done in Unity 2D is not lost either. `cn1:import-unity-project` imports a Unity 2D project's Assets, compiling its C# scripts, scenes and prefabs to Java classes when the app is built, with no run-time reflection. Its physics, tilemaps, animation and particles are compiled from the assets into code as well, and scene files are never parsed on the device.
+  - title: The game is one part of the product
+    body: |-
+      The game is what MonoGame gives you a framework for. Beyond the loop, a shipped title has menus, a settings screen, a store screen, accounts, and a server where those are kept.
+
+      A Codename One project includes them, as the game layer sits inside an application framework. The game is written in Java, Kotlin or Python, the framework's own components build the menus and store screens from that same codebase, and the server, also in that language, compiles to a native binary with security, sessions and an ORM. Its entity classes are shared with the apps. One build then goes to iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux.
+
+      If you are a C# team shipping to consoles, MonoGame is the right framework. If you want a 2D game that also runs in a browser, on a watch and on a TV, inside an app with screens and a server, pick Codename One.

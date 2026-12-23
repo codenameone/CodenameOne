@@ -151,7 +151,11 @@ static CN1PathState cn1FollowingProbes(const char *path) {
         return CN1PathPresent;
     }
     NSString *objcPath = [NSString stringWithUTF8String:path];
-    if (objcPath != nil && [[NSFileManager defaultManager] fileExistsAtPath:objcPath]) {
+    BOOL present = NO;
+    if (objcPath != nil) {
+        CN1_PARKED(present = [[NSFileManager defaultManager] fileExistsAtPath:objcPath]);
+    }
+    if (present) {
         return CN1PathPresent;
     }
     return viaAccess;
@@ -424,10 +428,11 @@ static void cn1ScanFilesystem(NSMutableArray *signals) {
     // whole point of the name -- so it is a corroborating signal, not a primary.
     NSString *testPath = @"/private/cn1JailbreakTest.txt";
     NSError *error = nil;
-    BOOL wroteFile = [@"Test" writeToFile:testPath atomically:YES
-                                 encoding:NSUTF8StringEncoding error:&error];
+    BOOL wroteFile = NO;
+    CN1_PARKED(wroteFile = [@"Test" writeToFile:testPath atomically:YES
+                                       encoding:NSUTF8StringEncoding error:&error]);
     if (wroteFile && error == nil) {
-        [[NSFileManager defaultManager] removeItemAtPath:testPath error:nil];
+        CN1_PARKED([[NSFileManager defaultManager] removeItemAtPath:testPath error:nil]);
         cn1AddSignal(signals, @"restrictedWrite");
     }
 }

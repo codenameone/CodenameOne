@@ -90,7 +90,7 @@ static DWORD WINAPI cn1AoThread(LPVOID arg) {
         cn1AoFill(o, b);
     }
     while (InterlockedCompareExchange(&o->alive, 0, 0)) {
-        WaitForSingleObject(o->event, 50);
+        WaitForSingleObject(o->event, 50); // cn1-blocking: native thread started by CreateThread, never runs Java
         for (b = 0; b < CN1_AO_BUFFERS; b++) {
             if ((o->headers[b].dwFlags & WHDR_DONE) && InterlockedCompareExchange(&o->alive, 0, 0)) {
                 cn1AoFill(o, b);
@@ -199,7 +199,9 @@ JAVA_VOID com_codename1_impl_windows_WindowsNative_audioOutClose___long(
     InterlockedExchange(&o->alive, 0);
     SetEvent(o->event);
     if (o->thread) {
+        CN1_YIELD_THREAD;
         WaitForSingleObject(o->thread, 2000);
+        CN1_RESUME_THREAD;
         CloseHandle(o->thread);
     }
     waveOutReset(o->wave);

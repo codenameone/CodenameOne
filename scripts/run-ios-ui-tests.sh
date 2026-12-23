@@ -103,6 +103,16 @@ if ! command -v xcrun >/dev/null 2>&1; then
   ri_log "xcrun not found" >&2
   exit 3
 fi
+# simctl itself, for every call whose pid is killed later (the log streams that
+# ri_stop_stream ends, the log show ri_bounded caps). On the runner `xcrun` has
+# been seen to spawn simctl as a CHILD (scripts/ci/boot-ios-simulator.sh), so
+# killing the xcrun pid left simctl running and still writing to the file the
+# script reads next.
+SIMCTL="$(xcrun -f simctl 2>/dev/null || true)"
+if [ -z "$SIMCTL" ] || [ ! -x "$SIMCTL" ]; then
+  ri_log "xcrun could not resolve simctl" >&2
+  exit 3
+fi
 
 JAVA17_BIN="$JAVA17_HOME/bin/java"
 
@@ -603,25 +613,27 @@ fi
 
 # Extract UDID and prefer id-only destination to avoid OS/SDK mismatches
 SIM_UDID="$(printf '%s\n' "$SIM_DESTINATION" | sed -n 's/.*id=\([^,]*\).*/\1/p' | tr -d '\r[:space:]')"
+# The simulator is NOT booted here: the run phase below boots it once the app
+# is built. xcodebuild builds for a shut-down simulator by id. Booted during
+# the cold build, it starved the machine: from runner image 20261216 the
+# Metal leg's build crawled through regenerating the SDK's explicit-module
+# PCMs (149 in 100 minutes, heartbeats 2 to 22 minutes apart instead of 2)
+# and every run hit the step's limit, on every branch. The same image built
+# the same workspace in 21 minutes one step earlier, with no simulator up.
 if [ -n "$SIM_UDID" ]; then
-  ri_log "Booting simulator $SIM_UDID"
-  BOOT_START=$(date +%s)
-  xcrun simctl boot "$SIM_UDID" >/dev/null 2>&1 || true
-  xcrun simctl bootstatus "$SIM_UDID" -b
-  BOOT_END=$(date +%s)
-  echo "Simulator Boot : $(( (BOOT_END - BOOT_START) * 1000 )) ms" >> "$ARTIFACTS_DIR/ios-test-stats.txt"
+  xcrun simctl shutdown "$SIM_UDID" >/dev/null 2>&1 || true
   SIM_DESTINATION="id=$SIM_UDID"
 fi
 if [ -n "$SIM_UDID" ]; then
-  # We have a concrete simulator that simctl already booted, so build against
-  # its id rather than generic/platform=iOS Simulator. The generic destination
+  # We have a concrete simulator (shut down until the run phase boots it), so
+  # build against its id rather than generic/platform=iOS Simulator. The generic destination
   # is resolved through the same `xcodebuild -showdestinations` enumeration that
   # returned no iOS devices for this scheme on tvOS-heavy GitHub runners (the
   # generated project gained tvOS support, so -showdestinations lists only Apple
   # TV destinations). A generic build there fails with "Unable to find a
   # destination matching ... { platform:iOS Simulator }" even though an iPhone
   # simulator is booted and usable. An id= destination is matched directly
-  # against the booted device and sidesteps that enumeration. ARCHS is still
+  # against the device, booted or not, and sidesteps that enumeration. ARCHS is still
   # pinned below while USE_GENERIC_BUILD_DESTINATION is set.
   BUILD_DESTINATION="$SIM_DESTINATION"
   ri_log "Building on concrete simulator destination '$BUILD_DESTINATION' and running on '$SIM_DESTINATION'"
@@ -944,20 +956,20 @@ APP_PROCESS_NAME="${WRAPPER_NAME%.app}"
     xcrun simctl terminate "$SIM_DEVICE_ID" "$BUNDLE_IDENTIFIER" >/dev/null 2>&1 || true
     xcrun simctl uninstall "$SIM_DEVICE_ID" "$BUNDLE_IDENTIFIER" >/dev/null 2>&1 || true
 
-    xcrun simctl spawn "$SIM_DEVICE_ID" \
+    "$SIMCTL" spawn "$SIM_DEVICE_ID" \
       log stream --style compact --level debug \
       --predicate '(composedMessage CONTAINS "CN1SS") OR (eventMessage CONTAINS "CN1SS")' \
       > "$TEST_LOG" 2>&1 &
     LOG_STREAM_PID=$!
-    xcrun simctl spawn "$SIM_DEVICE_ID" \
+    "$SIMCTL" spawn "$SIM_DEVICE_ID" \
       log stream --style compact \
       --predicate 'processImagePath CONTAINS "'"$APP_PROC_NAME"'"' \
       > "$ARTIFACTS_DIR/app-console.log" 2>&1 &
     APP_CONSOLE_PID=$!
   else
-    xcrun simctl spawn booted log stream --style compact --level debug --predicate '(composedMessage CONTAINS "CN1SS") OR (eventMessage CONTAINS "CN1SS")' > "$TEST_LOG" 2>&1 &
+    "$SIMCTL" spawn booted log stream --style compact --level debug --predicate '(composedMessage CONTAINS "CN1SS") OR (eventMessage CONTAINS "CN1SS")' > "$TEST_LOG" 2>&1 &
     LOG_STREAM_PID=$!
-    xcrun simctl spawn booted log stream --style compact --predicate 'processImagePath CONTAINS "'"$APP_PROC_NAME"'"' > "$ARTIFACTS_DIR/app-console.log" 2>&1 &
+    "$SIMCTL" spawn booted log stream --style compact --predicate 'processImagePath CONTAINS "'"$APP_PROC_NAME"'"' > "$ARTIFACTS_DIR/app-console.log" 2>&1 &
     APP_CONSOLE_PID=$!
   fi
   sleep 2
@@ -1071,16 +1083,60 @@ APP_EXECUTABLE_NAME="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$A
 # in the device log). The simulator app is a plain host process, so a
 # `sample` taken at timeout contains the exact faulting stack (and, for
 # genuine deadlocks, every thread's wait state).
+#
+# Every step after a hang runs under ri_bounded and logs how long it took. The
+# 2026-12-21 nightly lost its whole diagnosis to this path: the app stalled,
+# the job then sat 61 minutes after "Sampling hung app" until the step's own
+# timeout with no line saying which command it was in, and the artifact upload
+# that followed stalled, so app-hang-sample.txt never left the runner. Hence
+# also the top of the sample printed into the job log below: the log survives
+# when the upload does not. Usage: ri_bounded <seconds> <label> <output> cmd...
+# Returns the command's status, or 124 when the deadline expired.
+ri_bounded() {
+  local limit="$1" label="$2" output="$3" pid start waited=0 status=0
+  shift 3
+  start="$(date +%s)"
+  "$@" >"$output" 2>/dev/null &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ "$waited" -ge "$limit" ]; then
+      ri_log "${label} exceeded ${limit}s; killing it"
+      kill -9 "$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+      return 124
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
+  wait "$pid" || status=$?
+  ri_log "${label} took $(( $(date +%s) - start ))s (status ${status})"
+  return "$status"
+}
+
 capture_hang_diagnostics() {
   local pid spam
-  if [ -n "$APP_EXECUTABLE_NAME" ]; then
-    pid="$(pgrep -x "$APP_EXECUTABLE_NAME" 2>/dev/null | head -n 1 || true)"
+  # This run's simulator only: a host-wide match on the executable name finds the
+  # same app in another job's or another checkout's simulator, and the kill below is
+  # -9. A simulator app's command line is its path inside the device's data
+  # directory, which names the device; "( |$)" keeps a longer name from matching.
+  if [ -n "$APP_EXECUTABLE_NAME" ] && [ -n "$SIM_DEVICE_ID" ]; then
+    pid="$(pgrep -f "/Devices/${SIM_DEVICE_ID}/data/Containers/Bundle/Application/.*/${APP_EXECUTABLE_NAME}( |\$)" 2>/dev/null | head -n 1 || true)"
   else
     pid=""
   fi
   if [ -n "$pid" ]; then
     ri_log "Sampling hung app (pid=$pid) -> app-hang-sample.txt"
-    sample "$pid" 5 -file "$ARTIFACTS_DIR/app-hang-sample.txt" >/dev/null 2>&1 || true
+    ri_bounded 90 "sample" /dev/null sample "$pid" 5 -mayDie -file "$ARTIFACTS_DIR/app-hang-sample.txt" || true
+    if [ -s "$ARTIFACTS_DIR/app-hang-sample.txt" ]; then
+      # The call graph, not the hundred lines of dyld load addresses after it.
+      echo "::group::app-hang-sample.txt (call graph)"
+      awk '/^Binary Images:/ { exit } { print }' "$ARTIFACTS_DIR/app-hang-sample.txt" | head -n 400 || true
+      echo "::endgroup::"
+    fi
+    # Captured, so stop it. A hung app left running keeps feeding the log
+    # stream and the unified log that `log show` reads below -- a thread caught
+    # in the SignalHandler loop described above writes a line per fault.
+    kill -9 "$pid" 2>/dev/null || true
   else
     ri_log "No live ${APP_EXECUTABLE_NAME:-<unknown>} process found to sample"
   fi
@@ -1140,15 +1196,32 @@ echo "Test Execution : $(( (END_TIME - START_TIME) * 1000 )) ms" >> "$ARTIFACTS_
 
 sleep 3
 
-kill "$LOG_STREAM_PID" >/dev/null 2>&1 || true
-wait "$LOG_STREAM_PID" 2>/dev/null || true
+# Both streams stop here, with a bounded wait (see ri_bounded): an unbounded
+# one is a place the step can sit until its timeout with nothing in the log.
+# The per-process console stream used to run on until the script exited, so a
+# hung app kept growing app-console.log through everything below and into the
+# artifact upload.
+ri_stop_stream() {
+  local pid="$1"
+  [ "${pid:-0}" -ne 0 ] || return 0
+  kill "$pid" >/dev/null 2>&1 || true
+  for _ in $(seq 1 30); do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 1
+  done
+  kill -9 "$pid" >/dev/null 2>&1 || true
+  wait "$pid" 2>/dev/null || true
+}
+ri_stop_stream "$LOG_STREAM_PID"
 LOG_STREAM_PID=0
+ri_stop_stream "$APP_CONSOLE_PID"
+APP_CONSOLE_PID=0
 
 FALLBACK_LOG="$ARTIFACTS_DIR/device-runner-fallback.log"
-xcrun simctl spawn "$SIM_DEVICE_ID" \
+ri_bounded 300 "log show (fallback log)" "$FALLBACK_LOG" "$SIMCTL" spawn "$SIM_DEVICE_ID" \
   log show --style syslog --start "$RUN_LOG_START" \
-  --predicate '(composedMessage CONTAINS "CN1SS") OR (eventMessage CONTAINS "CN1SS")' \
-  > "$FALLBACK_LOG" 2>/dev/null || true
+  --predicate '(composedMessage CONTAINS "CN1SS") OR (eventMessage CONTAINS "CN1SS")' || true
+ri_log "Artifacts so far: $(du -sh "$ARTIFACTS_DIR" 2>/dev/null | cut -f1); device log $(du -h "$TEST_LOG" 2>/dev/null | cut -f1)"
 
 # Collect any crash reports the OS wrote for the app during this run
 # (simulator app crashes report to the host's DiagnosticReports).

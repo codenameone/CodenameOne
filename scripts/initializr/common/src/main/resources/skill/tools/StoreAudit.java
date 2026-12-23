@@ -111,6 +111,9 @@ public class StoreAudit {
     static final Map<Path, List<String>> lines = new LinkedHashMap<>();
     static Properties hints = new Properties();
     static Path root;
+    /// The cn1-metadata directory when the project pushes from another one
+    /// (cn1:metadata-push -DmetadataDir=...); null for the default.
+    static String metadataDir;
 
     public static void main(String[] args) throws Exception {
         Path project = Paths.get(".");
@@ -127,6 +130,7 @@ public class StoreAudit {
                 case "--accepted" -> acceptedFile = need(args, ++i);
                 case "--policy" -> policyFile = need(args, ++i);
                 case "--capabilities" -> capabilitiesFile = need(args, ++i);
+                case "--metadata-dir" -> metadataDir = need(args, ++i);
                 case "-h", "--help" -> { usage(); System.exit(0); }
                 default -> {
                     if (args[i].startsWith("-")) { usage(); System.exit(2); }
@@ -171,6 +175,7 @@ public class StoreAudit {
         checkSecurity();
         checkAndroid();
         checkIos();
+        checkAgeRatingDeclarations();
         checkMetadataWords();
         checkDynamicCode();
         checkInertHints();
@@ -860,6 +865,69 @@ public class StoreAudit {
         }
     }
 
+    /// Apple's Shared Location and Dating and Relationships declarations, which
+    /// every app must answer by 2027-01-12. The answers are facts about the app
+    /// the user gives; this only checks they were given, never what they are.
+    static void checkAgeRatingDeclarations() {
+        // cn1-metadata sits in the Codename One project: common/ in a Maven project.
+        Path file = metadataDir != null
+                ? root.resolve(metadataDir).resolve("apple/age_rating.properties")
+                : root.resolve("common/cn1-metadata/apple/age_rating.properties");
+        if (metadataDir == null && !Files.isRegularFile(file)) {
+            file = root.resolve("cn1-metadata/apple/age_rating.properties");
+        }
+        java.util.Properties p = new java.util.Properties();
+        if (Files.isRegularFile(file)) {
+            try (java.io.InputStream in = Files.newInputStream(file)) {
+                p.load(in);
+            } catch (IOException | IllegalArgumentException e) {
+                // IllegalArgumentException: a malformed backslash-u escape. Report it
+                // here; cn1:metadata-push would fail on the same file.
+                add(Sev.HIGH, "AGE-RATING-FILE", root.relativize(file).toString(),
+                        "The age rating file cannot be read: " + e.getMessage(),
+                        "Fix the file so each line is key=true or key=false.");
+                return;
+            }
+        }
+        // Keep in sync with StoreMetadata.APPLE_AGE_RATING_KEYS: push rejects any other key.
+        List<String> known = List.of("sharedLocation", "datingAndRelationships");
+        List<String> unknown = new ArrayList<>();
+        for (String key : p.stringPropertyNames()) {
+            if (!known.contains(key)) {
+                unknown.add(key);
+            }
+        }
+        if (!unknown.isEmpty()) {
+            add(Sev.HIGH, "AGE-RATING-FILE", root.relativize(file).toString(),
+                    "Unknown keys " + unknown + " in the age rating file; cn1:metadata-push rejects them.",
+                    "Use only " + known + ".");
+        }
+        List<String> missing = new ArrayList<>();
+        List<String> invalid = new ArrayList<>();
+        for (String key : known) {
+            String v = p.getProperty(key, "").trim();
+            if (v.isEmpty()) {
+                missing.add(key);
+            } else if (!"true".equalsIgnoreCase(v) && !"false".equalsIgnoreCase(v)) {
+                invalid.add(key + "=" + v);
+            }
+        }
+        if (!invalid.isEmpty()) {
+            add(Sev.HIGH, "AGE-RATING-FILE", root.relativize(file).toString(),
+                    "Invalid age rating answers " + invalid + "; cn1:metadata-push accepts only true or false.",
+                    "Set each to true or false.");
+        }
+        if (!missing.isEmpty()) {
+            String hint = features.contains("location")
+                    ? " The app uses location: sharedLocation is true if users see each other's location." : "";
+            add(Sev.HIGH, "AGE-RATING-DECLARATIONS", root.relativize(file).toString(),
+                    "Apple's age rating declarations " + missing + " are not answered; every app must declare"
+                            + " Shared Location and Dating and Relationships (from 2027-01-12)." + hint,
+                    "Ask the user, then set each to true or false there (cn1:metadata-push sends them), or answer"
+                            + " them in App Store Connect and accept this finding saying so.");
+        }
+    }
+
     static void checkMetadataWords() {
         for (Hit h : grep("(?i)\"[^\"]*\\b(google play|play store|android version|get it on google)\\b[^\"]*\"")) {
             add(Sev.HIGH, "OTHER-PLATFORM", at(h),
@@ -1234,7 +1302,7 @@ public class StoreAudit {
     }
 
     static void usage() {
-        System.err.println("usage: java tools/StoreAudit.java [project-dir] [--checklist out.md] [--strict] [--accepted file] [--policy file] [--capabilities file]"
+        System.err.println("usage: java tools/StoreAudit.java [project-dir] [--checklist out.md] [--strict] [--accepted file] [--policy file] [--capabilities file] [--metadata-dir dir]"
                 + " [--network [--url <listing-url>]...]");
     }
 }

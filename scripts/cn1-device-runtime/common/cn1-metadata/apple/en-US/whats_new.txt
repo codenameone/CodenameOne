@@ -1,1 +1,1 @@
-First TestFlight beta: on-device Java editor with code completion, live run, and sending programs from your computer.
+Python: write and run Python on the device, switch between your Java and Python projects in one tap, and try code in the Python console.

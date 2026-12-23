@@ -291,6 +291,50 @@ public final class Json {
         writeValue(out, value);
     }
 
+    private static final double[] POW10 = {1, 10, 100, 1000, 10000, 100000, 1000000};
+
+    /// Writes `value` as [#writeValue(Object, ByteSink)] writes a `Double` --
+    /// its `Double.toString` spelling, `null` for NaN and the infinities --
+    /// without boxing it or building the string. Generated codecs call this for
+    /// a `double` member.
+    ///
+    /// @param value the number
+    /// @param out where it goes
+    public static void writeDouble(double value, ByteSink out) {
+        if (Double.isNaN(value) || Double.isInfinite(value)) {
+            out.putAscii("null");
+            return;
+        }
+        double mag = value < 0 ? -value : value;
+        // In [1e-3, 1e7) Double.toString is plain decimal with the fewest
+        // fraction digits that read back as the same double. Up to six digits
+        // that is the smallest k for which round(v * 10^k) / 10^k == v: both
+        // operands are exact doubles, so the quotient is the correctly rounded
+        // value of that k-digit decimal, and 10^-k is far above an ulp here,
+        // so no other k-digit decimal reads back as v. Anything else takes the
+        // JDK's spelling.
+        if (mag >= 1e-3 && mag < 1e7) {
+            for (int k = 1; k <= 6; k++) {
+                double scaled = mag * POW10[k];
+                long m = (long) (scaled + 0.5);
+                if ((double) m / POW10[k] == mag) {
+                    if (value < 0) {
+                        out.put('-');
+                    }
+                    long p = (long) POW10[k];
+                    out.putNumber(m / p);
+                    out.put('.');
+                    long frac = m % p;
+                    for (long d = p / 10; d > 0; d /= 10) {
+                        out.put('0' + (int) (frac / d % 10));
+                    }
+                    return;
+                }
+            }
+        }
+        out.putAscii(Double.toString(value));
+    }
+
     private static void writeValue(ByteSink out, Object value) {
         if (value instanceof Writable) {
             // Checked first: a Writable is a DTO with a generated writer, and the
@@ -315,7 +359,11 @@ public final class Json {
             out.putAscii(((Boolean) value).booleanValue() ? "true" : "false");
             return;
         }
-        if (value instanceof Double || value instanceof Float) {
+        if (value instanceof Double) {
+            writeDouble(((Double) value).doubleValue(), out);
+            return;
+        }
+        if (value instanceof Float) {
             double d = ((Number) value).doubleValue();
             // JSON has no Infinity or NaN; emitting them produces a document no
             // parser will read back. Same rule as the String form.
@@ -399,8 +447,24 @@ public final class Json {
     }
 
     private static void writeString(ByteSink out, String value) {
-        out.put('"');
         int n = value.length();
+        // Most strings need no escape and are ASCII, and such a string is its own
+        // JSON spelling: checked and copied in one pass, straight into the sink's
+        // array, with the two quotes around it. Scanning for an escape and then
+        // copying, a character at a time each, was most of what a list endpoint
+        // spent serializing. The room is taken first, so the copy has nothing to
+        // check but the characters; a refusal leaves the sink's length where it
+        // was and the loop below writes the string again from its start.
+        out.ensure(n + 2);
+        byte[] target = out.bytes();
+        int start = out.length();
+        if (JsonText.copyPlain(value, target, start + 1)) {
+            target[start] = '"';
+            target[start + 1 + n] = '"';
+            out.advance(n + 2);
+            return;
+        }
+        out.put('"');
         for (int iter = 0 ; iter < n ; iter++) {
             char c = value.charAt(iter);
             switch (c) {

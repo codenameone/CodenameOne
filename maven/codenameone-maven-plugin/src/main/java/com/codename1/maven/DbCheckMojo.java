@@ -85,7 +85,7 @@ public class DbCheckMojo extends AbstractCN1Mojo {
         } catch (DependencyResolutionRequiredException e) {
             throw new MojoExecutionException("Could not read the compile class path", e);
         }
-        String version = dbStudioVersion();
+        String version = onDemandToolVersion();
         List<File> cp = resolveTransitively("com.codenameone", DbStudioSupport.ANALYZER_ARTIFACT, version);
         String[] driver = DbStudioSupport.driverFor(url);
         if (driver != null) {

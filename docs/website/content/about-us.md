@@ -8,7 +8,7 @@ Learn more about Codename One and getting started resources.
 
 ### What is Codename One?
 
-Codename One allows Java developers to write their mobile apps using Java or Kotlin. It generates native OS binaries that you can upload to Apple/Google/Microsoft etc.
+Codename One allows Java developers to write their mobile apps using Java, Kotlin or Python. It generates native OS binaries that you can upload to Apple/Google/Microsoft etc.
 
 Codename One was founded by ex-Sun/Oracle mobile developers based on an open source project started back in 2007 within Sun Microsystems. The core vision of Codename One is to actualize the WORA (Write Once Run Anywhere) mantra of Java in the age of mobile devices.
 

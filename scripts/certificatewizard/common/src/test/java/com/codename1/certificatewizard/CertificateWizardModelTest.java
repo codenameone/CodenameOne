@@ -660,6 +660,32 @@ class CertificateWizardModelTest {
     }
 
     @Test
+    void safariExtensionSigningWritesTheTargetIPhoneBuilderGenerates() throws Exception {
+        Path settings = Files.createTempFile("cn1-settings", ".properties");
+        Files.writeString(settings, "codename1.packageName=com.example.app\n", StandardCharsets.UTF_8);
+        SigningAssetInstaller.applySafariExtensionSigning(settings.toString(), "MyAppSafariExtension",
+                "/tmp/s.mobileprovision", null);
+        String written = Files.readString(settings, StandardCharsets.UTF_8);
+        assertTrue(written.contains("codename1.ios.appext.MyAppSafariExtension.provision=/tmp/s.mobileprovision"));
+        assertTrue(written.contains(
+                "codename1.ios.release.appext.MyAppSafariExtension.provision=/tmp/s.mobileprovision"));
+        assertTrue(written.contains("codename1.ios.debug.appext.MyAppSafariExtension.provision=\n"));
+        // No App Group: the Safari extension shares no container with the app.
+        assertFalse(written.contains("appGroup"));
+    }
+
+    @Test
+    void macSafariExtensionSigningIsPerChannel() throws Exception {
+        Path settings = Files.createTempFile("cn1-settings", ".properties");
+        Files.writeString(settings, "codename1.packageName=com.example.app\n", StandardCharsets.UTF_8);
+        SigningAssetInstaller.applyMacSafariExtensionSigning(settings.toString(), "appStore", "/tmp/a.provisionprofile");
+        SigningAssetInstaller.applyMacSafariExtensionSigning(settings.toString(), "developerID", "/tmp/d.provisionprofile");
+        String written = Files.readString(settings, StandardCharsets.UTF_8);
+        assertTrue(written.contains("codename1.mac.safariExtension.appStore.provision=/tmp/a.provisionprofile"));
+        assertTrue(written.contains("codename1.mac.safariExtension.developerID.provision=/tmp/d.provisionprofile"));
+    }
+
+    @Test
     void documentProviderExtensionDecisionsAreDeterministic() {
         // The suffix has to match the target name IPhoneBuilder generates and stamps as
         // PRODUCT_BUNDLE_IDENTIFIER. Apple signs an extension against its own App ID, so a

@@ -1,0 +1,141 @@
+name: Kotlin Multiplatform
+slug: kotlin-multiplatform
+category: mobile
+vendor: JetBrains
+license: not stated by the GitHub API for the Kotlin repository
+languages:
+- Kotlin
+website: https://kotlinlang.org/docs/multiplatform/kmp-overview.html
+summary: JetBrains' Kotlin technology for sharing code across Android, iOS, desktop, web and server.
+blurb: Shared Kotlin with Compose Multiplatform UI. Codename One runs the same Compose code with a smaller executable
+  and faster recomposition on iOS.
+cells:
+  reach.windows:
+    v: 'Yes: Compose Multiplatform desktop on the JVM'
+    r: par
+    src: https://www.jetbrains.com/compose-multiplatform/
+    at: 2026-12-21
+  reach.macos:
+    v: 'Yes: Compose Multiplatform desktop on the JVM'
+    r: par
+    src: https://www.jetbrains.com/compose-multiplatform/
+    at: 2026-12-21
+  reach.linux:
+    v: 'Yes: Compose Multiplatform desktop on the JVM'
+    r: par
+    src: https://www.jetbrains.com/compose-multiplatform/
+    at: 2026-12-21
+  reach.watch:
+    v: 'Partial: watchOS is a Kotlin/Native target for shared logic; Compose Multiplatform has no watch UI'
+    r: win
+    src: https://kotlinlang.org/docs/native-target-support.html
+    at: 2026-12-21
+  reach.tv:
+    v: 'Partial: tvOS is a Kotlin/Native target for shared logic; Compose Multiplatform has no TV UI'
+    r: win
+    src: https://kotlinlang.org/docs/native-target-support.html
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://kotlinlang.org/docs/multiplatform/kmp-overview.html
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://kotlinlang.org/docs/multiplatform/kmp-overview.html
+    at: 2026-12-21
+  reach.ios:
+    v: 'Yes: shares code across iOS'
+    r: par
+    src: https://kotlinlang.org/docs/multiplatform/kmp-overview.html
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: shares code across Android'
+    r: par
+    src: https://kotlinlang.org/docs/multiplatform/kmp-overview.html
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: shares code across web'
+    r: par
+    src: https://kotlinlang.org/docs/multiplatform/kmp-overview.html
+    at: 2026-12-16
+  reach.server:
+    v: 'Yes: shares code across server'
+    r: par
+    src: https://kotlinlang.org/docs/multiplatform/kmp-overview.html
+    at: 2026-12-16
+  lang.primary:
+    v: Kotlin
+    r: par
+    src: https://kotlinlang.org/docs/multiplatform/kmp-overview.html
+    at: 2026-12-16
+  ui.model:
+    v: Shared UI with Compose Multiplatform, or native UI with SwiftUI or UIKit, or a mix of both
+    r: loss
+    src: https://kotlinlang.org/docs/multiplatform/kmp-overview.html
+    at: 2026-12-16
+  perf.app_size:
+    v: Compose Multiplatform executable 22.9 MB stripped, against 16.8 MB for the same Compose source in Codename One
+      (iPhone 17 Pro simulator build)
+    r: win
+    src: ev:kmp-compose-keynote
+  perf.startup:
+    v: Compose Multiplatform 1,008 ms cold start, against 961 ms for the same Compose source in Codename One and 805 ms written in Java, iPhone 17 Pro simulator
+    r: win
+    src: ev:kmp-compose-keynote
+edge:
+- claim: 'The same Compose source on an iPhone 17 Pro simulator: a day change took 4.58 ms in Codename One against 19.24 ms in Compose Multiplatform, and the executable was 16.8 MB against 22.9 MB. Written against Codename One''s Java API, the same app takes 1.49 ms and 8.9 MB.'
+  src: ev:kmp-compose-keynote
+- claim: One codebase for iOS, Android, desktop and the web, and the server in the same language, instead of one
+    codebase per platform.
+  src: ev:doc-intro
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index
+abstract: |-
+  Kotlin Multiplatform shares Kotlin code across platforms, with Compose Multiplatform as its shared UI. Codename One runs that same Compose source. We took one Compose app, a Keynote schedule, and built it both ways for iOS: a day change reached the screen in 4.58 ms on Codename One against 19.24 ms on Compose Multiplatform, from a 16.8 MB executable against 22.9 MB. Written in Java instead, the same screen took 1.49 ms and 8.9 MB.
+
+  Kotlin Multiplatform shares your code. Codename One is the whole application framework around it: one Java, Kotlin or Python codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus a server framework in the same language, compiled to a native binary, whose entity and validation classes are the ones the apps use.
+story:
+  - title: The same Compose code, four times faster per frame
+    body: |-
+      The chart has three arms. Compose Multiplatform is JetBrains' build of the app. The first Codename One arm is the same Compose source, unchanged, compiled by Codename One. The second is the same screen written in Java.
+
+      From a day change to the drawn frame, Compose Multiplatform took a median of 19.24 ms. The same source on Codename One took **4.58 ms**. The work for one scroll frame was 17.03 ms against 4.04 ms.
+
+      The Java version is faster again: 1.49 ms for the day change, thirteen times faster than Compose Multiplatform, and 1.76 ms for a scroll step, nearly ten times faster. You can keep the Compose code you have and move the hot screens later, or not at all.
+    charts: [kmp-compose-frame]
+  - title: Start, size and memory
+    body: |-
+      The same three builds, as Release builds on an iPhone 17 Pro simulator. Cold start was 961 ms for the Compose source on Codename One, 805 ms for the Java version and 1,008 ms for Compose Multiplatform. The stripped executable was 16.8 MB, **8.9 MB** and 22.9 MB, so the Java build is 39% of the Compose Multiplatform one.
+
+      Memory is level: 47.0 MB for both Codename One builds and 48.0 MB for Compose Multiplatform. These are simulator runs on an Apple-silicon Mac, five of each, not a phone.
+    charts: [kmp-compose-footprint]
+  - title: Bring the project you have
+    body: |-
+      Codename One imports Kotlin Multiplatform projects, along with Android, Swing, JavaFX and Unity ones, and Kotlin is a supported language beside Java. Moving is a build change, not a rewrite.
+
+      Kotlin Multiplatform also lets you skip shared UI and write SwiftUI or UIKit on iOS over shared logic. That is its flexibility, and it is the right call when each platform must look like itself. It also means two UIs to write and test. Codename One draws one UI with its own renderer, linked into the app, so an OS update cannot restyle it, and screenshot suites run on every target in CI.
+  - title: Building it
+    body: |-
+      No Mac is needed for the iOS app, because Codename One's hosted build compiles and signs it, and a Linux runner can build every target. The runtime, the UI and every port are published from one repository, so a project resolves a single framework dependency.
+  - title: Shared code is not yet a stack
+    body: |-
+      Kotlin Multiplatform can share code with a server as well as with the apps, and that is a real strength. What it shares is the code you write. The server framework, the ORM and the wiring are yours to choose and assemble.
+
+      Codename One ships them. The server has annotated controllers, an ORM with migrations and dependency injection, it runs and debugs on the JVM, and it compiles to a native binary. Its entity classes are the same classes the apps use on iOS, Android, the web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV and embedded Linux, so validation is written once.
+
+      If you want shared Kotlin logic under a separate UI for each platform, Kotlin Multiplatform is built for that. If you want one UI, the Compose code you already have running faster, and the server in the same build, pick Codename One.

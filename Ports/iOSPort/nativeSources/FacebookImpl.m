@@ -85,32 +85,44 @@ void com_codename1_impl_ios_IOSNative_facebookLogin___java_lang_Object(CN1_THREA
 
 JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isFacebookLoggedIn__(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT me) {
     __block JAVA_BOOLEAN val = FALSE;
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         val = [FBSDKAccessToken currentAccessToken] != nil;
     });
+    CN1_RESUME_THREAD;
     return val;
 }
 
 JAVA_OBJECT com_codename1_impl_ios_IOSNative_getFacebookToken__(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT me) {
-    __block JAVA_OBJECT str = JAVA_NULL;
+    // The token is read on main while this thread is parked, and converted to
+    // a Java string only after it resumes. Retained in the block because the
+    // block's pool drains before this thread reads it (no ARC here).
+    __block NSString *accessToken = nil;
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
-        NSString *accessToken = [[FBSDKAccessToken currentAccessToken] tokenString];
-        str = fromNSString(CN1_THREAD_GET_STATE_PASS_ARG accessToken);
+        accessToken = [[[FBSDKAccessToken currentAccessToken] tokenString] retain];
         POOL_END();
     });
+    CN1_RESUME_THREAD;
+    JAVA_OBJECT str = accessToken == nil ? JAVA_NULL : fromNSString(CN1_THREAD_GET_STATE_PASS_ARG accessToken);
+    [accessToken release];
     return str;
 }
 
 void com_codename1_impl_ios_IOSNative_facebookLogout__(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT me) {
+    CN1_YIELD_THREAD;
     dispatch_sync(dispatch_get_main_queue(), ^{
         FBSDKLoginManager *mgr = [[FBSDKLoginManager alloc] init];
         [mgr logOut];
     });
+    CN1_RESUME_THREAD;
 }
 
 JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_askPublishPermissions___com_codename1_social_LoginCallback(JAVA_OBJECT me, JAVA_OBJECT callback) {
-    dispatch_sync(dispatch_get_main_queue(), ^{
+    // Built before the region: the block only starts the login, and its handler
+    // calls Java later on the main thread with the main thread's own state.
+    void (^askBlock)(void) = ^{
         POOL_BEGIN();
         FBSDKAccessToken *tok = [FBSDKAccessToken currentAccessToken];
         if (tok != nil && [tok hasGranted:@"publish_actions"]) {
@@ -140,7 +152,10 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_askPublishPermissions___com_codena
             }];
         }
         POOL_END();
-    });
+    };
+    CN1_YIELD_THREAD;
+    dispatch_sync(dispatch_get_main_queue(), askBlock);
+    CN1_RESUME_THREAD;
     return publishPermission;
 }
 

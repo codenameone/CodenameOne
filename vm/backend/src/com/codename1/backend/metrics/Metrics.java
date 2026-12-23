@@ -536,6 +536,8 @@ public final class Metrics {
                 "Garbage collections since start", "{collection}");
         runtimeMetric("cn1.jvm.gc.time", RUNTIME_GC_TIME, "Time spent collecting since start",
                 "ms");
+        runtimeMetric("cn1.jvm.gc.memory.allocated", RUNTIME_GC_ALLOCATED,
+                "Bytes allocated since start, counted per collection cycle", "By");
         ioMetric("cn1.io.uring", RuntimeGauges.IO_URING, 1,
                 "1 while local file I/O runs on io_uring, 0 on the thread pool", "1");
         ioMetric("cn1.io.uring.operations", RuntimeGauges.IO_URING_OPERATIONS, 1,
@@ -699,6 +701,7 @@ public final class Metrics {
     private static final int RUNTIME_CPUS = 3;
     private static final int RUNTIME_GC_COUNT = 4;
     private static final int RUNTIME_GC_TIME = 5;
+    private static final int RUNTIME_GC_ALLOCATED = 6;
 
     private static double runtimeReading(int which) {
         switch (which) {
@@ -712,6 +715,8 @@ public final class Metrics {
                 return RuntimeGauges.cpuCount();
             case RUNTIME_GC_COUNT:
                 return RuntimeGauges.gcCount();
+            case RUNTIME_GC_ALLOCATED:
+                return RuntimeGauges.gcAllocatedBytes();
             default:
                 return RuntimeGauges.gcTime();
         }

@@ -1,0 +1,168 @@
+name: .NET MAUI
+slug: dotnet-maui
+category: mobile
+vendor: Microsoft
+license: MIT
+languages:
+- C#
+- XAML
+website: https://learn.microsoft.com/dotnet/maui
+summary: C# and XAML framework for Android, iOS, macOS and Windows apps, with controls that call the native platform
+  APIs.
+blurb: C# and XAML over each platform's controls. Codename One draws its own UI, builds iOS without a Mac and runs
+  on the web as well.
+cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://learn.microsoft.com/dotnet/maui/supported-platforms
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://learn.microsoft.com/dotnet/maui/supported-platforms
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://learn.microsoft.com/dotnet/maui/supported-platforms
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: ASP.NET Core runs C# servers on the same .NET runtime'
+    r: par
+    src: https://learn.microsoft.com/en-us/aspnet/core/
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://learn.microsoft.com/dotnet/maui/supported-platforms
+    at: 2026-12-21
+  reach.ios:
+    v: 'Yes: iOS 15.0 or higher for .NET 11 apps'
+    r: par
+    src: https://learn.microsoft.com/dotnet/maui/supported-platforms
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: Android 7.0 (API 24) or higher for .NET 11 apps'
+    r: par
+    src: https://learn.microsoft.com/dotnet/maui/supported-platforms
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: Windows 11 and Windows 10 version 1809 or higher, using WinUI 3'
+    r: par
+    src: https://learn.microsoft.com/dotnet/maui/supported-platforms
+    at: 2026-12-16
+  reach.macos:
+    v: 'Through Mac Catalyst, which runs the iPad version of the app on the Mac; macOS 14 or higher for .NET 11 apps'
+    r: win
+    src: https://learn.microsoft.com/dotnet/maui/supported-platforms
+    at: 2026-12-16
+  reach.web:
+    v: 'No: the supported platforms are Android, iOS, Mac Catalyst and Windows'
+    r: win
+    src: https://learn.microsoft.com/dotnet/maui/supported-platforms
+    at: 2026-12-20
+  reach.linux:
+    v: 'No: Linux is not among the supported platforms'
+    r: win
+    src: https://learn.microsoft.com/dotnet/maui/supported-platforms
+    at: 2026-12-20
+  lang.python:
+    v: 'No: apps are written in C# and XAML'
+    r: win
+    src: https://learn.microsoft.com/dotnet/maui/what-is-maui
+    at: 2026-12-20
+  lang.primary:
+    v: C# with XAML
+    r: par
+    src: https://learn.microsoft.com/dotnet/maui/what-is-maui
+    at: 2026-12-16
+  ui.model:
+    v: Controls reach the native platform APIs through handlers; the architecture page describes the control layer
+      consuming native APIs directly
+    r: loss
+    src: https://learn.microsoft.com/dotnet/maui/what-is-maui
+    at: 2026-12-16
+  ui.stability:
+    v: 'Yes: the UI is made of the platform''s own views, so an OS update can restyle it'
+    r: win
+    src: https://learn.microsoft.com/dotnet/maui/what-is-maui
+    at: 2026-12-16
+  perf.runtime:
+    v: CoreCLR runtime on Android, iOS, Mac Catalyst and Windows for .NET 11; Mono is not supported for .NET 11
+      and later; Native AOT is an opt-in publishing option
+    r: win
+    src: https://learn.microsoft.com/dotnet/maui/what-is-maui
+    at: 2026-12-16
+  build.ios_without_mac:
+    v: 'No: building apps for iOS and macOS requires a Mac'
+    r: win
+    src: https://learn.microsoft.com/dotnet/maui/what-is-maui
+    at: 2026-12-16
+  dev.reload:
+    v: 'Yes: .NET hot reload for managed code and XAML hot reload, both while the app runs'
+    r: par
+    src: https://learn.microsoft.com/dotnet/maui/what-is-maui
+    at: 2026-12-16
+  dev.ide:
+    v: Visual Studio, and Visual Studio Code with the .NET MAUI extension
+    r: par
+    src: https://learn.microsoft.com/dotnet/maui/supported-platforms
+    at: 2026-12-16
+edge:
+- claim: 'macOS comes through Mac Catalyst, and Catalyst runs the iPad version of the app on the Mac: Apple
+    describes it as making a Mac app from an iPad app. That is a weaker option than a native Mac build. The app
+    carries the iPad UIKit stack and its overhead on the Mac, looks and behaves like an iPad app unless it is
+    reworked, and reaches AppKit and some macOS APIs only indirectly or not at all, because of what Catalyst is.
+    Codename One builds a native macOS application from the same Java, Kotlin or Python code.'
+  src: https://developer.apple.com/mac-catalyst/
+- claim: One codebase for iOS, Android, desktop and the web, and the server in the same language, instead of one
+    codebase per platform.
+  src: ev:doc-intro
+- claim: 'An OS update cannot restyle the shipped UI: Codename One draws it with its own renderer, linked into the
+    app.'
+  src: ev:doc-ios
+- claim: 'iOS builds need no Mac: the cloud build service compiles and signs them.'
+  src: ev:doc-intro
+- claim: Screenshot tests run on every target in CI, so a visual change is caught before release.
+  src: ev:ci-screenshots
+- claim: 'One dependency: runtime, UI and every port come from one repository, so a new project resolves one framework
+    artifact instead of a package tree.'
+  src: ev:cap-index
+abstract: |-
+  .NET MAUI is Microsoft's C# and XAML framework for Android, iOS, macOS and Windows, with controls that call each platform's APIs. The comparison rests on architecture: Codename One draws its own UI instead of handing it to each operating system, builds iOS apps without a Mac, and runs on the web and Linux from the same codebase.
+
+  MAUI gives you the client. Codename One is one Java, Kotlin or Python codebase for iOS, Android, the web, Windows, macOS, Linux, watches, TV and embedded Linux, plus the server in the same language, compiled to a native binary and sharing its entity and validation classes with the apps.
+story:
+  - title: One UI, not four
+    body: |-
+      A MAUI control reaches the platform through a handler, and the platform draws it. The same XAML is therefore four different sets of pixels, and an operating system update can restyle an app that has already shipped.
+
+      Codename One draws the UI itself, with a renderer linked into the app. The screen is the same on every target and stays the same after an OS update. Screenshot suites run on every target in CI, so a visual change is caught before a release instead of by a user.
+
+      The trade is real. MAUI's controls are the platform's own, with the platform's own behaviour, and a team that wants exactly that gets it by default.
+  - title: More targets from the same source
+    body: |-
+      MAUI covers Android, iOS, Windows and macOS, the last through Mac Catalyst. Codename One covers those four and adds the web, Linux, Apple Watch and Wear OS, Apple TV and Android TV, and embedded Linux, all from the same codebase.
+  - title: Building for iOS without a Mac
+    body: |-
+      Building a MAUI app for iOS or macOS requires a Mac. Codename One's hosted build compiles and signs the iOS app, so a team on Windows or Linux ships to the App Store without owning one, and CI can run every target from a Linux runner.
+
+      On the day-to-day loop the two are level. MAUI has .NET and XAML hot reload in Visual Studio and Visual Studio Code. Codename One has CSS reload and code hot reload in its simulator, in IntelliJ IDEA, VS Code, Eclipse or NetBeans.
+  - title: Compiled ahead of time, one dependency
+    body: |-
+      MAUI apps run on the CoreCLR runtime, with Native AOT as an opt-in publishing option. Codename One compiles the Java ahead of time, to C on iOS, and on Android it runs on the system's own ART runtime.
+
+      A new Codename One project resolves one framework dependency. The runtime, the UI and every port come from one repository.
+  - title: The client is half of a product
+    body: |-
+      MAUI is a client framework. The server behind it is another project in another framework.
+
+      Codename One ships the server in the same Java, Kotlin or Python as the apps, with annotated controllers, an ORM and dependency injection, compiled to a native binary. The entity classes on the server are the same classes in the apps, so validation is written once and a model change is a compile error everywhere in one build.
+
+      If your team writes C# and XAML and wants each platform's own controls, MAUI is the natural choice. If you want one UI you can test once, iOS builds without a Mac, the web, Linux, watches, TV and embedded Linux, and the server in the same build, pick Codename One.

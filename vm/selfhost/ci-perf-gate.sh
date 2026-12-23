@@ -144,6 +144,17 @@ echo "ci-perf-gate: measuring (this takes a while; progress below)"
     --out "$OUT/perf-results.json" --markdown "$OUT/perf-comment.md" "$@"
 rc=$?
 echo "ci-perf-gate: perf-gate.py exited $rc (the verdict step decides the job)"
+# Temporary: on a Linux time regression, time the regressed workload in a few rebuilt
+# variants to find out why. Writes perf-diagnostic.txt; decides nothing.
+# Bounded as a whole: its own limits are per compile and per run, and their sum
+# is most of this job's time limit. A job that times out here would never reach
+# the verdict step, and the regression would read as a cancellation. macOS has
+# no timeout(1), and the script does nothing there.
+if command -v timeout >/dev/null 2>&1; then
+    timeout 900 "$HERE/diagnose-perf-regression.sh" "$PLATFORM" "$OUT" || true
+else
+    "$HERE/diagnose-perf-regression.sh" "$PLATFORM" "$OUT" || true
+fi
 if [ -f "$OUT/perf-comment.md" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     cat "$OUT/perf-comment.md" >> "$GITHUB_STEP_SUMMARY"
 fi

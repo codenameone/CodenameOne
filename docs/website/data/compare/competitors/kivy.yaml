@@ -1,0 +1,129 @@
+name: Kivy
+slug: kivy
+category: python
+vendor: Kivy organization (open source)
+license: MIT
+languages:
+- Python
+website: https://kivy.org
+summary: Open-source Python framework for GUI apps whose widgets are drawn on OpenGL ES 2.0, with a packaging path for Android
+  and iOS.
+blurb: Python UI framework on OpenGL. Codename One also builds Python apps for iOS, Android and desktop, and for the web
+  too, compiled ahead of time with no interpreter shipped.
+cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://kivy.org/doc/stable/gettingstarted/installation.html
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://kivy.org/doc/stable/gettingstarted/installation.html
+    at: 2026-12-21
+  reach.embedded:
+    v: 'Yes: runs on a Raspberry Pi without a desktop, drawing through its own window provider'
+    r: par
+    src: https://kivy.org/doc/stable/installation/installation-rpi.html
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'Partial: runs as a standard desktop app on Windows IoT Enterprise; no embedded mode (kiosk shell, board I/O) is documented'
+    r: win
+    src: https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/
+    at: 2026-12-21
+  reach.server:
+    v: 'Yes: the same CPython runs Python servers'
+    r: par
+    src: https://docs.python.org/3/library/http.server.html
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://kivy.org/doc/stable/gettingstarted/installation.html
+    at: 2026-12-21
+  reach.ios:
+    v: 'Yes: iOS listed in the platform table, packaged with kivy-ios'
+    r: par
+    src: https://kivy.org/doc/stable/gettingstarted/installation.html
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: Android listed in the platform table, packaged with python-for-android'
+    r: par
+    src: https://kivy.org/doc/stable/gettingstarted/installation.html
+    at: 2026-12-16
+  reach.web:
+    v: 'No: web is not in Kivy''s supported platform table'
+    r: win
+    src: https://kivy.org/doc/stable/gettingstarted/installation.html
+    at: 2026-12-16
+  reach.windows:
+    v: 'Yes: Windows listed, with pre-compiled wheels'
+    r: par
+    src: https://kivy.org/doc/stable/gettingstarted/installation.html
+    at: 2026-12-16
+  reach.macos:
+    v: 'Yes: macOS listed, with pre-compiled wheels'
+    r: par
+    src: https://kivy.org/doc/stable/gettingstarted/installation.html
+    at: 2026-12-16
+  reach.linux:
+    v: 'Yes: Linux listed, with pre-compiled wheels'
+    r: par
+    src: https://kivy.org/doc/stable/gettingstarted/installation.html
+    at: 2026-12-16
+  lang.primary:
+    v: Python
+    r: par
+    src: https://github.com/kivy/kivy
+    at: 2026-12-16
+  lang.python:
+    v: 'Yes: Kivy is a Python framework for GUI apps'
+    r: par
+    src: https://github.com/kivy/kivy
+    at: 2026-12-16
+  ui.model:
+    v: Kivy's own widget library, built on OpenGL ES 2.0
+    r: par
+    src: https://github.com/kivy/kivy
+    at: 2026-12-16
+  ui.stability:
+    v: 'No: the widgets are Kivy''s own and ship inside the app'
+    r: par
+    src: https://github.com/kivy/kivy
+    at: 2026-12-16
+strengths: []
+edge:
+- claim: The same Python becomes an app. A Python program builds into an iOS, Android, desktop or web app, compiled ahead
+    of time rather than shipped with an interpreter.
+  src: ev:doc-python
+- claim: Measured against the interpreters. Compiled by Codename One, a Python program started in 6.1 ms against CPython
+    3.14's 18.1 ms and PyPy's 16.5 ms, with a 4.5 MB peak footprint against 6.6 MB and 21.9 MB.
+  src: ev:python-awfy-2026
+- claim: One UI toolkit on every target. The same Python and the same Codename One components run on iOS, Android, the desktop
+    and the web, drawn by Codename One's own renderer.
+  src: ev:doc-python
+- claim: Python on the server too. A Flask or FastAPI application builds into the same native server executable as a Java
+    backend.
+  src: ev:doc-python-backend
+abstract: |-
+  Kivy is a Python framework whose widgets are drawn on OpenGL ES 2.0, with a packaging path for Android and iOS. Codename One draws its own UI too, and builds Python apps for the same phones and desktops, compiled ahead of time with no interpreter shipped. It also builds them for the web, which is not in Kivy's supported platform table.
+
+  Codename One does not stop at the client. A Flask or FastAPI application builds into a native server executable in the same build, and the framework underneath reaches watches, TV and embedded Linux from Java, Kotlin or Python. Kivy gives you a UI toolkit; Codename One gives you the app, the browser version and the server.
+story:
+  - title: The same idea, with the browser included
+    body: |-
+      Kivy and Codename One agree on the central decision: draw the interface yourself instead of borrowing the platform's, so one codebase gives one result. On iOS, Android, Windows, macOS and Linux the two cover the same ground.
+
+      The difference is the web. Kivy's supported platform table does not list it. Codename One compiles the same Python app to JavaScript, so the app you ship to the stores is also a page a customer can open without installing anything.
+  - title: Compiled ahead of time
+    body: |-
+      No interpreter ships in a Codename One app, because the Python is compiled ahead of time. For a Kivy developer the useful measurement is what that compiler does to the Python itself, so we timed it against the CPython and PyPy interpreters on identical programs, interleaving the rounds. Start time: **6.1 ms**, where CPython 3.14 took 18.1 ms and PyPy 16.5 ms. Peak footprint: 4.5 MB, where they took 6.6 MB and 21.9 MB. On the Are We Fast Yet suite the geometric mean run time was 0.09 of CPython's while PyPy managed 0.13, lower being faster.
+
+      None of this is a Kivy benchmark. Kivy took no part in the run, which measured how Python code executes and not how a user interface is drawn.
+  - title: The client and the server behind it
+    body: |-
+      What Kivy supplies is the client side. A product needs the server that client talks to as well, and it rarely stops at its first screen: there is usually a phone, a browser and a desktop to cover.
+
+      One Codename One build has the server and the screens. A FastAPI or Flask application compiles into the native server executable that a Codename One Java backend also compiles into, which puts the API's Python and the screens' Python in one build. Under that is the framework used by Java and Kotlin teams: iOS, Android, web, Windows, macOS, Linux, watches, TV and embedded Linux from one codebase, and a server in the same language, its entity and ORM classes shared with the apps.
+
+      If you are a Python team that wants widgets drawn on OpenGL on phones and desktops, Kivy is a good fit. If you also need a browser version and a server, pick Codename One and build all of it from one codebase.

@@ -1,0 +1,48 @@
+{{- /* Capability matrix from data/compare/capabilities.yaml.
+   (dict "slug" s): Codename One vs one framework, only on pages of listed columns.
+   (dict "all" true): every column plus the widget table (/where-we-win/). */ -}}
+{{- $d := hugo.Data.compare.capabilities -}}
+{{- $comps := hugo.Data.compare.competitors -}}
+{{- $cols := $d.columns -}}
+{{- if .slug }}{{ if in $d.columns .slug }}{{ $cols = slice .slug }}{{ else }}{{ $cols = slice }}{{ end }}{{ end -}}
+{{- with $cols }}
+{{- $one := eq (len .) 1 }}
+{{- $lv := $d.levels }}
+<section class="cn1-vs-inbox{{ if $one }} cn1-compare-detail cn1-vs-section{{ end }}" id="in-the-box">
+  {{- if $one }}{{ $c := index $comps (index . 0) }}
+  <h2>What ships in the box: Codename One and {{ $c.name }}</h2>
+  {{- end }}
+  <p class="cn1-vs-features-legend">{{ $d.legend }}{{ if in $cols "react-native" }} {{ $d.legend_rn }}{{ end }} Checked {{ $d.checked }}.</p>
+  <div class="cn1-compare-table-wrap"><table class="cn1-vs-features-table">
+    <thead><tr><th scope="col">Capability</th><th scope="col">Codename One</th>{{ range . }}<th scope="col">{{ (index $comps .).name }}</th>{{ end }}</tr></thead>
+    <tbody>
+    {{- range $d.groups }}
+      <tr class="cn1-vs-features-group"><th scope="rowgroup" colspan="{{ add 2 (len $cols) }}">{{ .title }}</th></tr>
+      {{- range .rows }}{{ $row := . }}
+      <tr><th scope="row">{{ .label }}</th>
+        <td class="cn1-vs-lv cn1-vs-lv--{{ .cn1.v }}"><a href="https://github.com/codenameone/CodenameOne/tree/master/{{ .cn1.path }}">{{ (index $lv .cn1.v).label }}</a></td>
+        {{- range $cols }}{{ $cell := index $row.cells . }}
+        <td class="cn1-vs-lv cn1-vs-lv--{{ index $cell 0 }}"><a href="{{ index $cell 1 }}" rel="nofollow noopener">{{ (index $lv (index $cell 0)).label }}</a></td>
+        {{- end }}
+      </tr>
+      {{- end }}
+    {{- end }}
+    </tbody>
+  </table></div>
+  {{- $w := $d.widgets }}
+  <h3>Built-in UI components</h3>
+  <p>{{ $w.cn1.note }}</p>
+  <div class="cn1-compare-table-wrap"><table class="cn1-vs-features-table">
+    <thead><tr><th scope="col">Framework</th><th scope="col">Built-in components</th><th scope="col">What is counted</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Codename One</th><td>{{ $w.cn1.count }}</td><td>Public component classes in the core framework</td></tr>
+      {{- range $cols }}{{ $o := index $w.others . }}
+      <tr><th scope="row">{{ (index $comps .).name }}</th><td><a href="{{ $o.src }}" rel="nofollow noopener">{{ $o.count }}</a></td><td>{{ $o.what }}</td></tr>
+      {{- end }}
+    </tbody>
+  </table></div>
+  {{- if not $one }}
+  <details class="cn1-vs-features-list"><summary>All {{ $w.cn1.count }} Codename One components</summary><p>{{ delimit $w.cn1.list ", " }}</p></details>
+  {{- end }}
+</section>
+{{- end }}

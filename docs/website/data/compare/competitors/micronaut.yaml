@@ -1,0 +1,119 @@
+name: Micronaut
+slug: micronaut
+category: backend
+vendor: Micronaut project (micronaut-projects)
+license: Apache-2.0
+languages: []
+website: https://micronaut.io/
+summary: Application framework for server applications that compiles to JVM programs or GraalVM native executables.
+blurb: Compile-time DI Java framework that also builds GraalVM native executables. In one 128 MB run Codename One served about 5 times the reads of Micronaut's native build and 18 times its JVM build at eight connections.
+cells:
+  backend.throughput:
+    v: 'Native image: GET 31,807 req/s, POST 11,457, list of 100 1,268 at 8 connections; JVM: 8,565, 2,146 and 433 (128 MB). Codename One served 5.3, 5.4 and 7.1 times the native figures in the same run'
+    r: win
+    src: ev:orders-samerun-jvm-2026-12
+  backend.startup:
+    v: '79 ms to first response (native image), 852 ms (JVM); Codename One 22 ms in the same run'
+    r: win
+    src: ev:orders-samerun-jvm-2026-12
+  backend.rss:
+    v: '78.8 MB idle (native image), 113.0 MB (JVM) at a 128 MB cap; Codename One 31.0 MB in the same run'
+    r: win
+    src: ev:orders-samerun-jvm-2026-12
+  backend.image:
+    v: 10.6 MB jar plus a JDK
+    r: win
+    src: ev:orders-grid-2026-12
+  lang.primary:
+    v: 'Java; Kotlin and Groovy supported'
+    r: par
+    src: https://docs.micronaut.io/latest/guide/
+    at: 2026-12-21
+  lang.python:
+    v: 'No: JVM languages only'
+    r: win
+    src: https://docs.micronaut.io/latest/guide/
+    at: 2026-12-21
+  perf.gc:
+    v: 'Garbage collected by the JVM (G1 by default; ZGC and Shenandoah available)'
+    r: par
+    src: https://docs.oracle.com/en/java/javase/21/gctuning/available-collectors.html
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'Continuous build mode restarts on change; debug with any Java debugger; native image is a separate GraalVM build'
+    r: par
+    src: https://docs.micronaut.io/latest/guide/
+    at: 2026-12-21
+  backend.protocols:
+    v: 'HTTP/1.1, HTTP/2 and TLS on Netty; WebSocket and gRPC supported'
+    r: par
+    src: https://docs.micronaut.io/latest/guide/
+    at: 2026-12-21
+  backend.included:
+    v: 'Compile-time DI, HTTP server, Micronaut Data (JDBC and JPA) with Flyway or Liquibase, security and scheduling'
+    r: par
+    src: https://docs.micronaut.io/latest/guide/
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'No: Micronaut serves the API; the client is a separate codebase'
+    r: win
+    src: https://github.com/micronaut-projects/micronaut-core
+    at: 2026-12-21
+strengths: []
+edge:
+- claim: Ahead of both Micronaut builds in a small container. In one interleaved run in a 128 MB container, Codename One served 165,731 GETs, 59,745 validated POSTs and 9,227 lists of 100 a second at 8 connections; Micronaut's GraalVM native image served 31,807, 11,457 and 1,268, and Micronaut on the JVM 8,565, 2,146 and 433. By the median over six rounds Codename One was ahead of the native image on every cell, by 2.3 to 7.1 times.
+  src: ev:orders-samerun-jvm-2026-12
+- claim: Starts faster and idles smaller than the native image. Codename One answered 22 ms after launch and idled at 31.0 MB; Micronaut's native image took 79 ms and idled at 78.8 MB, its JVM build 852 ms and 113.0 MB.
+  src: ev:orders-samerun-jvm-2026-12
+- claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
+    writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
+    on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
+  src: ev:orders-grid-2026-12
+- claim: A shallow supply chain. The Codename One orders service has 0 third-party runtime packages; the same service on Micronaut
+    resolved 36.
+  src: ev:orders-grid-2026-12
+- claim: Develop on the JVM, deploy native. While you work, the backend runs on the JVM under any Java debugger; the native
+    binary is a build step for deployment.
+  src: ev:doc-backend
+- claim: APIs developers and coding assistants already know. Java code uses Spring-style controllers, dependency injection,
+    security and tests; Python code is a Flask or FastAPI application. Both compile to the same native executable.
+  src: ev:doc-python-backend
+- claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
+    app that calls it.
+  src: ev:doc-backend
+abstract: |-
+  Micronaut made compile-time dependency injection mainstream in server-side Java, and it builds either a JVM program or a GraalVM native executable. Codename One applies the same idea to the whole server and always compiles it to native code. We measured both Micronaut builds and Codename One in one interleaved run in a 128 MB container on two cores. At eight connections Codename One served 165,731 reads a second to the Micronaut native image's 31,807 and the JVM build's 8,565, and 59,745 validated writes to their 11,457 and 2,146.
+
+  A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. Micronaut gives you a server; Codename One gives you one too, and the apps that call it in the same Java.
+story:
+  - title: Both Micronaut builds in 128 MB
+    body: |-
+      We ran the same orders service on two cores in a 128 MB container, with Codename One, Micronaut as a GraalVM native image and Micronaut on the JVM in one interleaved run of six rounds. The host was busy, so each ratio is taken inside a round and the median is reported.
+
+      The native image is the fair comparison, and it is much better than the JVM build here: it idled at 78.8 MB instead of 113.0 MB and at eight connections served 3.7 times the JVM build's reads and 5.3 times its writes. At eight connections it served 31,807 GETs of a 2.4 KB order, 11,457 validated POSTs and 1,268 lists of 100 orders a second. Codename One served **165,731**, 59,745 and 9,227, ahead by a median of **2.3 to 7.1 times** across the nine cells. The gap was not the same in every round: in one round the native image out-served Codename One on GETs at eight connections, and its closest cell over the six rounds was single-connection GETs at 2.26 times.
+
+      On the JVM, Micronaut idled at 113.0 MB of the 128 MB, leaving the collector almost no room; validated POSTs fell to 2,146 a second at eight connections, 29 times fewer than Codename One.
+    charts: [orders-samerun-jvm]
+  - title: Start and memory
+    body: |-
+      In the same run Codename One answered its first request **22 ms** after launch and idled at 31.0 MB. Micronaut's native image took 79 ms and idled at 78.8 MB; on the JVM it took 852 ms. Codename One's deployable is a 12.5 MB static binary with the runtime inside it. Micronaut's native executable was 66 MB, and its JVM build is a 10.6 MB jar plus a JDK.
+  - title: A small JSON service without a memory cap
+    body: |-
+      A second benchmark takes the cap away: a two-route JSON service written for each framework, on two pinned server cores with no memory limit, five interleaved rounds with Micronaut on the JVM and as a GraalVM native image (Mandrel), Spring Boot, Quarkus and ASP.NET Core. The host was busy with other work throughout, so the absolute rates are low and the comparison is within the run.
+
+      Micronaut's native image started in 474 ms, idled at 53.6 MB and peaked at 62.9 MB under load; its JVM build took 3,711 ms, 113.2 MB and 227.7 MB. Codename One started in 34 ms, idled at 6.2 MB and peaked at 17.5 MB. Under load Codename One served **112,587** requests a second with a p99 of 1.11 ms, Micronaut on the JVM 55,450 (4.46 ms) and its native image 28,454 (8.99 ms). Taken round by round, Codename One served 1.4 times the JVM build's rate and 2.8 times the native image's. Without the 128 MB cap Micronaut's JVM build is the faster of its two builds and the closest any JVM server here came to Codename One.
+    charts: [server-frameworks-footprint, server-frameworks-load]
+  - title: Compile-time everything
+    body: |-
+      Micronaut developers already prefer generated code to reflection. The Codename One orders service is 73 lines in 5 files. Its request and response types are four Java records, and the framework writes their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks as plain code at build time. There is no reflection, and a constraint on a type that cannot carry it fails the build.
+
+      While you write a Codename One backend it is an ordinary JVM program: set a breakpoint in IntelliJ, change a controller, run again. Compiling to a native binary happens once, when you deploy, so Micronaut users give up none of the loop they have today.
+
+      The controllers, dependency injection, security and tests follow Spring's conventions, which your team and your coding assistant already know. The Codename One orders service has **no third-party runtime packages**; the same service on Micronaut resolved 36. Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
+  - title: The same Java runs in the apps
+    body: |-
+      Micronaut is a server framework. The mobile and web apps that call it are other projects, usually in other languages, each with its own copy of the model.
+
+      Micronaut compiles a server application. Codename One compiles the full stack: a single Java, Kotlin or Python codebase yields the server and the apps on iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux. The entity and ORM classes are shared as the same classes, not mirrored, between server and apps. One set of validation rules serves both, and a change to the model is a compile error in one build everywhere it matters.
+
+      If you have Micronaut services running well on hosts with memory to spare, there is no reason to move them. If you want Java services that fit small containers, or one Java codebase for the server and every app, Codename One is built for that.

@@ -75,7 +75,7 @@ static void cn1EditCaptureText(CN1Edit* e) {
         gtk_text_buffer_get_bounds(e->buffer, &a, &b);
         t = gtk_text_buffer_get_text(e->buffer, &a, &b, FALSE);
     }
-    pthread_mutex_lock(&e->lock);
+    pthread_mutex_lock(&e->lock); // cn1-blocking: e->lock guards the cached edit text pointer; holders never wait
     if (e->text) {
         g_free(e->text);
     }
@@ -246,10 +246,14 @@ JAVA_OBJECT com_codename1_impl_linux_LinuxNative_editGetText___long_R_java_lang_
     if (!e) {
         return JAVA_NULL;
     }
-    pthread_mutex_lock(&e->lock);
-    result = newStringFromUtf8Len(threadStateData, e->text ? e->text : "",
-            e->text ? (int) strlen(e->text) : 0);
+    char* copy;
+    // Copy under the lock, allocate the Java string after it: an allocation
+    // can wait for a GC that a thread blocked on e->lock would hold up.
+    pthread_mutex_lock(&e->lock); // cn1-blocking: e->lock guards the cached edit text; holders never wait
+    copy = g_strdup(e->text ? e->text : "");
     pthread_mutex_unlock(&e->lock);
+    result = newStringFromUtf8Len(threadStateData, copy, (int) strlen(copy));
+    g_free(copy);
     return result;
 }
 
@@ -270,7 +274,7 @@ JAVA_VOID com_codename1_impl_linux_LinuxNative_editClose___long(CODENAME_ONE_THR
         return;
     }
     cn1LinuxRunOnMainAndWait(cn1EditCloseOnMain, e);
-    pthread_mutex_lock(&e->lock);
+    pthread_mutex_lock(&e->lock); // cn1-blocking: e->lock guards the cached edit text pointer; holders never wait
     if (e->text) {
         g_free(e->text);
     }

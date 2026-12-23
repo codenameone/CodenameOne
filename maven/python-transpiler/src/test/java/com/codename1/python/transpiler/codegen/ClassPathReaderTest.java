@@ -50,7 +50,7 @@ public class ClassPathReaderTest {
     @Test
     public void aConstantIsNotTakenForANestedClassOfTheSameLetters() throws Exception {
         File classes = new File(Route.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-        ClassPathReader reader = new ClassPathReader(Collections.singletonList(classes));
+        ClassPathReader reader = new ClassPathReader(com.codename1.python.transpiler.jvm.JvmClassSource.of(Collections.singletonList(classes)));
         String route = Route.class.getName().replace('.', '/');
         assertNotNull(reader.find(route + "$Landmark"), "the nested class is found");
         assertNull(reader.find(route + "$LANDMARK"), "a name differing only in case is no class");

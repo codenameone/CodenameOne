@@ -58,10 +58,17 @@ import java.util.TreeSet;
 /// Exit codes: 0 clean, 1 issues found, 2 usage error.
 public class GuiLint {
 
+    static boolean unshown(N n) {
+        for (N a = n; a != null; a = a.parent) {
+            if (a.hidden) return true;
+        }
+        return false;
+    }
+
     static final class N {
         int depth; String cls, uiid, layout, bg, border, name, text;
         int x, y, w, h, bgAlpha;
-        boolean sx, sy, svis, opaque, imgBorder;
+        boolean sx, sy, svis, opaque, imgBorder, hidden;
         N parent;
         String label() {
             return (!uiid.equals("-") ? uiid : cls) + (text.isEmpty() ? "" : " '" + trunc(text, 28) + "'");
@@ -109,6 +116,12 @@ public class GuiLint {
         int displayW = 0;
         for (String line : Files.readAllLines(Paths.get(path))) {
             if (line.startsWith("DISPLAY\t")) { displayW = pi(line.split("\t")[1]); continue; }
+            if (line.startsWith("S\t") && !nodes.isEmpty()) {
+                // the S line after a C line says when that component is not shown at all
+                String[] sf = line.split("\t", -1);
+                if (sf.length > 13 && sf[13].startsWith("invisible")) nodes.get(nodes.size() - 1).hidden = true;
+                continue;
+            }
             if (!line.startsWith("C\t")) continue;
             String[] f = line.split("\t", -1);
             if (f.length < 18) continue;
@@ -123,7 +136,9 @@ public class GuiLint {
             if (n.depth < stack.length) stack[n.depth] = n;
             nodes.add(n);
         }
-
+        // what is not on screen has no size to get wrong -- a tool collapsed into an overflow
+        // menu, details behind "Show details" -- and neither has anything inside it
+        nodes.removeIf(GuiLint::unshown);
 
         for (N n : nodes) {
             // 1) nested scrolling (same axis). The Form/ContentPane is the natural

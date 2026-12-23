@@ -1,0 +1,9 @@
+{{- /* One comparison chart inside an article: {{< vs-chart id="rust-cost" vs="rust" >}}.
+       Looks the id up in data/compare/article-charts.yaml, then charts.yaml, and draws it
+       with the comparison pages' own chart partial; `vs` is the slug drawn as the opponent. */ -}}
+{{- $id := .Get "id" }}{{ $vs := .Get "vs" | default "" }}{{ $chart := false }}
+{{- range (index hugo.Data.compare "article-charts").charts }}{{ if eq .id $id }}{{ $chart = . }}{{ end }}{{ end }}
+{{- if not $chart }}{{ range hugo.Data.compare.charts.charts }}{{ if eq .id $id }}{{ $chart = . }}{{ end }}{{ end }}{{ end }}
+{{- if not $chart }}{{ errorf "vs-chart: no chart %q (%s)" $id .Position }}{{ end }}
+{{- $name := .Get "name" | default ((index hugo.Data.compare.competitors $vs | default dict).name | default $vs) }}
+<div class="cn1-vs-inline">{{ partial "vs/chart.html" (dict "chart" $chart "slug" $vs "name" $name) }}</div>

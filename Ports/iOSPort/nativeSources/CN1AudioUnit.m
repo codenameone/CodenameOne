@@ -173,8 +173,14 @@ static void HandleInputBuffer (
     return YES;
 }
 -(BOOL)stop {
+    // A synchronous stop waits for the input callback to return, and that callback
+    // enters Java (it allocates and copies into the AudioBuffer), where it can wait
+    // for the collector. Parked here, the collector never waits for this thread.
+    // Nothing between the two macros touches the Java heap.
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1Att);
     AudioQueueStop(queue, YES);
     AudioQueueDispose(queue, YES);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1Att);
     return YES;
 }
 -(float)sampleRate {

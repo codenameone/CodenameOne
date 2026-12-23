@@ -172,7 +172,7 @@ static void cn1WidgetEnqueueEvent(CN1Widget* w, const char* kind, int x, int y) 
     if (copy == NULL) {
         return;
     }
-    EnterCriticalSection(&g_widgetLock.cs);
+    EnterCriticalSection(&g_widgetLock.cs); // cn1-blocking: g_widgetLock.cs guards a short critical section (2 lines) that never waits, enters Java or takes another lock
     if (g_widgetEventCount >= CN1_WIDGET_EVENT_RING) {
         LeaveCriticalSection(&g_widgetLock.cs);
         free(copy);
@@ -213,7 +213,7 @@ static float cn1WidgetDpiScaleFor(HWND hwnd) {
  * hit-rects. Called from the widget's WndProc (pump thread). */
 static bool cn1WidgetHitTest(CN1Widget* w, int cx, int cy) {
     bool hit = false;
-    EnterCriticalSection(&g_widgetLock.cs);
+    EnterCriticalSection(&g_widgetLock.cs); // cn1-blocking: g_widgetLock.cs guards a short critical section (8 lines) that never waits, enters Java or takes another lock
     for (int i = 0; i < w->hitRectCount; i++) {
         const RECT& r = w->hitRects[i];
         if (cx >= r.left && cx < r.right && cy >= r.top && cy < r.bottom) {
@@ -261,7 +261,7 @@ static LRESULT CALLBACK cn1WidgetWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPA
         }
         case WM_MOVE: {
             /* Borderless popup: the client origin equals the window origin. */
-            EnterCriticalSection(&g_widgetLock.cs);
+            EnterCriticalSection(&g_widgetLock.cs); // cn1-blocking: g_widgetLock.cs guards a short critical section (3 lines) that never waits, enters Java or takes another lock
             w->x = (int) (short) LOWORD(lParam);
             w->y = (int) (short) HIWORD(lParam);
             LeaveCriticalSection(&g_widgetLock.cs);
@@ -271,7 +271,7 @@ static LRESULT CALLBACK cn1WidgetWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPA
             /* Drag finished: report the final position for persistence. */
             RECT rc;
             if (GetWindowRect(hwnd, &rc)) {
-                EnterCriticalSection(&g_widgetLock.cs);
+                EnterCriticalSection(&g_widgetLock.cs); // cn1-blocking: g_widgetLock.cs guards a short critical section (3 lines) that never waits, enters Java or takes another lock
                 w->x = rc.left;
                 w->y = rc.top;
                 LeaveCriticalSection(&g_widgetLock.cs);
@@ -286,7 +286,7 @@ static LRESULT CALLBACK cn1WidgetWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPA
              * next UpdateLayeredWindow resizes the window to match). */
             UINT dpi = LOWORD(wParam);
             RECT rc;
-            EnterCriticalSection(&g_widgetLock.cs);
+            EnterCriticalSection(&g_widgetLock.cs); // cn1-blocking: g_widgetLock.cs guards a short critical section (4 lines) that never waits, enters Java or takes another lock
             if (dpi > 0) {
                 w->dpiScale = dpi / 96.0f;
             }
@@ -340,7 +340,7 @@ static void cn1WidgetHandleCreate(CN1Widget* w) {
         return;
     }
     float scale = cn1WidgetDpiScaleFor(hwnd);
-    EnterCriticalSection(&g_widgetLock.cs);
+    EnterCriticalSection(&g_widgetLock.cs); // cn1-blocking: g_widgetLock.cs guards a short critical section (5 lines) that never waits, enters Java or takes another lock
     w->hwnd = hwnd;
     w->x = x;
     w->y = y;
@@ -399,7 +399,7 @@ static void cn1WidgetHandleSetPixels(CN1Widget* w, uint32_t* premul, int pw, int
     DeleteDC(mem);
     ReleaseDC(NULL, screen);
 
-    EnterCriticalSection(&g_widgetLock.cs);
+    EnterCriticalSection(&g_widgetLock.cs); // cn1-blocking: g_widgetLock.cs guards a short critical section (3 lines) that never waits, enters Java or takes another lock
     w->w = pw;
     w->h = ph;
     LeaveCriticalSection(&g_widgetLock.cs);
@@ -417,13 +417,13 @@ static void cn1WidgetHandleSetPos(CN1Widget* w, int x, int y) {
         wa.bottom = GetSystemMetrics(SM_CYSCREEN);
         SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
         int width;
-        EnterCriticalSection(&g_widgetLock.cs);
+        EnterCriticalSection(&g_widgetLock.cs); // cn1-blocking: g_widgetLock.cs guards a short critical section (2 lines) that never waits, enters Java or takes another lock
         width = w->w;
         LeaveCriticalSection(&g_widgetLock.cs);
         x = wa.left + ((wa.right - wa.left) - width) / 2;
     }
     SetWindowPos(w->hwnd, NULL, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-    EnterCriticalSection(&g_widgetLock.cs);
+    EnterCriticalSection(&g_widgetLock.cs); // cn1-blocking: g_widgetLock.cs guards a short critical section (3 lines) that never waits, enters Java or takes another lock
     w->x = x;
     w->y = y;
     LeaveCriticalSection(&g_widgetLock.cs);
@@ -443,7 +443,7 @@ static void cn1WidgetHandleSetHitRects(CN1Widget* w, const int* rects, int rectC
             copy[i].bottom = copy[i].top + rects[i * 4 + 3];
         }
     }
-    EnterCriticalSection(&g_widgetLock.cs);
+    EnterCriticalSection(&g_widgetLock.cs); // cn1-blocking: g_widgetLock.cs guards a short critical section (4 lines) that never waits, enters Java or takes another lock
     free(w->hitRects);
     w->hitRects = copy;
     w->hitRectCount = copy == NULL ? 0 : rectCount;
@@ -627,7 +627,7 @@ JAVA_INT com_codename1_impl_windows_WindowsNative_widgetGetX___long_R_int(
     if (widget == NULL) {
         return 0;
     }
-    EnterCriticalSection(&g_widgetLock.cs);
+    EnterCriticalSection(&g_widgetLock.cs); // cn1-blocking: g_widgetLock.cs guards a short critical section (2 lines) that never waits, enters Java or takes another lock
     int x = widget->x;
     LeaveCriticalSection(&g_widgetLock.cs);
     return x;
@@ -639,7 +639,7 @@ JAVA_INT com_codename1_impl_windows_WindowsNative_widgetGetY___long_R_int(
     if (widget == NULL) {
         return 0;
     }
-    EnterCriticalSection(&g_widgetLock.cs);
+    EnterCriticalSection(&g_widgetLock.cs); // cn1-blocking: g_widgetLock.cs guards a short critical section (2 lines) that never waits, enters Java or takes another lock
     int y = widget->y;
     LeaveCriticalSection(&g_widgetLock.cs);
     return y;
@@ -699,7 +699,7 @@ JAVA_VOID com_codename1_impl_windows_WindowsNative_widgetDestroy___long(
 JAVA_OBJECT com_codename1_impl_windows_WindowsNative_widgetPollEvent___R_java_lang_String(
         CODENAME_ONE_THREAD_STATE) {
     char* ev;
-    EnterCriticalSection(&g_widgetLock.cs);
+    EnterCriticalSection(&g_widgetLock.cs); // cn1-blocking: g_widgetLock.cs guards a short critical section (2 lines) that never waits, enters Java or takes another lock
     if (g_widgetEventCount == 0) {
         LeaveCriticalSection(&g_widgetLock.cs);
         return JAVA_NULL;
@@ -722,7 +722,7 @@ JAVA_FLOAT com_codename1_impl_windows_WindowsNative_widgetGetDpiScale___long_R_f
     if (widget == NULL) {
         return cn1WidgetDpiScaleFor(cn1Win.hwnd);
     }
-    EnterCriticalSection(&g_widgetLock.cs);
+    EnterCriticalSection(&g_widgetLock.cs); // cn1-blocking: g_widgetLock.cs guards a short critical section (2 lines) that never waits, enters Java or takes another lock
     float scale = widget->dpiScale;
     LeaveCriticalSection(&g_widgetLock.cs);
     return scale;

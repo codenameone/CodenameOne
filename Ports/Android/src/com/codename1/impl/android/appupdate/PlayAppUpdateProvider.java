@@ -101,9 +101,15 @@ public class PlayAppUpdateProvider implements AppUpdates.Provider {
                         @Override
                         public void onSuccess(AppUpdateInfo info) {
                             lastInfo = info;
-                            boolean available = info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE;
+                            int availability = info.updateAvailability();
+                            boolean available = availability == UpdateAvailability.UPDATE_AVAILABLE;
+                            // A version code only for a definite answer: AppUpdates reads one as
+                            // Play attesting what it sells, and UNKNOWN or an update already in
+                            // progress attests nothing, so they must not open a required gate.
+                            boolean definite = available
+                                    || availability == UpdateAvailability.UPDATE_NOT_AVAILABLE;
                             callback.onSucess(new AppUpdates.UpdateInfo(available,
-                                    String.valueOf(info.availableVersionCode()), null));
+                                    definite ? String.valueOf(info.availableVersionCode()) : null, null));
                         }
                     })
                     .addOnFailureListener(new OnFailureListener() {

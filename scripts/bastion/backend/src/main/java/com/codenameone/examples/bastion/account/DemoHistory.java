@@ -64,6 +64,11 @@ final class DemoHistory {
     private final Ledger ledger;
     private final Markets markets;
     private final DataSource db;
+    // Deliberately a fixed-seed java.util.Random, not SecureRandom: the demo
+    // history must be the same on every start and match the Python twin
+    // (python-backend account/demo.py). Nothing here is a secret; CodeQL's
+    // insecure-randomness flows from this field into unrelated token columns
+    // through the shared DataSource are false positives.
     private final Random random = new Random(20261021L);
     private int seq;
 

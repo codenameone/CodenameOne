@@ -93,6 +93,51 @@ class ProjectCssStylesPreviewTest {
                 "editing the stylesheet must restyle the canvas");
     }
 
+    /**
+     * Issue #6501: every generated project's theme.css carries includeNativeBool: true, and
+     * installing it into the canvas replaced the builder's own theme with the native one, leaving
+     * the inspector and palette unstyled.
+     */
+    @Test
+    void aProjectThemeIncludingTheNativeThemeLeavesTheBuilderChromeAlone() throws Exception {
+        Path project = copyOfDemoProject();
+        Path css = project.resolve("src/main/css/theme.css");
+        Files.write(css, ("#Constants {\n    includeNativeBool: true;\n}\n"
+                + "Label, SpanLabel { color: #123456; }\n").getBytes(StandardCharsets.UTF_8));
+
+        // The launched builder has a native theme (its stub installs the packaged desktop one);
+        // without it installNativeTheme() is a no-op and the defect cannot show.
+        java.io.InputStream nativeTheme = ProjectCssStylesPreviewTest.class.getResourceAsStream("/NativeTheme.res");
+        assertNotNull(nativeTheme, "NativeTheme.res is not on the test class path");
+        com.codename1.impl.javase.JavaSEPort.setNativeTheme(com.codename1.ui.util.Resources.open(nativeTheme));
+        try {
+            CodenameOneGUIBuilder builder = workspace(project);
+            assertNull(onEdt(() -> builder.mcpOpenForm("com.example.NestedLayoutsForm")));
+            settle();
+            assertEquals(0x123456, foreground(builder, "nestedDescription"),
+                    "the project stylesheet must still style the canvas");
+            assertEquals("true", onEdt(() -> String.valueOf(builder.reloadProjectCssForTest())),
+                    "recompiling the stylesheet failed");
+            settle();
+
+            assertEquals("true", onEdt(() -> String.valueOf(
+                            com.codename1.ui.plaf.UIManager.getInstance().isThemeStyleDefined("BuilderInspector"))),
+                    "the project theme replaced the builder's own theme");
+        } finally {
+            // Nothing else in this JVM installs a native theme (only the desktop stub does), so
+            // null is the prior state. A failure above can leave the native theme in the global
+            // UIManager; put the builder's theme back so later tests do not inherit it.
+            com.codename1.impl.javase.JavaSEPort.setNativeTheme((com.codename1.ui.util.Resources) null);
+            Display.getInstance().callSeriallyAndWait(() -> {
+                com.codename1.ui.util.Resources global = com.codename1.ui.util.Resources.getGlobalResources();
+                if (global != null && global.getThemeResourceNames().length > 0) {
+                    com.codename1.ui.plaf.UIManager.getInstance().setThemeProps(
+                            global.getTheme(global.getThemeResourceNames()[0]));
+                }
+            });
+        }
+    }
+
     // ---- harness ----------------------------------------------------------------------------
 
     private static int foreground(CodenameOneGUIBuilder builder, String name) {

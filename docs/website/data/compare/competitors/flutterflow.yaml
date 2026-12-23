@@ -1,0 +1,132 @@
+name: FlutterFlow
+slug: flutterflow
+category: lowcode
+license: Proprietary hosted visual builder; the Flutter code it generates can be downloaded on paid plans
+languages:
+- Dart
+website: https://www.flutterflow.io
+summary: Hosted visual builder, Studio, that generates Flutter (Dart) code for iOS, Android and web apps.
+blurb: 'Hosted visual builder that generates Flutter. Codename One is code you own: Java, Kotlin or Python in your repository,
+  building for desktop as well as phones and the web.'
+cells:
+  reach.watch:
+    v: 'No: no watch target is listed'
+    r: win
+    src: https://docs.flutterflow.io/ffx/platforms
+    at: 2026-12-21
+  reach.tv:
+    v: 'No: no TV target is listed'
+    r: win
+    src: https://docs.flutterflow.io/ffx/platforms
+    at: 2026-12-21
+  reach.embedded:
+    v: 'No: no embedded Linux target that runs without a desktop is listed'
+    r: win
+    src: https://docs.flutterflow.io/ffx/platforms
+    at: 2026-12-21
+  reach.embedded_windows:
+    v: 'No: no Windows desktop build, so nothing for Windows IoT Enterprise'
+    r: win
+    src: https://docs.flutterflow.io/ffx/platforms
+    at: 2026-12-21
+  reach.server:
+    v: 'No: a client UI framework; no server target is listed'
+    r: win
+    src: https://docs.flutterflow.io/ffx/platforms
+    at: 2026-12-21
+  reach.browser_ext:
+    v: 'No: no browser extension target is listed'
+    r: win
+    src: https://docs.flutterflow.io/ffx/platforms
+    at: 2026-12-21
+  reach.ios:
+    v: 'Yes: iOS, through TestFlight and the App Store'
+    r: par
+    src: https://docs.flutterflow.io/ffx/platforms
+    at: 2026-12-16
+  reach.android:
+    v: 'Yes: Android, through a direct install or Google Play'
+    r: par
+    src: https://docs.flutterflow.io/ffx/platforms
+    at: 2026-12-16
+  reach.web:
+    v: 'Yes: web, published to a FlutterFlow subdomain by default'
+    r: par
+    src: https://docs.flutterflow.io/deployment/web-publishing
+    at: 2026-12-16
+  reach.windows:
+    v: 'No: FlutterFlow does not build desktop apps'
+    r: win
+    src: https://docs.flutterflow.io/ffx/platforms
+    at: 2026-12-16
+  reach.macos:
+    v: 'No: FlutterFlow does not build desktop apps'
+    r: win
+    src: https://docs.flutterflow.io/ffx/platforms
+    at: 2026-12-16
+  reach.linux:
+    v: 'No: FlutterFlow does not build desktop apps'
+    r: win
+    src: https://docs.flutterflow.io/ffx/platforms
+    at: 2026-12-16
+  lang.primary:
+    v: 'Dart: the export is a Flutter project, and the CLI export can run dart fix on it'
+    r: par
+    src: https://docs.flutterflow.io/flutterflow-cli/exporting
+    at: 2026-12-16
+  dev.source:
+    v: Studio projects can be downloaded on paid plans; projects built with FFX cannot be exported
+    r: win
+    src: https://docs.flutterflow.io/ffx/for-developers
+    at: '2026-12-17'
+  build.cloud:
+    v: 'Yes: App Store and Google Play deployment runs from Studio, with an App Store Connect API key'
+    r: par
+    src: https://docs.flutterflow.io/settings-and-integrations/app-settings/mobile-deployment
+    at: 2026-12-16
+  dev.ide:
+    v: VS Code extension on the Growth plan and higher; Local Run opens the synced project in an IDE or Xcode
+    r: par
+    src: https://docs.flutterflow.io/concepts/custom-code/vscode-extension
+    at: 2026-12-16
+  dev.ai:
+    v: FFX AI agent writes and updates the app's code in threads
+    r: par
+    src: https://docs.flutterflow.io/ffx/for-developers
+    at: 2026-12-16
+edge:
+- claim: Code you own. A Codename One app is Java or Kotlin source in your own repository, built with Maven or Gradle
+    locally or on BuildCloud; nothing runs on a vendor platform.
+  src: ev:doc-intro
+- claim: 'Source you own: FlutterFlow''s FFX docs say no one can download or export the source of a project built
+    with FFX or send it to GitHub, while Codename One apps are Java, Kotlin or Python source in your own tree'
+  src: https://docs.flutterflow.io/ffx/for-developers
+- claim: Code download, GitHub push and APK download are not on the Free plan; Codename One's core framework needs
+    no paid plan to ship
+  src: https://www.flutterflow.io/pricing
+  at: 2026-12-16
+- claim: Application code is Dart in a Flutter project, so a Java, Kotlin or Python team cannot write it in its own language;
+    Codename One takes Java and Kotlin
+  src: https://docs.flutterflow.io/flutterflow-cli/exporting
+abstract: |-
+  FlutterFlow is a hosted visual builder that generates Flutter code in Dart for iOS, Android and web apps. Codename One is code you own from the first line: Java, Kotlin or Python in your own repository, building for Windows, macOS and Linux as well as phones and the web. FlutterFlow does not build desktop apps.
+
+  Codename One is also the server. The same language and the same entity classes run in the apps and in a backend compiled to a native binary, and the same build reaches watches, TV and embedded Linux. FlutterFlow gives you a way to draw the client; Codename One gives you the whole product as source.
+story:
+  - title: The source is yours on day one
+    body: |-
+      FlutterFlow generates Flutter code from a hosted Studio. Codename One starts from the code: Java or Kotlin source sitting in your repository, built by Maven or Gradle locally or on BuildCloud. After that, the app runs without depending on any vendor platform being available.
+
+      FlutterFlow projects live in its Studio. Studio projects can be downloaded on paid plans, and code download, GitHub push and APK download are not on the Free plan. Its FFX documentation says no one can download or export the source of a project built with FFX, or send it to GitHub.
+
+      When a FlutterFlow project is exported, what comes out is Dart in a Flutter project. A team that writes Java, Kotlin or Python cannot continue it in its own language. Codename One takes both.
+  - title: Desktop is in the same build
+    body: |-
+      FlutterFlow and Codename One both build for iOS, Android and the web, and both have a hosted build service, IDE support and AI tooling. FlutterFlow does not build desktop apps. Codename One builds a native Windows executable, a macOS app and a Linux executable from the same code.
+  - title: Past the visual builder
+    body: |-
+      FlutterFlow covers the client, and a visual builder gets a first version of it on screen quickly. A product often grows past that: a desktop build, a watch or TV companion, a public API, logic that needs a debugger and a test suite.
+
+      Those needs are met by one Codename One build. From a single Java, Kotlin or Python codebase it produces apps for iOS, Android, web, Windows, macOS and Linux, plus watches, TV and embedded Linux, and it adds a server written in the same language, compiled to a native binary, with entity and ORM classes shared with the apps. Model and validation code is written once and tested with JUnit, no device needed, and a Linux runner or BuildCloud does the building.
+
+      If you are a designer or a small team without a build setup and need a prototype or a first mobile app, FlutterFlow is fast. If you are a Java, Kotlin or Python team building a product to own, extend and run for years, pick Codename One.

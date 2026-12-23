@@ -247,3 +247,13 @@ destination with the developer before a `PRODUCTION` submission. Follow progress
 - **Crashes:** with Crash Protection on, every crash from a release build lands as a
   symbolicated GitHub issue in the repository mapped to the app's package. Reading, ranking,
   fixing and shipping those is in `crash-triage.md`.
+- **Search visibility (ASO):** once the app is live, track what people search for and let the
+  cloud record where the app ranks, daily. It needs the app enrolled in analytics. The plan sets
+  how many keywords and competitors an app tracks and whether reviews are read; a 402 names the
+  limit. The loop is in `aso-copy.md` ("Track ranks and act on them"). The endpoints,
+  under `/api/v2/aso/apps/{appId}` (the analytics app id from `GET /api/v2/analytics/apps`):
+  `POST keywords` `{"store":"apple","country":"us","terms":[...]}`, `POST competitors`
+  `{"store","country","storeId"}`, `GET insights`, `GET keywords`, `GET listings`,
+  `GET reviews`, and `DELETE keywords/{id}` / `DELETE listings/{id}`. Tracking and untracking
+  run unattended. `POST reviews/{id}/reply` publishes text under the developer's name in the
+  store, so it always waits for their approval. Draft the reply and show it to them first.

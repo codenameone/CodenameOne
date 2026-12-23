@@ -1,0 +1,115 @@
+name: NestJS
+slug: nestjs
+category: backend
+vendor: NestJS (Kamil Mysliwiec and contributors)
+license: MIT
+languages:
+- TypeScript
+- JavaScript
+website: https://docs.nestjs.com/
+summary: TypeScript framework for Node.js server applications, with modules, controllers and dependency injection.
+blurb: Structured TypeScript server framework with the controller style Codename One also offers. Codename One is a native binary that starts in 21 ms, idles at 28.8 MB and served 6.3 times NestJS's lists on one connection, inside 128 MB.
+cells:
+  lang.primary:
+    v: TypeScript; the docs show JavaScript beside every example
+    r: par
+    src: https://docs.nestjs.com/first-steps
+    at: 2026-12-16
+  lang.python:
+    v: 'No: applications are TypeScript or JavaScript; its documentation names no Python application target'
+    r: win
+    src: https://docs.nestjs.com/first-steps
+    at: 2026-12-16
+  backend.startup:
+    v: '894 ms to first response; Codename One 21 ms in the same run'
+    r: win
+    src: ev:orders-samerun-2026-12
+  backend.rss:
+    v: '106.8 MB idle at a 128 MB cap; Codename One 28.8 MB in the same run'
+    r: win
+    src: ev:orders-samerun-2026-12
+  backend.throughput:
+    v: 'List of 100 at 1 connection 407 req/s, where Codename One served 6.3 times that in the same run (median of per-round ratios)'
+    r: win
+    src: ev:orders-samerun-2026-12
+  backend.image:
+    v: 44.3 MB app with node_modules, plus Node
+    r: win
+    src: ev:orders-grid-2026-12
+  perf.gc:
+    v: 'V8 generational garbage collector'
+    r: par
+    src: https://v8.dev/blog/trash-talk
+    at: 2026-12-21
+  backend.dev_loop:
+    v: 'nest start --watch recompiles and restarts on change; debug with the Node inspector'
+    r: par
+    src: https://docs.nestjs.com/first-steps
+    at: 2026-12-21
+  backend.protocols:
+    v: 'HTTP/1.1 through the Express or Fastify adapter; WebSocket and microservice transports (gRPC, MQTT, NATS)'
+    r: par
+    src: https://docs.nestjs.com/
+    at: 2026-12-21
+  backend.included:
+    v: 'Controllers, DI, modules, guards, validation pipes and scheduling; ORM through TypeORM, Prisma or MikroORM integrations'
+    r: par
+    src: https://docs.nestjs.com/
+    at: 2026-12-21
+  backend.shared_code:
+    v: 'Partial: TypeScript DTOs and types can be shared with a web or React Native client'
+    r: par
+    src: https://docs.nestjs.com/
+    at: 2026-12-21
+strengths: []
+edge:
+- claim: Works in 128 MB. In one run NestJS idled at 106.8 MB in a 128 MB container to Codename One's 28.8 MB. Its best cell was 407 lists of 100 a second on one connection, where Codename One served 6.3 times that by the median of per-round ratios.
+  src: ev:orders-samerun-2026-12
+- claim: Starts in 21 ms where NestJS took 894 ms in the same run, and needs no Node runtime beside its binary.
+  src: ev:orders-samerun-2026-12
+- claim: Records are the JSON contract. The orders service's request and response types are four Java records; Codename One
+    writes their JSON codecs and the @Valid, @Min and @NotEmpty checks as code at build time, with no reflection, and a constraint
+    on a type that cannot carry it fails the build. The whole service is 73 lines in 5 files.
+  src: ev:orders-grid-2026-12
+- claim: A shallow supply chain. The Codename One orders service has 0 third-party runtime packages; the same service on NestJS
+    resolved 117.
+  src: ev:orders-grid-2026-12
+- claim: Develop on the JVM, deploy native. While you work, the backend runs on the JVM under any Java debugger; the native
+    binary is a build step for deployment.
+  src: ev:doc-backend
+- claim: APIs developers and coding assistants already know. Java code uses Spring-style controllers, dependency injection,
+    security and tests; Python code is a Flask or FastAPI application. Both compile to the same native executable.
+  src: ev:doc-python-backend
+- claim: Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop
+    app that calls it.
+  src: ev:doc-backend
+abstract: |-
+  NestJS brings modules, controllers and dependency injection to TypeScript on Node.js. Codename One offers the same controller style in Java and compiles it to a 12.5 MB native binary. In one run in a 128 MB container on two cores, Codename One started in 21 ms to NestJS's 894 ms, idled at 28.8 MB to its 106.8 MB, and served 6.3 times its lists on a single connection.
+
+  A Codename One server is one part of a full stack: the same language, the same entity classes and the same build produce the iOS, Android, web and desktop apps that call it. NestJS gives you a structured server; Codename One gives you one too, and then the rest of the product.
+story:
+  - title: Serving inside a 128 MB cap
+    body: |-
+      We ran the same orders service on two cores in a 128 MB container, the size a small cloud instance or a scale-to-zero function gives you, with both servers in one interleaved run of six rounds. NestJS on Node idled at 106.8 MB under that cap, about 21 MB below it. Codename One idled at **28.8 MB**.
+
+      On a single connection NestJS served 407 lists of 100 orders a second, its best cell. Codename One served 3,375, which is **6.3 times as many** by the median of the per-round ratios. Codename One was ahead on all nine cells.
+
+      The list on one connection is the cell we quote. The run was on a busy host, so each ratio is taken inside a round.
+    charts: [orders-samerun]
+  - title: Start time and what you ship
+    body: |-
+      In the same run Codename One answered its first request **21 ms** after launch; NestJS took 894 ms. Codename One's deployable is a 12.5 MB static binary with the runtime inside it. The NestJS service is a 44.3 MB application directory with node_modules, plus Node itself.
+  - title: The code you write
+    body: |-
+      A NestJS developer will find the controller style of the Codename One orders service familiar, and it is 73 lines in 5 files. Four Java records are its request and response types. Their JSON codecs and their `@Valid`, `@Min` and `@NotEmpty` checks are written by the framework at build time as plain code. Nothing is done by reflection, and the build fails on a constraint attached to a type that cannot carry it.
+
+      The Codename One service has **no third-party runtime packages**. The same service on NestJS resolved 117.
+
+      The controllers, dependency injection, security and tests follow Spring's conventions, which your coding assistant already knows. A Codename One backend runs on the JVM while you develop, under any Java debugger, with the edit and run loop Java developers already have. The native binary is a build step for deployment, not something you wait for after every change. Web controllers, an ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability come from one dependency. HTTP/1.1, HTTP/2 and TLS are built in, and every connection runs on its own virtual thread.
+  - title: The server is one part of the stack
+    body: |-
+      NestJS is a server framework. The apps that call it are separate projects. A TypeScript front end can share types with it in a monorepo, and native Swift and Kotlin apps keep their own copy of the model.
+
+      NestJS organises a Node.js server into modules and controllers. Codename One organises a full stack: the server, and apps for iOS, Android, web, Windows, macOS, Linux, watch, TV and embedded Linux, in one codebase written in Java, Kotlin or Python. The classes that define entities and the ORM on the server are the same ones the apps run. Validation is written once, and a model change is a compile error wherever it matters, found by one build.
+
+      If your team writes TypeScript end to end and your hosts give Node more room than this one did, NestJS gives a large codebase good structure. If you want the same controller style in a server that fits a small container, and apps built from the same codebase, choose Codename One.

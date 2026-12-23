@@ -1,0 +1,1798 @@
+{
+ "areas": [
+  {
+   "about": "The modern, pluggable Codename One advertising API.",
+   "area": "ads",
+   "entries": 28,
+   "sample": [
+    "AdCallback",
+    "AdConfig",
+    "AdConsent",
+    "AdConsentController",
+    "AdError",
+    "AdFormat",
+    "AdListener",
+    "AdManager",
+    "AdProvider",
+    "AdRequest",
+    "AdSessionCallback",
+    "AdsService"
+   ]
+  },
+  {
+   "about": "Codename One's AI / LLM client surface plus the value types, streaming primitives, and chat-binding helpers that sit on top of it.",
+   "area": "ai",
+   "entries": 100,
+   "sample": [
+    "Barcode",
+    "BarcodeFormat",
+    "BarcodeScanner",
+    "ChatMessage",
+    "ChatRequest",
+    "ChatResponse",
+    "CodeScanner",
+    "CodeScannerOptions",
+    "com.codename1.ai",
+    "com.codename1.ai.edit",
+    "com.codename1.ai.inference",
+    "com.codename1.ai.language"
+   ]
+  },
+  {
+   "about": "The analytics API tracks how your application is used in the field through a generic provider SPI.",
+   "area": "analytics",
+   "entries": 27,
+   "sample": [
+    "AbstractAnalyticsProvider",
+    "Analytics",
+    "AnalyticsCapability",
+    "AnalyticsConsent",
+    "AnalyticsContext",
+    "AnalyticsCrashReport",
+    "AnalyticsEvent",
+    "AnalyticsProvider",
+    "AnalyticsService",
+    "AppClipHandoffCallback",
+    "AppClipHandoffSource",
+    "CodenameOneAnalyticsProvider"
+   ]
+  },
+  {
+   "about": "Codename One specific Java annotations used by the build pipeline and the ParparVM bytecode translator to mark methods and classes for special treatment -- e.g.",
+   "area": "annotations",
+   "entries": 136,
+   "sample": [
+    "Android",
+    "AndroidMinSdk",
+    "AppIntent",
+    "Async",
+    "Bind",
+    "Bindable",
+    "Body",
+    "Build",
+    "CascadeType",
+    "Column",
+    "com.codename1.annotations",
+    "com.codename1.annotations.buildhints"
+   ]
+  },
+  {
+   "about": "App review & feedback engagement API.",
+   "area": "appreview",
+   "entries": 3,
+   "sample": [
+    "AppReview",
+    "com.codename1.appreview",
+    "FeedbackListener"
+   ]
+  },
+  {
+   "about": "Cross-platform augmented reality: world tracking, plane detection, hit testing, anchors, 3D content placement, light estimation, image tracking and face tracking, backed by ARKit on iOS and ARCore on Android.",
+   "area": "ar",
+   "entries": 26,
+   "sample": [
+    "AR",
+    "ARAnchor",
+    "ARAnchorEvent",
+    "ARAnchorListener",
+    "ARCapabilities",
+    "ARFaceAnchor",
+    "ARFaceRegion",
+    "ARHitResult",
+    "ARImageAnchor",
+    "ARLightEstimate",
+    "ARModel",
+    "ARNode"
+   ]
+  },
+  {
+   "about": "Layered artwork: vector shapes, text and raster layers that can be loaded, rendered, changed and saved.",
+   "area": "art",
+   "entries": 42,
+   "sample": [
+    "AdjustmentNode",
+    "ArtDocument",
+    "ArtEditor",
+    "ArtFonts",
+    "ArtFormats",
+    "ArtImages",
+    "ArtListener",
+    "ArtModel",
+    "ArtNode",
+    "ArtPaint",
+    "ArtRenderer",
+    "ArtView"
+   ]
+  },
+  {
+   "about": "Background fetch is a mechanism whereby an application is granted permission by the operating system to update its data periodically.",
+   "area": "background",
+   "entries": 7,
+   "sample": [
+    "BackgroundFetch",
+    "BackgroundTask",
+    "BackgroundWork",
+    "BackgroundWorker",
+    "com.codename1.background",
+    "ForegroundService",
+    "WorkRequest"
+   ]
+  },
+  {
+   "about": "Runtime entry points for the build-time component-binding framework.",
+   "area": "binding",
+   "entries": 6,
+   "sample": [
+    "BindAttr",
+    "Binder",
+    "Binders",
+    "Binding",
+    "com.codename1.binding",
+    "NotifiableBinding"
+   ]
+  },
+  {
+   "about": "Cross-platform Bluetooth API: adapter state, runtime permissions and capability queries.",
+   "area": "bluetooth",
+   "entries": 56,
+   "sample": [
+    "AdapterState",
+    "AdapterStateListener",
+    "AdvertiseData",
+    "AdvertisementData",
+    "AdvertiseMode",
+    "AdvertiseSettings",
+    "BleAdvertisement",
+    "BleCentral",
+    "BlePeripheral",
+    "BleScan",
+    "Bluetooth",
+    "BluetoothClassic"
+   ]
+  },
+  {
+   "about": "Cross-platform access to local device calendars and explicitly registered online calendar sources.",
+   "area": "calendar",
+   "entries": 45,
+   "sample": [
+    "CalDavAuthentication",
+    "CalDavCalendarSource",
+    "CalendarAccess",
+    "CalendarAlarm",
+    "CalendarAttachment",
+    "CalendarAttendee",
+    "CalendarAuthorizationStatus",
+    "CalendarAuthToken",
+    "CalendarCache",
+    "CalendarCapabilities",
+    "CalendarCapability",
+    "CalendarChange"
+   ]
+  },
+  {
+   "about": "System call integration: making a call this app carries look, to the operating system and to the user, like a call the phone itself placed.",
+   "area": "call",
+   "entries": 29,
+   "sample": [
+    "CallAction",
+    "CallActionAdapter",
+    "CallActionListener",
+    "CallAudioRoute",
+    "CallAudioSession",
+    "CallAvailability",
+    "CallBridge",
+    "CallConfiguration",
+    "CallDirection",
+    "CallDirectory",
+    "CallEndReason",
+    "CallError"
+   ]
+  },
+  {
+   "about": "Session based camera API for live preview, photo capture and video recording.",
+   "area": "camera",
+   "entries": 15,
+   "sample": [
+    "Camera",
+    "CameraFacing",
+    "CameraFrame",
+    "CameraInfo",
+    "CameraSession",
+    "CameraSessionOptions",
+    "CameraView",
+    "CapturedPhoto",
+    "com.codename1.camera",
+    "FlashMode",
+    "FrameFormat",
+    "FrameListener"
+   ]
+  },
+  {
+   "about": "Package for capturing photos, audio or video from the camera/microphone.",
+   "area": "capture",
+   "entries": 3,
+   "sample": [
+    "Capture",
+    "com.codename1.capture",
+    "VideoCaptureConstraints"
+   ]
+  },
+  {
+   "about": "Portable in-car UI for Apple CarPlay and Google Android Auto.",
+   "area": "car",
+   "entries": 23,
+   "sample": [
+    "Car",
+    "CarAction",
+    "CarActionListener",
+    "CarActionStrip",
+    "CarApplication",
+    "CarBridge",
+    "CarColor",
+    "CarConnectionListener",
+    "CarContext",
+    "CarGridItem",
+    "CarGridTemplate",
+    "CarListTemplate"
+   ]
+  },
+  {
+   "about": "The main ChartComponent Package",
+   "area": "charts",
+   "entries": 56,
+   "sample": [
+    "AbstractChart",
+    "AreaSeries",
+    "BarChart",
+    "BasicStroke",
+    "BubbleChart",
+    "Canvas",
+    "CategorySeries",
+    "ChartComponent",
+    "ChartUtil",
+    "ClickableArea",
+    "ColorUtil",
+    "com.codename1.charts"
+   ]
+  },
+  {
+   "about": "Cloud services: remote configuration, and the legacy property-binding hook.",
+   "area": "cloud",
+   "entries": 33,
+   "sample": [
+    "BindTarget",
+    "CloudHttp",
+    "CloudHttpException",
+    "CloudHttpTransport",
+    "com.codename1.cloud",
+    "com.codename1.cloud.firebase",
+    "com.codename1.cloud.supabase",
+    "ConnectionRequestHttpTransport",
+    "DocumentReference",
+    "DocumentSnapshot",
+    "FirebaseAuthTokenProvider",
+    "FirebaseRemoteConfigProvider"
+   ]
+  },
+  {
+   "about": "Deprecated!!: Please use the cn1-codescan library instead.",
+   "area": "codescan",
+   "entries": 3,
+   "sample": [
+    "CodeScanner",
+    "com.codename1.codescan",
+    "ScanResult"
+   ]
+  },
+  {
+   "about": "",
+   "area": "compat",
+   "entries": 2,
+   "sample": [
+    "com.codename1.compat.java.util",
+    "Objects"
+   ]
+  },
+  {
+   "about": "Generic elaborate components that make use of both UI elements and storage.",
+   "area": "components",
+   "entries": 88,
+   "sample": [
+    "Accordion",
+    "ActivityTimeline",
+    "Ads",
+    "AnimatedNumber",
+    "AudioRecorderComponent",
+    "AudioWaveform",
+    "Avatar",
+    "AvatarGroup",
+    "Banner",
+    "Breadcrumbs",
+    "ButtonList",
+    "Carousel"
+   ]
+  },
+  {
+   "about": "Provides access to the contacts list from the device address book",
+   "area": "contacts",
+   "entries": 6,
+   "sample": [
+    "Address",
+    "com.codename1.contacts",
+    "Contact",
+    "ContactPicker",
+    "ContactsManager",
+    "ContactsModel"
+   ]
+  },
+  {
+   "about": "Saves what the user was doing and brings it back -- after the operating system kills the app, and on the other devices that person owns.",
+   "area": "continuity",
+   "entries": 14,
+   "sample": [
+    "AppState",
+    "com.codename1.continuity",
+    "com.codename1.continuity.spi",
+    "com.codename1.continuity.sync",
+    "Continuity",
+    "ContinuityBridge",
+    "ContinuityCallback",
+    "ContinuityListener",
+    "RestStateRelay",
+    "StateCodec",
+    "StateProvider",
+    "StateRelay"
+   ]
+  },
+  {
+   "about": "On device crash protection client for Codename One applications.",
+   "area": "crash",
+   "entries": 3,
+   "sample": [
+    "com.codename1.crash",
+    "CrashProtection",
+    "PiiScrubber"
+   ]
+  },
+  {
+   "about": "Crypto-currency support shared by the device and the server: com.codename1.crypto.UInt256 amounts, with keys in com.codename1.crypto.hd, chains in com.codename1.crypto.evm, com.codename1.crypto.bitcoin and com.codenam...",
+   "area": "crypto",
+   "entries": 57,
+   "sample": [
+    "Abi",
+    "AccountMeta",
+    "Base58",
+    "Base58Check",
+    "Bech32",
+    "Bip32",
+    "BitcoinAddress",
+    "BitcoinKey",
+    "BitcoinNetwork",
+    "BitcoinTransaction",
+    "CachingPriceFeed",
+    "CoinGeckoFeed"
+   ]
+  },
+  {
+   "about": "SQLite database access, with optional encryption at rest.",
+   "area": "db",
+   "entries": 28,
+   "sample": [
+    "com.codename1.db",
+    "com.codename1.db.sql",
+    "Cursor",
+    "CursorExt",
+    "Database",
+    "DatabaseConfig",
+    "DatabaseEncryptionException",
+    "Dialect",
+    "Engines",
+    "Migrations",
+    "MySql",
+    "MySqlDatabase"
+   ]
+  },
+  {
+   "about": "Desktop integration with no mobile equivalent: the system tray icon (SystemTray), keyboard shortcuts (GlobalHotkeys) and native desktop notifications (DesktopNotifications).",
+   "area": "desktop",
+   "entries": 4,
+   "sample": [
+    "com.codename1.desktop",
+    "DesktopNotifications",
+    "GlobalHotkeys",
+    "SystemTray"
+   ]
+  },
+  {
+   "about": "Exposes an app's documents to the system file browser -- the Files app on iOS and the storage picker on Android -- so its content is browsable, and openable by other apps, without the app being launched.",
+   "area": "documents",
+   "entries": 6,
+   "sample": [
+    "com.codename1.documents",
+    "com.codename1.documents.spi",
+    "DocumentIndexSerializer",
+    "DocumentNode",
+    "DocumentProvider",
+    "DocumentProviderBridge"
+   ]
+  },
+  {
+   "about": "Legacy generic implementation of the Facebook API with simplified OAuth integration to allow social sharing.",
+   "area": "facebook",
+   "entries": 10,
+   "sample": [
+    "Album",
+    "com.codename1.facebook",
+    "com.codename1.facebook.ui",
+    "FaceBookAccess",
+    "FBObject",
+    "LikeButton",
+    "Page",
+    "Photo",
+    "Post",
+    "User"
+   ]
+  },
+  {
+   "about": "Game oriented APIs for Codename One.",
+   "area": "gaming",
+   "entries": 241,
+   "sample": [
+    "AABB",
+    "Abilities",
+    "Ability",
+    "Actor",
+    "ActorAnimator",
+    "AIBrain",
+    "AnimatedModel",
+    "AnimatedSprite",
+    "AssetCatalog",
+    "AssetDef",
+    "AssetPack",
+    "BlockEntity"
+   ]
+  },
+  {
+   "about": "Low level GPU accelerated graphics API for Codename One.",
+   "area": "gpu",
+   "entries": 151,
+   "sample": [
+    "AmbientLight",
+    "AnimationAction",
+    "AnimationClip",
+    "AnimationMixer",
+    "ArrowHelper",
+    "AxesHelper",
+    "Bone",
+    "Box3",
+    "BoxGeometry",
+    "BoxHelper",
+    "BufferGeometry",
+    "Camera"
+   ]
+  },
+  {
+   "about": "Graphs as data: nodes, the edges between them, the groups they belong to, and the arrangements that place them.",
+   "area": "graph",
+   "entries": 20,
+   "sample": [
+    "AbstractGraphModel",
+    "ArrangementResult",
+    "com.codename1.graph",
+    "com.codename1.graph.arrange",
+    "ConnectionValidator",
+    "DefaultGraphModel",
+    "ForceArrangement",
+    "GraphArrangement",
+    "GraphChangeListener",
+    "GraphEdge",
+    "GraphGroup",
+    "GraphJson"
+   ]
+  },
+  {
+   "about": "Buses and pins of embedded devices: GPIO lines (GpioPin, GpioListener), I2C (I2cDevice), SPI (SpiDevice), serial ports (SerialPort), PWM (PwmChannel), CAN (CanBus, CanFrame), the hardware watchdog (Watchdog) and backl...",
+   "area": "hardware",
+   "entries": 12,
+   "sample": [
+    "CanBus",
+    "CanFrame",
+    "com.codename1.hardware",
+    "GpioListener",
+    "GpioPin",
+    "Hardware",
+    "HardwareException",
+    "I2cDevice",
+    "PwmChannel",
+    "SerialPort",
+    "SpiDevice",
+    "Watchdog"
+   ]
+  },
+  {
+   "about": "Cross-platform health data: reading and writing samples, aggregating them over time, watching the store for changes, and recording workouts.",
+   "area": "health",
+   "entries": 78,
+   "sample": [
+    "AggregateMetric",
+    "AggregateQuery",
+    "AggregateResult",
+    "BloodPressureMeasurement",
+    "BloodPressureSample",
+    "BodySensorLocation",
+    "CategorySample",
+    "com.codename1.health",
+    "com.codename1.health.nutrition",
+    "com.codename1.health.sensors",
+    "com.codename1.health.workout",
+    "CscMeasurement"
+   ]
+  },
+  {
+   "about": "A cross-platform smart-home API: read the home's accessories, read and write what they can do, watch them for change, run scenes, and add new Matter accessories.",
+   "area": "home",
+   "entries": 51,
+   "sample": [
+    "Accessory",
+    "AccessoryCategory",
+    "AccessoryService",
+    "AirQualityLevel",
+    "AlarmState",
+    "ChargingState",
+    "com.codename1.home",
+    "com.codename1.home.commissioning",
+    "com.codename1.home.spi",
+    "Commissioner",
+    "CommissioningRequest",
+    "CommissioningResult"
+   ]
+  },
+  {
+   "about": "App intents: the capabilities your application offers to the world outside it.",
+   "area": "intents",
+   "entries": 18,
+   "sample": [
+    "AppEntity",
+    "com.codename1.intents",
+    "com.codename1.intents.spi",
+    "DynamicIntent",
+    "EntitySelectionHandler",
+    "Exposure",
+    "IntentBridge",
+    "IntentCompletion",
+    "IntentContext",
+    "IntentDates",
+    "IntentDeclaration",
+    "IntentDispatcher"
+   ]
+  },
+  {
+   "about": "Networking, Storage, Filesystem & related API's",
+   "area": "io",
+   "entries": 175,
+   "sample": [
+    "AccessToken",
+    "Adler32",
+    "BackgroundTransfer",
+    "BluetoothLink",
+    "BonjourBrowser",
+    "BonjourPlatform",
+    "BonjourPublisher",
+    "BonjourService",
+    "BonjourServiceListener",
+    "BufferedInputStream",
+    "BufferedOutputStream",
+    "ByteLink"
+   ]
+  },
+  {
+   "about": "NOTE: The com.codename1.javascript package is now deprecated.",
+   "area": "javascript",
+   "entries": 4,
+   "sample": [
+    "com.codename1.javascript",
+    "JavascriptContext",
+    "JSFunction",
+    "JSObject"
+   ]
+  },
+  {
+   "about": "Boards as data: columns, the cards in them, and the swimlanes across them.",
+   "area": "kanban",
+   "entries": 9,
+   "sample": [
+    "AbstractKanbanModel",
+    "com.codename1.kanban",
+    "DefaultKanbanModel",
+    "KanbanCard",
+    "KanbanChangeListener",
+    "KanbanColumn",
+    "KanbanJson",
+    "KanbanLane",
+    "KanbanModel"
+   ]
+  },
+  {
+   "about": "The Localization API allows developers to adapt their applications to different geographic locales and conventions.",
+   "area": "l10n",
+   "entries": 8,
+   "sample": [
+    "com.codename1.l10n",
+    "DateFormat",
+    "DateFormatPatterns",
+    "DateFormatSymbols",
+    "Format",
+    "L10NManager",
+    "ParseException",
+    "SimpleDateFormat"
+   ]
+  },
+  {
+   "about": "Abstraction of location services (GPS/Geofencing etc.) providing user global positioning and monitoring over such changes both in the foreground and background.",
+   "area": "location",
+   "entries": 10,
+   "sample": [
+    "com.codename1.location",
+    "Geofence",
+    "GeofenceListener",
+    "GeofenceManager",
+    "Location",
+    "LocationButton",
+    "LocationListener",
+    "LocationManager",
+    "LocationRequest",
+    "LocationSharedListener"
+   ]
+  },
+  {
+   "about": "Email, shared by the device and the server: MimeWriter and MimeParser for the message format, Address for RFC 5322 addresses, HtmlText for the plain text alternative of an HTML body, and MailServerSettings for the ser...",
+   "area": "mail",
+   "entries": 26,
+   "sample": [
+    "Address",
+    "com.codename1.mail",
+    "com.codename1.mail.smtp",
+    "com.codename1.mail.store",
+    "FetchedMail",
+    "HtmlText",
+    "ImapStore",
+    "MailAuthenticationException",
+    "MailboxStatus",
+    "MailException",
+    "MailFolder",
+    "MailReceiver"
+   ]
+  },
+  {
+   "about": "Runtime entry points for the build-time JSON / XML mapping framework.",
+   "area": "mapping",
+   "entries": 4,
+   "sample": [
+    "com.codename1.mapping",
+    "JsonValues",
+    "Mapper",
+    "Mappers"
+   ]
+  },
+  {
+   "about": "The mapping API allows developers to use maps in their applications, add layers on top of the map and to enhance the API with additional Layers, Providers and functionality.",
+   "area": "maps",
+   "entries": 78,
+   "sample": [
+    "AbstractLayer",
+    "ArrowLinesLayer",
+    "BoundingBox",
+    "BundledTileSource",
+    "CameraChangeListener",
+    "CameraPosition",
+    "Circle",
+    "com.codename1.maps",
+    "com.codename1.maps.geocoding",
+    "com.codename1.maps.layers",
+    "com.codename1.maps.places",
+    "com.codename1.maps.providers"
+   ]
+  },
+  {
+   "about": "",
+   "area": "mcp-servers",
+   "entries": 12,
+   "sample": [
+    "await_approval",
+    "call_api",
+    "cancel_build",
+    "cn1-<app>",
+    "cn1-backend",
+    "codenameone-cloud",
+    "get_build",
+    "get_build_log",
+    "list_api_endpoints",
+    "list_builds",
+    "start_build",
+    "whoami"
+   ]
+  },
+  {
+   "about": "Model Context Protocol (MCP) headless API for Codename One applications.",
+   "area": "mcp",
+   "entries": 9,
+   "sample": [
+    "com.codename1.mcp",
+    "MCP",
+    "MCPClientDescriptor",
+    "MCPClientRegistrar",
+    "MCPHttpClient",
+    "MCPLoopbackSocketTransport",
+    "MCPServer",
+    "MCPTransport",
+    "MCPVerbosity"
+   ]
+  },
+  {
+   "about": "Video and Audio playback support are handled within this package using the com.codename1.media.Media & com.codename1.media.MediaManager APIs.",
+   "area": "media",
+   "entries": 79,
+   "sample": [
+    "AbstractMedia",
+    "AnalyserNode",
+    "AsyncMedia",
+    "AudioBuffer",
+    "AudioBufferSourceNode",
+    "AudioContext",
+    "AudioContextState",
+    "AudioData",
+    "AudioDestinationNode",
+    "AudioEffects",
+    "AudioListener",
+    "AudioMixer"
+   ]
+  },
+  {
+   "about": "Messaging: one API for mail, chat services and AI conversations, plus the platform mail composer.",
+   "area": "messaging",
+   "entries": 23,
+   "sample": [
+    "Attachment",
+    "Capability",
+    "ChatEntry",
+    "com.codename1.messaging",
+    "com.codename1.messaging.providers.mail",
+    "Conversation",
+    "ConversationKind",
+    "ConversationMessage",
+    "DeliveryStatus",
+    "Direction",
+    "Draft",
+    "Folder"
+   ]
+  },
+  {
+   "about": "",
+   "area": "methods",
+   "entries": 41,
+   "sample": [
+    "CN.canDial",
+    "CN.convertToPixels",
+    "CN.dial",
+    "CN.execute",
+    "CN.exitApplication",
+    "CN.getDeviceDensity",
+    "CN.getSharedJavascriptContext",
+    "CN.isDarkMode",
+    "CN.isTablet",
+    "CN.lockOrientation",
+    "CN.openGallery",
+    "CN.registerPush"
+   ]
+  },
+  {
+   "about": "Versioned database migrations, shared by applications and the Codename One backend.",
+   "area": "migration",
+   "entries": 10,
+   "sample": [
+    "com.codename1.migration",
+    "JavaMigration",
+    "MigrateResult",
+    "MigrationCallback",
+    "MigrationContext",
+    "MigrationException",
+    "MigrationInfo",
+    "MigrationSet",
+    "MigrationState",
+    "Migrator"
+   ]
+  },
+  {
+   "about": "Nearby devices: how far away one is, which one is yours, and how to send it something.",
+   "area": "nearby",
+   "entries": 35,
+   "sample": [
+    "AssociationRequest",
+    "com.codename1.nearby",
+    "com.codename1.nearby.companion",
+    "com.codename1.nearby.ranging",
+    "com.codename1.nearby.spi",
+    "com.codename1.nearby.transport",
+    "CompanionDevice",
+    "CompanionDevices",
+    "CompanionProfile",
+    "DeviceFilter",
+    "Endpoint",
+    "IncomingConnection"
+   ]
+  },
+  {
+   "about": "Near Field Communication (NFC) API: read and write NDEF messages, exchange APDUs with contactless smart cards, and host-emulate as a card.",
+   "area": "nfc",
+   "entries": 20,
+   "sample": [
+    "ApduResponse",
+    "com.codename1.nfc",
+    "HostCardEmulationService",
+    "IsoDep",
+    "MifareClassic",
+    "MifareUltralight",
+    "NdefMessage",
+    "NdefRecord",
+    "Nfc",
+    "NfcA",
+    "NfcB",
+    "NfcError"
+   ]
+  },
+  {
+   "about": "Local Notification API",
+   "area": "notifications",
+   "entries": 7,
+   "sample": [
+    "com.codename1.notifications",
+    "LocalNotification",
+    "LocalNotificationCallback",
+    "NotificationChannelBuilder",
+    "NotificationPermissionCallback",
+    "NotificationPermissionRequest",
+    "NotificationPermissionResult"
+   ]
+  },
+  {
+   "about": "Runtime entry points for the build-time SQLite ORM.",
+   "area": "orm",
+   "entries": 24,
+   "sample": [
+    "AttributeConverter",
+    "com.codename1.orm",
+    "com.codename1.orm.repository",
+    "com.codename1.orm.session",
+    "CrudRepository",
+    "Dao",
+    "EntityManager",
+    "Identifier",
+    "JpqlQuery",
+    "LazyInitializationException",
+    "Lock",
+    "LockMode"
+   ]
+  },
+  {
+   "about": "In-App Billing/Purchase API's are abstracted by this package.",
+   "area": "payment",
+   "entries": 93,
+   "sample": [
+    "AdyenCloudTerminal",
+    "AdyenLocalTerminal",
+    "ApplePromotionalOffer",
+    "CardReceipt",
+    "CieloLioTerminal",
+    "CloverTerminal",
+    "com.codename1.payment",
+    "com.codename1.payment.center",
+    "com.codename1.payment.paywall",
+    "com.codename1.payment.terminal",
+    "com.codename1.payment.terminal.adyen",
+    "com.codename1.payment.terminal.cielo"
+   ]
+  },
+  {
+   "about": "Creating and reading PDF documents, on the device and on the server.",
+   "area": "pdf",
+   "entries": 18,
+   "sample": [
+    "com.codename1.pdf",
+    "com.codename1.pdf.ui",
+    "PdfBookmark",
+    "PdfCanvas",
+    "PdfDocument",
+    "PdfFont",
+    "PdfImage",
+    "PdfLayout",
+    "PdfPage",
+    "PdfPageSize",
+    "PdfParagraph",
+    "PdfReader"
+   ]
+  },
+  {
+   "about": "Plugin SPI for extending core framework behaviour without subclassing.",
+   "area": "plugin",
+   "entries": 7,
+   "sample": [
+    "com.codename1.plugin",
+    "com.codename1.plugin.event",
+    "IsGalleryTypeSupportedEvent",
+    "OpenGalleryEvent",
+    "Plugin",
+    "PluginEvent",
+    "PluginSupport"
+   ]
+  },
+  {
+   "about": "Point-of-sale peripherals: ESC/POS receipt printers and the cash drawer they drive, customer pole displays and serial barcode scanners, over the byte links of com.codename1.io.link.",
+   "area": "pos",
+   "entries": 20,
+   "sample": [
+    "BarcodeReader",
+    "BroadcastScanner",
+    "CashDrawer",
+    "com.codename1.pos",
+    "com.codename1.pos.spi",
+    "CustomerDisplay",
+    "DataWedgeScanner",
+    "EpsonEposPrinter",
+    "EscPosPrinter",
+    "LinkScanner",
+    "MtSicsScale",
+    "PosBridge"
+   ]
+  },
+  {
+   "about": "Presentations: slide decks read, shown, edited and written.",
+   "area": "presentation",
+   "entries": 25,
+   "sample": [
+    "Build",
+    "ChartElement",
+    "com.codename1.presentation",
+    "DiagramElement",
+    "Fill",
+    "GroupElement",
+    "LineStyle",
+    "PictureElement",
+    "Presentation",
+    "PresentationListener",
+    "PresentationModel",
+    "ShapeElement"
+   ]
+  },
+  {
+   "about": "Cross platform printing: hand a PDF or image file to the platform printing system, which shows the native print dialog where the user picks a printer and confirms the job.",
+   "area": "printing",
+   "entries": 4,
+   "sample": [
+    "com.codename1.printing",
+    "Printer",
+    "PrintResult",
+    "PrintResultListener"
+   ]
+  },
+  {
+   "about": "XPath based expression language designed to assist in JSON/XML parsing/generating",
+   "area": "processing",
+   "entries": 2,
+   "sample": [
+    "com.codename1.processing",
+    "Result"
+   ]
+  },
+  {
+   "about": "High level property objects that allow us to replace getters/setters in business objects with more convenient storage/parsing mappings while retaining type safety.",
+   "area": "properties",
+   "entries": 23,
+   "sample": [
+    "BooleanProperty",
+    "ByteProperty",
+    "CharProperty",
+    "CollectionProperty",
+    "com.codename1.properties",
+    "DoubleProperty",
+    "FloatProperty",
+    "InstantUI",
+    "IntProperty",
+    "ListProperty",
+    "LongProperty",
+    "MapAdapter"
+   ]
+  },
+  {
+   "about": "Typed push notification registration, delivery, and custom transport APIs.",
+   "area": "push",
+   "entries": 15,
+   "sample": [
+    "com.codename1.push",
+    "Push",
+    "PushAction",
+    "PushActionCategory",
+    "PushActionsProvider",
+    "PushBuilder",
+    "PushCallback",
+    "PushClient",
+    "PushContent",
+    "PushError",
+    "PushListener",
+    "PushMessage"
+   ]
+  },
+  {
+   "about": "QR code generation: QrCode encodes text or bytes into the module grid, and QrCodeImage draws it.",
+   "area": "qrcode",
+   "entries": 4,
+   "sample": [
+    "BarcodeImage",
+    "com.codename1.qrcode",
+    "QrCode",
+    "QrCodeImage"
+   ]
+  },
+  {
+   "about": "Real-time threads: periodic work released on time, at a fixed operating-system priority, that the garbage collector does not stop.",
+   "area": "realtime",
+   "entries": 8,
+   "sample": [
+    "AllocationAllowed",
+    "com.codename1.realtime",
+    "Realtime",
+    "RealtimeAllocationError",
+    "RealtimeParameters",
+    "RealtimeStatistics",
+    "RealtimeTask",
+    "RealtimeThread"
+   ]
+  },
+  {
+   "about": "Pop-navigation and deep-link routing support.",
+   "area": "router",
+   "entries": 6,
+   "sample": [
+    "com.codename1.router",
+    "Navigation",
+    "NavigationEntry",
+    "PopGuard",
+    "PopReason",
+    "RouteDispatcher"
+   ]
+  },
+  {
+   "about": "Schedules and projects as data: what a Scheduler or a Gantt shows, and the engine that works out a project's dates.",
+   "area": "scheduling",
+   "entries": 19,
+   "sample": [
+    "AbstractScheduleModel",
+    "CalendarScheduleModel",
+    "com.codename1.scheduling",
+    "DefaultScheduleModel",
+    "GanttTask",
+    "LevelingResult",
+    "ProjectChangeListener",
+    "ProjectModel",
+    "ProjectScheduler",
+    "ResourceAssignment",
+    "ResourceLeveler",
+    "ResourceOverallocation"
+   ]
+  },
+  {
+   "about": "Cryptographic primitives and conveniences: hashing, message authentication, symmetric/asymmetric encryption, digital signatures, JWTs, OTPs and random number generation.",
+   "area": "security",
+   "entries": 74,
+   "sample": [
+    "Aes",
+    "AppShield",
+    "AssociatedData",
+    "AuthenticationOptions",
+    "Base32",
+    "BiometricError",
+    "BiometricException",
+    "BiometricPromptType",
+    "Biometrics",
+    "BiometricType",
+    "CertificateRequest",
+    "Cipher"
+   ]
+  },
+  {
+   "about": "Cross platform access to the device motion sensors and high level gesture detection.",
+   "area": "sensors",
+   "entries": 7,
+   "sample": [
+    "com.codename1.sensors",
+    "GestureEvent",
+    "GestureListener",
+    "MotionEvent",
+    "MotionSensor",
+    "MotionSensorListener",
+    "MotionSensorManager"
+   ]
+  },
+  {
+   "about": "Application settings that persist themselves and build their own screen.",
+   "area": "settings",
+   "entries": 12,
+   "sample": [
+    "ActionSetting",
+    "BooleanSetting",
+    "ChoiceSetting",
+    "com.codename1.settings",
+    "DebugUnlock",
+    "DoubleSetting",
+    "IntSetting",
+    "Setting",
+    "SettingListener",
+    "Settings",
+    "SettingsForm",
+    "TextSetting"
+   ]
+  },
+  {
+   "about": "Sharing services, that can be registered on the ShareButton",
+   "area": "share",
+   "entries": 8,
+   "sample": [
+    "com.codename1.share",
+    "EmailShare",
+    "FacebookShare",
+    "SharedContent",
+    "ShareResult",
+    "ShareResultListener",
+    "ShareService",
+    "SMSShare"
+   ]
+  },
+  {
+   "about": "Connectors for native social network SDK's",
+   "area": "social",
+   "entries": 12,
+   "sample": [
+    "AppleSignIn",
+    "AppleSignInCallback",
+    "AppleSignInNative",
+    "AppleSignInResult",
+    "Auth0Connect",
+    "com.codename1.social",
+    "FacebookConnect",
+    "FirebaseAuth",
+    "GoogleConnect",
+    "Login",
+    "LoginCallback",
+    "MicrosoftConnect"
+   ]
+  },
+  {
+   "about": "Spelling and grammar checking.",
+   "area": "spellcheck",
+   "entries": 6,
+   "sample": [
+    "com.codename1.spellcheck",
+    "GrammarChecker",
+    "HunspellDictionary",
+    "ProofIssue",
+    "Proofreader",
+    "SpellChecker"
+   ]
+  },
+  {
+   "about": "Spreadsheet files and formulas.",
+   "area": "spreadsheet",
+   "entries": 5,
+   "sample": [
+    "CellError",
+    "com.codename1.spreadsheet",
+    "FormulaBar",
+    "Sheet",
+    "Workbook"
+   ]
+  },
+  {
+   "about": "External surfaces: home-screen widgets and live activities from one declarative API.",
+   "area": "surfaces",
+   "entries": 27,
+   "sample": [
+    "com.codename1.surfaces",
+    "com.codename1.surfaces.spi",
+    "LiveActivity",
+    "LiveActivityDescriptor",
+    "SurfaceActionEvent",
+    "SurfaceActionHandler",
+    "SurfaceAlignment",
+    "SurfaceBox",
+    "SurfaceBridge",
+    "SurfaceColor",
+    "SurfaceColumn",
+    "SurfaceContainer"
+   ]
+  },
+  {
+   "about": "Low level calls into the Codename One system, including support for making platform native API calls.",
+   "area": "system",
+   "entries": 12,
+   "sample": [
+    "AppUpdates",
+    "Battery",
+    "com.codename1.system",
+    "CrashReport",
+    "DefaultCrashReporter",
+    "Lifecycle",
+    "NativeInterface",
+    "NativeLookup",
+    "Permissions",
+    "ScreenBrightness",
+    "SimulatorHookExecutor",
+    "URLCallback"
+   ]
+  },
+  {
+   "about": "OpenTelemetry tracing for the app, exported over OTLP/HTTP.",
+   "area": "telemetry",
+   "entries": 4,
+   "sample": [
+    "com.codename1.telemetry",
+    "Telemetry",
+    "TelemetryConfig",
+    "TelemetrySpan"
+   ]
+  },
+  {
+   "about": "This package contains everything necessary for unit tests, automation of tests and everything in between.",
+   "area": "testing",
+   "entries": 7,
+   "sample": [
+    "AbstractTest",
+    "com.codename1.testing",
+    "DeviceRunner",
+    "TestReporting",
+    "TestRunnerComponent",
+    "TestUtils",
+    "UnitTest"
+   ]
+  },
+  {
+   "about": "",
+   "area": "tools-and-goals",
+   "entries": 126,
+   "sample": [
+    "AlignmentCheck",
+    "BuildLog",
+    "cn1:agent",
+    "cn1:android-on-device-debugging",
+    "cn1:attach-test-artifact",
+    "cn1:backend",
+    "cn1:backend-package",
+    "cn1:backend-test",
+    "cn1:backend-webapp",
+    "cn1:build",
+    "cn1:buildAndroid",
+    "cn1:buildAndroidGradleProject"
+   ]
+  },
+  {
+   "about": "Defines the portable accessibility semantics tree for Codename One's lightweight user-interface components.",
+   "area": "ui.accessibility",
+   "entries": 17,
+   "sample": [
+    "AccessibilityAction",
+    "AccessibilityAssertions",
+    "AccessibilityCheckedState",
+    "AccessibilityChildProvider",
+    "AccessibilityCollectionInfo",
+    "AccessibilityCollectionItemInfo",
+    "AccessibilityGrouping",
+    "AccessibilityInspector",
+    "AccessibilityIssue",
+    "AccessibilityLiveRegion",
+    "AccessibilityManager",
+    "AccessibilityNode"
+   ]
+  },
+  {
+   "about": "All components are animatable by potential and additional animations (unrelated to a specific component) can be installed on the fly, transitions between forms are also handled as part of this package.",
+   "area": "ui.animations",
+   "entries": 14,
+   "sample": [
+    "Animation",
+    "AnimationObject",
+    "AnimationTime",
+    "BubbleTransition",
+    "com.codename1.ui.animations",
+    "CommonTransitions",
+    "ComponentAnimation",
+    "ContainerTransformTransition",
+    "CupertinoPageTransition",
+    "FlipTransition",
+    "MorphTransition",
+    "Motion"
+   ]
+  },
+  {
+   "about": "Modern, interactive and animated charts.",
+   "area": "ui.chart",
+   "entries": 54,
+   "sample": [
+    "Annotation",
+    "Axis",
+    "BarSeries",
+    "BoxPlotSeries",
+    "CandlestickSeries",
+    "CategoricalSeries",
+    "CategoryAxis",
+    "Chart",
+    "ChartContext",
+    "ChartPoint",
+    "ChartTheme",
+    "ColorScale"
+   ]
+  },
+  {
+   "about": "Runtime CSS theme compilation.",
+   "area": "ui.css",
+   "entries": 2,
+   "sample": [
+    "com.codename1.ui.css",
+    "CSSThemeCompiler"
+   ]
+  },
+  {
+   "about": "The pure Codename One text editing engine that backs com.codename1.ui.RichTextArea and com.codename1.ui.CodeEditor.",
+   "area": "ui.editor",
+   "entries": 26,
+   "sample": [
+    "CodePureEditor",
+    "CodeView",
+    "com.codename1.ui.editor",
+    "EditorDocument",
+    "EditorHost",
+    "EditorView",
+    "HtmlImporter",
+    "HtmlSerializer",
+    "InlineStyles",
+    "LanguageDef",
+    "PureEditor",
+    "RichBlocks"
+   ]
+  },
+  {
+   "about": "Observable pattern event listeners in the spirit of AWT 1.1's event dispatching architecture, all events are dispatched on the EDT (Event Dispatch Thread).",
+   "area": "ui.events",
+   "entries": 16,
+   "sample": [
+    "ActionEvent",
+    "ActionListener",
+    "ActionSource",
+    "AnimationEvent",
+    "BrowserNavigationCallback",
+    "com.codename1.ui.events",
+    "ComponentStateChangeEvent",
+    "DataChangedListener",
+    "FocusListener",
+    "MessageEvent",
+    "PointerEvent",
+    "ScrollListener"
+   ]
+  },
+  {
+   "about": "Contains classes related to geometry locations and calculations such as rectangle and size",
+   "area": "ui.geom",
+   "entries": 11,
+   "sample": [
+    "AffineTransform",
+    "com.codename1.ui.geom",
+    "Dimension",
+    "Dimension2D",
+    "GeneralPath",
+    "PathIterator",
+    "Point",
+    "Point2D",
+    "Rectangle",
+    "Rectangle2D",
+    "Shape"
+   ]
+  },
+  {
+   "about": "NodeGraph: a pannable, zoomable view of a com.codename1.graph.GraphModel where nodes are dragged, connected and grouped.",
+   "area": "ui.graph",
+   "entries": 13,
+   "sample": [
+    "com.codename1.ui.graph",
+    "DefaultGraphEdgeRenderer",
+    "DefaultGraphNodeRenderer",
+    "GraphAdapter",
+    "GraphEdgeRenderer",
+    "GraphListener",
+    "GraphNodeRenderer",
+    "GraphPalette",
+    "GraphShape",
+    "GraphShapeRegistry",
+    "NodeComponentFactory",
+    "NodeGraph"
+   ]
+  },
+  {
+   "about": "This package is deprecated and used only for legacy support, use the WebBrowser component from the components package.",
+   "area": "ui.html",
+   "entries": 13,
+   "sample": [
+    "AsyncDocumentRequestHandler",
+    "AsyncDocumentRequestHandlerImpl",
+    "com.codename1.ui.html",
+    "DefaultDocumentRequestHandler",
+    "DefaultHTMLCallback",
+    "DocumentInfo",
+    "DocumentRequestHandler",
+    "HTMLCallback",
+    "HTMLComponent",
+    "HTMLElement",
+    "HTMLParser",
+    "HTMLUtils"
+   ]
+  },
+  {
+   "about": "A Kanban board: columns of cards that are dragged from one stage to the next.",
+   "area": "ui.kanban",
+   "entries": 7,
+   "sample": [
+    "com.codename1.ui.kanban",
+    "DefaultKanbanCardRenderer",
+    "KanbanAdapter",
+    "KanbanBoard",
+    "KanbanCardFactory",
+    "KanbanCardRenderer",
+    "KanbanListener"
+   ]
+  },
+  {
+   "about": "Layout managers allow a com.codename1.ui.Container to arrange its components by a set of rules that adapt to specific densities (ppi - pixels per inch).",
+   "area": "ui.layouts",
+   "entries": 35,
+   "sample": [
+    "AC",
+    "BorderLayout",
+    "BoundSize",
+    "BoxLayout",
+    "CC",
+    "com.codename1.ui.layouts",
+    "com.codename1.ui.layouts.mig",
+    "ComponentWrapper",
+    "ConstraintParser",
+    "ContainerWrapper",
+    "CoordinateLayout",
+    "DimConstraint"
+   ]
+  },
+  {
+   "about": "Lists are highly customizable and serve as the basis for com.codename1.ui.ComboBox and other components (such as carousels etc) they employ a similar MVC approach to Swing including the renderer pattern, notice that w...",
+   "area": "ui.list",
+   "entries": 11,
+   "sample": [
+    "CellRenderer",
+    "com.codename1.ui.list",
+    "ContainerList",
+    "DefaultListCellRenderer",
+    "DefaultListModel",
+    "FilterProxyListModel",
+    "GenericListCellRenderer",
+    "ListCellRenderer",
+    "ListModel",
+    "MultiList",
+    "MultipleSelectionListModel"
+   ]
+  },
+  {
+   "about": "Main widget package containing the component/container \"composite\" similar both in terminology and design to Swing/AWT.",
+   "area": "ui",
+   "entries": 109,
+   "sample": [
+    "AbstractDialog",
+    "AbstractEditorComponent",
+    "AccessibilityColorVisionDeficiency",
+    "AnimationManager",
+    "AutoCompleteTextComponent",
+    "AutoCompleteTextField",
+    "AutofillHint",
+    "BlockingDisallowedException",
+    "BrowserComponent",
+    "BrowserWindow",
+    "Button",
+    "ButtonGroup"
+   ]
+  },
+  {
+   "about": "com.codename1.ui.Painter allows us to draw arbitrary elements of graphics from plain/scaled/tiled images to gradients and pretty much any form of graphic drawing we can imagine.",
+   "area": "ui.painter",
+   "entries": 3,
+   "sample": [
+    "BackgroundPainter",
+    "com.codename1.ui.painter",
+    "PainterChain"
+   ]
+  },
+  {
+   "about": "Look of the application can be fully customized via this package, it represents a rendering layer that can be plugged in separately in runtime and themed to provide any custom look.",
+   "area": "ui.plaf",
+   "entries": 16,
+   "sample": [
+    "Border",
+    "ColorMatrixBlend",
+    "com.codename1.ui.plaf",
+    "CSSBorder",
+    "CSSFilterParser",
+    "DefaultLookAndFeel",
+    "DynamicColors",
+    "GlassLensBlend",
+    "GlassRecipe",
+    "LookAndFeel",
+    "RoundBorder",
+    "RoundRectBorder"
+   ]
+  },
+  {
+   "about": "This package provides a light-weight scene graph for Codename One.",
+   "area": "ui.scene",
+   "entries": 9,
+   "sample": [
+    "Bounds",
+    "Camera",
+    "com.codename1.ui.scene",
+    "Node",
+    "NodePainter",
+    "PerspectiveCamera",
+    "Point3D",
+    "Scene",
+    "TextPainter"
+   ]
+  },
+  {
+   "about": "Components that show schedules and projects: Scheduler for the items of a com.codename1.scheduling.ScheduleModel by day, week, month, agenda or resource.",
+   "area": "ui.scheduler",
+   "entries": 12,
+   "sample": [
+    "com.codename1.ui.scheduler",
+    "DefaultGanttBarRenderer",
+    "DefaultScheduleItemRenderer",
+    "Gantt",
+    "GanttAdapter",
+    "GanttBarRenderer",
+    "GanttListener",
+    "ScheduleItemRenderer",
+    "SchedulePrinter",
+    "Scheduler",
+    "SchedulerAdapter",
+    "SchedulerListener"
+   ]
+  },
+  {
+   "about": "Spinners allows picking of simple sequential values similarly to combo boxes but of a much wider value set.",
+   "area": "ui.spinner",
+   "entries": 16,
+   "sample": [
+    "BaseSpinner",
+    "com.codename1.ui.spinner",
+    "DateSpinner",
+    "DateSpinner3D",
+    "DateTimeSpinner",
+    "DateTimeSpinner3D",
+    "DurationSpinner3D",
+    "GenericSpinner",
+    "InternalPickerWidget",
+    "MaterialDatePicker",
+    "MaterialTimePicker",
+    "NumericSpinner"
+   ]
+  },
+  {
+   "about": "Tables of data.",
+   "area": "ui.table",
+   "entries": 22,
+   "sample": [
+    "AbstractTableModel",
+    "com.codename1.ui.table",
+    "DataGrid",
+    "DefaultGridCellEditor",
+    "DefaultGridCellRenderer",
+    "DefaultTableModel",
+    "GridAggregate",
+    "GridCell",
+    "GridCellEditor",
+    "GridCellPicker",
+    "GridCellRenderer",
+    "GridColumn"
+   ]
+  },
+  {
+   "about": "Tree component for displaying hierarchy based information and its related classes",
+   "area": "ui.tree",
+   "entries": 3,
+   "sample": [
+    "com.codename1.ui.tree",
+    "Tree",
+    "TreeModel"
+   ]
+  },
+  {
+   "about": "Utility features that are either too domain specific or don't \"fit\" into any other packages including the Resource file format loading API.",
+   "area": "ui.util",
+   "entries": 13,
+   "sample": [
+    "com.codename1.ui.util",
+    "Effects",
+    "EmbeddedContainer",
+    "EventDispatcher",
+    "GlassTutorial",
+    "ImageIO",
+    "MutableResouce",
+    "MutableResource",
+    "Resources",
+    "SwipeBackSupport",
+    "UIBuilder",
+    "UITimer"
+   ]
+  },
+  {
+   "about": "The validation framework allows us to mark invalid input in text components and disable components in the case of invalid input",
+   "area": "ui.validation",
+   "entries": 9,
+   "sample": [
+    "com.codename1.ui.validation",
+    "Constraint",
+    "ExistInConstraint",
+    "GroupConstraint",
+    "LengthConstraint",
+    "NotConstraint",
+    "NumericConstraint",
+    "RegexConstraint",
+    "Validator"
+   ]
+  },
+  {
+   "about": "General utilities classes",
+   "area": "util",
+   "entries": 52,
+   "sample": [
+    "AsyncResource",
+    "AsyncResult",
+    "Base64",
+    "Bidi",
+    "BigDecimal",
+    "BigInteger",
+    "Callback",
+    "CallbackAdapter",
+    "CallbackDispatcher",
+    "CaseInsensitiveOrder",
+    "CharacterArrayCharacterIterator",
+    "CharacterIterator"
+   ]
+  },
+  {
+   "about": "Installing and controlling a VPN configuration.",
+   "area": "vpn",
+   "entries": 21,
+   "sample": [
+    "com.codename1.vpn",
+    "com.codename1.vpn.profile",
+    "com.codename1.vpn.spi",
+    "com.codename1.vpn.tunnel",
+    "PacketBuffer",
+    "TunnelBuffers",
+    "TunnelConfiguration",
+    "TunnelHost",
+    "Tunnels",
+    "TunnelSetup",
+    "TunnelStopReason",
+    "TunnelTransport"
+   ]
+  },
+  {
+   "about": "Virtual reality and 360 media built entirely on the portable com.codename1.gpu pipeline and com.codename1.sensors motion sensors - no platform SDK dependency, so everything here runs wherever Display#isGpuSupported()...",
+   "area": "vr",
+   "entries": 10,
+   "sample": [
+    "com.codename1.vr",
+    "HeadTracker",
+    "Media360View",
+    "OrientationFilter",
+    "TextureSource",
+    "VRCameraRig",
+    "VREye",
+    "VRRenderer",
+    "VRSettings",
+    "VRView"
+   ]
+  },
+  {
+   "about": "Talking between a phone app and its watch app.",
+   "area": "wearable",
+   "entries": 10,
+   "sample": [
+    "com.codename1.wearable",
+    "com.codename1.wearable.spi",
+    "WearableBridge",
+    "WearableConnection",
+    "WearableDataListener",
+    "WearableMessage",
+    "WearableMessageListener",
+    "WearableNode",
+    "WearableReplyHandler",
+    "WearableStateListener"
+   ]
+  },
+  {
+   "about": "Real-time audio and video calls between devices: WebRTC.",
+   "area": "webrtc",
+   "entries": 12,
+   "sample": [
+    "com.codename1.webrtc",
+    "com.codename1.webrtc.spi",
+    "IceCandidate",
+    "IceServer",
+    "LocalMedia",
+    "MediaTrack",
+    "PeerConnection",
+    "PeerConnectionConfig",
+    "SessionDescription",
+    "VideoView",
+    "WebRtc",
+    "WebRtcBridge"
+   ]
+  },
+  {
+   "about": "Word-processing documents.",
+   "area": "wordprocessing",
+   "entries": 35,
+   "sample": [
+    "Block",
+    "BlockXml",
+    "com.codename1.wordprocessing",
+    "Comment",
+    "Document",
+    "DocumentEditor",
+    "DocumentLayout",
+    "DocumentListener",
+    "DocumentModel",
+    "DocumentView",
+    "EmbeddedComponent",
+    "EmbeddedComponents"
+   ]
+  },
+  {
+   "about": "The XML package allows parsing XML documents into DOM objects.",
+   "area": "xml",
+   "entries": 7,
+   "sample": [
+    "CharEntities",
+    "com.codename1.xml",
+    "Element",
+    "ParserCallback",
+    "XMLParseException",
+    "XMLParser",
+    "XMLWriter"
+   ]
+  }
+ ],
+ "source": "scripts/compare/compare.py features"
+}

@@ -161,20 +161,9 @@ public final class ImmutableSlots {
         if (!(o instanceof Node)) {
             return false;
         }
-        for (Class<?> c = o.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (java.lang.reflect.Field fl : c.getDeclaredFields()) {
-                Class<?> t = fl.getType();
-                if (java.lang.reflect.Modifier.isStatic(fl.getModifiers())
-                        || !Node.class.isAssignableFrom(t) && !List.class.isAssignableFrom(t)) {
-                    continue;
-                }
-                try {
-                    if (readsAttr(fl.get(o), name)) {
-                        return true;
-                    }
-                } catch (IllegalAccessException e) {
-                    throw new IllegalStateException(e);
-                }
+        for (Object x : Node.childrenOf(o)) {
+            if (readsAttr(x, name)) {
+                return true;
             }
         }
         return false;
@@ -200,20 +189,9 @@ public final class ImmutableSlots {
                 && ((Call) o).args.size() >= 2 && !(((Call) o).args.get(1) instanceof Constant)) {
             return true;
         }
-        for (Class<?> c = o.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (java.lang.reflect.Field fl : c.getDeclaredFields()) {
-                Class<?> t = fl.getType();
-                if (java.lang.reflect.Modifier.isStatic(fl.getModifiers())
-                        || !Node.class.isAssignableFrom(t) && !List.class.isAssignableFrom(t)) {
-                    continue;
-                }
-                try {
-                    if (readsComputed(fl.get(o))) {
-                        return true;
-                    }
-                } catch (IllegalAccessException e) {
-                    throw new IllegalStateException(e);
-                }
+        for (Object x : Node.childrenOf(o)) {
+            if (readsComputed(x)) {
+                return true;
             }
         }
         return false;

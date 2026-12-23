@@ -244,7 +244,9 @@ public abstract class Context {
     }
 
     public java.io.File getDir(String name, int mode) {
-        checkFileName(name);
+        // Separators only: the "app_" prefix makes "." and ".." ordinary
+        // directory names here, as on Android.
+        checkNoSeparator(name);
         return appDir("app_" + name);
     }
 
@@ -297,6 +299,14 @@ public abstract class Context {
     /// one), so a name such as `..\shared_prefs\x` would leave the files
     /// directory.
     private static void checkFileName(String name) {
+        checkNoSeparator(name);
+        // "." and ".." name the files directory itself or its parent.
+        if (".".equals(name) || "..".equals(name)) {
+            throw new IllegalArgumentException("File " + name + " contains a path separator");
+        }
+    }
+
+    private static void checkNoSeparator(String name) {
         if (name.indexOf('/') >= 0 || name.indexOf('\\') >= 0) {
             throw new IllegalArgumentException("File " + name + " contains a path separator");
         }

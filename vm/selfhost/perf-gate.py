@@ -38,6 +38,10 @@ and a slow one. A ratio below 1.00x means ParparVM is faster (time) or smaller (
 Every run is verified: translation output byte for byte against the first run, workload
 checksums across arms and rounds. A ratio can never come from doing less work.
 
+A row that goes over its limit is measured for MORE_ROUNDS more rounds and judged on the
+median of all of them (measure_row): five rounds cannot tell a slower VM from a runner
+whose JDK arm had three fast ones.
+
 A ratio more than the tolerance above its baseline in vm/selfhost/perf-baseline/ is a
 regression and the exit status is 1. A ratio more than the tolerance BELOW it is an
 improvement: it is reported, with the rebaseline command, but does NOT fail. Failing on it
@@ -392,6 +396,44 @@ def verdict(ratio, base, tolerance, floor=0.0):
     return 'ok'
 
 
+def judged(values, base, metric, baseline):
+    """One metric of a row: its paired ratios against the row's baseline."""
+    # A row may carry its own tolerance: where two calibration runs of unchanged code
+    # already disagreed by more than the global one, the global one would fail on noise
+    # alone. It only ever widens the global one: a row calibrated from a single quiet run
+    # must not be stricter than the policy.
+    tolerance = max(base.get('tolerance', {}).get(metric, 0.0), baseline['tolerance'][metric])
+    floor = baseline.get('floor', {}).get(metric, 0.0)
+    return dict(paired(values), baseline=base.get(metric), tolerance=tolerance,
+                verdict=verdict(statistics.median(values), base.get(metric), tolerance, floor))
+
+
+# What a row over its limit is measured for on top of --rounds.
+MORE_ROUNDS = 10
+
+
+def measure_row(measure, rounds, judge):
+    """measure(rounds) returns (time ratios, memory ratios, enforced); judge(times,
+    memories) returns the row's {'time': ..., 'memory': ...}, each with a verdict. A row
+    that reads as a regression is measured for MORE_ROUNDS more and judged again on every
+    round, the first ones included, against the same limit: more evidence, not a retry.
+
+    Why: on an EPYC 9V45 the JDK's `translator` run lands near 2.9s or near 3.6s while
+    ParparVM's stays at 2.0-2.4s, so three fast JDK rounds of five read as a 21%
+    regression of unchanged code. Drawn from 25 rounds measured there, unchanged code
+    fails 3.2% of the time on five rounds and 0.06% on fifteen; code 40% slower fails
+    99.9% of the time on either."""
+    times, memories, enforced = measure(rounds)
+    entry = judge(times, memories)
+    if 'regression' in (entry['time']['verdict'], entry['memory']['verdict']):
+        print('  over its limit: measuring %d more rounds, to be judged on all %d'
+              % (MORE_ROUNDS, rounds + MORE_ROUNDS), flush=True)
+        more_times, more_memories, enforced = measure(MORE_ROUNDS)
+        entry = judge(times + more_times, memories + more_memories)
+    entry['enforced'] = enforced
+    return entry
+
+
 def keep_failure_logs(work, bench_id, cores, out):
     """Copies a failed benchmark's run logs beside the results file, and returns where.
 
@@ -553,13 +595,15 @@ def render_markdown(report):
         lines += ['- ' + r for r in improvements]
         lines.append('')
     lines += ['Ratios are **ParparVM / JDK 25**: below 1.00x ParparVM is faster (time) or '
-              'smaller (RAM). Median of %d interleaved, paired rounds; every run\'s output '
-              'was verified. A ratio more than %d%% (time) / %d%% (RAM) above its baseline in '
+              'smaller (RAM). Median of %d interleaved, paired rounds, and of %d more for a row '
+              'over its limit; every run\'s output was verified. A ratio more than %d%% (time) / '
+              '%d%% (RAM) above its baseline in '
               '`vm/selfhost/perf-baseline/` is a regression and fails; one that far below '
               'is an improvement, reported but not failed (a row whose calibration runs were '
               'noisier carries a wider tolerance), and for RAM the change must also exceed '
               '0.05x in absolute terms.%s'
-              % (report['rounds'], round(tol['time'] * 100), round(tol['memory'] * 100),
+              % (report['rounds'], MORE_ROUNDS, round(tol['time'] * 100),
+                 round(tol['memory'] * 100),
                  ' Both run unpinned on all of the runner\'s CPUs, with their own default '
                  'thread counts.' if any('all' in per for per in report['results'].values())
                  else ''), '',
@@ -698,7 +742,6 @@ def main(argv):
         for s in specs:
             report['labels'][s['id']] = s['label']
 
-        tolerance = baseline['tolerance']
         report['baseline_key'] = baseline_key(baseline['platforms'], args.platform,
                                               report['cpu'])
         bases = baseline['platforms'].get(report['baseline_key'], {}) \
@@ -725,16 +768,23 @@ def main(argv):
         for spec in specs:
             for cores in cores_list:
                 key = 'all' if cores is None else str(cores)
+                base = bases.get(spec['id'], {}).get(key, {})
+
+                def measure(rounds):
+                    if spec['kind'] == 'translation':
+                        return measure_translation(spec, cores, rounds, binary, java, work)
+                    return measure_workload(spec, cores, rounds, bench_binary, java,
+                                            args.reps, work)
+
+                def judge(times, memories):
+                    return {'time': judged(times, base, 'time', baseline),
+                            'memory': judged(memories, base, 'memory', baseline)}
+
                 # ONE benchmark failing -- a hang, a crash, a divergent output -- fails
                 # its own row and the gate, and the rest of the table is still measured.
                 # Aborting the whole gate on the first one hid every row after it.
                 try:
-                    if spec['kind'] == 'translation':
-                        times, memories, enforced = measure_translation(
-                            spec, cores, args.rounds, binary, java, work)
-                    else:
-                        times, memories, enforced = measure_workload(
-                            spec, cores, args.rounds, bench_binary, java, args.reps, work)
+                    entry = measure_row(measure, args.rounds, judge)
                 except (RuntimeError, OSError, subprocess.TimeoutExpired) as error:
                     reason = str(error).strip().splitlines()[0][:200]
                     if isinstance(error, subprocess.TimeoutExpired):
@@ -750,22 +800,7 @@ def main(argv):
                           flush=True)
                     write()
                     continue
-                base = bases.get(spec['id'], {}).get(key, {})
-                entry = {'enforced': enforced}
-                for metric, values in (('time', times), ('memory', memories)):
-                    median = statistics.median(values)
-                    # A row may carry its own tolerance: where two calibration runs of
-                    # unchanged code already disagreed by more than the global one, the
-                    # global one would fail on noise alone.
-                    # It only ever widens the global one: a row calibrated from a single
-                    # quiet run must not be stricter than the policy.
-                    row_tolerance = max(base.get('tolerance', {}).get(metric, 0.0),
-                                        tolerance[metric])
-                    floor = baseline.get('floor', {}).get(metric, 0.0)
-                    entry[metric] = dict(paired(values), baseline=base.get(metric),
-                                         tolerance=row_tolerance,
-                                         verdict=verdict(median, base.get(metric), row_tolerance,
-                                                         floor))
+                for metric in ('time', 'memory'):
                     if entry[metric]['verdict'] == 'regression':
                         report['regression'] = True
                     if entry[metric]['verdict'] == 'improved':

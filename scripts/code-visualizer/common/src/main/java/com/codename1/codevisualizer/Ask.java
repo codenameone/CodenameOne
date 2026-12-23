@@ -39,6 +39,7 @@ import com.codename1.ui.Label;
 import com.codename1.ui.TextArea;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.events.PointerEvent;
 import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.geom.Rectangle;
 import com.codename1.graph.arrange.LayeredArrangement;
@@ -125,16 +126,24 @@ final class Ask {
                 }
             }
         });
-        // Right click, control click or a long press anywhere: explain this, or ask about it.
+        // Right click, control click or a finger's long press: explain this, or ask about it. A mouse
+        // button held still is the start of a drag, or a slow click, and goes on as one.
         f.addContextMenuListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
                 e.consume();
+                if (isHeldButton(e.getPointerEvent())) {
+                    return;
+                }
                 final int x = e.getX();
                 final int y = e.getY();
                 CN.callSerially(() -> menu(x, y));
             }
         });
+    }
+
+    private static boolean isHeldButton(PointerEvent p) {
+        return p != null && p.isMouse() && p.isPrimaryButton() && !p.isControlDown();
     }
 
     private void menu(int x, int y) {
@@ -196,6 +205,10 @@ final class Ask {
                 } else {
                     element.put("type", "chart");
                 }
+                break;
+            }
+            if (p instanceof ScreenCompare) {
+                element.putAll(((ScreenCompare) p).describe(x - p.getAbsoluteX(), y - p.getAbsoluteY()));
                 break;
             }
             if (p instanceof DiffView) {
@@ -291,7 +304,7 @@ final class Ask {
             question.put("view", p.kind);
             question.put("target", p.arg);
             question.put("title", p.title);
-            if (p.line > 0) {
+            if (p.line > 0 && !p.removed) {
                 question.put("viewLine", Integer.valueOf(p.line));
             }
         }

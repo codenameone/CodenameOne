@@ -65,7 +65,7 @@ static std::wstring cn1UiaWide(const char* value) {
 
 static bool cn1UiaGet(long long id, CN1UiaNode& out) {
     bool found = false;
-    AcquireSRWLockShared(&cn1UiaLock);
+    AcquireSRWLockShared(&cn1UiaLock); // cn1-blocking: cn1UiaLock guards a short critical section (4 lines) that never waits, enters Java or takes another lock
     for (size_t i = 0; i < cn1UiaNodes.size(); ++i) {
         if (cn1UiaNodes[i].id == id) { out = cn1UiaNodes[i]; found = true; break; }
     }
@@ -75,7 +75,7 @@ static bool cn1UiaGet(long long id, CN1UiaNode& out) {
 
 static long long cn1UiaNavigate(long long id, NavigateDirection direction) {
     long long result = 0;
-    AcquireSRWLockShared(&cn1UiaLock);
+    AcquireSRWLockShared(&cn1UiaLock); // cn1-blocking: cn1UiaLock guards a short critical section (30 lines) that never waits, enters Java or takes another lock
     if (id == 0) {
         if (direction == NavigateDirection_FirstChild || direction == NavigateDirection_LastChild) {
             for (size_t i = 0; i < cn1UiaNodes.size(); ++i) {
@@ -224,12 +224,12 @@ public:
     }
     HRESULT STDMETHODCALLTYPE ElementProviderFromPoint(double x, double y, IRawElementProviderFragment** result) {
         if (!result) return E_INVALIDARG; *result=NULL; POINT p={(LONG)x,(LONG)y}; ScreenToClient(cn1Win.hwnd,&p);
-        long long found=0; AcquireSRWLockShared(&cn1UiaLock);
+        long long found=0; AcquireSRWLockShared(&cn1UiaLock); // cn1-blocking: cn1UiaLock guards a short critical section (2 lines) that never waits, enters Java or takes another lock
         for (size_t i=0;i<cn1UiaNodes.size();++i) { const CN1UiaNode& n=cn1UiaNodes[i]; if(p.x>=n.x&&p.y>=n.y&&p.x<n.x+n.width&&p.y<n.y+n.height) found=n.id; }
         ReleaseSRWLockShared(&cn1UiaLock); if(found) *result=new CN1UiaProvider(found); return S_OK;
     }
     HRESULT STDMETHODCALLTYPE GetFocus(IRawElementProviderFragment** result) {
-        if (!result) return E_INVALIDARG; *result=NULL; AcquireSRWLockShared(&cn1UiaLock);
+        if (!result) return E_INVALIDARG; *result=NULL; AcquireSRWLockShared(&cn1UiaLock); // cn1-blocking: cn1UiaLock guards a short critical section (2 lines) that never waits, enters Java or takes another lock
         for(size_t i=0;i<cn1UiaNodes.size();++i) if(cn1UiaNodes[i].flags&2){*result=new CN1UiaProvider(cn1UiaNodes[i].id);break;}
         ReleaseSRWLockShared(&cn1UiaLock); return S_OK;
     }
@@ -249,7 +249,7 @@ extern "C" LRESULT cn1WinAccessibilityObject(HWND hwnd, WPARAM wParam, LPARAM lP
 
 extern "C" {
 JAVA_VOID com_codename1_impl_windows_WindowsNative_accessibilityBegin__(CODENAME_ONE_THREAD_STATE) {
-    AcquireSRWLockExclusive(&cn1UiaLock); cn1UiaPending.clear(); ReleaseSRWLockExclusive(&cn1UiaLock);
+    AcquireSRWLockExclusive(&cn1UiaLock); cn1UiaPending.clear(); ReleaseSRWLockExclusive(&cn1UiaLock); // cn1-blocking: cn1UiaLock guards a short critical section (0 lines) that never waits, enters Java or takes another lock
 }
 JAVA_VOID com_codename1_impl_windows_WindowsNative_accessibilityNode___long_long_java_lang_String_java_lang_String_java_lang_String_java_lang_String_int_int_int_int_int(
         CODENAME_ONE_THREAD_STATE, JAVA_LONG id, JAVA_LONG parent, JAVA_OBJECT role, JAVA_OBJECT label,
@@ -260,14 +260,14 @@ JAVA_VOID com_codename1_impl_windows_WindowsNative_accessibilityNode___long_long
     node.label=label==JAVA_NULL?L"":cn1UiaWide(stringToUTF8(threadStateData,label));
     node.description=description==JAVA_NULL?L"":cn1UiaWide(stringToUTF8(threadStateData,description));
     node.value=value==JAVA_NULL?L"":cn1UiaWide(stringToUTF8(threadStateData,value));
-    AcquireSRWLockExclusive(&cn1UiaLock); cn1UiaPending.push_back(node); ReleaseSRWLockExclusive(&cn1UiaLock);
+    AcquireSRWLockExclusive(&cn1UiaLock); cn1UiaPending.push_back(node); ReleaseSRWLockExclusive(&cn1UiaLock); // cn1-blocking: cn1UiaLock guards a short critical section (0 lines) that never waits, enters Java or takes another lock
 }
 JAVA_VOID com_codename1_impl_windows_WindowsNative_accessibilityAction___long_java_lang_String_int_java_lang_String(
         CODENAME_ONE_THREAD_STATE, JAVA_LONG nodeId, JAVA_OBJECT actionId, JAVA_INT actionHash, JAVA_OBJECT label) {
     extern const char* stringToUTF8(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT);
     std::wstring idText=actionId==JAVA_NULL?L"":cn1UiaWide(stringToUTF8(threadStateData,actionId));
     std::wstring text=label==JAVA_NULL?L"":cn1UiaWide(stringToUTF8(threadStateData,label));
-    AcquireSRWLockExclusive(&cn1UiaLock);
+    AcquireSRWLockExclusive(&cn1UiaLock); // cn1-blocking: cn1UiaLock guards a short critical section (16 lines) that never waits, enters Java or takes another lock
     for(size_t i=0;i<cn1UiaPending.size();++i) if(cn1UiaPending[i].id==nodeId){
         if(idText==L"activate" || idText==L"focus" || idText==L"increment" || idText==L"decrement") {
             cn1UiaPending[i].actions.push_back(std::make_pair((int)actionHash,text));
@@ -286,7 +286,7 @@ JAVA_VOID com_codename1_impl_windows_WindowsNative_accessibilityAction___long_ja
     ReleaseSRWLockExclusive(&cn1UiaLock);
 }
 JAVA_VOID com_codename1_impl_windows_WindowsNative_accessibilityEnd___int(CODENAME_ONE_THREAD_STATE, JAVA_INT changeType) {
-    AcquireSRWLockExclusive(&cn1UiaLock); cn1UiaNodes.swap(cn1UiaPending); cn1UiaPending.clear(); ReleaseSRWLockExclusive(&cn1UiaLock);
+    AcquireSRWLockExclusive(&cn1UiaLock); cn1UiaNodes.swap(cn1UiaPending); cn1UiaPending.clear(); ReleaseSRWLockExclusive(&cn1UiaLock); // cn1-blocking: cn1UiaLock guards a short critical section (0 lines) that never waits, enters Java or takes another lock
     CN1UiaProvider* root=new CN1UiaProvider(0);
     StructureChangeType type=(changeType&1)?StructureChangeType_ChildrenInvalidated:StructureChangeType_ChildrenReordered;
     UiaRaiseStructureChangedEvent(root,type,NULL,0); root->Release();

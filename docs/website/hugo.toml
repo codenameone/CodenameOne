@@ -58,14 +58,8 @@ weight = 11
 [[menu.main]]
 parent = "product"
 name = "Compare"
-url = "/compare/"
+url = "/vs/"
 weight = 12
-
-[[menu.main]]
-parent = "product"
-name = "Wayline Ride-Hailing App"
-url = "/wayline/"
-weight = 13
 
 [[menu.main]]
 identifier = "docs"

@@ -1,0 +1,10 @@
+{{- /* A cell's source: ev:<id> links the evidence file in the repository, anything else is a URL. */ -}}
+{{- $src := . -}}
+{{- if hasPrefix $src "ev:" -}}
+  {{- $id := strings.TrimPrefix "ev:" $src -}}
+  {{- $ev := dict -}}
+  {{- range hugo.Data.compare.evidence.evidence }}{{ if eq .id $id }}{{ $ev = . }}{{ end }}{{ end -}}
+  {{- if or $ev.url $ev.path -}}<a class="cn1-vs-src" href="{{ with $ev.url }}{{ . }}{{ else }}{{ partial "vs/repo-url.html" $ev.path }}{{ end }}" title="{{ $ev.title }}" rel="nofollow">{{ if eq $ev.kind "doc" }}docs{{ else }}measured{{ end }}</a>{{- end -}}
+{{- else if $src -}}
+  <a class="cn1-vs-src" href="{{ $src }}" rel="nofollow noopener">source</a>
+{{- end -}}

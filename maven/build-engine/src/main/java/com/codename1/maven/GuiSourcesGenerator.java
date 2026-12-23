@@ -51,7 +51,6 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
@@ -428,9 +427,9 @@ public final class GuiSourcesGenerator {
 
     private String addElementIdentifiersToXML(String xml) throws IOException {
         try {
-            DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
-    //an instance of builder to parse the specified xml file
-            DocumentBuilder db = dbf.newDocumentBuilder();
+            // a view comes from the project, so no DOCTYPE: an external entity would
+            // read files outside it into the generated source (issue #6507)
+            DocumentBuilder db = com.codename1.builders.SecureXml.newDocumentBuilder();
             Document doc = db.parse(new ByteArrayInputStream(xml.getBytes("utf-8")));
             class Context {
                 int index=0;

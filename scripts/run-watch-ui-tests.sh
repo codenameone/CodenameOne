@@ -195,7 +195,12 @@ WATCH_LOG_START="$(/bin/date -u '+%Y-%m-%d %H:%M:%S %z')"
 xcrun simctl install "$WATCH_UDID" "$APP_PATH"
 # Stream the app's os_log/NSLog output into the artifacts so suite-side failures
 # (exceptions, stalled animations, font issues) are diagnosable from CI runs.
-xcrun simctl spawn "$WATCH_UDID" log stream --style compact \
+# simctl itself, not xcrun: this pid is killed later, and on the runner xcrun has
+# been seen to spawn simctl as a CHILD (scripts/ci/boot-ios-simulator.sh), which
+# then outlives the kill and keeps writing to the log.
+SIMCTL="$(xcrun -f simctl 2>/dev/null || true)"
+if [ -z "$SIMCTL" ] || [ ! -x "$SIMCTL" ]; then rw_log "xcrun could not resolve simctl" >&2; exit 3; fi
+"$SIMCTL" spawn "$WATCH_UDID" log stream --style compact \
   --predicate 'processImagePath CONTAINS "'"$WATCH_TARGET"'"' \
   > "$ARTIFACTS_DIR/app-console.log" 2>&1 &
 APP_CONSOLE_PID=$!

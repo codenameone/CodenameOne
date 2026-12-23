@@ -136,6 +136,7 @@ Url |  | com.codename1.annotations.Url | Requires the component value to be a sy
 Validate |  | com.codename1.annotations.Validate | Escape hatch for the validation annotation set: points the component at a hand-written com.codename1.ui.validation.Constraint implementation. | 
 Var |  | com.codename1.annotations.graphql.Var | Binds a GraphQLClient method parameter to a GraphQL operation variable. | 
 Version |  | com.codename1.annotations.db.Version | An int or long counter maintained by a managed session for optimistic locking. | 
+WebExtension |  | com.codename1.annotations.buildhints.WebExtension | The browser extension of a JavaScript build, checked by the compiler. | 
 XmlAttribute |  | com.codename1.annotations.XmlAttribute | Promotes a @Mapped field to an XML attribute on the parent element rather than a nested child element. | 
 XmlElement |  | com.codename1.annotations.XmlElement | Renames a @Mapped field in the XML projection. | 
 XmlRoot |  | com.codename1.annotations.XmlRoot | Names the root XML element produced for a @Mapped class. | 

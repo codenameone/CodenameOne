@@ -267,6 +267,106 @@ class CodeModelTest {
         assertEquals(1, added, "only the renamed class line is new: " + diff);
     }
 
+    /// A bundle, a form's file and what a stylesheet imports are why a screen changed as well.
+    @Test
+    void theDiffOfAFileThatIsNoCode() throws IOException {
+        File repo = new File(tmp, "bundle");
+        write(repo, "src/p/A.java", "package p;\nclass A {\n}\n");
+        write(repo, "l10n/Bundle.properties", "pay=Pay\ntotal=Total\n");
+        write(repo, "l10n/Same.properties", "a=b\n");
+        write(repo, "l10n/Gone.properties", "g=h\n");
+        write(repo, "l10n/One [1].properties", "n=1\n");
+        git(repo, "init", "-q", "-b", "main");
+        git(repo, "add", "-A");
+        git(repo, "commit", "-q", "-m", "base");
+        write(repo, "l10n/Bundle.properties", "pay=Pay now\ntotal=Total\n");
+        write(repo, "l10n/One [1].properties", "n=2\n");
+        assertTrue(new File(repo, "l10n/Gone.properties").delete());
+        write(repo, "l10n/New.properties", "x=y\n");
+        write(repo, "l10n/Staged.properties", "x=y\n");
+        write(repo, "l10n/picture.bin", "a\0b");
+        git(repo, "add", "l10n/Staged.properties");
+        write(tmp, "outside.properties", "secret=1\n");
+
+        CodeModel model = new ProjectScanner(repo).scan();
+        assertTrue(FileDiff.of(model, "l10n/Bundle.properties").contains("[\" \",1,1,\"pay=Pay now\"]"),
+                "without a base");
+        new GitChanges(model).apply("main");
+        String diff = FileDiff.of(model, "l10n/Bundle.properties");
+        assertTrue(diff.contains("\"ch\":\"M\"") && diff.contains("[\"-\",1,0,\"pay=Pay\"]")
+                && diff.contains("[\"+\",0,1,\"pay=Pay now\"]") && diff.contains("[\" \",2,2,\"total=Total\"]"), diff);
+        for (String added : new String[]{"New", "Staged"}) {
+            diff = FileDiff.of(model, "l10n/" + added + ".properties");
+            assertTrue(diff.contains("\"ch\":\"A\"") && diff.contains("[\"+\",0,1,\"x=y\"]"), diff);
+        }
+        diff = FileDiff.of(model, "l10n/Same.properties");
+        assertTrue(diff.contains("\"ch\":\"\"") && diff.contains("[\" \",1,1,\"a=b\"]"), diff);
+        for (String no : new String[]{"../outside.properties", "l10n/../../outside.properties",
+            new File(tmp, "outside.properties").getPath(), "", "l10n", "l10n/None.properties", "l10n/picture.bin",
+            ":(top)l10n/Gone.properties", "l10n/G*.properties"}) {
+            assertTrue(FileDiff.of(model, no).contains("\"error\""), no);
+        }
+        // What names it as it was called is told.
+        assertTrue(FileDiff.of(model, "l10n/Gone.properties").contains("\"ch\":\"D\""));
+        diff = FileDiff.of(model, "l10n/One [1].properties");
+        assertTrue(diff.contains("\"ch\":\"M\"") && diff.contains("[\"+\",0,1,\"n=2\"]"), diff);
+    }
+
+    /// The screens are compared with a commit whether or not the code was indexed against one.
+    @Test
+    void theDiffSinceACommit() throws IOException {
+        File repo = new File(tmp, "since");
+        write(repo, "app/src/My Row.java", "class Row {\n}\n");
+        write(repo, "app/src/A.java", "class A {\n    int a = 1;\n}\n");
+        write(repo, "app/l10n/Bundle.properties", "pay=Pay\n");
+        git(repo, "init", "-q", "-b", "main");
+        git(repo, "add", "-A");
+        git(repo, "commit", "-q", "-m", "base");
+        String first = Git.run(repo, "rev-parse", "HEAD").trim();
+        write(repo, "app/src/A.java", "class A {\n    int a = 2;\n}\n");
+        git(repo, "commit", "-q", "-a", "-m", "two");
+        assertTrue(new File(repo, "app/src/My Row.java").delete());
+        write(repo, "app/l10n/Bundle.properties", "pay=Pay now\n");
+        write(repo, "app/src/New.java", "class New {\n}\n");
+
+        CodeModelSession s = CodeModelSession.open(new File(repo, "app").getPath(), null);
+        String was = "[\"-\",2,0,\"    int a = 1;\"]";
+        assertFalse(s.ask("filediff src/A.java").contains(was), "without a base");
+        assertTrue(s.ask("filediffsince " + first + " src/A.java").contains(was));
+        assertFalse(s.ask("filediffsince " + Git.run(repo, "rev-parse", "HEAD").trim() + " src/A.java").contains(was));
+        assertTrue(s.ask("filediffsince " + first + " l10n/Bundle.properties").contains("[\"-\",1,0,\"pay=Pay\"]"));
+        assertTrue(s.ask("filediffsince " + first + " src/New.java").contains("[\"+\",0,1,\"class New {\"]"));
+        // Moved to another package with an edit, it is that class and not a new one.
+        write(repo, "app/src/p/Moved.java", "package p;\nclass Moved {\n    int one = 1;\n    int two = 2;\n"
+                + "    int three = 3;\n    int four = 4;\n    int five = 5;\n}\n");
+        git(repo, "add", "app/src/p");
+        git(repo, "commit", "-q", "-m", "three");
+        String third = Git.run(repo, "rev-parse", "HEAD").trim();
+        assertTrue(new File(repo, "app/src/q").mkdirs());
+        git(repo, "mv", "app/src/p/Moved.java", "app/src/q/Moved.java");
+        write(repo, "app/src/q/Moved.java", "package q;\nclass Moved {\n    int one = 1;\n    int two = 2;\n"
+                + "    int three = 3;\n    int four = 4;\n    int five = 5;\n}\n");
+        String renamed = s.ask("filediffsince " + third + " src/q/Moved.java");
+        assertTrue(renamed.contains("\"ch\":\"M\"") && renamed.contains("[\"-\",1,0,\"package p;\"]")
+                && renamed.contains("[\" \",2,2,\"class Moved {\"]"), renamed);
+        if (String.valueOf(System.getProperty("sun.jnu.encoding")).startsWith("UTF")) {
+            write(repo, "app/l10n/\u00dcber.properties", "a=1\nb=2\nc=3\nd=4\n");
+            git(repo, "add", "-A");
+            git(repo, "commit", "-q", "-m", "four");
+            String fourth = Git.run(repo, "rev-parse", "HEAD").trim();
+            git(repo, "mv", "app/l10n/\u00dcber.properties", "app/l10n/\u00dcbers.properties");
+            write(repo, "app/l10n/\u00dcbers.properties", "a=1\nb=2\nc=3\nd=5\n");
+            String umlaut = s.ask("filediffsince " + fourth + " l10n/\u00dcbers.properties");
+            assertTrue(umlaut.contains("[\"-\",4,0,\"d=4\"]"), umlaut);
+        }
+        String deleted = s.ask("filediffsince " + first + " src/My Row.java");
+        assertTrue(deleted.contains("\"ch\":\"D\"") && deleted.contains("[\"-\",1,0,\"class Row {\"]"), deleted);
+        for (String no : new String[]{"src/My Row.java", "HEAD src/A.java", "--output=x src/A.java", first,
+                first + " src/None.java", first + " ../app", "0000000000 src/A.java"}) {
+            assertTrue(s.ask("filediffsince " + no).contains("\"error\""), no);
+        }
+    }
+
     @Test
     void highlightsRankAReworkedMethodAboveNewBoilerplate() throws IOException {
         File repo = new File(tmp, "hl");

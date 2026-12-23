@@ -251,7 +251,7 @@ static int steamLoadLocked(void) {
 
 static int steamReady(void) {
     int r;
-    pthread_mutex_lock(&steamLock);
+    pthread_mutex_lock(&steamLock); // cn1-blocking: steamLock guards the dlopen()ed Steam API state; holders make short Steam API calls and never run Java
     r = steamLoadLocked();
     pthread_mutex_unlock(&steamLock);
     return r;
@@ -284,7 +284,7 @@ JAVA_BOOLEAN com_codename1_impl_linux_LinuxNative_steamRestartIfNecessary___int_
     if (appId <= 0) {
         return JAVA_FALSE;
     }
-    pthread_mutex_lock(&steamLock);
+    pthread_mutex_lock(&steamLock); // cn1-blocking: steamLock guards the dlopen()ed Steam API state; holders make short Steam API calls and never run Java
     if (lib == NULL) {
         lib = steamOpen();
     }
@@ -298,7 +298,7 @@ JAVA_BOOLEAN com_codename1_impl_linux_LinuxNative_steamRestartIfNecessary___int_
 }
 
 JAVA_VOID com_codename1_impl_linux_LinuxNative_steamShutdown__(CODENAME_ONE_THREAD_STATE) {
-    pthread_mutex_lock(&steamLock);
+    pthread_mutex_lock(&steamLock); // cn1-blocking: steamLock guards the dlopen()ed Steam API state; holders make short Steam API calls and never run Java
     if (state == 1 && pShutdown != NULL) {
         pShutdown();
     }
@@ -310,7 +310,7 @@ JAVA_VOID com_codename1_impl_linux_LinuxNative_steamShutdown__(CODENAME_ONE_THRE
 JAVA_INT com_codename1_impl_linux_LinuxNative_steamPump___R_int(CODENAME_ONE_THREAD_STATE) {
     SteamCallbackMsg msg;
     int ev = 0;
-    pthread_mutex_lock(&steamLock);
+    pthread_mutex_lock(&steamLock); // cn1-blocking: steamLock guards the dlopen()ed Steam API state; holders make short Steam API calls and never run Java
     if (state != 1 || pRunFrame == NULL || pNextCallback == NULL || pFreeLastCallback == NULL) {
         pthread_mutex_unlock(&steamLock);
         return 0;

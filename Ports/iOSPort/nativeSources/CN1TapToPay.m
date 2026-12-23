@@ -315,7 +315,9 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSTapToPay_isTapToPayDeviceSupported___R_bo
     if ([NSThread isMainThread]) {
         check();
     } else {
+        CN1_YIELD_THREAD;
         dispatch_sync(dispatch_get_main_queue(), check);
+        CN1_RESUME_THREAD;
     }
     return supported ? JAVA_TRUE : JAVA_FALSE;
 }

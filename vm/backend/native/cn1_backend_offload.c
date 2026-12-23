@@ -229,7 +229,7 @@ static void* cn1OffloadWorker(void* unused) {
         struct cn1OffloadJob* job;
         struct cn1OffloadSignal* sig;
         int fd;
-        pthread_mutex_lock(&cn1OffloadLock);
+        pthread_mutex_lock(&cn1OffloadLock); // cn1-blocking: cn1OffloadLock guards the offload job queue and counters; holders never wait (the worker's cond wait releases it)
         /* Released under the lock, as it was taken: a thread counts as busy
            until it is back here, so the enqueue's "no idle thread" test never
            treats a thread as idle before it can take the job. A call queued
@@ -239,7 +239,7 @@ static void* cn1OffloadWorker(void* unused) {
             wasBusy = 0;
         }
         while(cn1OffloadHead == 0) {
-            pthread_cond_wait(&cn1OffloadReady, &cn1OffloadLock);
+            pthread_cond_wait(&cn1OffloadReady, &cn1OffloadLock); // cn1-blocking: offload worker pthread, never runs Java
         }
         job = cn1OffloadHead;
         cn1OffloadHead = job->next;
@@ -471,7 +471,7 @@ void cn1BackendOffload(cn1OffloadFn fn, void* arg) {
        this stack, so a server stop must not free it (VirtualThread freeImpl). */
     cn1BackendVtOffloading(1);
 
-    pthread_mutex_lock(&cn1OffloadLock);
+    pthread_mutex_lock(&cn1OffloadLock); // cn1-blocking: cn1OffloadLock guards the offload job queue and counters; holders never wait (the worker's cond wait releases it)
     __atomic_add_fetch(&cn1OffloadJobs, 1, __ATOMIC_RELAXED);
     if(__atomic_load_n(&cn1OffloadBusy, __ATOMIC_RELAXED)
             + __atomic_load_n(&cn1OffloadQueued, __ATOMIC_RELAXED) >= cn1OffloadThreads) {
@@ -1071,6 +1071,16 @@ static long long cn1OffloadStat(int which) {
 JAVA_LONG com_codename1_impl_backend_RuntimeGauges_nIoStat___int_R_long(CODENAME_ONE_THREAD_STATE,
         JAVA_INT which) {
     return (JAVA_LONG)cn1OffloadStat(which);
+}
+
+/*
+ * RuntimeGauges.nGcStat: 0 = collections since start, 1 = bytes allocated since
+ * start, as charged to those collections (cn1_globals.m).
+ */
+extern long long cn1GcStat(int which);
+JAVA_LONG com_codename1_impl_backend_RuntimeGauges_nGcStat___int_R_long(CODENAME_ONE_THREAD_STATE,
+        JAVA_INT which) {
+    return (JAVA_LONG)cn1GcStat(which);
 }
 
 #ifdef CN1_VIRTUAL_THREADS

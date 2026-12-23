@@ -1,0 +1,43 @@
+// Generated from docs/developer-guide source blocks. Edit the guide snippets here, not inline.
+
+// tag::store-listing-assets-track-output[]
+$ mvn cn1:aso-track -Dterms="habit tracker,streaks" -Dstore=apple -Dcountry=us
+[INFO] Tracking "habit tracker" (apple/us): #28, difficulty 39/100
+[INFO] Tracking "streaks" (apple/us): #4, difficulty 47/100
+// end::store-listing-assets-track-output[]
+
+// tag::store-listing-assets-report-output[]
+$ mvn cn1:aso-report -Ddays=30
+[INFO] ASO for com.example.habits, last 30 days, 2 keyword(s) tracked
+[INFO] Moved up:
+[INFO]   habit tracker (apple/us): #2 (up 26)
+[INFO]   streaks (apple/us): #2 (up 2)
+[INFO] Demand rising (estimated popularity, 0-100):
+[INFO]   habit tracker (apple/us): 55 (+15)
+[INFO] Reviews: 0 new, 0 unanswered
+[INFO] Insights written to target/cn1-aso/insights.json (java tools/AsoAdvisor.java --insights target/cn1-aso/insights.json)
+// end::store-listing-assets-report-output[]
+
+// tag::store-listing-assets-advisor-output[]
+$ cat common/cn1-metadata/apple/en-US/keywords.txt
+goal,daily,planner
+$ java .agent-skills/codename-one/tools/AsoAdvisor.java --write
+ASO advice for com.example.habits from target/cn1-aso/insights.json
+
+== apple/en-US (primary), terms tracked in us
+  "habit tracker": not indexed (tracker)
+  keyword field now:      goal,daily,planner
+  keyword field proposed: goal,daily,planner,tracker  (26/100 bytes)
+  wrote common/cn1-metadata/apple/en-US/keywords.txt; check it with java tools/ListingCopy.java, then mvn cn1:metadata-push
+$ cat common/cn1-metadata/apple/en-US/keywords.txt
+goal,daily,planner,tracker
+// end::store-listing-assets-advisor-output[]
+
+// tag::store-listing-assets-funnel-output[]
+[INFO] Store funnel (apple):
+[INFO]   Impressions 136,065 -> Product page views 9,660 (7.1%) -> Downloads 1,932 (20%, below target) -> First opens 1,700 (88%, provisional) -> Day 1 retained 680 (40%)
+[INFO]   Biggest leak: Product page views -> Downloads 20% (target 35%): Lead with the screenshot that shows the outcome.
+$ java .agent-skills/codename-one/tools/AsoAdvisor.java
+Funnel (apple): biggest leak is page_view -> download (20% vs target 35%)
+  people open the page and leave: change the first screenshots and their captions (store/storyboard.json, tools/StoreScreenshots.java; references/store-launch.md), the subtitle and the first lines of description.txt, one at a time
+// end::store-listing-assets-funnel-output[]

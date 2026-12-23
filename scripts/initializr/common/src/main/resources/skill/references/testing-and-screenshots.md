@@ -152,6 +152,7 @@ instead, which is the actual correctness signal:
 | Goal | Use | Reference |
 | --- | --- | --- |
 | "Did this screen change vs. last run?" (regression) | `TestUtils.screenshotTest(name)` | this doc |
+| "What did this change do to every screen?" (no baselines: the base commit is the reference) | `cn1:ui-diff` | `references/ui-diff.md` |
 | "How close is this screen to the designer's mockup?" (correctness) | `tools/CompareToMockup.java` (+ `tools/DesignImport.java`) | `references/mockup-comparison.md` |
 
 The comparison tool prints a similarity percentage and supports region masking so device chrome in

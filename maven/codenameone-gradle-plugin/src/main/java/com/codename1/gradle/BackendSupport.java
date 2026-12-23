@@ -144,8 +144,8 @@ final class BackendSupport {
         });
         // Kotlin controllers and entities are processed like Java ones: in a pure
         // Kotlin backend compileJava has no sources and would generate no router or
-        // entry point at all. (backendPackage compiles Java sources itself, so a
-        // Kotlin backend runs on the JVM with runBackend; see BackendPackager.)
+        // entry point at all. (backendPackage takes compileKotlin's classes; see
+        // BackendPackager.stageKotlinClasses.)
         //
         // A mixed backend whose annotated classes are in BOTH languages is not
         // served half-wired: each pass writes the entry point, its wiring record

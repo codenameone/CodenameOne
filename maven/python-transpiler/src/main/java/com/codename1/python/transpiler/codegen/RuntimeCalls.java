@@ -42,10 +42,28 @@ public final class RuntimeCalls {
     private RuntimeCalls() {
     }
 
+    // Outside the try above: the casts erasure puts in this loop would sit
+    // under its catch-all, and ParparVM's casts never fail (cast semantics gate).
+    private static void parse(String text, Map<String, List<Integer>> m) {
+        for (String l : text.split("\n")) {
+            String t = l.trim();
+            if (t.isEmpty() || t.startsWith("#")) {
+                continue;
+            }
+            String[] p = t.split("\\s+");
+            List<Integer> a = m.get(p[0]);
+            if (a == null) {
+                a = new ArrayList<Integer>();
+                m.put(p[0], a);
+            }
+            a.add(Integer.valueOf(p[1]));
+        }
+    }
+
     private static synchronized Map<String, List<Integer>> calls() {
         if (calls == null) {
             Map<String, List<Integer>> m = new HashMap<String, List<Integer>>();
-            try (InputStream in = RuntimeCalls.class.getResourceAsStream(
+            try (InputStream in = com.codename1.python.transpiler.api.TranspilerResources.open(
                     "/com/codename1/python/transpiler/runtime-calls.txt")) {
                 if (in == null) {
                     throw new IllegalStateException("runtime-calls.txt is missing");
@@ -55,19 +73,7 @@ public final class RuntimeCalls {
                 for (int n = in.read(b); n > 0; n = in.read(b)) {
                     o.write(b, 0, n);
                 }
-                for (String l : new String(o.toByteArray(), StandardCharsets.UTF_8).split("\n")) {
-                    String t = l.trim();
-                    if (t.isEmpty() || t.startsWith("#")) {
-                        continue;
-                    }
-                    String[] p = t.split("\\s+");
-                    List<Integer> a = m.get(p[0]);
-                    if (a == null) {
-                        a = new ArrayList<Integer>();
-                        m.put(p[0], a);
-                    }
-                    a.add(Integer.valueOf(p[1]));
-                }
+                parse(new String(o.toByteArray(), StandardCharsets.UTF_8), m);
             } catch (IOException e) {
                 throw new IllegalStateException(e);
             }

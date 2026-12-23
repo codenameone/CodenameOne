@@ -549,6 +549,12 @@ public class Automations {
         if (qty <= 0) {
             qty = Math.max(1, point * 2 - available);
         }
+        // A purchase line holds an int; clamp so the total and the line agree.
+        // This only stops the silent (int) truncation. On-hand is an int too,
+        // and receiving a line that pushes it past Integer.MAX_VALUE is not
+        // guarded anywhere in this sample: no store stocks two billion units
+        // of one variant, so the demo leaves that bound to a real deployment.
+        qty = Math.min(qty, Integer.MAX_VALUE);
         // Written here rather than through Stock, which admits only staff: the
         // automation acts for the store, not for a signed-in member of it.
         PurchaseOrder po = new PurchaseOrder();

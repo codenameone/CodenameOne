@@ -33,6 +33,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -117,23 +118,43 @@ public final class IdeBuild {
     /// project is a result with diagnostics, not an exception.
     public static Result build(IdeProject project) {
         Result r = new Result();
+        // What the build was doing, for a failure that says nothing itself.
+        String stage = "reading the project";
         try {
             long start = System.currentTimeMillis();
-            JavaCompiler compiler = new JavaCompiler(library());
-            List<String> sources = new ArrayList<String>();
-            for (String path : project.getPaths()) {
-                if (path.endsWith(".java")) {
-                    compiler.addSource(path, project.getText(path));
-                    sources.add(path);
+            // Path to Java source. A Python project's is what the
+            // transpiler wrote from its .py files, here on the device.
+            boolean python = IdePython.isPython(project);
+            Map<String, String> sources = new LinkedHashMap<String, String>();
+            if (python) {
+                stage = "translating Python";
+                Map<String, String> generated = IdePython.transpile(project, r);
+                if (generated == null) {
+                    r.compileMillis = System.currentTimeMillis() - start;
+                    return r;
+                }
+                sources.putAll(generated);
+            } else {
+                for (String path : project.getPaths()) {
+                    if (path.endsWith(".java")) {
+                        sources.put(path, project.getText(path));
+                    }
                 }
             }
             if (sources.isEmpty()) {
-                r.failure = "The project has no .java files";
+                r.failure = "The project has no .java or .py files";
                 return r;
+            }
+            stage = "compiling";
+            JavaCompiler compiler = new JavaCompiler(library());
+            for (Map.Entry<String, String> e : sources.entrySet()) {
+                compiler.addSource(e.getKey(), e.getValue());
             }
             JavaCompiler.Result compiled = compiler.compile();
             r.compileMillis = System.currentTimeMillis() - start;
-            r.diagnostics.addAll(compiled.getDiagnostics());
+            for (Diagnostic d : compiled.getDiagnostics()) {
+                r.diagnostics.add(python ? IdePython.toPython(d, sources) : d);
+            }
             if (!compiled.isSuccess()) {
                 return r;
             }
@@ -152,12 +173,23 @@ public final class IdeBuild {
             // The runtime refuses a bundle whose classes are not all covered by
             // source, and keys each one on the SourceFile attribute: the file's
             // own name, in its package.
-            for (String path : sources) {
-                String text = project.getText(path);
+            for (Map.Entry<String, String> e : sources.entrySet()) {
+                String text = e.getValue();
+                String path = e.getKey();
                 String file = path.substring(path.lastIndexOf('/') + 1);
                 w.addSource(InterpBundleWriter.sourceKey(
                         InterpBundleWriter.packageOf(text, file), file), text);
             }
+            // The Python the generated Java came from travels with it: the
+            // program a reader sees is the one that runs.
+            if (python) {
+                for (String path : project.getPaths()) {
+                    if (path.endsWith(".py")) {
+                        w.addSource("python/" + path, project.getText(path));
+                    }
+                }
+            }
+            stage = "packaging";
             w.setMainClass(r.mainClass);
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
             w.write(bos);
@@ -165,7 +197,14 @@ public final class IdeBuild {
             r.packageMillis = System.currentTimeMillis() - start;
         } catch (Throwable t) {
             r.bundle = null;
-            r.failure = "Build failed: " + t;
+            // The trace goes to the log: a tool chain failure with no message
+            // is otherwise unexplainable. The console line names each cause.
+            com.codename1.io.Log.e(t);
+            StringBuilder why = new StringBuilder("Build failed while ").append(stage).append(": ").append(t);
+            for (Throwable c = t.getCause(); c != null && c != c.getCause(); c = c.getCause()) {
+                why.append(" <- ").append(c);
+            }
+            r.failure = why.toString();
         }
         return r;
     }

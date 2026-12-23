@@ -176,12 +176,61 @@ public final class OidcClient {
         if (issuer == null) {
             throw new IllegalArgumentException("issuer must not be null");
         }
-        final AsyncResource<OidcClient> out = new AsyncResource<OidcClient>();
         String base = issuer;
         while (base.endsWith("/")) {
             base = base.substring(0, base.length() - 1);
         }
-        final String url = base + "/.well-known/openid-configuration";
+        return fetchDiscovery(base + "/.well-known/openid-configuration", issuer);
+    }
+
+    /// Fetches the discovery document at `discoveryUrl` and resolves with an [OidcClient]
+    /// whose issuer is the one the document names, not the host it was fetched from.
+    ///
+    /// Use this when the application reaches the provider at a different address than the
+    /// one it signs as -- a server at `https://example.com` whose document says
+    /// `"issuer": "https://api.example.com"`, or a multi-tenant provider reached through
+    /// several hosts. [#discover(String)] refuses such a document, because there the issuer
+    /// is what the application asked for. Here the document is trusted to name it, so only
+    /// fetch it over HTTPS from an address you trust: every ID token is then held to the
+    /// `iss` the document gave ([OidcConfiguration#getIssuer()]), and a token from any other
+    /// issuer is refused with [OidcException#ISSUER_MISMATCH].
+    ///
+    /// #### Parameters
+    ///
+    /// - `discoveryUrl`: the full URL of the document, usually
+    ///   `https://host/.well-known/openid-configuration`. It is fetched as given.
+    ///
+    /// #### Returns
+    ///
+    /// the client, which still needs `clientId`, `redirectUri` and `scopes`; or an
+    /// [OidcException#DISCOVERY_FAILED] when the document names no issuer or one that is not
+    /// an https URL
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalArgumentException`: if `discoveryUrl` is empty or not an https URL
+    public static AsyncResource<OidcClient> discoverFromUrl(String discoveryUrl) {
+        if (discoveryUrl == null || discoveryUrl.length() == 0) {
+            throw new IllegalArgumentException("discoveryUrl must not be empty");
+        }
+        // The document chooses the issuer, the keys and the token endpoint, so it is only
+        // as trustworthy as the channel it came over. OIDC Discovery 4.3 would pin the issuer
+        // to this URL's prefix; this method exists precisely for the host that differs, so
+        // HTTPS (here and on the issuer it names) is the check that stays.
+        if (!isHttps(discoveryUrl)) {
+            throw new IllegalArgumentException("discoveryUrl must be an https URL");
+        }
+        return fetchDiscovery(discoveryUrl, null);
+    }
+
+    private static boolean isHttps(String url) {
+        return url.regionMatches(true, 0, "https://", 0, 8);
+    }
+
+    /// Fetches a discovery document. `issuer` is the issuer the document must name, or null
+    /// to accept the one it names.
+    private static AsyncResource<OidcClient> fetchDiscovery(final String url, final String issuer) {
+        final AsyncResource<OidcClient> out = new AsyncResource<OidcClient>();
         ConnectionRequest req = new ConnectionRequest() {
             @Override
             protected void readResponse(InputStream input) throws IOException {
@@ -197,7 +246,18 @@ public final class OidcClient {
                     }
                     // Discovery establishes the identity trusted by subsequent token
                     // verification. Do not let metadata select a different issuer.
-                    if (!issuer.equals(parsed.get("issuer"))) {
+                    Object named = parsed.get("issuer");
+                    if (issuer == null && (!(named instanceof String) || ((String) named).length() == 0)) {
+                        out.error(new OidcException(OidcException.DISCOVERY_FAILED,
+                                "Discovery document names no issuer"));
+                        return;
+                    }
+                    if (issuer == null && !(named instanceof String && isHttps((String) named))) {
+                        out.error(new OidcException(OidcException.DISCOVERY_FAILED,
+                                "Discovery document issuer must be an https URL"));
+                        return;
+                    }
+                    if (issuer != null && !issuer.equals(named)) {
                         out.error(new OidcException(OidcException.DISCOVERY_FAILED,
                                 "Discovery document issuer does not match the requested issuer"));
                         return;
@@ -225,6 +285,11 @@ public final class OidcClient {
                 // approved.
             }
         };
+        // The https check on discoverFromUrl's URL means nothing if a redirect may take
+        // the fetch to plain http, and there the document picks the issuer and keys.
+        if (issuer == null) {
+            req.setFollowRedirects(false);
+        }
         req.setUrl(url);
         req.setPost(false);
         req.setReadResponseForErrors(true);
@@ -1335,9 +1400,30 @@ public final class OidcClient {
                             "Token endpoint response has no access_token"));
                     return;
                 }
+                // A refresh answered with a DIFFERENT refresh token means the server
+                // rotated, and the one we sent is spent: a failure from here on cannot be
+                // retried with it, so it is marked for the authorizer to end the session
+                // with the real error rather than a later invalid_grant. A server that
+                // does not rotate (same token, or none) leaves a failure here retryable,
+                // whatever its cause -- a JWKS outage, a bad expires_in, an algorithm the
+                // platform lacks.
+                Object issuedRefresh = parsed.get("refresh_token");
+                final boolean rotated = refreshTokenFallback != null
+                        && issuedRefresh instanceof String
+                        && ((String) issuedRefresh).length() > 0
+                        && !issuedRefresh.equals(refreshTokenFallback);
+                final AsyncResource<OidcTokens> checked = !rotated ? out : new AsyncResource<OidcTokens>() {
+                    @Override
+                    public void error(Throwable t) {
+                        if (t instanceof OidcException) {
+                            ((OidcException) t).markTokensIssued();
+                        }
+                        out.error(t);
+                    }
+                };
                 Object tokenType = parsed.get("token_type");
                 if (!(tokenType instanceof String) || !"Bearer".equalsIgnoreCase((String) tokenType)) {
-                    out.error(new OidcException(OidcException.INVALID_RESPONSE,
+                    checked.error(new OidcException(OidcException.INVALID_RESPONSE,
                             "Token endpoint response must use the Bearer token_type"));
                     return;
                 }
@@ -1345,7 +1431,7 @@ public final class OidcClient {
                 try {
                     received = OidcTokens.fromTokenResponse(parsed, refreshTokenFallback);
                 } catch (IllegalArgumentException invalid) {
-                    out.error(new OidcException(OidcException.INVALID_RESPONSE, invalid.getMessage(), invalid));
+                    checked.error(new OidcException(OidcException.INVALID_RESPONSE, invalid.getMessage(), invalid));
                     return;
                 }
                 final OidcTokens tokens = received.getIdToken() == null && previous != null
@@ -1363,13 +1449,13 @@ public final class OidcClient {
                         if (refreshTokenFallback != null && tokens.getIdToken() != null
                                 && (previous == null || previous.getSubject() == null
                                 || !previous.getSubject().equals(tokens.getSubject()))) {
-                            out.error(new OidcException(OidcException.INVALID_ID_TOKEN,
+                            checked.error(new OidcException(OidcException.INVALID_ID_TOKEN,
                                     "The refreshed ID token must match the previous subject"));
                             return;
                         }
                         accept(tokens, waiting, out);
                     }
-                }, out);
+                }, checked);
             }
 
             @Override
