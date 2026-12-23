@@ -112,6 +112,14 @@ jobs:
       - name: Use Google's copy of Maven Central first
         uses: ./.github/actions/maven-central-mirror
 
+      # Compiles the theme-settings natives (IOSNative.m's bridges, the Mac
+      # port's AppKit half) out of their sources against a stub preamble.
+      # Seconds, so it runs before the build. Nothing ran it before, and it had been
+      # failing on master since the natives gained CN1_YIELD_THREAD.
+      - name: Native theme settings bridges compile
+        run: python3 scripts/test_native_theme_settings.py
+        timeout-minutes: 5
+
       - name: Cache CocoaPods and user gems
         uses: actions/cache@v5
         with:

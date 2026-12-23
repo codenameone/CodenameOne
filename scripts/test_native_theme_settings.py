@@ -40,6 +40,9 @@ class NativeThemeSettingsTest(unittest.TestCase):
 static BOOL CN1MacHostIsDarkMode(void) { return YES; }
 #define POOL_BEGIN()
 #define POOL_END()
+// The extracted natives park the thread around a wait; cn1_globals.h marks it inactive for the GC.
+#define CN1_YIELD_THREAD
+#define CN1_RESUME_THREAD
 static float scaleValue = 2;
 static int notifications;
 static void com_codename1_impl_ios_IOSImplementation_nativeThemeSettingsChanged__(void) { notifications++; }
@@ -166,6 +169,9 @@ int main(void) {
 #define JAVA_OBJECT id
 #define POOL_BEGIN()
 #define POOL_END()
+// The extracted natives park the thread around a wait; cn1_globals.h marks it inactive for the GC.
+#define CN1_YIELD_THREAD
+#define CN1_RESUME_THREAD
 static float scaleValue = 2;
 static void com_codename1_impl_ios_IOSImplementation_nativeThemeSettingsChanged__(void) {}
 static id fromNSString(NSString* value) { return value; }
