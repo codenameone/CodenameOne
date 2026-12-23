@@ -229,6 +229,11 @@ java tools/UiShots.java com.example.myapp.MyApp --cp "$CP" [--out target/ui-shot
      [--sizes phone=390x844@6,desktop=1280x800@3.78] [--modes light,dark] [--forms a.B,a.C]
 ```
 
+`cn1:ui-diff` uses it to compare every screen with an earlier commit (`references/ui-diff.md`), with
+`--flows DIR` (screens reached by step files), `--stable` (no clocks, animations or old storage) and
+`--no-lint`, which leaves out the contact sheets and the index too. A size ending in `:ios` or
+`:android` gets that platform's native theme. `--jobs N` captures N variants at once (one, unless `--stable` gives each its own storage), and `--cp @FILE` reads the class path from a file.
+
 It opens a window per run; on a Linux server use `xvfb-run`. A screen whose constructor needs
 arguments is listed as not shown; capture it from the app with `DumpForm`. Exit `0` every
 screen captured and lint clean, `1` findings or skipped screens, `2` the app did not boot.
@@ -264,6 +269,8 @@ java tools/Sim.java snapshot             # the UI tree as JSON
 java tools/Sim.java tap "Hello World"    # by label or node id
 java tools/Sim.java screenshot shot.png
 java tools/Sim.java record-start flow.mp4 && java tools/Sim.java record-stop
+java tools/Sim.java mark cart            # before an edit; `mark cart after` prints how to compare
+java tools/Sim.java flow start order     # note taps and typing as a flow for cn1:ui-diff
 ```
 
 The comment at the top of the file lists every command, including `device-screenshot` and `device-record` for an iOS simulator or an Android emulator.

@@ -16,6 +16,8 @@
  * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
  * IN THE SOFTWARE.
  */
+import com.codename1.components.ImageViewer;
+import com.codename1.components.Switch;
 import com.codename1.impl.javase.JavaSEPort;
 import com.codename1.system.Lifecycle;
 import com.codename1.ui.Button;
@@ -23,7 +25,10 @@ import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Display;
 import com.codename1.ui.Form;
+import com.codename1.ui.Graphics;
 import com.codename1.ui.Label;
+import com.codename1.ui.Painter;
+import com.codename1.ui.Slider;
 import com.codename1.ui.TextArea;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.plaf.UIManager;
@@ -38,8 +43,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.TreeSet;
+import java.util.prefs.AbstractPreferences;
+import java.util.prefs.Preferences;
+import java.util.prefs.PreferencesFactory;
 
 /// Boots a Codename One app as a DESKTOP app (no phone skin, desktop px/mm) and
 /// prints a flat, machine-readable model of the current Form to stdout. This is
@@ -70,32 +79,76 @@ import java.util.TreeSet;
 ///                  shots that must match across machines -- `tools/UiShots.java`
 ///                  passes 6.0 for a phone and 3.78 (96 dpi) for a desktop
 ///     --dark       boot in dark mode
+///     --platform   ios or android: run as on a device of that platform, with the native
+///                  theme the simulator installs for this project; a desktop app without it
 ///     --png FILE   also save a screenshot of the form
 ///     --forms A,B  after the app starts, show each of these Form classes (public
 ///                  no-arg constructor) in turn; with --shots-dir each one is
 ///                  written as <dir>/<SimpleName>.tsv and .png (the start form as
 ///                  _start); a form whose constructor throws is reported and skipped
 ///     --shots-dir DIR
+///     --names A,B  all the form classes of this set of shots, when --forms is only some of
+///                  them: two of the same simple name are written under their full names
+///     --flow FILE  after the app starts, play the steps of this file and write a
+///                  .tsv and .png into --shots-dir at each `shot` (see below)
+///     --stable     for shots that are compared with another run's: animation time
+///                  is frozen and stepped, and storage starts empty and is deleted,
+///                  what is in SecureStorage and the simulator's own settings too
 ///     --uiids-out FILE  write every UIID the loaded theme defines, one per line
 ///                  (the input of `tools/UiLint.java --theme-uiids`)
 ///
 /// Output format (TAB-delimited, one `C` line per component, depth gives the tree):
 ///     # cn1-form-model v1
 ///     DISPLAY <w> <h>
+///     TIME <when it was captured, in milliseconds>
 ///     C <depth> <class> <uiid> <x> <y> <w> <h> <sx> <sy> <svis> <opaque> <bg> <bgAlpha> <border> <imgBorder> <layout> <name> <text>
+///     S <fullClass> <fg> <font> <padding> <margin> <align> <opacity> <decoration> <state> <icon> <drawnBorder> <drawnBg> <value> <hint>
 ///   where sx/sy/svis/opaque/imgBorder are 0/1, bg is hex, bgAlpha is 0..255,
 ///   x/y are ABSOLUTE coordinates, and <text> (last field) is sanitised of tabs.
+///   An S line follows the C line it describes: padding and margin are
+///   top,right,bottom,left in pixels, state is `disabled`, `selected` or `-`, icon is
+///   <w>x<h>:<checksum>, the next two are checksums of what the border and the background
+///   draw (`-` for nothing but a plain colour), and value is a slider's progress, `on` or
+///   `off` for a switch, and `invisible` for anything that is. The hint is that of a field
+///   without text, sanitised as the text is. Readers that want only the
+///   geometry skip it. The simulator writes the same lines (`FormModelWriter` in the JavaSE port, `sim_screen_capture`);
+///   the two are held equal by a test. This tool keeps its own copy because it also
+///   has to run against the older releases a base revision can be built with.
+///
+/// A flow file has one step a line; `#` starts a comment:
+///     form com.example.CartForm      show this form class
+///     tap Add to cart                tap the control with this name, text or label
+///     type Email = me@example.com    replace the text of a field
+///     back                           the form's back command
+///     wait 500                       real milliseconds, for work off the EDT
+///     settle                         run animations to rest (tap and type already do)
+///     ignore Last updated            leave this control out of later comparisons
+///     shot Cart                      capture the screen as <flow file>.Cart
+///   A step that finds nothing stops the flow; the shots it did not reach get an
+///   <name>.error.txt that says which step failed and what was on screen.
 ///
 /// Exit codes: 0 dumped, 2 usage / boot error.
 public class DumpForm {
-    public static void main(String[] args) throws Exception {
+    public static void main(String[] args) {
+        try {
+            run(args);
+        } catch (Throwable t) {
+            // The EDT keeps the JVM alive, so a failure that only left main would hang the caller.
+            t.printStackTrace();
+            System.exit(1);
+        }
+    }
+
+    private static void run(String[] args) throws Exception {
         String mainClass = null;
         String outPath = "cn1-form-model.tsv";
-        String png = null, shotsDir = null, uiidsOut = null;
-        List<String> forms = new ArrayList<>();
+        String png = null, shotsDir = null, uiidsOut = null, flow = null;
+        boolean stable = false;
+        List<String> forms = new ArrayList<>(), named = null;
         int w = 1180, h = 800;
         double ppmm = -1;
         boolean dark = false;
+        String platform = "";
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
                 case "--width":  w = Integer.parseInt(args[++i]); break;
@@ -105,19 +158,38 @@ public class DumpForm {
                 case "--png":    png = args[++i]; break;
                 case "--shots-dir": shotsDir = args[++i]; break;
                 case "--uiids-out": uiidsOut = args[++i]; break;
+                case "--flow": flow = args[++i]; break;
+                case "--stable": stable = true; break;
                 case "--forms":
                     for (String f : args[++i].split(",")) if (!f.trim().isEmpty()) forms.add(f.trim());
                     break;
+                case "--names": named = java.util.Arrays.asList(args[++i].split(",")); break;
                 case "--dark":   dark = true; break;
+                case "--platform": platform = args[++i]; break;
                 default:
                     if (args[i].startsWith("--")) { usage(); return; }
                     mainClass = args[i];
             }
         }
-        if (mainClass == null) { usage(); return; }
+        if (mainClass == null || flow != null && shotsDir == null) { usage(); return; }
 
+        // Before anything reads a preference: which ones there are is settled by the first that does.
+        if (stable) {
+            System.setProperty("java.util.prefs.PreferencesFactory", OwnPreferences.class.getName());
+            // Run as a source file, this class is in a loader that only this makes known to the JDK.
+            Thread.currentThread().setContextClassLoader(DumpForm.class.getClassLoader());
+        }
         JavaSEPort.blockMonitors();
-        JavaSEPort.setAppHomeDir(".cn1-dumpform");
+        // The port takes a directory name under the user's home. A stable run gets one of
+        // its own, so what an earlier run stored cannot change this one's screens.
+        String appHome = stable ? ".cn1-dumpform-" + ProcessHandle.current().pid() : ".cn1-dumpform";
+        JavaSEPort.setAppHomeDir(appHome);
+        if (stable) {
+            home = Paths.get(System.getProperty("user.home"), appHome);
+            deleteTree(home);
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> deleteTree(home)));
+            clock = clock();
+        }
         JavaSEPort.setUseNativeInput(true);
         JavaSEPort.setShowEDTViolationStacks(false);
         JavaSEPort.setShowEDTWarnings(false);
@@ -129,12 +201,17 @@ public class DumpForm {
                 : tk.getScreenResolution() / 25.4 * JavaSEPort.getRetinaScale());
         frm.getContentPane().setPreferredSize(new Dimension(w, h));
         frm.pack();
+        if (!platform.isEmpty()) device(platform.startsWith("and") ? "and" : platform, w, h, ppmm);
         Display.init(frm.getContentPane());
         Display.getInstance().setDarkMode(dark ? Boolean.TRUE : Boolean.FALSE);
+        systemLook(dark);
 
         final String mc = mainClass;
         final int fw = w, fh = h;
-        Display.getInstance().callSeriallyAndWait(() -> {
+        watch(shotsDir == null ? null : Paths.get(shotsDir));
+        working("_start", 0);
+        final java.util.concurrent.CountDownLatch through = new java.util.concurrent.CountDownLatch(1);
+        boolean back = onEdt(() -> {
             try {
                 Object app = Class.forName(mc).getDeclaredConstructor().newInstance();
                 if (app instanceof Lifecycle) {
@@ -149,13 +226,32 @@ public class DumpForm {
             } catch (Throwable t) {
                 System.err.println("[DumpForm] failed to start " + mc + ": " + t);
                 t.printStackTrace();
+                if (t instanceof java.lang.reflect.InvocationTargetException && t.getCause() != null) t = t.getCause();
+                notStarted = "the application failed to start: " + t;
+            } finally {
+                through.countDown();
             }
         });
+        // It waits with invokeAndBlock. For something it loads, what it shows meanwhile is not what it starts
+        // with; for the user, who has to sign in before start() goes on, it is. The watchdog ends this when there is
+        // nothing to see at all.
+        long end = System.currentTimeMillis() + 40_000;
+        while (!back && !through.await(200, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+            step();
+            java.util.Set<Component> usable = controls();
+            back = usable != null && (!usable.isEmpty()
+                    || Display.getInstance().getCurrent() != null && System.currentTimeMillis() > end);
+        }
         settle();
+
+        if (flow != null) {
+            playFlow(Paths.get(flow), Paths.get(shotsDir), fw, fh);
+            System.exit(0);
+        }
 
         if (uiidsOut != null) {
             final StringBuilder ids = new StringBuilder();
-            Display.getInstance().callSeriallyAndWait(() -> {
+            onEdtOrFail(() -> {
                 TreeSet<String> set = new TreeSet<>();
                 java.util.Map<?, ?> props;
                 try {
@@ -182,54 +278,618 @@ public class DumpForm {
             write(Paths.get(uiidsOut), ids.toString());
         }
 
-        String model = capture(fw, fh, png);
-        if (model == null) System.err.println("[DumpForm] no current form after start");
-        else if (shotsDir == null) write(Paths.get(outPath), model);
-        if (shotsDir != null) {
+        if (shotsDir == null) {
+            String model = capture(fw, fh, png);
+            if (model == null) System.err.println("[DumpForm] no current form after start");
+            else write(Paths.get(outPath), model);
+        } else {
             Path dir = Paths.get(shotsDir);
-            if (model != null) {
-                write(dir.resolve("_start.tsv"), model);
-                capture(fw, fh, dir.resolve("_start.png").toString());
-            }
+            shoot(dir, "_start", fw, fh, "");
             for (String fc : forms) {
-                final Throwable[] err = new Throwable[1];
-                Display.getInstance().callSeriallyAndWait(() -> {
-                    try {
-                        Form f = (Form) Class.forName(fc).getDeclaredConstructor().newInstance();
-                        f.show();
-                    } catch (Throwable t) {
-                        err[0] = t instanceof java.lang.reflect.InvocationTargetException && t.getCause() != null
-                                ? t.getCause() : t;
+                String name = screenName(fc, named == null ? forms : named);
+                working(name, 0);
+                Throwable err = showForm(fc);
+                if (err != null) {
+                    boolean late = LATE.equals(err.getMessage());
+                    System.err.println("[DumpForm] SKIPPED " + fc + ": " + err);
+                    write(dir.resolve(name + ".error.txt"), (late ? LATE + whereTheEdtIs() : err) + "\n");
+                    if (late && named != null) {
+                        // It can still show itself over the next one. UiShots, which gave the names,
+                        // starts another process for those that are left.
+                        if (home != null) deleteTree(home);
+                        Runtime.getRuntime().halt(3);
                     }
-                });
-                if (err[0] != null) {
-                    System.err.println("[DumpForm] SKIPPED " + fc + ": " + err[0]);
-                    write(dir.resolve(screenName(fc, forms) + ".error.txt"), String.valueOf(err[0]) + "\n");
                     continue;
                 }
                 settle();
-                String m = capture(fw, fh, dir.resolve(screenName(fc, forms) + ".png").toString());
-                if (m != null) write(dir.resolve(screenName(fc, forms) + ".tsv"), m);
+                shoot(dir, name, fw, fh, "");
             }
         }
         System.exit(0);
     }
 
+    /// `--platform ios|android`: has the port answer as a phone or tablet of that platform, with
+    /// the native theme a simulator skin of it would install for this project's build hints.
+    /// Without it the application runs as a desktop one, which is what it believes it is.
+    private static void device(String platform, int w, int h, double ppmm) {
+        // A phone's short side is under 90 mm and the smallest tablet's over 110.
+        final boolean tablet = ppmm > 0 && Math.min(w, h) / ppmm > 100;
+        final String[] overrides = "ios".equals(platform)
+                ? new String[]{tablet ? "tablet" : "phone", "ios", tablet ? "ipad" : "iphone"}
+                : new String[]{tablet ? "tablet" : "phone", "android", tablet ? "android-tablet" : "android-phone"};
+        com.codename1.impl.ImplementationFactory.setInstance(new com.codename1.impl.ImplementationFactory() {
+            @Override public Object createImplementation() {
+                return new JavaSEPort() {
+                    @Override public String getPlatformName() { return platform; }
+                    @Override public String[] getPlatformOverrides() { return overrides.clone(); }
+                    @Override public boolean isDesktop() { return false; }
+                    @Override public boolean isTablet() { return tablet; }
+                };
+            }
+        });
+        String theme = null;
+        try {
+            // The simulator's own choice, which reads the project's hints; private there.
+            java.lang.reflect.Method m = JavaSEPort.class.getDeclaredMethod("resolveAutoNativeTheme", String.class);
+            m.setAccessible(true);
+            theme = (String) m.invoke(null, platform);
+        } catch (ReflectiveOperationException olderRelease) {
+            for (String t : "ios".equals(platform) ? new String[]{"iOSModernTheme", "iOS7Theme"}
+                    : new String[]{"AndroidMaterialTheme", "android_holo_light"}) {
+                if (theme == null && JavaSEPort.class.getResource("/" + t + ".res") != null) theme = t;
+            }
+        }
+        if (theme != null) JavaSEPort.setNativeTheme("/" + theme + ".res");
+        System.err.println("[DumpForm] platform " + platform + ", native theme " + theme);
+    }
+
+    /// The call that shows a form, while it has not come back.
+    private static java.util.concurrent.CountDownLatch showing;
+    private static String shown;
+
+    /// `UiShots` and the comparison of captures know a form that never came by these words.
+    private static final String LATE =
+            "the application is stuck: the constructor and show() had not returned after 20 seconds";
+
+    /// Shows a form class; null, or what its constructor threw.
+    private static Throwable showForm(String cls) throws InterruptedException {
+        if (showing != null && !showing.await(20, java.util.concurrent.TimeUnit.SECONDS)) {
+            // It would show itself over the next form, whose picture would then be of this one.
+            return new IllegalStateException(shown + ", shown before it, is still loading");
+        }
+        final Throwable[] err = new Throwable[1];
+        final java.util.concurrent.CountDownLatch through = new java.util.concurrent.CountDownLatch(1);
+        showing = null;
+        boolean back = onEdt(() -> {
+            try {
+                ((Form) Class.forName(cls).getDeclaredConstructor().newInstance()).show();
+            } catch (Throwable t) {
+                err[0] = t instanceof java.lang.reflect.InvocationTargetException && t.getCause() != null
+                        ? t.getCause() : t;
+            } finally {
+                through.countDown();
+            }
+        });
+        Form f = Display.getInstance().getCurrent();
+        if (!back && (f == null || !f.getClass().getName().equals(cls))) {
+            showing = through;
+            shown = cls;
+            return new IllegalStateException(LATE);
+        }
+        return err[0];
+    }
+
+    // ------------------------------------------------------------ time
+    /// `AnimationTime.setTime(long)` when --stable asked for it, else null. By name,
+    /// because a base revision may be on a release that does not have the class.
+    private static java.lang.reflect.Method clock;
+    /// The frozen animation time. It starts at the same value in every run, so an
+    /// animation that never ends is caught at the same frame.
+    private static long now = 1_000_000;
+    private static final int FRAME_MS = 16;
+
+    private static java.lang.reflect.Method clock() {
+        try {
+            java.lang.reflect.Method m = Class.forName("com.codename1.ui.animations.AnimationTime")
+                    .getMethod("setTime", long.class);
+            m.invoke(null, now);
+            return m;
+        } catch (ReflectiveOperationException olderRelease) {
+            return null;
+        }
+    }
+
+    private static void step() {
+        if (clock == null) return;
+        try {
+            clock.invoke(null, now += FRAME_MS);
+        } catch (ReflectiveOperationException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    /// Runs `r` on the EDT and waits for it; false when it had not come back after 20 seconds.
+    /// Unlike callSeriallyAndWait it returns when `r` opened a modal dialog, whose show() does
+    /// not come back until it is closed, and it moves a frozen clock on, without which a
+    /// transition would never let the EDT go.
+    ///
+    /// An EDT that answers is no sign that `r` is through: a constructor that loads its data
+    /// with invokeAndBlock lets the EDT go on while the screen before is still showing.
+    private static boolean onEdt(Runnable r) throws InterruptedException {
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        final Form[] before = new Form[1];
+        Display.getInstance().callSerially(() -> {
+            before[0] = Display.getInstance().getCurrent();
+            try { r.run(); } finally { done.countDown(); }
+        });
+        long end = System.currentTimeMillis() + 20_000;
+        while (!done.await(20, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+            step();
+            if (System.currentTimeMillis() > end) return false;
+            Form showing = Display.getInstance().getCurrent();
+            if (showing instanceof com.codename1.ui.Dialog && showing != before[0] && pump(20)) return true;
+        }
+        return true;
+    }
+
+    /// Runs `r` on the EDT, waits for it and throws what it threw. callSeriallyAndWait does
+    /// not come back from a call that fails, so one component that cannot be painted would
+    /// hang the run.
+    private static void onEdtOrFail(Runnable r) {
+        final Throwable[] failed = new Throwable[1];
+        Display.getInstance().callSeriallyAndWait(() -> {
+            try { r.run(); } catch (Throwable t) { failed[0] = t; }
+        });
+        if (failed[0] != null) {
+            StackTraceElement[] at = failed[0].getStackTrace();
+            throw new IllegalStateException(failed[0] + (at.length > 0 ? " at " + at(at[0]) : ""), failed[0]);
+        }
+    }
+
+    /// The preferences of a --stable run, kept in memory. The simulator has its settings there and
+    /// an application's SecureStorage, for everything the user of this computer runs: a sign-in from
+    /// one capture was still there in the next, which then showed another screen.
+    public static final class OwnPreferences implements PreferencesFactory {
+        private static final Preferences USER = new Node(null, "");
+        private static final Preferences SYSTEM = new Node(null, "");
+
+        @Override public Preferences userRoot() { return USER; }
+        @Override public Preferences systemRoot() { return SYSTEM; }
+
+        private static final class Node extends AbstractPreferences {
+            private final java.util.Map<String, String> values = new java.util.TreeMap<>();
+
+            Node(Node parent, String name) { super(parent, name); }
+
+            @Override protected void putSpi(String key, String value) { values.put(key, value); }
+            @Override protected String getSpi(String key) { return values.get(key); }
+            @Override protected void removeSpi(String key) { values.remove(key); }
+            @Override protected void removeNodeSpi() { values.clear(); }
+            @Override protected String[] keysSpi() { return values.keySet().toArray(new String[0]); }
+            // The class above remembers every child there is.
+            @Override protected String[] childrenNamesSpi() { return new String[0]; }
+            @Override protected AbstractPreferences childSpi(String name) { return new Node(this, name); }
+            @Override public void sync() { }
+            @Override public void flush() { }
+            @Override protected void syncSpi() { }
+            @Override protected void flushSpi() { }
+        }
+    }
+
+    /// The storage of a --stable run, deleted when it ends.
+    private static Path home;
+    /// How long one step may take before the application is taken to be stuck.
+    private static final long STUCK_MS = 120_000;
+    private static final java.util.concurrent.atomic.AtomicLong deadline = new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicReference<String> doing =
+            new java.util.concurrent.atomic.AtomicReference<>("_start");
+
+    /// The screen being worked on from now, or null for the one before; `extra` is time it waits on purpose.
+    private static void working(String screen, long extra) {
+        if (screen != null) doing.set(screen);
+        deadline.set(System.nanoTime() / 1_000_000 + STUCK_MS + extra);
+    }
+
+    /// Ends the process when a step never finishes, and records where the EDT was: an
+    /// application that blocks its EDT would otherwise hold up the build that captures it.
+    private static void watch(Path dir) {
+        working(null, 0);
+        Thread t = new Thread(() -> {
+            while (System.nanoTime() / 1_000_000 < deadline.get()) {
+                try { Thread.sleep(500); } catch (InterruptedException ex) { return; }
+            }
+            String where = "the application is stuck" + whereTheEdtIs();
+            System.err.println("[DumpForm] " + doing.get() + ": " + where);
+            try {
+                if (dir != null) write(dir.resolve(doing.get() + ".error.txt"), where + "\n");
+            } catch (java.io.IOException ex) {
+                ex.printStackTrace();
+            }
+            if (home != null) deleteTree(home);   // halt runs no shutdown hook
+            Runtime.getRuntime().halt(3);
+        }, "DumpForm watchdog");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private static String whereTheEdtIs() {
+        StringBuilder where = new StringBuilder();
+        for (java.util.Map.Entry<Thread, StackTraceElement[]> e : Thread.getAllStackTraces().entrySet()) {
+            if (!"EDT".equals(e.getKey().getName())) continue;
+            where.append("; its EDT is at");
+            for (int i = 0; i < Math.min(12, e.getValue().length); i++) where.append(' ').append(at(e.getValue()[i]));
+        }
+        return where.toString();
+    }
+
+    /// A stack frame without the module and class loader names it prints itself with.
+    private static String at(StackTraceElement e) {
+        return e.getClassName() + "." + e.getMethodName() + "(" + e.getFileName() + ":" + e.getLineNumber() + ")";
+    }
+
+    /// Whether the EDT ran a call queued now within `ms`.
+    private static boolean pump(long ms) throws InterruptedException {
+        java.util.concurrent.CountDownLatch ran = new java.util.concurrent.CountDownLatch(1);
+        Display.getInstance().callSerially(ran::countDown);
+        return ran.await(ms, java.util.concurrent.TimeUnit.MILLISECONDS);
+    }
+
     /// Lets queued callSerially work, network-free timers and the show
     /// transition run before a capture.
+    ///
+    /// With `--stable` a screen that has stopped changing is left early, or every screen would
+    /// cost the time of the longest one.
     private static void settle() throws InterruptedException {
+        long before = 0;
         for (int i = 0; i < 3; i++) {
-            Display.getInstance().callSeriallyAndWait(() -> { });
-            Thread.sleep(250);
+            // Two seconds of animation time: longer than any default transition.
+            advance(42);
+            if (clock != null && i == 0) before = look();
+            Thread.sleep(clock != null ? 120 : 250);
+            if (clock != null) {
+                advance(8);
+                long now = look();
+                if (now == before) return;
+                before = now;
+            }
         }
+    }
+
+    /// Animation frames under `--stable`, then whatever is queued on the EDT.
+    private static void advance(int frames) throws InterruptedException {
+        for (int f = 0; clock != null && f < frames; f++) { step(); pump(25); }
+        long end = System.currentTimeMillis() + 10_000;
+        while (!pump(250) && System.currentTimeMillis() < end) step();
+    }
+
+    /// A checksum of what the current form shows.
+    private static long look() {
+        final java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+        try {
+            onEdtOrFail(() -> look(crc));
+        } catch (IllegalStateException cannotPaint) {
+            return 0;   // the capture that follows meets the same failure and reports it
+        }
+        return crc.getValue();
+    }
+
+    private static void look(java.util.zip.CRC32 crc) {
+        Form f = Display.getInstance().getCurrent();
+        if (f == null || f.getWidth() < 1 || f.getHeight() < 1) return;
+        com.codename1.ui.Image img = com.codename1.ui.Image.createImage(f.getWidth(), f.getHeight(), 0xff000000);
+        f.paintComponent(img.getGraphics(), true);
+        for (int p : ((java.awt.image.BufferedImage) img.getImage()).getRGB(0, 0, f.getWidth(), f.getHeight(),
+                null, 0, f.getWidth())) {
+            crc.update(p);
+            crc.update(p >> 8);
+            crc.update(p >> 16);
+        }
+    }
+
+    // ------------------------------------------------------------ flows
+    private static void playFlow(Path file, Path dir, int fw, int fh) throws Exception {
+        List<String> ignored = new ArrayList<>();
+        boolean started = true;
+        String failure = null;
+        String flow = file.getFileName().toString();
+        flow = fileName(flow.substring(0, flow.lastIndexOf('.'))) + ".";
+        int line = 0;
+        // What a step is for: a flow that gets stuck on the way to its first picture is not the start's fault.
+        java.util.ArrayDeque<String> shots = new java.util.ArrayDeque<>();
+        List<String> steps = Files.readAllLines(file);
+        // Some editors on Windows put a mark before the first line.
+        if (!steps.isEmpty() && steps.get(0).startsWith("\uFEFF")) steps.set(0, steps.get(0).substring(1));
+        for (String raw : steps) {
+            String[] step = parts(raw);
+            if (step[0].equals("shot") && !step[1].isEmpty()) shots.add(flow + fileName(step[1]));
+        }
+        for (String raw : steps) {
+            line++;
+            String step = raw.trim();
+            if (step.isEmpty() || step.startsWith("#")) continue;
+            String verb = parts(raw)[0], arg = parts(raw)[1];
+            if (failure != null) {
+                if (verb.equals("shot")) write(dir.resolve(flow + fileName(arg) + ".error.txt"), failure + "\n");
+                continue;
+            }
+            String problem = null;
+            if (arg.isEmpty() && java.util.Arrays.asList("form", "tap", "type", "ignore", "shot").contains(verb)) {
+                // Of `ignore` alone, every component without a name would be left out.
+                problem = "write it as: " + verb + (verb.equals("type") ? " <label> = <text>"
+                        : verb.equals("form") ? " <class>" : verb.equals("shot") ? " <name>" : " <label>");
+            }
+            // Still on what the application starts with, and as it was then.
+            started &= verb.equals("ignore") || verb.equals("settle") || verb.equals("shot");
+            working(shots.peek(), verb.equals("wait") ? 60_000 : 0);
+            if (verb.equals("shot")) shots.poll();
+            if (problem == null) switch (verb) {
+                case "form": {
+                    Throwable t = showForm(arg);
+                    if (t != null) problem = "cannot show the form: " + t;
+                    settle();
+                    break;
+                }
+                case "tap": problem = act(arg, null); settle(); break;
+                case "type": {
+                    // A field that was emptied ends in the equals sign: the line is trimmed.
+                    int eq = (arg + " ").indexOf(" = ");
+                    if (eq < 0) problem = "write it as: type <label> = <text>";
+                    else { problem = act(arg.substring(0, eq).trim(), eq + 3 > arg.length() ? "" : arg.substring(eq + 3)); settle(); }
+                    break;
+                }
+                case "back": {
+                    final boolean[] went = new boolean[1];
+                    problem = take(() -> {
+                        Form f = Display.getInstance().getCurrent();
+                        com.codename1.ui.Command c = f == null ? null : f.getBackCommand();
+                        if (c != null) { went[0] = true; f.dispatchCommand(c, new com.codename1.ui.events.ActionEvent(c)); }
+                    });
+                    if (!went[0]) problem = "the form has no back command";
+                    settle();
+                    break;
+                }
+                case "wait":
+                    if (!arg.matches("\\d{1,9}")) problem = "write it as: wait <milliseconds>";
+                    else { Thread.sleep(Math.min(60_000, Long.parseLong(arg))); settle(); }
+                    break;
+                case "settle": settle(); break;
+                case "ignore": ignored.add(arg); break;
+                case "shot": {
+                    StringBuilder b = new StringBuilder(started ? "START\n" : "");
+                    for (String i : ignored) b.append("IGNORE\t").append(i.replace('\t', ' ')).append('\n');
+                    problem = shoot(dir, flow + fileName(arg), fw, fh, b.toString());
+                    break;
+                }
+                default: problem = "unknown step";
+            }
+            if (problem != null) {
+                failure = file.getFileName() + ":" + line + ": " + step + " -- " + problem;
+                System.err.println("[DumpForm] FLOW " + failure);
+                if (verb.equals("shot")) write(dir.resolve(flow + fileName(arg) + ".error.txt"), failure + "\n");
+            }
+        }
+    }
+
+    /// The first word of a flow's line and the rest. UiShots.parts does the same.
+    static String[] parts(String line) {
+        String[] p = line.trim().split("\\s+", 2);
+        return new String[]{p[0], p.length < 2 ? "" : p[1]};
+    }
+
+    /// Runs a step of a flow, and says when it did not get anywhere: the next `shot` would be of the screen it
+    /// was taken on. One that never comes back because it goes on behind a screen it has shown is done, and so
+    /// is one that asks something over the same form and waits for the answer.
+    private static String take(Runnable step) throws InterruptedException {
+        Form before = Display.getInstance().getCurrent();
+        java.util.Set<Component> had = controls();
+        if (onEdt(step) || Display.getInstance().getCurrent() != before) return null;
+        java.util.Set<Component> now = controls();
+        if (now != null && had != null) {
+            for (Component c : now) if (!had.contains(c)) return null;
+        }
+        return "it had not come back after 20 seconds, and the same screen is still showing" + whereTheEdtIs();
+    }
+
+    /// What can be tapped or filled in now, or null when the EDT does not answer.
+    private static java.util.Set<Component> controls() throws InterruptedException {
+        final java.util.Set<Component> out = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        final java.util.concurrent.CountDownLatch ran = new java.util.concurrent.CountDownLatch(1);
+        Display.getInstance().callSerially(() -> {
+            try {
+                List<Component> all = new ArrayList<>();
+                Form f = Display.getInstance().getCurrent();
+                if (f != null) collect(f, all);
+                for (Component c : all) {
+                    if (c.isEnabled() && (c instanceof Button || c instanceof TextArea && ((TextArea) c).isEditable())) out.add(c);
+                }
+            } finally {
+                ran.countDown();
+            }
+        });
+        return ran.await(2, java.util.concurrent.TimeUnit.SECONDS) ? out : null;
+    }
+
+    /// UiShots.fileName computes the same name.
+    static String fileName(String name) {
+        String safe = name.replaceAll("[^A-Za-z0-9_-]+", "_");
+        return name.chars().allMatch(c -> c < 128) ? safe : safe + "-" + Integer.toHexString(name.hashCode());
+    }
+
+    /// Taps the control `label` names, or with `text` replaces what it holds.
+    private static String act(String label, String text) throws InterruptedException {
+        final String[] problem = new String[1];
+        String late = take(() -> {
+            Form f = Display.getInstance().getCurrent();
+            if (f == null) { problem[0] = "no form is showing"; return; }
+            Component c = find(f, label, text != null);
+            if (c == null) {
+                TreeSet<String> seen = new TreeSet<>();
+                labels(f, seen);
+                problem[0] = "nothing on screen is called that; there is: " + String.join(" | ", seen);
+                return;
+            }
+            if (text != null) {
+                ((TextArea) c).setText(text);
+                return;
+            }
+            f.scrollComponentToVisible(c);
+            if (c instanceof Button) {
+                if (!c.isEnabled()) { problem[0] = "the control is disabled"; return; }
+                ((Button) c).pressed();
+                ((Button) c).released();
+            } else {
+                int x = c.getAbsoluteX() + c.getWidth() / 2, y = c.getAbsoluteY() + c.getHeight() / 2;
+                f.pointerPressed(x, y);
+                f.pointerReleased(x, y);
+            }
+        });
+        return problem[0] == null ? late : problem[0];
+    }
+
+    /// An exact match on the name, the text or the label before one that only contains it, and a control before a
+    /// plain label or a title with the same words. Of two controls the one the accessibility tree calls that,
+    /// which is what `Sim.java flow` notes down: "Save" and "Save draft" can both be painted as "Save".
+    private static Component find(Form f, String label, boolean editable) {
+        List<Component> all = new ArrayList<>();
+        collect(f, all);
+        for (int pass = 0; pass < 6; pass++) {
+            boolean controls = pass < 2 || pass == 4;
+            for (Component c : all) {
+                if (editable != (c instanceof TextArea && ((TextArea) c).isEditable())) continue;
+                if (controls && !editable && !(c instanceof Button) && merged(c) == null) continue;
+                if (pass == 0 || pass == 2) {
+                    if (label.equals(called(c))) return c;
+                    continue;
+                }
+                for (String n : names(c)) {
+                    if (pass < 4 ? n.equals(label) : n.contains(label)) return c;
+                }
+            }
+        }
+        return null;
+    }
+
+    /// The one name `Sim.java` has for `c`: its identifier, else its label.
+    private static String called(Component c) {
+        for (String s : new String[]{semantics(c, "getIdentifier"), semantics(c, "getLabel"), accessibility(c),
+                merged(c)}) {
+            if (s != null && !s.isEmpty()) return s.replace('\n', ' ');
+        }
+        return null;
+    }
+
+    private static void collect(Component c, List<Component> out) {
+        if (!c.isVisible() || c.isHidden()) return;
+        out.add(c);
+        if (c instanceof Container) {
+            for (int i = 0; i < ((Container) c).getComponentCount(); i++) collect(((Container) c).getComponentAt(i), out);
+        }
+    }
+
+    private static List<String> names(Component c) {
+        List<String> out = new ArrayList<>();
+        for (String s : new String[]{c.getName(), c instanceof TextArea && ((TextArea) c).isEditable() ? null : text(c),
+                c instanceof TextArea ? ((TextArea) c).getHint() : null, accessibility(c),
+                semantics(c, "getIdentifier"), semantics(c, "getLabel"), merged(c)}) {
+            // A step is one line, so that is how a label of several is written in a flow.
+            if (s != null && !s.isEmpty() && !out.contains(s.replace('\n', ' '))) out.add(s.replace('\n', ' '));
+        }
+        return out;
+    }
+
+    /// What the application told the accessibility tree about `c`, which is what `Sim.java flow`
+    /// writes into a flow. By name, because a base revision may be on a release without it.
+    private static String semantics(Component c, String getter) {
+        try {
+            Object node = Component.class.getMethod("getSemantics").invoke(c);
+            return (String) node.getClass().getMethod(getter).invoke(node);
+        } catch (ReflectiveOperationException olderRelease) {
+            return null;
+        }
+    }
+
+    /// Also by name: an older release does not have it, and what a control says is its words then.
+    private static String accessibility(Component c) {
+        try {
+            return (String) Component.class.getMethod("getAccessibilityText").invoke(c);
+        } catch (ReflectiveOperationException olderRelease) {
+            return c instanceof TextArea && ((TextArea) c).isEditable() ? null : text(c);
+        }
+    }
+
+    /// The label the accessibility tree gives a container that acts as one control, by its lead
+    /// component, and has no words of its own: all the words in it, in the components' order.
+    private static String merged(Component c) {
+        if (!(c instanceof Container) || c instanceof Form || ((Container) c).getLeadComponent() == null
+                || c.getParent() != null && c.getParent().getLeadComponent() == ((Container) c).getLeadComponent()) {
+            return null;
+        }
+        List<String> words = new ArrayList<>();
+        wordsIn((Container) c, words);
+        return String.join(", ", words.isEmpty() ? words(((Container) c).getLeadComponent(), words) : words);
+    }
+
+    /// The words under `c`, without the parts that act on their own, such as a row's delete button.
+    private static void wordsIn(Container c, List<String> out) {
+        for (int i = 0; i < c.getComponentCount(); i++) {
+            Component x = c.getComponentAt(i);
+            if (!x.isVisible() || x.isHidden() || x.isBlockLead()) continue;
+            words(x, out);
+            if (x instanceof Container) wordsIn((Container) x, out);
+        }
+    }
+
+    private static List<String> words(Component c, List<String> out) {
+        String own = semantics(c, "getLabel");
+        if (own == null || own.isEmpty()) own = accessibility(c);
+        if (own != null && !own.isEmpty()) out.add(own);
+        return out;
+    }
+
+    private static void labels(Component c, TreeSet<String> out) {
+        List<Component> all = new ArrayList<>();
+        collect(c, all);
+        for (Component x : all) {
+            if (x instanceof Button || x instanceof TextArea && ((TextArea) x).isEditable() || merged(x) != null) {
+                out.addAll(names(x));
+            }
+        }
+    }
+
+    private static void deleteTree(Path dir) {
+        if (!Files.isDirectory(dir)) return;
+        try (java.util.stream.Stream<Path> st = Files.walk(dir)) {
+            st.sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+        } catch (java.io.IOException ignore) { }
+    }
+
+    /// Why the application has not started, or null.
+    private static String notStarted;
+
+    /// Writes the current screen's picture and model, the model ending in `extra`, or an
+    /// `.error.txt` saying why it has none, which is also returned.
+    private static String shoot(Path dir, String name, int fw, int fh, String extra) throws java.io.IOException {
+        String problem = notStarted == null ? "no form is showing" : notStarted;
+        try {
+            String model = capture(fw, fh, dir.resolve(name + ".png").toString());
+            if (model != null) {
+                write(dir.resolve(name + ".tsv"), model + extra);
+                return null;
+            }
+        } catch (IllegalStateException ex) {
+            problem = "the screen cannot be painted: " + ex.getMessage();
+            ex.printStackTrace();
+        }
+        write(dir.resolve(name + ".error.txt"), problem + "\n");
+        return problem;
     }
 
     /// Lays the current form out at the content size, optionally saves a PNG of it,
     /// and returns its model (null when there is no current form).
-    private static String capture(int fw, int fh, String pngPath) throws Exception {
+    private static String capture(int fw, int fh, String pngPath) throws java.io.IOException {
         final StringBuilder out = new StringBuilder();
         final java.awt.image.BufferedImage[] shot = new java.awt.image.BufferedImage[1];
-        Display.getInstance().callSeriallyAndWait(() -> {
+        onEdtOrFail(() -> {
             Form f = Display.getInstance().getCurrent();
             if (f == null) return;
             f.setX(0); f.setY(0); f.setWidth(fw); f.setHeight(fh);
@@ -237,6 +897,7 @@ public class DumpForm {
             f.layoutContainer();
             out.append("# cn1-form-model v1\n");
             out.append("DISPLAY\t").append(fw).append('\t').append(fh).append('\n');
+            out.append("TIME\t").append(System.currentTimeMillis()).append('\n');
             dump(f, 0, out);
             if (pngPath != null) {
                 com.codename1.ui.Image img = com.codename1.ui.Image.createImage(fw, fh, 0xff000000);
@@ -304,12 +965,167 @@ public class DumpForm {
            .append('\t').append(nz(c.getName()))
            .append('\t').append(text(c))
            .append('\n');
+        style(c, s, out);
         if (c instanceof Container) {
             Container cnt = (Container) c;
             for (int i = 0; i < cnt.getComponentCount(); i++) {
                 dump(cnt.getComponentAt(i), depth + 1, out);
             }
         }
+    }
+
+    /// The look of the system itself. An application with a System, Light and Dark setting calls
+    /// setDarkMode(null) in its start, which takes back what was set for this capture. From then on
+    /// the simulated device decides, and without one the desktop of whoever runs this.
+    private static void systemLook(boolean dark) {
+        try {
+            java.lang.reflect.Field look = JavaSEPort.class.getDeclaredField("darkMode");
+            look.setAccessible(true);
+            look.set(JavaSEPort.instance, dark ? Boolean.TRUE : Boolean.FALSE);
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            System.err.println("[DumpForm] this release does not let the system's look be set: " + ex);
+        }
+    }
+
+    /// The S line: what a stylesheet or a setter changes without moving anything.
+    private static void style(Component c, Style s, StringBuilder out) {
+        boolean selected = c instanceof Button && ((Button) c).isSelected();
+        out.append("S\t").append(c.getClass().getName())
+           .append('\t').append(hex(s.getFgColor()))
+           .append('\t').append(font(s.getFont()))
+           .append('\t').append(s.getPaddingTop()).append(',').append(s.getPaddingRightNoRTL())
+           .append(',').append(s.getPaddingBottom()).append(',').append(s.getPaddingLeftNoRTL())
+           .append('\t').append(s.getMarginTop()).append(',').append(s.getMarginRightNoRTL())
+           .append(',').append(s.getMarginBottom()).append(',').append(s.getMarginLeftNoRTL())
+           .append('\t').append(s.getAlignment())
+           .append('\t').append(s.getOpacity())
+           .append('\t').append(s.getTextDecoration())
+           .append('\t').append(!c.isEnabled() ? "disabled" : selected ? "selected" : "-")
+           .append('\t').append(icon(c))
+           .append('\t').append(drawn(s))
+           .append('\t').append(value(c))
+           .append('\t').append(hint(c))
+           .append('\t').append(drawnBy(c, s))
+           .append('\n');
+    }
+
+    /// What an empty field shows instead of its text.
+    private static String hint(Component c) {
+        String text = c instanceof TextArea ? ((TextArea) c).getText() : "-";
+        return text == null || text.length() == 0 ? nz(oneLine(((TextArea) c).getHint())) : "-";
+    }
+
+    /// The class that draws `c`, or "-" when the application gave it a painter: its own class or the
+    /// first above it with a method that is given a Graphics. A label the application made a class of
+    /// for its listener, or for its size, shows what any label does.
+    private static String drawnBy(Component c, Style s) {
+        Painter p = s.getBgPainter();
+        // The one every component has is a class in Component. A chain of painters can have any in it.
+        if (p != null && !p.getClass().getName().startsWith("com.codename1.ui.Component$")) {
+            return "-";
+        }
+        Class<?> k = c.getClass();
+        while (k != Component.class && !draws(k)) {
+            k = k.getSuperclass();
+        }
+        return k.getName();
+    }
+
+    private static boolean draws(Class<?> k) {
+        try {
+            for (java.lang.reflect.Method m : k.getDeclaredMethods()) {
+                if (Arrays.asList(m.getParameterTypes()).contains(Graphics.class)) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (LinkageError without) {
+            return true;   // a class it names is not there, and what its methods are cannot be told
+        }
+    }
+
+    /// What a component is set to that is neither words nor a picture.
+    private static String value(Component c) {
+        String v = c instanceof Slider ? String.valueOf(((Slider) c).getProgress())
+                : c instanceof Switch ? ((Switch) c).isValue() ? "on" : "off" : "";
+        return c.isVisible() ? v.isEmpty() ? "-" : v : v.isEmpty() ? "invisible" : "invisible " + v;
+    }
+
+    private static String font(com.codename1.ui.Font f) {
+        if (f == null) return "-";
+        Object n = f.getNativeFont();
+        if (n instanceof java.awt.Font) {
+            java.awt.Font a = (java.awt.Font) n;
+            return a.getFontName().replace('\t', ' ') + "@" + Math.round(a.getSize2D() * 10) / 10.0;
+        }
+        return f.getFace() + "/" + f.getStyle() + "/" + f.getSize() + "@" + f.getHeight();
+    }
+
+    /// Size and checksum of a label's icon or a viewer's picture, so a swapped icon of the same size shows.
+    private static String icon(Component c) {
+        com.codename1.ui.Image i = c instanceof Label ? ((Label) c).getIcon()
+                : c instanceof ImageViewer ? ((ImageViewer) c).getImage() : null;
+        if (i == null) return "-";
+        // Drawn, because an icon font's glyph, an SVG or a timeline has no pixels to read; a large
+        // one is drawn smaller.
+        int w = Math.max(1, Math.min(256, i.getWidth()));
+        int h = Math.max(1, Math.min(256, i.getHeight()));
+        com.codename1.ui.Image drawn = com.codename1.ui.Image.createImage(w, h, 0);
+        drawn.getGraphics().drawImage(i, 0, 0, w, h);
+        return i.getWidth() + "x" + i.getHeight() + ":" + crc(drawn.getRGB());
+    }
+
+    /// What the border draws and what the background does, as two checksums: neither a type nor
+    /// a colour tells one corner radius, shadow, picture or gradient from another. Drawn on a
+    /// component of one size, so that one which only grew is not restyled as well.
+    private static String drawn(Style s) {
+        Style border = plain(s);
+        border.setBgImage(null);
+        border.setBackgroundType(Style.BACKGROUND_NONE);
+        Style background = plain(s);
+        background.setBorder(null);
+        return checksum(border) + "\t" + checksum(background);
+    }
+
+    /// A copy of `s` without what the other fields say.
+    private static Style plain(Style s) {
+        Style own = new Style(s);
+        own.setBgPainter(null);
+        own.setBgColor(0x808080);
+        own.setFgColor(0);
+        own.setBgTransparency(255);
+        own.setOpacity(255);
+        return own;
+    }
+
+    private static String checksum(Style s) {
+        Label on = new Label();
+        on.setUnselectedStyle(s);
+        on.setWidth(120);
+        on.setHeight(80);
+        com.codename1.ui.Image img = com.codename1.ui.Image.createImage(120, 80, 0);
+        try {
+            on.paintComponent(img.getGraphics(), true);
+        } catch (RuntimeException ex) {
+            return "-";   // a border or a painter that only works where the application put it
+        }
+        int[] rgb = img.getRGB();
+        boolean plain = true;
+        for (int p : rgb) {
+            plain &= p == rgb[0];
+        }
+        return plain ? "-" : crc(rgb);
+    }
+
+    private static String crc(int[] rgb) {
+        java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+        for (int p : rgb) {
+            crc.update(p >>> 24);
+            crc.update(p >> 16);
+            crc.update(p >> 8);
+            crc.update(p);
+        }
+        return Long.toHexString(crc.getValue());
     }
 
     /// Returns {borderTypeName, isImage("1"/"0")}.
@@ -342,9 +1158,19 @@ public class DumpForm {
         String t = null;
         if (c instanceof Button) t = ((Button) c).getText();
         else if (c instanceof Label) t = ((Label) c).getText();
-        else if (c instanceof TextArea) t = ((TextArea) c).getText();
-        if (t == null) return "";
-        return t.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ').trim();
+        else if (c instanceof TextArea) t = shown((TextArea) c);
+        return oneLine(t);
+    }
+
+    /// What is typed in, unless the field hides it: a model is kept in files and shown to others. How long
+    /// it is stays in the picture alone.
+    private static String shown(TextArea t) {
+        return (t.getConstraint() & TextArea.PASSWORD) == 0 || t.getText() == null || t.getText().isEmpty()
+                ? t.getText() : "********";
+    }
+
+    private static String oneLine(String t) {
+        return t == null ? "" : t.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ').trim();
     }
 
     private static String hex(int rgb) {
@@ -352,12 +1178,13 @@ public class DumpForm {
     }
 
     private static String nz(String s) {
-        return (s == null || s.isEmpty()) ? "-" : s.replace('\t', ' ');
+        return (s == null || s.isEmpty()) ? "-" : s.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ');
     }
 
     private static void usage() {
         System.err.println("Usage: java -cp <project-cp> tools/DumpForm.java <MainClass> [--width N] [--height N] [--ppmm N]"
-                + " [--dark] [--out FILE] [--png FILE] [--forms A,B --shots-dir DIR] [--uiids-out FILE]");
+                + " [--dark] [--platform ios|android] [--out FILE] [--png FILE] [--forms A,B --shots-dir DIR] [--flow FILE --shots-dir DIR]"
+                + " [--stable] [--uiids-out FILE]");
         System.exit(2);
     }
 }

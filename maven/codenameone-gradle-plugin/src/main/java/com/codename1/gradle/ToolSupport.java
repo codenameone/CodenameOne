@@ -208,6 +208,7 @@ final class ToolSupport {
             t.getDialects().set(project.getProviders().gradleProperty("dbstudio.dialects"));
             t.getToolClasspath().from(driver(project));
         });
+        registerUiDiff(project, main);
         project.getTasks().register("cn1DbCheck", DbCheckTask.class, t -> {
             t.setGroup(AppSupport.GROUP);
             t.setDescription("Checks the ORM mapping against every target engine and fails on findings"
@@ -225,6 +226,65 @@ final class ToolSupport {
             t.getDbUser().set(project.getProviders().gradleProperty("dbstudio.user"));
             t.getDialects().set(project.getProviders().gradleProperty("dbstudio.dialects"));
             t.getFailOn().set(project.getProviders().gradleProperty("dbstudio.failOn").orElse("error"));
+            t.getOutputs().upToDateWhen(x -> false);
+        });
+    }
+
+    /// `cn1UiDiff`, the twin of `cn1:ui-diff`. The current side is compiled by this build, whose
+    /// class path is handed on: a second Gradle in the same project directory would wait for the
+    /// first one's locks. The base revision is a directory of its own and builds itself.
+    private static void registerUiDiff(Project project, SourceSet main) {
+        project.getTasks().register("cn1UiDiff", UiDiffTask.class, t -> {
+            t.setGroup(AppSupport.GROUP);
+            t.setDescription("Compares every screen with a base revision, side by side"
+                    + " (-Pcn1.uidiff.base=<rev>, -Pcn1.uidiff.expect=<screens>|none)");
+            boolean marks = com.codename1.maven.UiDiffSupport.isOfCaptures(
+                    project.getProviders().gradleProperty("cn1.uidiff.before").getOrNull(),
+                    project.getProviders().gradleProperty("cn1.uidiff.after").getOrNull());
+            t.getCapturesOnly().set(marks);
+            // Two captures that exist are compared as they are, also while the sources do not compile.
+            if (!marks) {
+                t.dependsOn(main.getClassesTaskName());
+                t.getClassDirs().from(main.getOutput().getClassesDirs());
+                t.getAppClasspath().from(main.getRuntimeClasspath(), main.getCompileClasspath(),
+                        project.getConfigurations().getByName("cn1Simulator"));
+            }
+            t.getRootDir().set(project.getRootDir().getAbsolutePath());
+            t.getWorkDir().set(project.getLayout().getBuildDirectory().dir("cn1-ui-diff-task")
+                    .map(d -> d.getAsFile().getAbsolutePath()));
+            t.getEngineClasspath().from(project.getConfigurations().detachedConfiguration(
+                    project.getDependencies().create(PluginInfo.GROUP + ":"
+                            + com.codename1.maven.UiDiffSupport.ENGINE_ARTIFACT + ":" + PluginInfo.version())));
+            for (String name : com.codename1.maven.UiDiffSupport.OPTIONS) {
+                t.getOptions().put(name, project.getProviders().gradleProperty("cn1.uidiff." + name).orElse(""));
+            }
+            // Of several applications in one build, this task is about the one it belongs to.
+            String own = project.getRootDir().toPath().relativize(project.getProjectDir().toPath()).toString();
+            if (own.length() > 0 && !own.startsWith("..")
+                    && new File(project.getProjectDir(), "codenameone_settings.properties").isFile()) {
+                t.getOptions().put("module", own);
+            }
+            // The base is built by a Gradle of its own, which is to do what this one does.
+            List<String> args = new ArrayList<String>();
+            org.gradle.StartParameter given = project.getGradle().getStartParameter();
+            if (given.isOffline()) {
+                args.add("--offline");
+            }
+            args.add("--gradle-user-home");
+            args.add(given.getGradleUserHomeDir().getAbsolutePath());
+            for (File script : given.getInitScripts()) {
+                args.add("--init-script");
+                args.add(script.getAbsolutePath());
+            }
+            for (Map.Entry<String, String> p : given.getSystemPropertiesArgs().entrySet()) {
+                args.add("-D" + p.getKey() + "=" + p.getValue());
+            }
+            for (Map.Entry<String, String> p : given.getProjectProperties().entrySet()) {
+                if (!p.getKey().startsWith("cn1.uidiff.")) {
+                    args.add("-P" + p.getKey() + "=" + p.getValue());
+                }
+            }
+            t.getBuildArgs().set(args);
             t.getOutputs().upToDateWhen(x -> false);
         });
     }
@@ -601,6 +661,78 @@ final class ToolSupport {
             }
         }
         return out;
+    }
+
+    /// `./gradlew cn1UiDiff`: captures the screens at a base revision and as they are now and
+    /// reports the differences. Fails only on a screen `-Pcn1.uidiff.expect` does not name.
+    @DisableCachingByDefault(because = "Compares with a git revision and prints a report")
+    public abstract static class UiDiffTask extends org.gradle.api.DefaultTask {
+        @Classpath
+        public abstract ConfigurableFileCollection getEngineClasspath();
+
+        @Classpath
+        public abstract ConfigurableFileCollection getClassDirs();
+
+        @Classpath
+        public abstract ConfigurableFileCollection getAppClasspath();
+
+        @Input
+        public abstract Property<String> getRootDir();
+
+        @org.gradle.api.tasks.Internal
+        public abstract Property<String> getWorkDir();
+
+        /// Whether two captures that exist are compared, for which nothing of the project is built.
+        @Input
+        public abstract Property<Boolean> getCapturesOnly();
+
+        @Input
+        public abstract org.gradle.api.provider.MapProperty<String, String> getOptions();
+
+        @Input
+        public abstract org.gradle.api.provider.ListProperty<String> getBuildArgs();
+
+        @TaskAction
+        public void compare() {
+            // All of them: a form written in Kotlin is compiled into a directory of its own.
+            List<String> dirs = new ArrayList<String>();
+            for (File dir : getClassDirs().getFiles()) {
+                if (dir.isDirectory()) {
+                    dirs.add(dir.getAbsolutePath());
+                }
+            }
+            if (dirs.isEmpty() && !getCapturesOnly().get()) {
+                throw new GradleException("cn1UiDiff: the project has no compiled classes");
+            }
+            File cp = new File(getWorkDir().get(), "classpath.txt");
+            List<String> build = new ArrayList<String>();
+            build.add("--classpath");
+            build.add(cp.getPath());
+            build.add("--classes");
+            build.add(String.join(File.pathSeparator, dirs));
+            for (String arg : getBuildArgs().get()) {
+                build.add("--build-arg");
+                build.add(arg);
+            }
+            int status;
+            try {
+                java.nio.file.Files.createDirectories(cp.getParentFile().toPath());
+                java.nio.file.Files.write(cp.toPath(),
+                        getAppClasspath().getAsPath().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                status = com.codename1.maven.UiDiffSupport.run(com.codename1.maven.UiDiffSupport.command(
+                        new ArrayList<File>(getEngineClasspath().getFiles()), new File(getRootDir().get()),
+                        getOptions().get(), build), line -> getLogger().lifecycle(line));
+            } catch (IOException e) {
+                throw new GradleException("Could not run the UI diff", e);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new GradleException("Interrupted", e);
+            }
+            String failure = com.codename1.maven.UiDiffSupport.failure(status, "cn1UiDiff");
+            if (failure != null) {
+                throw new GradleException(failure);
+            }
+        }
     }
 
     /// `./gradlew cn1DbCheck`: the twin of `mvn cn1:db-check`. Prints one finding a line and

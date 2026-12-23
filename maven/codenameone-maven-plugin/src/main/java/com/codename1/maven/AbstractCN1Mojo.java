@@ -1433,8 +1433,9 @@ public abstract class AbstractCN1Mojo extends AbstractMojo {
         return files;
     }
 
-    /// The version of this plugin, which the DB Studio artifacts are resolved at.
-    protected String dbStudioVersion() {
+    /// The version of this plugin, which a tool that is resolved only when a goal uses it (DB
+    /// Studio, the UI diff engine) is resolved at.
+    protected String onDemandToolVersion() {
         if (pluginArtifacts != null) {
             for (Artifact a : pluginArtifacts) {
                 if ("codenameone-maven-plugin".equals(a.getArtifactId()) && "com.codenameone".equals(a.getGroupId())) {
@@ -1443,6 +1444,52 @@ public abstract class AbstractCN1Mojo extends AbstractMojo {
             }
         }
         return "8.0-SNAPSHOT";
+    }
+
+    /// The command line options of this build that a Maven started by it needs to resolve the
+    /// same things: the settings, the profiles, the properties and the local repository.
+    ///
+    /// They are the session's resolved options, never a shell command parsed again.
+    protected List<String> childMavenArguments() {
+        List<String> args = new java.util.ArrayList<String>();
+        MavenSession session = getSession();
+        if (session == null || session.getRequest() == null) {
+            return args;
+        }
+        org.apache.maven.execution.MavenExecutionRequest request = session.getRequest();
+        if (request.getUserSettingsFile() != null && request.getUserSettingsFile().isFile()) {
+            args.add("--settings");
+            args.add(request.getUserSettingsFile().getAbsolutePath());
+        }
+        if (request.getGlobalSettingsFile() != null && request.getGlobalSettingsFile().isFile()) {
+            args.add("--global-settings");
+            args.add(request.getGlobalSettingsFile().getAbsolutePath());
+        }
+        if (request.isOffline()) {
+            args.add("--offline");
+        }
+        if (request.isUpdateSnapshots()) {
+            args.add("--update-snapshots");
+        }
+        if (request.isNoSnapshotUpdates()) {
+            args.add("--no-snapshot-updates");
+        }
+        for (String profile : request.getActiveProfiles()) {
+            args.add("-P" + profile);
+        }
+        for (String profile : request.getInactiveProfiles()) {
+            args.add("-P!" + profile);
+        }
+        java.util.Properties user = session.getUserProperties();
+        if (user != null) {
+            for (String key : new java.util.TreeSet<String>(user.stringPropertyNames())) {
+                args.add("-D" + key + "=" + user.getProperty(key));
+            }
+        }
+        if (request.getLocalRepositoryPath() != null) {
+            args.add("-Dmaven.repo.local=" + request.getLocalRepositoryPath().getAbsolutePath());
+        }
+        return args;
     }
 
     /// The jars `tool` runs from -- its own and its runtime dependencies --

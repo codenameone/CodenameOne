@@ -91,6 +91,8 @@ final class Screens {
             pkg(app, p.arg, cb);
         } else if ("type".equals(k)) {
             type(app, p.arg, cb);
+        } else if ("screens".equals(k)) {
+            app.screens().build(p, cb);
         } else if ("search".equals(k)) {
             search(app, p.arg, cb);
         } else {
@@ -303,17 +305,19 @@ final class Screens {
 
     private static void file(final CodeVisualizer app, final Place p, final Callback cb) {
         final String path = p.arg;
-        app.ask("filediff " + path, fd -> {
+        app.ask(Place.fileDiff(path, p.since), fd -> {
             if (Data.error(fd) != null) {
                 cb.failed(Data.error(fd));
                 return;
             }
             app.ask("outline " + path, outline -> {
                 final DiffView view = new DiffView(fd, Data.language(path), 0, 0);
-                if (p.line > 0) {
+                if (p.removed) {
+                    view.focusOld(p.line);
+                } else if (p.line > 0) {
                     view.focus(p.line, Math.max(p.line, p.endLine));
                 }
-                boolean added = "A".equals(Data.s(outline, "ch"));
+                boolean added = "A".equals(Data.s(fd, "ch"));
                 boolean hasOutline = Data.error(outline) == null && !Data.maps(outline, "types").isEmpty();
                 Component diffBody = view;
                 Button toggle = new Button(added ? "Fold Header" : "Show Whole File");

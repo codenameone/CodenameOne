@@ -12,18 +12,19 @@ It's meant for reviewing code you didn't write line by line, such as a large cha
 include::../demos/common/src/main/snippets/developer-guide/appendix-goal-visualize.sh[tag=appendix-goal-visualize-bash-001,indent=0]
 ----
 
-This indexes the project and opens on the changes between `master` and the working tree, uncommitted and untracked files included. Without `codevisualizer.base` it opens on the overview.
+This indexes the project and opens on the changes between `master` and the working tree, uncommitted and untracked files included. Without `codevisualizer.base` it compares with what the <<ui-diff,`ui-diff` goal>> last compared the screens with, so the views of the code and the screens show the same change. A project without such a comparison opens on the overview, and gets the other views once its screens have been compared.
 
 ==== Reviewing a branch
 
 .The Summary view: the counts, where the change is, change per commit, and the methods to look at first
 image::img/code-visualizer-summary.png[The Summary view of a branch,scaledwidth=90%]
 
-The toolbar switches between five views and narrows them all to one commit:
+The toolbar switches between six views and narrows those that show code to one commit:
 
 * *Summary*: what the branch amounts to. A sentence names where most of the change is and its largest single change, followed by the counts of files, lines, methods and commits. A treemap shows the volume of change by module and file, a bar chart shows lines added and removed per commit, and a ranked list shows the methods with the most new or changed lines. Click a file for its diff, a method for its flow, or a commit to review only that commit.
 * *Highlights*: the methods most worth studying, one at a time, most important first. A method whose control flow changed shows its flowchart before and after; one that now calls, or no longer calls, other methods shows its call graph; new code with many decisions shows its flowchart. A strip names the method and says why it matters, for example "4 steps added, decisions 6 -> 2," and Previous and Next step through the list. The short line above the charts says how to read them; *More* shows the summary, the steps added and removed and the reason the commit gives. The side panel shows the commit that made the change, the comment it added and the untouched callers that now run the new code. Tests and calls into the JDK are left out.
 * *Graph*: the classes the branch changed and the classes they call. Green is new, amber changed. Hover over an arrow to see the newest call along it, the comment written at that call and the commit that added it. Select a class to see the commits that wrote it, the comments they added and each changed method with its diff in place. Select an arrow to see every call the branch added along it, grouped by commit, each with its comment and diff.
+* *Screens*: every screen of the application the branch changed, before and after, with the changed components outlined and the CSS or code behind each. Both pictures zoom and move together, and holding the pointer over a component says what changed about it. A grid, rulers with guides, and a measuring tool check positions and distances. It appears for a Codename One application and shows the result of the <<ui-diff,`ui-diff` goal>>, which it can also run.
 * *Calls* and *Flow*: the call graph and the flowchart of the method selected last. For a changed method the flowchart shows the method before and after the branch, with removed steps in red and added ones in green.
 
 .A highlight: the flowchart before and after, the diff beside it, and the commit and calls in the side panel
@@ -32,7 +33,7 @@ image::img/code-visualizer-highlights.png[A highlight of a method whose control 
 .The Graph view: the modules the branch changed and the calls between them
 image::img/code-visualizer-graph.png[The Graph view of the modules a branch changed,scaledwidth=90%]
 
-The commit picker beside the views lists the branch's commits, uncommitted changes first. Choosing one narrows every view to it: counts, charts, the change marks and the calls drawn as new.
+The commit picker beside the views lists the branch's commits, uncommitted changes first. Choosing one narrows the views of code to it: counts, charts, the change marks and the calls drawn as new.
 
 Charts that follow code show it beside them: select a box and the code scrolls to its line and lights it, or click a line and the box for it's selected. In the before and after flowcharts both charts share one diff, so a removed step scrolls to the removed line. A step the code comments has the comment in a folded note beside it, and each chart names the commits that changed the method, so a removed or added step says why. Every chart has buttons at its top to zoom in and out, and a label cut short shows in full when you hover over it.
 
@@ -67,7 +68,7 @@ An assistant can also listen for questions. Right-click (or Control-click, or lo
 
 `codevisualizer.base`::
 
-The branch, tag or commit to compare against. Optional. With Gradle, pass it as `-Pcodevisualizer.base=master`.
+The branch, tag or commit to compare against. Optional: the default is the base of the last <<ui-diff,`ui-diff`>> comparison. With Gradle, pass it as `-Pcodevisualizer.base=master`.
 
 `codevisualizer.root`::
 
