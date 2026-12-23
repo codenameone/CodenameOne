@@ -106,7 +106,7 @@ edge:
     PSS) and the least disk (7.1 MB). Defold was not in that run.
   src: ev:game-bench-2026-12
 abstract: |-
-  Defold is a game engine with its own editor, a Lua scripting layer and a 2D and 3D renderer, publishing to desktop, mobile, web and consoles. Codename One writes games in Java, Kotlin or Python, builds the iOS version in the cloud without a Mac, and adds Apple Watch, Wear OS, Apple TV and Android TV to the list. Defold keeps the consoles, which Codename One does not target.
+  Defold is a game engine with its own editor, a Lua scripting layer and a 2D and 3D renderer, publishing to desktop, mobile, web and consoles. Codename One writes games in Java, Kotlin or Python, builds the iOS version in the cloud without a Mac, and adds Apple Watch, Wear OS, Apple TV and Android TV to the list. Defold keeps the retail consoles, which Codename One doesn't reach yet.
 
   Defold is an engine, and an engine is for the game. Codename One wraps its game layer in an application framework, so the menus, store screens and the server behind them are built by the same project, and that project targets phones, the web, desktops, watches, TV and embedded Linux.
 story:

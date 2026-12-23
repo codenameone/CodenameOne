@@ -99,7 +99,7 @@ edge:
     PSS) and the least disk (7.1 MB). MonoGame was not in that run.
   src: ev:game-bench-2026-12
 abstract: |-
-  MonoGame is a C# framework for creating games for desktop PC, mobile and video game console targets. Codename One writes games in Java, Kotlin or Python and builds them for the same phones and desktops, and also for the web, Apple Watch, Wear OS, Apple TV and Android TV, none of which MonoGame's README names. MonoGame keeps the consoles, which Codename One does not target.
+  MonoGame is a C# framework for creating games for desktop PC, mobile and video game console targets. Codename One writes games in Java, Kotlin or Python and builds them for the same phones and desktops, and also for the web, Apple Watch, Wear OS, Apple TV and Android TV, none of which MonoGame's README names. MonoGame keeps the retail consoles, which Codename One doesn't reach yet.
 
   A game framework covers the game. Codename One is an application framework with a game layer: the same project builds the menus, the store screens and the server behind them, for phones, the web, desktops, watches, TV and embedded Linux.
 story:

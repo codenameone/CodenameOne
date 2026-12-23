@@ -96,7 +96,7 @@ edge:
     PSS) and the least disk (7.1 MB). GameMaker was not in that run.
   src: ev:game-bench-2026-12
 abstract: |-
-  GameMaker is a 2D game engine with its own editor, the GML scripting language and a visual scripting option, exporting to desktop, mobile, web and consoles. Codename One writes games in Java, Kotlin or Python and builds them for the same phones, desktops and browsers, plus Apple Watch and Wear OS. GameMaker keeps the consoles, which Codename One does not target.
+  GameMaker is a 2D game engine with its own editor, the GML scripting language and a visual scripting option, exporting to desktop, mobile, web and consoles. Codename One writes games in Java, Kotlin or Python and builds them for the same phones, desktops and browsers, plus Apple Watch and Wear OS. GameMaker keeps the retail consoles, which Codename One doesn't reach yet.
 
   GameMaker's scope is the game. Codename One's is wider: an application framework that has a game layer, where one project builds the menus and the store screens, and the server behind them, for phones, the web, desktops, watches, TV and embedded Linux.
 story:

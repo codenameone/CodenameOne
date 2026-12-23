@@ -96,7 +96,7 @@ cells:
     r: win
     src: ev:game-bench-2026-12
   perf.startup:
-    v: 1,547 ms to first frame after a page cache drop, against Codename One's 2,088 ms; lower in 3 of 4 rounds (2D game benchmark,
+    v: 1,547 ms to first frame after a requested page cache drop, against Codename One's 2,088 ms; lower in 3 of 4 rounds, drops not confirmed (2D game benchmark,
       native Linux build, arm64, software GL, loaded VM)
     r: loss
     src: ev:game-bench-2026-12
@@ -114,7 +114,7 @@ cells:
 strengths:
 - claim: A steadier step. Bevy's slowest step was lower at every size, 84 ms against 149 ms at 20,000 entities, and its step p99 there was 21.4 ms against 61.9 ms.
   src: ev:game-bench-2026-12
-- claim: A quicker start. Bevy reached its first frame in 1,547 ms after a page cache drop against Codename One's 2,088 ms, and in 298 ms warm against 353 ms, lower in 3 of 4 rounds each.
+- claim: A quicker start. Bevy reached its first frame in 298 ms warm against Codename One's 353 ms, lower in 3 of 4 rounds, and in 1,547 ms against 2,088 ms on each round's first run, after a page cache drop the series did not confirm.
   src: ev:game-bench-2026-12
 edge:
 - claim: Memory. Codename One stayed at 37 to 43 MB PSS with 1,000 to 20,000 moving entities; Bevy 0.14 used 128 to 203
@@ -151,7 +151,7 @@ story:
 
       **Bevy has the steadier step.** Its slowest step in a minute was 16, 24 and 84 ms at 1,000, 5,000 and 20,000 entities, against Codename One's 83, 155 and 149 ms, and its step p99 at 20,000 was 21.4 ms against 61.9 ms. The cause is not Codename One's collector, which stopped the step for 2 ms in total in a 20 s run at 20,000 entities. The Codename One arm paints in software on the thread that runs the step, so with the frame rate uncapped that thread never idles. On the same host, a plain C loop with no runtime that never idles also had a long step tail, so the host makes one by itself; how much of Codename One's tail that accounts for was not separated. Bevy hands drawing to the GL driver's worker threads and waits for them: over 20 s at 20,000 entities its main thread ran 3.7 s of CPU, against 18.9 s for Codename One's. An uncapped Codename One game on this port carries that tail.
 
-      Bevy also reached its first frame sooner: 1,547 ms after a page cache drop against 2,088 ms, and 298 ms warm against 353 ms, lower in three of four rounds each.
+      Bevy also reached its first frame sooner: 298 ms warm against 353 ms, lower in three of four rounds. On each round's first run, after a page cache drop, it took 1,547 ms against 2,088 ms and was lower in three of four rounds as well, but that series did not confirm its drops, and Bevy's 925 ms in one round, against 1,562 and 1,532 ms in two others, looks like a run whose drop had not finished.
     charts: [game-step]
   - title: Java instead of ownership and lifetimes
     body: |-

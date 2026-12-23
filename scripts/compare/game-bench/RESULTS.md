@@ -202,7 +202,7 @@ worse one in every table except frames rendered.
 
 | | codenameone | libgdx | godot-csharp | bevy |
 |---|---|---|---|---|
-| First run of round, N=1000, after a confirmed page cache drop (ms) | 2088 | 3971 | 5929 | 1547 |
+| First run of round, N=1000, after a requested (not confirmed) page cache drop (ms) | 2088 | 3971 | 5929 | 1547 |
 | Warm start to first frame (ms, N=5000 runs) | 353 | 1491 | 1685 | 298 |
 | Distributable (MB, unpacked) | 7.1 | 13.1 | 153.8 | 40.0 |
 | App code (non-blank lines) | 155 | 139 | 162 | 122 |
@@ -216,6 +216,8 @@ worse one in every table except frames rendered.
 | 20000 | 1 | 2 | 0 |
 
 Errors: 0 runs.
+This series did not record whether each cold run's page cache drop completed, so its cold starts are unconfirmed.
+This series did not record exit statuses, so a run that crashed at exit is not shown.
 ## Notes and limits
 
 - **Host.** Apple silicon Mac running a podman machine (12 vCPU, 48 GiB): arm64 Debian bookworm, Xvfb 1280x800, Mesa llvmpipe

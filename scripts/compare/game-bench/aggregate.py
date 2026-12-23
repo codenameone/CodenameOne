@@ -14,7 +14,11 @@ for l in open(sys.argv[1]):
     else: rows.append(d)
 fws = [f for f in ('codenameone', 'libgdx', 'godot-csharp', 'bevy') if any(r['framework'] == f and 'error' not in r for r in rows)]
 # A cold start counts only after a drop known to have completed. Rows from before bench.py recorded it carry no
-# cache_drop and are taken as they were reported.
+# cache_drop and are taken as they were reported -- but then nothing confirmed them, and the tables say so: that
+# harness acknowledged a drop whether or not it succeeded and waited at most 4 s for it.
+drops_recorded = all('cache_drop' in r for r in rows if r['cold'])
+# Likewise the exit status: a series whose rows carry none says nothing about how its runs ended.
+exits_recorded = all('exit' in r for r in rows if 'error' not in r)
 def confirmed_cold(r):
     return r['cold'] and r.get('cache_drop', 'done') == 'done'
 def med(f, n, k, only_cold=None):
@@ -31,8 +35,9 @@ full = (pacing == 'uncapped' and not meta.get('skipped') and tuple(meta.get('ns'
 bad_exit = [r for r in rows if r.get('exit', 0) != 0]
 out = {'frameworks': fws, 'sizes': meta.get('sizes', {}), 'skipped': meta.get('skipped', []), 'median': {},
        'errors': [r for r in rows if 'error' in r], 'loads': meta.get('loads', []), 'pacing': pacing,
-       'full_series': full, 'unconfirmed_cache_drops': len(unconfirmed),
-       'bad_exits': [{k: r.get(k) for k in ('framework', 'n', 'round', 'exit')} for r in bad_exit]}
+       'full_series': full, 'unconfirmed_cache_drops': len(unconfirmed) if drops_recorded else 'not recorded',
+       'bad_exits': [{k: r.get(k) for k in ('framework', 'n', 'round', 'exit')} for r in bad_exit] if exits_recorded
+       else 'not recorded'}
 KEYS = ['f_p50', 'f_p99', 'f_max', 'f_over', 's_p50', 's_p99', 's_max', 's_over', 'frames', 'pss_kb', 'rss_kb', 'gc_count', 'gc_ms', 'gc_over', 'start_ms']
 for f in fws:
     for n in (1000, 5000, 20000):
@@ -72,7 +77,7 @@ for t, k, d, sc in [('Frame interval p99 (ms)', 'f_p99', 2, 1), ('Frame interval
 md.append('### Start, size, code\n\n| | ' + ' | '.join(fws) + ' |\n|---|' + '---|' * len(fws))
 def ms(v):
     return '-' if v is None else fmt(v, 0)
-md.append('| First run of round, N=1000, after a confirmed page cache drop (ms) | ' + ' | '.join(ms(out['median'][f].get('cold_start_ms')) for f in fws) + ' |')
+md.append('| First run of round, N=1000, after a %s page cache drop (ms) | ' % ('confirmed' if drops_recorded else 'requested (not confirmed)') + ' | '.join(ms(out['median'][f].get('cold_start_ms')) for f in fws) + ' |')
 md.append('| Warm start to first frame (ms, N=5000 runs) | ' + ' | '.join(ms(out['median'][f].get('warm_start_ms')) for f in fws) + ' |')
 md.append('| Distributable (MB, unpacked) | ' + ' | '.join(fmt(out['sizes'][f]['unpacked_bytes'] / 1048576.0, 1) for f in fws) + ' |')
 md.append('| App code (non-blank lines) | ' + ' | '.join(str(out['sizes'][f]['loc']) for f in fws) + ' |')
@@ -84,6 +89,10 @@ md.append('\nErrors: %d runs.' % len(out['errors']))
 if bad_exit:
     md.append('Runs that did not exit with status 0 (a negative status is the signal): %s.' % ', '.join(
         '%s N=%d round %s: %s' % (r['framework'], r['n'], r.get('round'), r['exit']) for r in bad_exit))
+if not drops_recorded:
+    md.append('This series did not record whether each cold run\'s page cache drop completed, so its cold starts are unconfirmed.')
+if not exits_recorded:
+    md.append('This series did not record exit statuses, so a run that crashed at exit is not shown.')
 if unconfirmed:
     md.append('Cold runs whose page cache drop was not confirmed, left out of the cold start: %d.' % len(unconfirmed))
 import os

@@ -1039,6 +1039,6 @@
  ],
  "pacing": "uncapped",
  "full_series": true,
- "unconfirmed_cache_drops": 0,
- "bad_exits": []
+ "unconfirmed_cache_drops": "not recorded",
+ "bad_exits": "not recorded"
 }

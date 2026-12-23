@@ -518,7 +518,7 @@ charts:
     short: "Game"
     ev: game-bench-2026-12
     title: Game start and size
-    note: "Same benchmark: cold start after a page cache drop, and the unpacked size of what ships. libGDX's size does not count the JDK it needs, and Godot's is left out because only the editor binaries were measured."
+    note: "Same benchmark: cold start after a requested page cache drop (this series did not confirm the drops), and the unpacked size of what ships. libGDX's size does not count the JDK it needs, and Godot's is left out because only the editor binaries were measured."
     better: lower
     groups:
       - {label: Cold start, unit: ms}

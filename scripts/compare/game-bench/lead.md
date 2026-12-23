@@ -85,7 +85,8 @@ MonoGame, Unity (excluded).
   - At the default frame-rate lock, in a separate 4x60 series, the 20k p99 was 23.3 ms and the slowest step 168 ms. See the notes.
 - **Start.**
   - Cold start, the first run of each round at N=1000 after a host page cache drop: Bevy 1547 ms median, Codename One 2088 ms.
-    Bevy was lower in rounds 1 to 3, Codename One in round 4. libGDX took 3971 ms and Godot C# 5929 ms.
+    Bevy was lower in rounds 1 to 3, Codename One in round 4. This series did not confirm its drops, and Bevy's 925 ms in round 2
+    looks like one that had not finished. libGDX took 3971 ms and Godot C# 5929 ms.
   - Warm start to the first frame (the N=5000 runs): Bevy 298 ms, Codename One 353 ms. Bevy was lower in rounds 1 to 3. libGDX took
     1491 ms and Godot C# 1685 ms.
 - **Frame-interval p99 at 20k:** Godot C# 160 ms against Codename One's 171 ms.

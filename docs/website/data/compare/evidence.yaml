@@ -485,7 +485,7 @@ evidence:
       - "Previously published series, on a quieter VM (round loads 4.05, 4.21, 2.96, 4.22) with Codename One built by the earlier translator and gcc 12, median step at 1k, 5k and 20k: Codename One 0.23, 0.625 and 2.495 ms, libGDX 0.035, 0.19 and 1.63 ms, Godot C# 0.035, 0.19 and 1.575 ms, Bevy 0.05, 0.175 and 1.10 ms"
       - "Step p99 at 5k and 20k: Codename One 7.43 and 61.9 ms, libGDX 6.46 and 30.9 ms, Godot C# 2.91 and 15.0 ms, Bevy 3.89 and 21.4 ms"
       - "Slowest step at 5k and 20k: Codename One 155.00 and 149.05 ms (20k ranged 118.6 to 186.3 ms over rounds), libGDX 103.63 and 119.58 ms, Godot C# 58.24 and 84.48 ms, Bevy 24.12 and 84.03 ms"
-      - "Cold start (first run of each round, page cache dropped and the drop awaited): Bevy 1,547 ms, Codename One 2,088 ms, libGDX 3,971 ms, Godot C# 5,929 ms; warm start (N=5000): Bevy 298 ms, Codename One 353 ms"
+      - "Cold start (first run of each round, after a page cache drop the harness requested but did not confirm; Bevy's 925 ms in round 2, against 1,562 and 1,532 ms in rounds 1 and 3, looks like a drop that had not finished): Bevy 1,547 ms, Codename One 2,088 ms, libGDX 3,971 ms, Godot C# 5,929 ms; warm start (N=5000): Bevy 298 ms, Codename One 353 ms"
   - id: python-awfy-2026
     kind: benchmark
     title: "Python on CPython 3.14, PyPy 3.11, GraalPy and Codename One: startup and the Are We Fast Yet suite, interleaved rounds"

@@ -57,8 +57,12 @@
     translator, 0.05, 0.305 and 2.245 ms with the new one. The new one was lower in every round at every N. Every run is in
     `data/translator-ab.txt`.
 - **Cold start.** The first run of each round is the cold one. The page cache is dropped from the host through
-  `podman machine ssh`, because the container's own write is refused, and bench.py waits for every drop to be acknowledged.
-  The previous series waited only for the first, so its cold starts (205 to 971 ms) cannot be compared with these.
+  `podman machine ssh`, because the container's own write is refused. In this series that drop was not confirmed: the
+  host acknowledged it whether or not the command succeeded, and bench.py waited at most 4 s for the acknowledgement and
+  then started the run anyway. A drop that took longer may have landed after the run began, or not at all; Bevy's 925 ms
+  in round 2, against 1562 and 1532 ms in rounds 1 and 3, looks like one. bench.py now waits up to 10 s, the host
+  acknowledges only a drop that succeeded, and each cold run records which it got (`cache_drop`); only a confirmed one
+  counts. The previous series waited only for the first, so its cold starts (205 to 971 ms) cannot be compared with these.
 - **Memory** is sampled 20 s after the first frame, for the whole process tree: PSS and RSS from smaps_rollup.
 - **libGDX GC attribution.** A frame over 16.7 ms counts as GC-attributed when the JVM collection count changed since the previous
   frame (`gc_over`).
