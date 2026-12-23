@@ -104,7 +104,9 @@ public class LanguageJourneyTest extends AbstractTest {
         Image swatch = ((Label) teal).getIcon();
         int[] pixels = swatch.getRGB();
         int middle = pixels[(swatch.getHeight() / 2) * swatch.getWidth() + swatch.getWidth() / 2];
-        assertEqual(Integer.toHexString(0xff0f766e), Integer.toHexString(middle), "the Teal swatch is teal");
+        // Opaque, and teal: the colour bits alone, so a port's pixel format cannot fail it.
+        assertTrue((middle >>> 24) > 0, "the Teal swatch is painted, not transparent");
+        assertEqual(Integer.toHexString(0x0f766e), Integer.toHexString(middle & 0xffffff), "the Teal swatch is teal");
         app.chooseLanguage(Initializr.JAVA);
         assertEqual(Template.BASTION, app.selectedTemplate(), "and Java maps the edition back to the Java app");
         assertTrue(app.isBuildStepShown(), "back in Java, the Build step returns");

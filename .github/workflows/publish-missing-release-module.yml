@@ -26,14 +26,18 @@ on:
         options:
           - python-runtime
 
-# Shares the release group: this writes into the bucket, and the metadata regeneration
-# at the end is a read-modify-write over it, as a release's is.
+# Not release.yml's group. A group keeps one run pending, and a newer run replaces it,
+# so a dispatch while a release ran would have cancelled a release tag queued behind
+# it. The first step refuses to start while any release run is active instead: the
+# metadata regeneration at the end rewrites what a release's does.
 concurrency:
-  group: release
+  group: publish-missing-release-module
   cancel-in-progress: false
 
 permissions:
   contents: read
+  # gh run list, for the release check below.
+  actions: read
 
 jobs:
   publish:
@@ -51,9 +55,21 @@ jobs:
       MODULE: ${{ inputs.module }}
     steps:
       - name: Refuse anything but a module a complete release lacks
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if ! printf '%s\n' "$TAG" | grep -qxE '[0-9]+\.[0-9]+\.[0-9]+'; then
+          # The whole value, not line by line as grep -x would judge it.
+          if ! [[ "$TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "Refusing tag '$TAG': a release tag is three numbers, e.g. 7.0.291." >&2
+            exit 1
+          fi
+          # A release that is queued or running regenerates the metadata too; two
+          # regenerations at once can each write the listing the other lacks. One that
+          # starts after this check reaches its own regeneration long after this ends.
+          active=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow release.yml --limit 20 \
+            --json status --jq '[.[] | select(.status != "completed")] | length')
+          if [ "$active" != 0 ]; then
+            echo "A release run is queued or in progress ($active); run this after it finishes." >&2
             exit 1
           fi
           artifact="codenameone-$MODULE"
