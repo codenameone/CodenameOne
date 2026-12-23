@@ -101,6 +101,8 @@ public final class ServerStorageProvider implements StorageProvider {
     private E2eeClient e2ee;
     // true while the identity is read off the EDT; EDT only
     private boolean e2eeLoading;
+    // the keys were read or made and none came: no secure storage, or making them failed
+    private boolean keysMissing;
     // the signed-in account the identity is read for, or null; it owns the outbox entries
     private String account;
     // an outbox entry already sent, by its entry: the open document still saves under it
@@ -182,6 +184,7 @@ public final class ServerStorageProvider implements StorageProvider {
         e2eeLoading = true;
         DeviceIdentity.loadOrCreateLater(user, id -> {
             e2eeLoading = false;
+            keysMissing = id == null;
             if (id != null) {
                 KeyPins pins = KeyPins.parse(Preferences.get(PINS_KEY + user, ""));
                 e2ee = new E2eeClient(id, new KeyApiExchange(keys, user), pins);
@@ -203,6 +206,13 @@ public final class ServerStorageProvider implements StorageProvider {
     /// Whether this device's end-to-end keys are still being read or made. Never waits.
     public boolean keysPending() {
         return e2eeLoading;
+    }
+
+    /// Whether this device tried to read or make its end-to-end keys and has none: it has no
+    /// secure storage to keep them in, or making them failed. Documents it saves then go to
+    /// the server unsealed. Never waits.
+    public boolean keysMissing() {
+        return keysMissing;
     }
 
     /// Whether `id` is a document kept on this device until it can be sealed and sent.

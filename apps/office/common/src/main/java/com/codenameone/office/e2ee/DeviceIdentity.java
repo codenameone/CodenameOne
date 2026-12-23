@@ -212,8 +212,9 @@ public final class DeviceIdentity {
     }
 
     /// The identity kept in secure storage for `member`, created (or migrated
-    /// from Ed25519-only) and stored again when needed; null when the platform
-    /// has no secure storage.
+    /// from Ed25519-only) and stored again when needed; null when there is no
+    /// secure storage to keep a new one in: a platform without it, or a keychain
+    /// that refuses the write.
     public static DeviceIdentity loadOrCreate(String member) {
         SecureStorage s = storage();
         if (s == null) {
@@ -222,7 +223,12 @@ public final class DeviceIdentity {
         DeviceIdentity id = parse(s.get(STORAGE_ACCOUNT));
         if (id == null || !member.equals(id.member)) {
             id = generate(member);
-            id.store();
+            // keys this device cannot keep are worse than none: they are published as this
+            // device's, documents are sealed for them, and the next start makes others that
+            // open none of it. Unkept, the device has no identity, and says so
+            if (!id.store()) {
+                return null;
+            }
         } else if (id.migrated) {
             id.store();
         }

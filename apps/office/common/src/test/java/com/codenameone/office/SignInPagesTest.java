@@ -31,7 +31,9 @@ import com.codename1.ui.Dialog;
 import com.codename1.ui.Display;
 import com.codename1.ui.Form;
 import com.codename1.ui.TextField;
+import com.codenameone.office.e2ee.DeviceIdentity;
 import com.codenameone.office.server.OfficeServer;
+import com.codenameone.office.server.OfficeTestServer;
 import com.codenameone.office.server.ServerStorageProvider;
 import com.codenameone.office.ui.SignInForm;
 import org.junit.jupiter.api.AfterEach;
@@ -243,6 +245,64 @@ public class SignInPagesTest {
         UserInput.onEdt(() -> Display.getInstance().getCurrent().getBackCommand()
                 .actionPerformed(new com.codename1.ui.events.ActionEvent(null)));
         assertEquals(1, r.proceeded);
+    }
+
+    @Test
+    public void aDeviceThatCannotKeepKeysSaysSoAndNeverClaimsEncryption() throws Exception {
+        SignInForm.use(new Fake() {
+            @Override
+            public void register(String email, String password, Runnable done, OfficeServer.Failed failed) {
+                done.run();
+            }
+        });
+        final String user = "nokeys-" + System.nanoTime() + "@office.example";
+        final OfficeTestServer server = new OfficeTestServer();
+        // the base class: no secure storage, every write refused -- an unsigned simulator
+        // build, a keychain the person denied, a port without one
+        final com.codename1.security.SecureStorage none = new com.codename1.security.SecureStorage() {
+        };
+        UserInput.onEdt(() -> DeviceIdentity.useStorage(none));
+        try {
+            final ServerStorageProvider[] made = new ServerStorageProvider[1];
+            Recorder r = new Recorder() {
+                @Override
+                public ServerStorageProvider accepted() {
+                    accepted++;
+                    made[0] = server.keysPending(user);
+                    return made[0];
+                }
+            };
+            open(r);
+            press("account.create");
+            type("account.email", user);
+            type("account.password", "correct horse");
+            type("account.again", "correct horse");
+            press("account.submit");
+            long end = System.currentTimeMillis() + 30000;
+            final boolean[] waiting = {true};
+            while (waiting[0] && System.currentTimeMillis() < end) {
+                Thread.sleep(50);
+                UserInput.onEdt(() -> waiting[0] = made[0].keysPending());
+            }
+            assertFalse(waiting[0], "the keys never finished");
+            UserInput.settle();
+            // keys made and not kept would be published as this device's, documents sealed
+            // for them, and lost at the next start: the device has none, and knows it
+            final boolean[] missing = new boolean[1];
+            UserInput.onEdt(() -> missing[0] = made[0].keysMissing());
+            assertTrue(missing[0], "keys this device could not keep were used");
+            SpanLabel note = (SpanLabel) UserInput.byName("account.nokeys");
+            assertNotNull(note, "the page reads as encrypted");
+            assertTrue(note.getText().startsWith("End-to-end encryption could not be set up on this device"),
+                    note.getText());
+            assertTrue(note.getText().contains("the server can read"), note.getText());
+            Button go = (Button) UserInput.byName("account.continue");
+            assertTrue(go.isEnabled());
+            assertTrue(go.getAbsoluteY() >= note.getAbsoluteY() + note.getHeight(), "Continue overlaps the note");
+            assertEquals(0, r.proceeded, "carried on past what the person has to know");
+        } finally {
+            UserInput.onEdt(() -> DeviceIdentity.useStorage(null));
+        }
     }
 
     @Test

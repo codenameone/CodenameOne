@@ -141,6 +141,23 @@ public final class SignInForm {
     }
 
     // "your server" for a server that has not said its name yet (an address typed, not tested)
+    static final String UNPROTECTED = "End-to-end encryption could not be set up on this device, so "
+            + "the server can read the documents you save from it. Quantum Office tries again the next "
+            + "time it starts.";
+
+    // a gap over the page's own button and over a card with no intro above it: the theme's
+    // RaisedButton margin is sized for buttons in a row, and PageCard's for a card that
+    // follows an intro
+    private static void spaceAbove(Component c, float mm) {
+        com.codename1.ui.plaf.Style st = c.getAllStyles();
+        st.setMarginUnitTop(com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
+        st.setMarginTop(mm);
+    }
+
+    private static boolean missing(ServerStorageProvider p) {
+        return p != null && p.keysMissing();
+    }
+
     private static String server() {
         String name = OfficeServer.name();
         return name == null ? "your server" : name;
@@ -280,6 +297,7 @@ public final class SignInForm {
                 }
             });
             // the refusal sits between the fields and the button, where the eye already is
+            spaceAbove(submit, 2.5f);
             card.add(problem).add(submit);
             controls.add(submit);
         }
@@ -353,7 +371,7 @@ public final class SignInForm {
                 }
                 return;
             }
-            if (!created && !pending) {
+            if (!created && !pending && !missing(provider)) {
                 finish(l);
                 return;
             }
@@ -361,6 +379,8 @@ public final class SignInForm {
             // been measured at and laid the last button out at no height at all
             final Container ready = new Container(BoxLayout.y());
             ready.setUIID("PageCard");
+            // the theme spaces a card from the intro over it, and this one has none
+            spaceAbove(ready, 4);
             Label title = new Label(created ? "Your account is ready" : "Signed in", "CardTitle");
             title.setMaterialIcon(FontImage.MATERIAL_CHECK_CIRCLE);
             title.setName("account.ready");
@@ -376,6 +396,7 @@ public final class SignInForm {
                     + "device. This takes a moment on a new device."));
             final Button go = new Button("Continue", "RaisedButton");
             go.setName("account.continue");
+            spaceAbove(go, 2.5f);
             go.addActionListener(e -> finish(l));
             ready.add(title).add(body);
             // Back after signing in is the way onward, not back to a page whose work is done;
@@ -391,19 +412,36 @@ public final class SignInForm {
                 provider.whenKeysReady(() -> {
                     making.remove();
                     go.setEnabled(true);
+                    boolean none = missing(provider);
+                    if (none) {
+                        ready.addComponent(ready.getComponentIndex(go), unprotected());
+                    }
                     relayout();
-                    if (created) {
+                    if (none) {
+                        CN.announceForAccessibility(go, UNPROTECTED);
+                    } else if (created) {
                         CN.announceForAccessibility(go, "Encryption is set up");
                     } else {
                         finish(l);
                     }
                 });
+            } else if (missing(provider)) {
+                ready.add(unprotected());
             }
             ready.add(go);
             column.removeAll();
             column.add(ready);
             relayout();
             CN.announceForAccessibility(title, title.getText());
+        }
+
+        // what the page says when this device could not make or keep its keys: never a page
+        // that reads as encrypted, since what it saves goes up readable to the server
+        private SpanLabel unprotected() {
+            SpanLabel s = new SpanLabel(UNPROTECTED);
+            s.setName("account.nokeys");
+            s.setTextUIID("AccountProblem");
+            return s;
         }
 
         // Wrapping text is measured at the width it was last laid out at. Text shown on a page
