@@ -47,6 +47,45 @@ class AccordionTest extends UITestBase {
         assertEquals(Boolean.FALSE, node(AccessibilityInspector.snapshot(f), "File").getExpanded());
     }
 
+    /// The arrows are images drawn in the theme's colours; a switch of theme (light to dark)
+    /// draws them again, in the new colours, on open and closed sections alike.
+    @FormTest
+    void aThemeSwitchRedrawsTheArrowsInItsColours() throws Exception {
+        java.util.Hashtable theme = new java.util.Hashtable();
+        theme.put("AccordionArrow.fgColor", "102030");
+        com.codename1.ui.plaf.UIManager.getInstance().setThemeProps(theme);
+        Accordion accordion = new Accordion();
+        Container closed = new Container(BoxLayout.y());
+        Container open = new Container(BoxLayout.y());
+        accordion.addContent("Closed", closed);
+        accordion.addContent("Open", open);
+        accordion.expand(open);
+        Form f = new Form("t", BoxLayout.y());
+        f.add(accordion);
+        f.show();
+        assertEquals(0x102030, arrowColour(accordion, 0));
+        assertEquals(0x102030, arrowColour(accordion, 1));
+
+        theme.put("AccordionArrow.fgColor", "e0f0ff");
+        com.codename1.ui.plaf.UIManager.getInstance().setThemeProps(theme);
+        f.refreshTheme(false);
+        assertEquals(0xe0f0ff, arrowColour(accordion, 0), "a closed section's arrow follows the theme");
+        assertEquals(0xe0f0ff, arrowColour(accordion, 1), "an open section's arrow follows the theme");
+        accordion.collapse(open);
+        assertEquals(0xe0f0ff, arrowColour(accordion, 1), "and so does the arrow it closes to");
+    }
+
+    // the colour the arrow of section `index` is drawn in
+    private static int arrowColour(Accordion accordion, int index) throws Exception {
+        Container content = (Container) accordion.getComponentAt(index);
+        Container top = (Container) ((com.codename1.ui.layouts.BorderLayout) content.getLayout()).getNorth();
+        Image icon = ((Button) top.getLeadComponent()).getIcon();
+        assertTrue(icon instanceof com.codename1.ui.FontImage, "the arrow is a glyph");
+        java.lang.reflect.Field color = com.codename1.ui.FontImage.class.getDeclaredField("color");
+        color.setAccessible(true);
+        return ((Integer) color.get(icon)).intValue() & 0xffffff;
+    }
+
     private static AccessibilityNodeSnapshot node(AccessibilityTreeSnapshot tree, String label) {
         for (AccessibilityNodeSnapshot n : tree.getNodes().values()) {
             if (label.equals(n.getLabel())) {

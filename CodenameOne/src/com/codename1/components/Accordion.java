@@ -77,15 +77,22 @@ public class Accordion extends Container {
     private String uiidBackGroundItem = "AccordionItem";
     private String uiidHeader = "AccordionArrow";
     private String uiidOpenCloseIcon = "AccordionArrow";
+    // The glyph each icon was drawn from, the UIID whose style drew it and its size in
+    // millimetres (negative: the style's font height). 0 when the icon is an image the caller
+    // gave: only a glyph can be drawn again in a new theme's colours.
+    private char closeGlyph;
+    private String closeGlyphUIID;
+    private float closeGlyphSize = -1;
+    private char openGlyph;
+    private String openGlyphUIID;
+    private float openGlyphSize = -1;
 
     /// Empty Constructor
     public Accordion() {
         super.setLayout(BoxLayout.y());
 
-        this.closeIcon = isRTL() ?
-                FontImage.createMaterial(FontImage.MATERIAL_KEYBOARD_ARROW_LEFT, UIManager.getInstance().getComponentStyle(uiidOpenCloseIcon)) :
-                FontImage.createMaterial(FontImage.MATERIAL_KEYBOARD_ARROW_RIGHT, UIManager.getInstance().getComponentStyle(uiidOpenCloseIcon));
-        this.openIcon = FontImage.createMaterial(FontImage.MATERIAL_KEYBOARD_ARROW_DOWN, UIManager.getInstance().getComponentStyle(uiidOpenCloseIcon));
+        setCloseIcon(isRTL() ? FontImage.MATERIAL_KEYBOARD_ARROW_LEFT : FontImage.MATERIAL_KEYBOARD_ARROW_RIGHT);
+        setOpenIcon(FontImage.MATERIAL_KEYBOARD_ARROW_DOWN);
 
         super.setScrollableY(true);
     }
@@ -113,8 +120,8 @@ public class Accordion extends Container {
     /// - `closeIcon`: the close icon of the accordion
     public Accordion(char openIcon, char closeIcon) {
         super.setLayout(BoxLayout.y());
-        this.closeIcon = FontImage.createMaterial(openIcon, UIManager.getInstance().getComponentStyle(uiidOpenCloseIcon));
-        this.openIcon = FontImage.createMaterial(closeIcon, UIManager.getInstance().getComponentStyle(uiidOpenCloseIcon));
+        setCloseIcon(openIcon);
+        setOpenIcon(closeIcon);
         setScrollableY(true);
     }
 
@@ -130,8 +137,8 @@ public class Accordion extends Container {
     public Accordion(char openIcon, char closeIcon, String openCloseUIID) {
         super.setLayout(BoxLayout.y());
         this.uiidOpenCloseIcon = openCloseUIID;
-        this.closeIcon = FontImage.createMaterial(openIcon, UIManager.getInstance().getComponentStyle(openCloseUIID));
-        this.openIcon = FontImage.createMaterial(closeIcon, UIManager.getInstance().getComponentStyle(openCloseUIID));
+        setCloseIcon(openIcon);
+        setOpenIcon(closeIcon);
         setScrollableY(true);
     }
 
@@ -270,6 +277,7 @@ public class Accordion extends Container {
     /// - `closeIcon`: the close icon
     public void setCloseIcon(Image closeIcon) {
         this.closeIcon = closeIcon;
+        closeGlyph = 0;
     }
 
     /// Sets the open icon
@@ -279,6 +287,7 @@ public class Accordion extends Container {
     /// - `openIcon`: the open icon
     public void setOpenIcon(Image openIcon) {
         this.openIcon = openIcon;
+        openGlyph = 0;
     }
 
     /// Sets the closed icon using material image
@@ -287,7 +296,7 @@ public class Accordion extends Container {
     ///
     /// - `closeIcon`: the close icon (e.g. `FontImage.MATERIAL_KEYBOARD_ARROW_DOWN`)
     public void setCloseIcon(char closeIcon) {
-        this.closeIcon = FontImage.createMaterial(closeIcon, UIManager.getInstance().getComponentStyle(uiidOpenCloseIcon));
+        setCloseGlyph(closeIcon, uiidOpenCloseIcon, -1);
     }
 
     /// Sets the open icon using material image
@@ -296,7 +305,7 @@ public class Accordion extends Container {
     ///
     /// - `openIcon`: the open icon (e.g. `FontImage.MATERIAL_KEYBOARD_ARROW_RIGHT`)
     public void setOpenIcon(char openIcon) {
-        this.openIcon = FontImage.createMaterial(openIcon, UIManager.getInstance().getComponentStyle(uiidOpenCloseIcon));
+        setOpenGlyph(openIcon, uiidOpenCloseIcon, -1);
     }
 
     /// Sets the closed icon using material image
@@ -307,7 +316,7 @@ public class Accordion extends Container {
     ///
     /// - `size`: the size in millimeters for the arrow
     public void setCloseIcon(char closeIcon, float size) {
-        this.closeIcon = FontImage.createMaterial(closeIcon, UIManager.getInstance().getComponentStyle(uiidOpenCloseIcon), size);
+        setCloseGlyph(closeIcon, uiidOpenCloseIcon, size);
     }
 
     /// Sets the open icon using material image
@@ -318,7 +327,7 @@ public class Accordion extends Container {
     ///
     /// - `size`: the size in millimeters for the arrow
     public void setOpenIcon(char openIcon, float size) {
-        this.openIcon = FontImage.createMaterial(openIcon, UIManager.getInstance().getComponentStyle(uiidOpenCloseIcon), size);
+        setOpenGlyph(openIcon, uiidOpenCloseIcon, size);
     }
 
     /// Sets the closed icon using material image with a custom uiid
@@ -329,7 +338,7 @@ public class Accordion extends Container {
     ///
     /// - `uiid`: to custom icon from res file
     public void setCloseIcon(char closeIcon, String uiid) {
-        this.closeIcon = FontImage.createMaterial(closeIcon, UIManager.getInstance().getComponentStyle(uiid));
+        setCloseGlyph(closeIcon, uiid, -1);
     }
 
     /// Sets the open icon using material image with a custom uiid
@@ -340,7 +349,52 @@ public class Accordion extends Container {
     ///
     /// - `uiid`: to custom icon from res file
     public void setOpenIcon(char openIcon, String uiid) {
-        this.openIcon = FontImage.createMaterial(openIcon, UIManager.getInstance().getComponentStyle(uiid));
+        setOpenGlyph(openIcon, uiid, -1);
+    }
+
+    private void setCloseGlyph(char glyph, String uiid, float size) {
+        closeGlyph = glyph;
+        closeGlyphUIID = uiid;
+        closeGlyphSize = size;
+        closeIcon = glyphImage(glyph, uiid, size, UIManager.getInstance());
+    }
+
+    private void setOpenGlyph(char glyph, String uiid, float size) {
+        openGlyph = glyph;
+        openGlyphUIID = uiid;
+        openGlyphSize = size;
+        openIcon = glyphImage(glyph, uiid, size, UIManager.getInstance());
+    }
+
+    private static Image glyphImage(char glyph, String uiid, float size, UIManager uim) {
+        if (size < 0) {
+            return FontImage.createMaterial(glyph, uim.getComponentStyle(uiid));
+        }
+        return FontImage.createMaterial(glyph, uim.getComponentStyle(uiid), size);
+    }
+
+    /// Redraws arrows made from glyphs in the new theme's colours: they are images, and a
+    /// switch to a dark theme otherwise leaves dark arrows on dark rows.
+    @Override
+    public void refreshTheme(boolean merge) {
+        super.refreshTheme(merge);
+        if (closeGlyph == 0 && openGlyph == 0) {
+            return;
+        }
+        UIManager uim = getUIManager();
+        if (closeGlyph != 0) {
+            closeIcon = glyphImage(closeGlyph, closeGlyphUIID, closeGlyphSize, uim);
+        }
+        if (openGlyph != 0) {
+            openIcon = glyphImage(openGlyph, openGlyphUIID, openGlyphSize, uim);
+        }
+        for (int i = 0; i < getComponentCount(); i++) {
+            Component c = getComponentAt(i);
+            if (c instanceof AccordionContent) {
+                AccordionContent content = (AccordionContent) c;
+                content.arrow.setIcon(content.closed ? closeIcon : openIcon);
+            }
+        }
     }
 
     /// Sets the auto close flag, if this flag is true clicking on an item to open
