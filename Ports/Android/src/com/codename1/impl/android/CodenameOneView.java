@@ -525,21 +525,83 @@ public class CodenameOneView {
     /// belongs to that editor: a key is held for it while it opens (InPlaceEditView.holdKey)
     /// and dropped once it is open. A key whose press Codename One received is released there
     /// all the same, or Display would repeat it -- and since a field types its letter on the
-    /// release, which an editor being opened takes nothing from, that letter is held for the
+    /// release, which an editor being opened takes nothing from, that letter goes to the
     /// editor too: typed quickly into a field, it was lost.
     boolean onKeyWhileEditing(boolean down, int rawKeyCode, KeyEvent event) {
         if (!down) {
             int pressed = releasePressedKey(rawKeyCode);
             if (pressed != 0) {
-                if (pressed >= ' ') {
-                    InPlaceEditView.holdKey(KeyEvent.changeAction(event, KeyEvent.ACTION_DOWN));
-                    InPlaceEditView.holdKey(event);
+                if (InPlaceEditView.isTypedCharacter(pressed)) {
+                    if (InPlaceEditView.isEditStarting()) {
+                        InPlaceEditView.holdRolledOverKey(pressed);
+                    } else {
+                        InPlaceEditView.typeIntoOpenEditor(pressed);
+                    }
                 }
                 return true;
             }
         }
         InPlaceEditView.holdKey(event);
         return true;
+    }
+
+    // Releases of typed keys sent to Codename One whose outcome has not come back yet: any of
+    // them may open a native editor. UI thread only.
+    private int keyBarriers;
+
+    private final android.os.Handler uiHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    // A typed key opens a field's editor on its release, on the EDT, and keys typed after it
+    // used to go on to Codename One before the EDT got there. Those reached the field once its
+    // edit had begun, where Display.editString drops a key, so the second letter of a burst
+    // (a barcode scanner, "input text") was lost in about one launch in three. The keys after
+    // such a release now wait here, in the order they were typed, until the EDT has handled
+    // it: then they go to the editor it opened (InPlaceEditView.typeAhead) or, when it opened
+    // none, on to Codename One. Nothing but the UI thread sees keys in the order they were
+    // typed, so this is where the choice is made; letting the EDT forward keys to the editor
+    // could put them behind keys typed later.
+    private void armKeyBarrier() {
+        keyBarriers++;
+        Display.getInstance().callSerially(new KeyBarrier());
+    }
+
+    // Runs once every input event queued before it has been handled. An EDT cycle handles the
+    // input queued before it starts, then runs the serial calls queued before that point; a
+    // call queued after a key went in can therefore run in the cycle before the one that
+    // handles the key, but never two cycles before it. Queued again once, it runs after.
+    private final class KeyBarrier implements Runnable {
+        private boolean behindInput;
+
+        @Override
+        public void run() {
+            if (!behindInput) {
+                behindInput = true;
+                Display.getInstance().callSerially(this);
+                return;
+            }
+            uiHandler.post(new Runnable() {
+                @Override
+                public void run() {
+                    keyBarrierPassed();
+                }
+            });
+        }
+    }
+
+    private void keyBarrierPassed() {
+        keyBarriers--;
+        if (keyBarriers > 0 || InPlaceEditView.isEditing() || InPlaceEditView.isEditStarting()) {
+            // still waiting, or an editor opened and the keys held are typed into it
+            return;
+        }
+        // No editor opened, so Codename One took the releases of the keys that rolled over,
+        // and the held keys are its own
+        InPlaceEditView.dropRolledOverKeys();
+        KeyEvent held;
+        while (keyBarriers == 0 && !InPlaceEditView.isEditing() && !InPlaceEditView.isEditStarting()
+                && (held = InPlaceEditView.takeHeldKey()) != null) {
+            onKeyUpDown(held.getAction() == KeyEvent.ACTION_DOWN, held.getKeyCode(), held);
+        }
     }
 
     public boolean onKeyUpDown(boolean down, int keyCode, KeyEvent event) {
@@ -584,7 +646,25 @@ public class CodenameOneView {
         // then and the release is what ends it: routed to the session instead, the press was
         // never released and Display's key repeat typed that letter every 10ms. The key held
         // as the first letter typed into a sheet cell bound the editor was the one repeated.
-        if (!down && releasePressedKey(rawKeyCode) != 0) {
+        if (!down) {
+            int pressed = releasePressedKey(rawKeyCode);
+            if (pressed != 0) {
+                if (InPlaceEditView.isTypedCharacter(pressed)) {
+                    if (keyBarriers > 0) {
+                        // pressed before a release that may be opening an editor, and
+                        // released after it: the editor, if one opens, types it
+                        InPlaceEditView.holdRolledOverKey(pressed);
+                    }
+                    armKeyBarrier();
+                }
+                return true;
+            }
+        }
+
+        // An earlier release may be opening an editor: wait, in order, for its outcome. A
+        // system key (Back) is not held -- it is claimed from the platform as it arrives.
+        if (keyBarriers > 0 && !event.isSystem()) {
+            InPlaceEditView.deferKey(event);
             return true;
         }
 
@@ -680,6 +760,9 @@ public class CodenameOneView {
             Display.getInstance().keyPressed(nextchar);
         } else {
             Display.getInstance().keyReleased(nextchar);
+            if (InPlaceEditView.isTypedCharacter(nextchar)) {
+                armKeyBarrier();
+            }
         }
         return true;
     }

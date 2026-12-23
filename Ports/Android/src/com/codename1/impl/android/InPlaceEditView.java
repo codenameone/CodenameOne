@@ -116,9 +116,18 @@ public class InPlaceEditView extends FrameLayout{
     // True from the moment an edit is asked for until its native field is up. Guarded by
     // editingLock: set on the EDT, cleared on the UI thread.
     private static boolean editStarting;
-    // The keys that reached the application's view while the native field was being
-    // opened, typed into that field once it is up. UI thread only.
+    // The keys that reached the application's view while a native field was being opened,
+    // or while Codename One might still open one (CodenameOneView.armKeyBarrier), in the
+    // order they were typed: typed into the field once it is up. UI thread only.
     private static final ArrayList<KeyEvent> heldKeys = new ArrayList<KeyEvent>();
+    // A keyboard's worth of type-ahead; past it a key is dropped rather than held
+    private static final int MAX_HELD_KEYS = 256;
+    // The letters of keys pressed before an edit opened and released while it opened.
+    // Codename One had their presses and gets their releases, which the field it opened
+    // drops (Display.editString). UI thread only.
+    private static final ArrayList<Integer> rolledOverKeys = new ArrayList<Integer>();
+    // The key the open edit was started with, 0 when it opened without one. UI thread only.
+    private static int editOpenedByKey;
     // Maps Codename One's input-types to Android input-types
     private SparseIntArray mInputTypeMap = new SparseIntArray(10);
     // Receives results from the InputMethodManager after calling show/hide soft-keyboard methods
@@ -1639,6 +1648,12 @@ public class InPlaceEditView extends FrameLayout{
             editStarting = false;
         }
         heldKeys.clear();
+        rolledOverKeys.clear();
+    }
+
+    /// A Codename One key code that types a character, as a field's own key handling does.
+    static boolean isTypedCharacter(int code) {
+        return code >= ' ' && code != 127;
     }
 
     /// Holds a key that reached the application's view while the native field was being
@@ -1646,7 +1661,41 @@ public class InPlaceEditView extends FrameLayout{
     /// view during an edit is dropped, as it always was, and so is a system key.
     static void holdKey(KeyEvent event) {
         if (!event.isSystem() && isEditStarting()) {
+            deferKey(event);
+        }
+    }
+
+    /// Holds a key typed while Codename One may still be opening an editor for an earlier
+    /// key: it goes to that editor, or back to Codename One when none opens.
+    static void deferKey(KeyEvent event) {
+        if (heldKeys.size() < MAX_HELD_KEYS) {
             heldKeys.add(new KeyEvent(event));
+        }
+    }
+
+    /// The oldest key held, removed, or null.
+    static KeyEvent takeHeldKey() {
+        return heldKeys.isEmpty() ? null : heldKeys.remove(0);
+    }
+
+    static void holdRolledOverKey(int code) {
+        if (rolledOverKeys.size() < MAX_HELD_KEYS) {
+            rolledOverKeys.add(Integer.valueOf(code));
+        }
+    }
+
+    static void dropRolledOverKeys() {
+        rolledOverKeys.clear();
+    }
+
+    /// Types the letter of a key pressed before the open edit started and released after its
+    /// field was up, which Codename One got the release of and the field dropped. Only into
+    /// an edit a typed key opened: one opened otherwise -- a spreadsheet cell -- took the keys
+    /// typed before it was up itself.
+    static void typeIntoOpenEditor(int code) {
+        InPlaceEditView instance = sInstance;
+        if (editOpenedByKey > 0 && instance != null && mIsEditing && instance.mEditText != null) {
+            typeCharacter(instance.mEditText, (char) code);
         }
     }
 
@@ -1655,12 +1704,25 @@ public class InPlaceEditView extends FrameLayout{
     /// then the keys held for it. A field typed into from a hardware keyboard lost all of
     /// them -- its first letter, and every letter typed before the native field took focus.
     private void typeAhead(int initiatingKeyCode) {
+        editOpenedByKey = initiatingKeyCode;
         EditView edit = mEditText;
         if (edit == null) {
             return;
         }
-        if (initiatingKeyCode >= ' ' && initiatingKeyCode != 127) {
+        if (isTypedCharacter(initiatingKeyCode)) {
             typeCharacter(edit, (char) initiatingKeyCode);
+            // Then the keys that rolled over it, which the field dropped. The first one with
+            // the opening key's letter is that key: the release that opened the edit was
+            // itself one that rolled over an earlier release that opened nothing.
+            boolean opener = false;
+            for (int i = 0; i < rolledOverKeys.size(); i++) {
+                int code = rolledOverKeys.get(i).intValue();
+                if (!opener && code == initiatingKeyCode) {
+                    opener = true;
+                } else {
+                    typeCharacter(edit, (char) code);
+                }
+            }
         }
         for (int i = 0; i < heldKeys.size(); i++) {
             edit.dispatchKeyEvent(heldKeys.get(i));
