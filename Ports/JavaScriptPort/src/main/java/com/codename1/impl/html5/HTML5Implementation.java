@@ -13094,6 +13094,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
     private native static String getBuildVersion_();
     
     private boolean bundleStamped;
+    private boolean bundleUnversioned;
 
     /// True when the page carries the build's own version stamp rather than the AppVersion
     /// fallback getBuildVersion() answers without one.
@@ -13107,6 +13108,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
             buildVersion = getBuildVersion_();
             bundleStamped = buildVersion != null && buildVersion.length() > 0
                     && buildVersion.indexOf('{') == -1;
+            // A blank stamp is a host that gives every build an address of its own, where a query
+            // would only keep a cache in front of it from sharing the files.
+            bundleUnversioned = buildVersion != null && buildVersion.length() == 0;
             if (!bundleStamped) {
                 buildVersion = null;
             }
@@ -13690,7 +13694,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 if (url.indexOf(':') == -1 && !url.startsWith("/") && !url.startsWith("#")) {
                     url = url + "?v=" + getBuildVersion();
                 }
-            } else if (url.indexOf("assets/") == 0) {
+            } else if (!bundleUnversioned && url.indexOf("assets/") == 0) {
                 url = url + "?v=" + getBuildVersion();
             }
         }

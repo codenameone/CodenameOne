@@ -4760,7 +4760,10 @@
   // host page's <html> element, which the worker can't read (no document). Used
   // for cache-busting resource URLs; returns null when absent.
   hostBridge.register('__cn1_build_version__', function() {
-    return cn1BundleVersion();
+    // The attribute as it is, blank included: HTML5Implementation.getBuildVersion tells them apart.
+    var doc = global.document || (global.window && global.window.document);
+    var root = doc && doc.documentElement;
+    return root ? root.getAttribute('data-cn1-app-version') : null;
   });
 
   // ======================== Web Bluetooth ========================

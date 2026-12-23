@@ -149,8 +149,8 @@ something people can tap through. One command does that, and builds the result f
 include::../demos/common/src/main/snippets/developer-guide/design-import.sh[tag=design-import-bash-005,indent=0]
 ----
 
-Any design the wizard opens works. So does a folder of plain HTML pages that link to each other,
-one page for each screen, which is the quickest way to make a design when you have none.
+Any design the wizard opens works. If you have no design yet, the quickest way to make one is a
+folder of plain HTML pages that link to each other, one page for each screen.
 
 * The import runs without a window. Every frame that looks like a phone screen becomes a form in the
   `prototype.week` package, and an app class, `PrototypeWeek`, links them.

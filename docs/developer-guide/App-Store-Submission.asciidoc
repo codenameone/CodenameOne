@@ -273,7 +273,7 @@ version. Prototypes and pictures are always served from the edge. A page
 costs a visitor its text and one picture of the prototype; the prototype itself
 is downloaded when they tap it. The page still sets no cookie.
 
-What an organization can keep depends on its plan:
+Each plan has its own limits:
 
 [cols="2,1,2,2",options="header"]
 |===
@@ -295,8 +295,8 @@ Launchpad is free, so it guards against being used for spam or phishing:
 
 * Content is screened when a site is saved, and only an account with a
   confirmed email address can publish one or upload to it.
-* A prototype runs sealed off. It has no network, no access to the page around
-  it, no cookies or storage, and it can't open windows or submit forms. It
+* A prototype runs sealed off. It has no network, no access to the launch
+  page, no cookies or storage, and it can't open windows or submit forms. It
   opens only on its launch page.
 * Every page, a draft's preview included, links to a report form. Codename
   One staff review the reports, and enough of them take down a page with
@@ -384,7 +384,7 @@ the screen. `launchDate` adds a badge above the headline:
 include::../demos/common/src/main/snippets/developer-guide/launchpad-tutorial.json[tag=launchpad-tutorial-json-003,indent=0]
 ----
 
-.The prototype on the launch page, after a visitor tapped it
+.The prototype beside the headline; a tap starts it
 image::img/launchpad-step3-prototype.png[A launch page with a phone beside the headline showing a planner prototype and a Try it button,scaledwidth=70%]
 
 The forms are ordinary source in your project: `PrototypeWeek` is the app and
@@ -407,7 +407,7 @@ include::../demos/common/src/main/snippets/developer-guide/launchpad-tutorial.js
 
 ===== Screenshots, with or without a prototype
 
-`screenshots` lists up to ten pictures, PNG, JPEG or WebP. They become a row
+`screenshots` lists up to ten pictures, as PNG, JPEG, or WebP files. They become a row
 of phones under the headline. The prototype's own pictures are a good start,
 and any other picture works, including the framed marketing images made for the
 store listing. Paths are relative to `site.json`, and large pictures are
@@ -480,7 +480,7 @@ image::img/launchpad-step5-variant-b.png[The launch page with a different headli
 
 The report counts, for each variant, the people who saw it, tried the prototype,
 joined and confirmed. Many tries and few signups means the idea draws people
-and the prototype loses them. Few tries means the first screen doesn't say
+and the prototype loses them. With few tries, the first screen doesn't say
 enough.
 
 ===== Step 6: What a subscriber sees
@@ -521,7 +521,7 @@ image::img/launchpad-console-sites.png[The console listing a launch site with a 
 *Manage* opens the site. From there you publish it or pause it, export the list,
 invite the front of the queue into a linked beta program and read the A/B
 report. Upload prototypes and screenshots, add a version to compare, and choose
-which version shows each upload. Below them you accept or decline ideas and edit
+which version shows each upload. Further down, accept or decline ideas and edit
 the content as JSON:
 
 .Managing a site: the A/B report and what each version shows
