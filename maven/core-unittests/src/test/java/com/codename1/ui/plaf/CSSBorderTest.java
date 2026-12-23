@@ -53,6 +53,23 @@ public class CSSBorderTest extends UITestBase {
 
     }
 
+    /// A border of style none has no width in CSS, whatever else says how wide it is, so the
+    /// background reaches the component's edge. One that is only transparent keeps its room.
+    @FormTest
+    public void testNoBorderTakesNoRoom() {
+        Assertions.assertEquals(100, filledWidth("none"));
+        Assertions.assertEquals(100, filledWidth("20px none"));
+        Assertions.assertEquals(100, filledWidth("20px hidden"));
+        Assertions.assertEquals(80, filledWidth("20px solid #0000ff"));
+        Assertions.assertEquals(80, filledWidth("20px solid transparent"));
+    }
+
+    private static int filledWidth(String stroke) {
+        Rectangle2D filled = new Rectangle2D();
+        new CSSBorder().borderStroke(stroke).calculateContentRect(100, 100, filled);
+        return (int) filled.getWidth();
+    }
+
     @FormTest
     public void testBorderImage() {
         Image img = Image.createImage(20, 20);

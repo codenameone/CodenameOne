@@ -39,10 +39,6 @@ final class StyleStage {
     static final String STAGE = "style";
     /// Millimetres per density independent pixel (1/160 inch).
     static final double MM_PER_DP = 25.4 / 160;
-    /// No border, and none of the native theme's. The width is there because a `none` without
-    /// one keeps the medium width in the runtime compiler, which draws a background that much
-    /// inside the component: the preview would show every box smaller than the app does.
-    private static final String NO_BORDER = "0px none";
     private final ImportSession session;
     private final Map<String, String> uiidByKey = new LinkedHashMap<String, String>();
     private final Map<String, String> ruleByUiid = new LinkedHashMap<String, String>();
@@ -142,7 +138,7 @@ final class StyleStage {
                 sb.append("    ").append(l).append('\n');
             }
         }
-        sb.append("    background-color: transparent;\n    border: " + NO_BORDER + ";\n    margin: 0;\n");
+        sb.append("    background-color: transparent;\n    border: none;\n    margin: 0;\n");
         return sb.toString();
     }
 
@@ -242,14 +238,14 @@ final class StyleStage {
         if (n.imageBackground) {
             // The picture carries its own corners and outline; a CSS border would paint its own
             // background over it.
-            prop(sb, "border", NO_BORDER);
+            prop(sb, "border", "none");
         } else if (n.borderColor != null && n.borderWidth > 0) {
             color(n.borderColor.intValue());
             // Millimetres: the runtime CSS compiler refuses a fractional px thickness.
             prop(sb, "border", mm(Math.max(n.borderWidth, session.getEffectiveScale() * 0.5)) + " solid "
                     + Text.hex(n.borderColor.intValue()));
         } else {
-            prop(sb, "border", NO_BORDER);
+            prop(sb, "border", "none");
         }
         if (n.radius > 0.5 && !n.imageBackground && (n.background != null || n.borderColor != null)) {
             prop(sb, "border-radius", mm(Math.min(n.radius, Math.min(n.w, n.h) / 2)));
