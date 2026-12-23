@@ -150,6 +150,32 @@ const server = await serve();
 const port = server.address().port;
 const appUrl = `http://localhost:${port}/`;
 const extDir = process.argv[2] ? fromBuild(path.resolve(process.argv[2]), appUrl) : assemble(appUrl);
+
+// The popup's render time is judged against a twin of popup.html that loads the same stylesheet
+// and scripts but runs none of the popup: popup.js is swapped for a script that only stamps the
+// time. Both are extension pages in this one browser, so whatever makes a runner slow at loading
+// a page slows both, and the ratio is what is left: the popup's own state round trip and render.
+// An absolute bound ("< 100 ms") measured the runner instead -- 306.8 ms on a nightly where the
+// same code took 30.8 ms on a pull request the same morning.
+const BARE_POPUP = 'cn1-test-bare-popup.html';
+{
+  const popupHtml = fs.readFileSync(path.join(extDir, 'popup.html'), 'utf8');
+  const bare = popupHtml.replace(/<script src="popup\.js[^"]*"><\/script>/,
+      '<script src="cn1-test-bare-popup.js"></script>');
+  if (bare === popupHtml) {
+    throw new Error('popup.html has no <script src="popup.js"> to stand a bare twin in for');
+  }
+  fs.writeFileSync(path.join(extDir, BARE_POPUP), bare);
+  fs.writeFileSync(path.join(extDir, 'cn1-test-bare-popup.js'),
+      'document.body.dataset.renderMs = performance.now().toFixed(1);\n');
+}
+
+function median(values) {
+  const s = values.slice().sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
 const siteUrl = `http://127.0.0.1:${port}`;
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cn1-ext-profile-'));
 const context = await chromium.launchPersistentContext(profile, {
@@ -194,14 +220,40 @@ try {
     H.post(JSON.stringify({ type: 'surface.activity.update', id: 'la1', state: { eta: '5 min' } }));
   });
   await new Promise((r) => setTimeout(r, 300));
+  // Interleaved, alternating which page goes first, so a cold first extension page or a burst of
+  // load on the runner lands on both series rather than on one.
+  async function renderedMs(file) {
+    const p = await context.newPage();
+    await p.goto(`chrome-extension://${extId}/${file}`);
+    await p.waitForSelector('body[data-render-ms]');
+    const ms = Number(await p.getAttribute('body', 'data-render-ms'));
+    await p.close();
+    return ms;
+  }
+  const popupMs = [];
+  const bareMs = [];
+  for (let round = 0; round < 9; round++) {
+    if (round % 2) {
+      popupMs.push(await renderedMs('popup.html'));
+      bareMs.push(await renderedMs(BARE_POPUP));
+    } else {
+      bareMs.push(await renderedMs(BARE_POPUP));
+      popupMs.push(await renderedMs('popup.html'));
+    }
+  }
+  const renderRatio = median(popupMs) / median(bareMs);
+  console.log(`popup render ms ${popupMs.join(' ')} | bare page ms ${bareMs.join(' ')}`);
+  // The popup's own work is one message to the worker and a few cards of DOM: measured 1.3x-2.5x
+  // a bare page on a host at load 113 on 16 cores. A popup that waits on the application, which it
+  // must not (it renders from storage), is many times a page load, so 5x guards without judging.
+  check(renderRatio < 5, `popup renders within 5x a bare page with its assets (median ${median(popupMs)} ms`
+      + ` / ${median(bareMs)} ms = ${renderRatio.toFixed(2)}x)`);
   const popup = await context.newPage();
   await popup.goto(`chrome-extension://${extId}/popup.html`);
   await popup.waitForSelector('body[data-render-ms]');
   const popupText = await popup.innerText('#popup');
   check(popupText.includes('3 open'), 'popup renders the timeline with its state');
   check(popupText.includes('Arriving in 5 min'), 'popup renders the updated live activity');
-  const renderMs = Number(await popup.getAttribute('body', 'data-render-ms'));
-  check(renderMs < 100, `popup rendered in ${renderMs} ms (< 100)`);
   await popup.click('text=3 open');
   const action = await until(() => app.evaluate(() => window.received.find((m) => m.type === 'surface.action')), 'surface.action');
   check(action.source === 'orders' && action.action === 'openOrders' && action.params.tab === 'open',
