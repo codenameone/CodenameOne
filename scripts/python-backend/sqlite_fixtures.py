@@ -14,6 +14,7 @@ GET /fx/<program> answers what it printed.
 import difflib
 import os
 import sys
+import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -35,6 +36,11 @@ def printer(name):
             return
         out.append((" " if sep is None else sep).join(str(a) for a in args) + ("\\n" if end is None else end))
     return captured
+
+
+def raised(name, e):
+    # What CPython would have printed before the program stopped, then why it did.
+    OUT.setdefault(name, []).append("RAISED %s: %s\\n" % (type(e).__name__, e))
 
 
 def text(name):
@@ -71,7 +77,8 @@ def app(target):
         lines += ["", "def _run_%s():" % name, "    import fx_%s" % name, ""]
     lines += ["", "RUN = {" + ", ".join("%r: _run_%s" % (n, n) for n in names) + "}", "", "",
               '@app.get("/fx/<name>")', "def fixture(name):", "    run = RUN.get(name)", "    if run is None:",
-              "        abort(404)", "    run()", "    return fxout.text(name)", "", "",
+              "        abort(404)", "    try:", "        run()", "    except Exception as e:",
+              "        fxout.raised(name, e)", "    return fxout.text(name)", "", "",
               'if __name__ == "__main__":', '    app.run(host="127.0.0.1", port=int(sys.argv[1]))', ""]
     with open(os.path.join(src, "main.py"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
@@ -82,8 +89,13 @@ def check(port):
     for name in programs():
         with open(os.path.join(CONFORMANCE, name + ".out"), encoding="utf-8", newline="") as f:
             want = f.read()
-        with urllib.request.urlopen("http://127.0.0.1:%d/fx/%s" % (port, name), timeout=120) as r:
-            got = r.read().decode("utf-8")
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:%d/fx/%s" % (port, name), timeout=120) as r:
+                got = r.read().decode("utf-8")
+        except urllib.error.HTTPError as e:
+            # The program is caught in the app, so this is the server itself failing; the
+            # other programs are still compared.
+            got = "HTTP %d\n%s" % (e.code, e.read().decode("utf-8", "replace")[:2000])
         if got == want:
             print("ok", name)
             continue

@@ -155,17 +155,17 @@ _DB_WRAPPERS = ("Statement failed: ", "Query failed: ", "Could not prepare: ")
 def _unwrap_statement(rest: str, sql) -> str:
     """SQLite's message out of "<message> [<statement>]". The statement is the
     call's SQL or a part of it (one statement of a script), so the split is the
-    first " [" whose remainder sql holds; with no sql the statement is one of the
-    module's own, BEGIN or COMMIT, and the split is the last."""
-    if sql is None:
-        i = rest.rfind(" [")
-        return rest[:i] if i >= 0 else rest
-    i = rest.find(" [")
-    while i >= 0:
-        if rest[i + 2:-1] in sql:
-            return rest[:i]
-        i = rest.find(" [", i + 1)
-    return rest
+    first " [" whose remainder sql holds. With no sql, or none that holds it, the
+    statement is one the call did not write -- the module's own COMMIT, or the
+    BEGIN the runtime opens before the call's INSERT -- and the split is the last."""
+    if sql is not None:
+        i = rest.find(" [")
+        while i >= 0:
+            if rest[i + 2:-1] in sql:
+                return rest[:i]
+            i = rest.find(" [", i + 1)
+    i = rest.rfind(" [")
+    return rest[:i] if i >= 0 else rest
 
 
 def _engine_error(e, sql=None):
@@ -737,9 +737,29 @@ class Cursor:
             pending = False
             for params in rows:
                 if pending:
-                    # The statement is still on the rows its RETURNING gave, and
-                    # SQLite refuses to bind the next parameters to it.
-                    raise InterfaceError("bad parameter or other API misuse")
+                    # The statement is still on the rows its RETURNING (or a pragma)
+                    # gave, and CPython binds the next parameters to it as it is:
+                    # their count and names are checked first, then SQLite refuses
+                    # the first value, or CPython reports SQLite's last answer, the
+                    # row, when the value is not one it binds. With nothing to bind
+                    # it steps that statement past one row instead, running nothing
+                    # again, and the step that finds no row left ends it.
+                    values = self._bind(names, params)
+                    if values:
+                        try:
+                            self._adapt(values[0])
+                        except ProgrammingError:
+                            raise DatabaseError("another row available") from None
+                        raise InterfaceError("bad parameter or other API misuse")
+                    self._pos += 1
+                    if self._pos < len(self._rows):
+                        continue
+                    if dml:
+                        total += len(self._rows)
+                    self._rows = _NO_ROWS
+                    self._pos = 0
+                    pending = False
+                    continue
                 self._run(stmt, names, params, True)
                 if self._rows:
                     pending = True
@@ -790,11 +810,14 @@ class Cursor:
             return parameters
         if not names:
             if parameters is None:
-                return []
+                raise ProgrammingError("parameters are of unsupported type")
             if isinstance(parameters, dict) or (hasattr(parameters, "keys") and hasattr(parameters, "__getitem__")
                                                and not isinstance(parameters, (list, tuple, Row))):
                 return []
-            ps = list(parameters)
+            try:
+                ps = list(parameters)
+            except TypeError:
+                raise ProgrammingError("parameters are of unsupported type") from None
             if ps:
                 raise ProgrammingError("Incorrect number of bindings supplied. The current statement uses 0, "
                                        "and there are %d supplied." % len(ps))
@@ -933,6 +956,9 @@ class Cursor:
                 # last row: rowcount is 0 until then. Kept as a tuple, which tells
                 # fetchone and fetchall to set it, and which the runtime's fetch fast
                 # path leaves to them (its execute keeps the rows the same way).
+                # The statement itself has ended, as an engine runs one to its end,
+                # so commit() succeeds here where CPython's refuses a statement in
+                # progress, and total_changes already counts it.
                 self._rows = tuple(rows)
                 self.rowcount = 0
             else:
@@ -1134,7 +1160,10 @@ class Connection:
         # action changed are in it, and a statement led by WITH is. Android has no
         # sqlite3_total_changes(), so it is read with SQL, and where every statement
         # fails (a file that is not a database, a lock held past the busy timeout)
-        # this read fails the same way, where CPython's answers.
+        # this read fails the same way, where CPython's answers. An engine runs a
+        # statement to its end before answering, so a RETURNING statement's changes
+        # are in it at once, where CPython's count has them from the fetch of the
+        # last row.
         try:
             cols, rows, ch, rid = _cn1sql.run(self._handle, "SELECT total_changes()", (), True)
         except OSError as e:

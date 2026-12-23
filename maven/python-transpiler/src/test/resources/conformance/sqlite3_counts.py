@@ -82,3 +82,38 @@ for p in ("user_version = 3", "user_version", "main.user_version = 4", "user_ver
     except sqlite3.ProgrammingError as e:
         print("pragma", p, "refused:", e)
 print("user_version", c.execute("PRAGMA user_version").fetchone())
+
+# A statement still on its rows is stepped, not run again, by parameters with
+# nothing to bind; parameters with something are checked, then refused.
+def stepped(sql, sets, label):
+    s = sqlite3.connect(":memory:", autocommit=True)
+    s.execute("CREATE TABLE t(id INTEGER PRIMARY KEY, x, y)")
+    cur = s.cursor()
+    try:
+        cur.executemany(sql, sets)
+        r = "ok"
+    except sqlite3.Error as e:
+        r = type(e).__name__ + ": " + str(e)
+    print(label, r, cur.rowcount, cur.fetchall(), cur.rowcount, s.execute("SELECT count(*) FROM t").fetchone()[0],
+          s.total_changes)
+    s.close()
+
+
+for n in (2, 3, 4, 5):
+    stepped("INSERT INTO t(x) VALUES (1) RETURNING id", [()] * n, "one row x%d" % n)
+for n in (2, 3, 4, 7):
+    stepped("INSERT INTO t(x) VALUES (1), (2) RETURNING id", [()] * n, "two rows x%d" % n)
+stepped("INSERT INTO t(x) VALUES (1) RETURNING id", [(), {}], "an empty dict")
+stepped("INSERT INTO t(x) VALUES (1) RETURNING id", [(), (1,)], "a value too many")
+stepped("INSERT INTO t(x) VALUES (1) RETURNING id", [(), None], "None")
+stepped("INSERT INTO t(x, y) VALUES (?, ?) RETURNING id", [(1, 1), (2, 3, 4)], "the wrong count")
+stepped("INSERT INTO t(x, y) VALUES (?, ?) RETURNING id", [(1, 1), (object(), 1)], "an object first")
+stepped("INSERT INTO t(x, y) VALUES (?, ?) RETURNING id", [(1, 1), (1, object())], "an object second")
+stepped("INSERT INTO t(x) VALUES (:a) RETURNING id", [{"a": 1}, {}], "a missing name")
+stepped("PRAGMA journal_mode", [(), (), ()], "a pragma x3")
+stepped("DELETE FROM t RETURNING id", [(), ()], "no rows x2")
+for args in (None, 5):
+    try:
+        c.execute("SELECT 1", args)
+    except sqlite3.ProgrammingError as e:
+        print("execute", args, e)
