@@ -7,7 +7,8 @@
 # Every Python project's first build failed with "Could not find
 # com.codenameone:codenameone-python-runtime:7.0.291". A runtime built from the 7.0.291
 # tag makes the published 7.0.291 CLI build a new project, so publishing it fixes that
-# release where it stands. release.yml now builds it with the other two.
+# release where it stands. A later release has release.yml's JDK 17 pass build it with
+# the other two; this completes one that did not.
 #
 # Manual by design. It refuses a tag that is not a complete release, and a module the
 # release already has: a published version is immutable.
