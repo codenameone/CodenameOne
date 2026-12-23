@@ -112,29 +112,26 @@ public final class ProjectNames {
         if (source.indexOf(name) < 0) {
             return false;
         }
-        return new NameScan(source, name, kotlin).code(0, source.length());
+        return new NameScan(source, name, kotlin, false).code(0, source.length());
     }
 
     /// Whether `source` imports a type by the simple name `name`: `import a.b.Name;`, or
     /// Kotlin's `import a.b.C as Name`. Such an import shadows a class of the file's own
     /// package by that name, and an import on demand of one.
     public static boolean importsName(String source, String name) {
-        int from = 0;
-        while (true) {
-            int at = source.indexOf("import ", from);
-            if (at < 0) {
-                return false;
-            }
-            int end = at;
-            while (end < source.length() && source.charAt(end) != ';' && source.charAt(end) != '\n') {
-                end++;
-            }
-            boolean lineStart = at == 0 || source.charAt(at - 1) == '\n';
-            if (lineStart && usesName(source.substring(at, end), name)) {
-                return true;
-            }
-            from = end;
+        return importsName(source, name, false);
+    }
+
+    /// [#importsName(String, String)] for a Java or a Kotlin source. Only code counts: an
+    /// import in a comment or a string brings nothing in. A static import counts too: of a
+    /// name written like a class (`import static java.util.Map.Entry;`) it brings in a
+    /// member type, which shadows as a type import does. A static method of that name would
+    /// not, and the source alone cannot tell the two apart.
+    public static boolean importsName(String source, String name, boolean kotlin) {
+        if (source.indexOf(name) < 0) {
+            return false;
         }
+        return new NameScan(source, name, kotlin, true).code(0, source.length());
     }
 
     /// The index just past the literal opened by the quote at `start`.
@@ -170,6 +167,8 @@ public final class ProjectNames {
         private final String source;
         private final String name;
         private final boolean kotlin;
+        /// Only an import that brings the name in counts ([#importsName(String, String, boolean)]).
+        private final boolean imports;
         /// Set when a Kotlin string's template uses the name.
         private boolean found;
         /// Java's code tokens since its statement or block began, by offset, which
@@ -187,10 +186,11 @@ public final class ProjectNames {
         private int[] enumBodies = new int[8];
         private int enums;
 
-        NameScan(String source, String name, boolean kotlin) {
+        NameScan(String source, String name, boolean kotlin, boolean imports) {
             this.source = source;
             this.name = name;
             this.kotlin = kotlin;
+            this.imports = imports;
         }
 
         /// Whether the code from `from` to `to` uses the name.
@@ -227,7 +227,7 @@ public final class ProjectNames {
                         statement = 2;
                     } else if (length == name.length() && source.startsWith(name, start)) {
                         if (statement == 1 ? endsImport(source, i)
-                                : statement == 0 && !afterDot(source, start)
+                                : !imports && statement == 0 && !afterDot(source, start)
                                 && (kotlin || !afterColons() && !isMethodName(start, i))) {
                             return true;
                         }
@@ -496,7 +496,7 @@ public final class ProjectNames {
                     while (wordEnd < to && isIdentifierPart(source.charAt(wordEnd)) && source.charAt(wordEnd) != '$') {
                         wordEnd++;
                     }
-                    if (wordEnd - wordStart == name.length() && source.startsWith(name, wordStart)) {
+                    if (!imports && wordEnd - wordStart == name.length() && source.startsWith(name, wordStart)) {
                         found = true;
                         return to;
                     }

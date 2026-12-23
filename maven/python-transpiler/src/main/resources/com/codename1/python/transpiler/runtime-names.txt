@@ -367,7 +367,6 @@ _tee
 _text
 _thread
 _time
-_total_changes
 _tuplegetter
 _unhashable_values_
 _value2member_map_

@@ -1085,7 +1085,7 @@ public final class StdModules {
     /// in the last cursor and connection classes seen: resolved once per
     /// class rather than matched by name on every call.
     private static final String[] CURSOR_ATTRS = {"_closed", "connection", "_rows", "_pos", "description", "rowcount", "lastrowid", "row_factory"};
-    private static final String[] CONN_ATTRS = {"detect_types", "_autocommit", "_in_transaction", "_isolation_level", "_handle", "_closed", "text_factory", "_total_changes", "row_factory"};
+    private static final String[] CONN_ATTRS = {"detect_types", "_autocommit", "_in_transaction", "_isolation_level", "_handle", "_closed", "text_factory", "row_factory"};
     private static final int C_CLOSED = 0;
     private static final int C_CONNECTION = 1;
     private static final int C_ROWS = 2;
@@ -1101,8 +1101,7 @@ public final class StdModules {
     private static final int K_HANDLE = 4;
     private static final int K_CLOSED = 5;
     private static final int K_TEXT_FACTORY = 6;
-    private static final int K_TOTAL_CHANGES = 7;
-    private static final int K_ROW_FACTORY = 8;
+    private static final int K_ROW_FACTORY = 7;
 
     private static Class<?> cursorClass;
     private static int[] cursorFields;
@@ -1254,24 +1253,19 @@ public final class StdModules {
             cursor.storeAt(cf[C_ROWS], "_rows", PyTuple.EMPTY);
             return c.statusMessage();
         }
-        if (plan.dml) {
-            Object total = conn.ownAt(kf[K_TOTAL_CHANGES], "_total_changes");
-            long add = Math.max(r.changes, 0);
-            Object sum;
-            if (total instanceof Long && ((Long) total).longValue() < Long.MAX_VALUE - add) {
-                // The count is an int in practice: add it without the generic arithmetic.
-                sum = add == 0 ? total : PyInt.of(((Long) total).longValue() + add);
-            } else {
-                sum = Py.add(total, PyInt.of(add));
-            }
-            conn.storeAt(kf[K_TOTAL_CHANGES], "_total_changes", sum);
-        }
         if (r.columns.length > 0) {
             Object[] rows = sqlRows(r);
             cursor.storeAt(cf[C_DESCRIPTION], "description", sqliteDescription(plan, r.columns));
-            PyList list = new PyList(rows);
-            cursor.storeAt(cf[C_ROWS], "_rows", list);
-            cursor.storeAt(cf[C_ROWCOUNT], "rowcount", PyInt.of(plan.queryWord ? -1 : rows.length));
+            if (plan.dml) {
+                // A RETURNING clause's rows, kept as the module's Cursor._run keeps them: a
+                // tuple, whose last row fetched sets rowcount (in the module's fetchone,
+                // which sqliteFetchOne leaves a tuple to), and a rowcount of 0 until then.
+                cursor.storeAt(cf[C_ROWS], "_rows", new PyTuple(rows));
+                cursor.storeAt(cf[C_ROWCOUNT], "rowcount", PyInt.of(0));
+            } else {
+                cursor.storeAt(cf[C_ROWS], "_rows", new PyList(rows));
+                cursor.storeAt(cf[C_ROWCOUNT], "rowcount", PyInt.of(plan.queryWord ? -1 : rows.length));
+            }
         } else {
             // Only ever read, by the sqlite3 module as well: one shared empty tuple.
             cursor.storeAt(cf[C_ROWS], "_rows", PyTuple.EMPTY);

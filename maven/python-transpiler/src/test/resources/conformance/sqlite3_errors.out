@@ -1,0 +1,9 @@
+connected
+DatabaseError file is not a database True
+DataError string or blob too big
+OperationalError no such table: nope
+OperationalError malformed JSON
+OperationalError no such table: nope
+OperationalError no such savepoint: a [b
+OperationalError no such table: nope
+IntegrityError UNIQUE constraint failed: t.x

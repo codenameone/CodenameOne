@@ -803,6 +803,23 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         assertTrue(ProjectNames.usesName("/* a /* b */ Log */ int x;", "Log"), "Java's comments do not nest");
         assertTrue(ProjectNames.importsName("import a.b.Log // the logger\nval x = 1", "Log"),
                 "a Kotlin import with a comment after it");
+        assertFalse(ProjectNames.importsName("// import a.b.Log;\nclass X { Log l; }", "Log"),
+                "an import in a line comment brings nothing in");
+        assertFalse(ProjectNames.importsName("/*\nimport a.b.Log;\n*/\nclass X { Log l; }", "Log"),
+                "nor one in a block comment");
+        assertFalse(ProjectNames.importsName("class X { String s = \"\"\"\nimport a.b.Log;\n\"\"\"; }", "Log"),
+                "nor one in a text block");
+        assertFalse(ProjectNames.importsName("/* a /* b */\nimport a.b.Log\n*/\nval x = Log()", "Log", true),
+                "nor one in a nested Kotlin comment");
+        assertTrue(ProjectNames.importsName("/* a */ import a.b.Log;\nclass X {}", "Log"),
+                "an import after a comment");
+        assertTrue(ProjectNames.importsName("import static java.util.Map.Log;\nclass X {}", "Log"),
+                "a static import of a member type");
+        assertTrue(ProjectNames.importsName("import a.b.C as Log\nval x = Log()", "Log", true), "a Kotlin alias");
+        assertFalse(ProjectNames.importsName("import a.b.Log as C\nval x = Log()", "Log", true),
+                "an alias brings in its own name");
+        assertFalse(ProjectNames.importsName("import a.b.*;\nclass X { Log l; }", "Log"), "a use is not an import");
+        assertFalse(ProjectNames.importsName("val s = \"$Log\"", "Log", true), "nor is a template");
     }
 
     private void assertRefused(GeneratorModel model, String expectedReason, String message) {

@@ -1,0 +1,76 @@
+connected 0
+ddl 0
+with -1 False 2
+trigger 1 4
+cascade 1 9
+script 11
+fetchall after an insert []
+closed: Cannot operate on a closed database.
+== mode legacy
+insert 0 True
+(1,) 1 None 1
+insert 0 True
+(2,) 1 None 1
+two 0 (3,) 0 (4,) 2 None 2
+update 0 4 4
+none 0 True []
+iterated [(1,), (2,)]
+executemany: bad parameter or other API misuse
+after -1 True [] True
+rows (5,)
+one set 0 True
+(5,) 1 None 1
+last set's rows 0 [(5,)] 1
+no sets 0 None
+plain 2 None []
+== mode False
+insert 0 True
+(1,) 1 None 1
+insert 0 True
+(2,) 1 None 1
+two 0 (3,) 0 (4,) 2 None 2
+update 0 4 4
+none 0 True []
+iterated [(1,), (2,)]
+executemany: bad parameter or other API misuse
+after -1 True [] True
+rows (5,)
+one set 0 True
+(5,) 1 None 1
+last set's rows 0 [(5,)] 1
+no sets 0 None
+plain 2 None []
+== mode True
+insert 0 True
+(1,) 1 None 1
+insert 0 True
+(2,) 1 None 1
+two 0 (3,) 0 (4,) 2 None 2
+update 0 4 4
+none 0 True []
+iterated [(1,), (2,)]
+executemany: bad parameter or other API misuse
+after -1 True [] False
+rows (5,)
+one set 0 True
+(5,) 1 None 1
+last set's rows 0 [(5,)] 1
+no sets 0 None
+plain 2 None []
+pragma user_version = 3 runs -1
+pragma user_version refused: executemany() can only execute DML statements.
+pragma main.user_version = 4 runs -1
+pragma user_version(5) runs -1
+pragma "user_version" = 6 runs -1
+pragma application_id = 7 runs -1
+pragma schema_version refused: executemany() can only execute DML statements.
+pragma journal_mode runs -1
+pragma journal_mode = memory runs -1
+pragma wal_checkpoint runs -1
+pragma incremental_vacuum runs -1
+pragma foreign_keys = ON refused: executemany() can only execute DML statements.
+pragma table_info(t) refused: executemany() can only execute DML statements.
+pragma cache_size = 100 refused: executemany() can only execute DML statements.
+pragma busy_timeout = 10 refused: executemany() can only execute DML statements.
+pragma auto_vacuum refused: executemany() can only execute DML statements.
+user_version (6,)

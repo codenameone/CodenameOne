@@ -2239,7 +2239,7 @@ public class GeneratorModel {
         boolean namesMainClass = ProjectNames.usesName(content, "MyAppName", kotlin)
                 || ProjectNames.usesName(content, template.SOURCE_MAIN_CLASS, kotlin);
         if ((!seesPackage && !namesMainClass) || !ProjectNames.usesName(content, appName, kotlin)
-                || (!namesMainClass && ProjectNames.importsName(content, appName))) {
+                || (!namesMainClass && ProjectNames.importsName(content, appName, kotlin))) {
             return;
         }
         String file = sourceName.substring(sourceName.lastIndexOf('/') + 1);
