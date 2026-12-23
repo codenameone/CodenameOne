@@ -583,6 +583,38 @@ class DataGridTest extends UITestBase {
     }
 
     @FormTest
+    void aTypedKeyWhoseReleaseNeverCameIsNotTypedIntoTheNextCell() {
+        // A release can fail to reach the grid: a port that reports it with another code
+        // (Shift let go first), a dialog that took the focus. The key it never released
+        // was typed into whichever cell the next letter opened.
+        DefaultTableModel m = people();
+        DataGrid g = show(new DataGrid(m));
+        tap(g, at(g, 0, 0));
+        int right = keyFor(Display.GAME_RIGHT);
+        g.keyPressed('Q');
+        g.keyPressed(right);
+        g.keyReleased(right);
+        assertFalse(g.isEditing());
+        assertEquals(1, g.getSelectedColumn(), "the arrow moved on");
+        g.keyPressed('x');
+        g.keyReleased('x');
+        TextField t = findEditor();
+        assertNotNull(t);
+        assertEquals("x", t.getText(), "the arrow ended the key that was never released");
+        g.commitEdit();
+
+        // a tap moves on too
+        tap(g, at(g, 1, 0));
+        g.keyPressed('K');
+        tap(g, at(g, 2, 0));
+        g.keyPressed('y');
+        g.keyReleased('y');
+        TextField second = findEditor();
+        assertNotNull(second);
+        assertEquals("y", second.getText(), "the tap ended the key that was never released");
+    }
+
+    @FormTest
     void typingOnASelectedCellReplacesItWhereLettersAreNoGameKeys() {
         // iOS and the Mac answer -1, not 0, for a key that is no game key: every letter then
         // looked like one and typing into a selected cell did nothing

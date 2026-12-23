@@ -3109,7 +3109,21 @@ public class DataGrid extends ScrollSurface {
     private int[] typedKeysDown = new int[8];
     private int typedKeysDownCount;
 
+    // The cell they went down on. One typed on another cell finds them stale: the selection
+    // moved on (an arrow, a tap) while a key was down, so that key's release went elsewhere --
+    // reported with another code (Shift let go first), or to another component -- and it was
+    // typed into whichever cell the next letter opened.
+    private int typedKeysRow = -1;
+    private int typedKeysColumn = -1;
+
+    private boolean typedKeysMovedOn() {
+        return typedKeysDownCount > 0 && (typedKeysRow != lead || typedKeysColumn != leadColumn);
+    }
+
     private void pressTyped(int keyCode) {
+        if (typedKeysMovedOn()) {
+            typedKeysDownCount = 0;
+        }
         if (typedKeyDownIndex(keyCode) >= 0) {
             // a key repeating, which goes down again without coming up (Component.keyRepeated)
             return;
@@ -3118,6 +3132,10 @@ public class DataGrid extends ScrollSurface {
             // more keys down than a hand holds: a release went elsewhere, and the oldest is it
             System.arraycopy(typedKeysDown, 1, typedKeysDown, 0, typedKeysDownCount - 1);
             typedKeysDownCount--;
+        }
+        if (typedKeysDownCount == 0) {
+            typedKeysRow = lead;
+            typedKeysColumn = leadColumn;
         }
         typedKeysDown[typedKeysDownCount++] = keyCode;
     }
@@ -3205,7 +3223,7 @@ public class DataGrid extends ScrollSurface {
             removeTypedKeyDown(down);
             return;
         }
-        if (lead < 0 || leadColumn < 0 || leadColumn >= vis.length) {
+        if (typedKeysMovedOn() || lead < 0 || leadColumn < 0 || leadColumn >= vis.length) {
             typedKeysDownCount = 0;
             super.keyReleased(keyCode);
             return;
