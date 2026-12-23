@@ -37,13 +37,16 @@ on:
       - 'maven/integration-tests/python-project-test.sh'
       - 'maven/integration-tests/python-pip-cli-test.sh'
       - 'tools/python-cli/**'
-      # What `cn1 new --template` makes a pip edition from: the generator, the
-      # agent kit it ships in, the app kit, and the files of the two editions a
-      # pull request builds (the nightly builds every edition).
+      # What `cn1 new --template` makes a pip edition from: the generator and
+      # the pip template it reads, the kit script and the version it pins, the
+      # app kit, and the files of the two editions a pull request builds (the
+      # nightly builds every edition).
       - 'scripts/initializr/common/src/main/java/com/codename1/initializr/model/**'
       - 'scripts/initializr/agent-cli/**'
+      - 'scripts/initializr/common/src/main/resources/python-project.zip'
       - 'scripts/initializr/common/src/main/resources/bastion-*'
       - 'scripts/initializr/common/src/main/resources/ledge-*'
+      - 'scripts/initializr/pom.xml'
       - 'scripts/website/build_agent_kit.py'
       - 'maven/cn1-app-kit/**'
       - 'maven/integration-tests/inc/**'
@@ -67,13 +70,16 @@ on:
       - 'maven/integration-tests/python-project-test.sh'
       - 'maven/integration-tests/python-pip-cli-test.sh'
       - 'tools/python-cli/**'
-      # What `cn1 new --template` makes a pip edition from: the generator, the
-      # agent kit it ships in, the app kit, and the files of the two editions a
-      # pull request builds (the nightly builds every edition).
+      # What `cn1 new --template` makes a pip edition from: the generator and
+      # the pip template it reads, the kit script and the version it pins, the
+      # app kit, and the files of the two editions a pull request builds (the
+      # nightly builds every edition).
       - 'scripts/initializr/common/src/main/java/com/codename1/initializr/model/**'
       - 'scripts/initializr/agent-cli/**'
+      - 'scripts/initializr/common/src/main/resources/python-project.zip'
       - 'scripts/initializr/common/src/main/resources/bastion-*'
       - 'scripts/initializr/common/src/main/resources/ledge-*'
+      - 'scripts/initializr/pom.xml'
       - 'scripts/website/build_agent_kit.py'
       - 'maven/cn1-app-kit/**'
       - 'maven/integration-tests/inc/**'

@@ -253,7 +253,9 @@ PY
   pkill -P $pid 2>/dev/null || true; kill $pid 2>/dev/null || true; pkill -f "pip-$t/server/.cn1" 2>/dev/null || true
   wait $pid 2>/dev/null || true
   [ -n "$up" ] || { tail -80 "$log"; fail "the $t server did not start under cn1 run"; }
+  # Not every server routes / (a 404, or a 401 for a signed-in one); a 5xx is a failure.
   [ "$code" != 000 ] || { tail -80 "$log"; fail "the $t server did not answer"; }
+  case "$code" in 5*) tail -80 "$log"; fail "the $t server answered / with $code";; esac
   if grep -aq "Traceback" "$log"; then tail -80 "$log"; fail "the $t server raised"; fi
 done
 
