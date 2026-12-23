@@ -148,4 +148,26 @@ for sql in ("BEGIN IMMEDIATE", "begin exclusive transaction"):
 con.executemany("WITH c(x) AS (SELECT ?) INSERT INTO t SELECT x FROM c", [(90,), (91,)])
 print("with insert", con.in_transaction)
 con.commit()
+# A blank statement is read-only to SQLite; the parameters are iterated before
+# anything else is looked at; and a statement that is not DML counts no rows.
+for sql in ("", "-- nothing"):
+    try:
+        con.executemany(sql, [])
+        print("executemany ran %r" % sql)
+    except sqlite3.ProgrammingError:
+        print("executemany refused %r" % sql)
+try:
+    con.executemany("SELECT 1", 5)
+except TypeError:
+    print("executemany iterates the parameters first")
+cur = con.cursor()
+cur.executemany("CREATE TABLE IF NOT EXISTS z(a)", [()])
+print("ddl rowcount", cur.rowcount)
+cur.executemany("WITH c(x) AS (SELECT ?) INSERT INTO t SELECT x FROM c", [(92,), (93,)])
+print("with rowcount", cur.rowcount)
+cur.executemany("INSERT INTO t VALUES (?)", [])
+print("no rows", cur.rowcount)
+cur.executemany("UPDATE t SET x = x WHERE x > ?", [(91,), (92,)])
+print("updated", cur.rowcount)
+con.commit()
 print(sorted(r[0] for r in con.execute("SELECT x FROM t")))

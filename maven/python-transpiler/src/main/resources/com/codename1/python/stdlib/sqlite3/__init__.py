@@ -323,7 +323,10 @@ def _readonly(stmt: str) -> bool:
     taken as read-only, as most are; REINDEX, ANALYZE and VACUUM, which write
     whenever there is something to write, are not."""
     tokens = _lead_tokens(stmt, 2)
-    if tokens and (_keyword(tokens[0], "WITH") or _keyword(tokens[0], "EXPLAIN")):
+    if not tokens:
+        # A blank statement prepares to no statement, which SQLite calls read-only.
+        return True
+    if _keyword(tokens[0], "WITH") or _keyword(tokens[0], "EXPLAIN"):
         # Every token: the main statement follows the common table expressions.
         tokens = _lead_tokens(stmt, len(stmt))
     i = 0
@@ -644,19 +647,23 @@ class Cursor:
 
     def executemany(self, sql, seq_of_parameters):
         self._check()
+        # CPython takes the parameters' iterator before it reads the statement.
+        rows = iter(seq_of_parameters)
         stmt, names, rest, trig = _scan(sql)
         if not _is_blank(rest):
             raise ProgrammingError("You can only execute one statement at a time.")
+        # CPython prepares the statement before this test, so SQL that does not
+        # parse raises its syntax error first. Nothing here prepares without
+        # running, and such a statement is judged by its words.
         if _readonly(stmt):
             raise ProgrammingError("executemany() can only execute DML statements.")
         total = 0
-        any_run = False
-        for params in seq_of_parameters:
+        for params in rows:
             self._run(stmt, names, params, True)
-            any_run = True
             if self.rowcount > 0:
                 total += self.rowcount
-        self.rowcount = total if any_run else 0
+        # The rows a DML statement changed, and -1 for any other, as CPython counts.
+        self.rowcount = total if _kind(stmt)[2] else -1
         self.description = None
         self._rows = _NO_ROWS
         self._pos = 0
@@ -785,6 +792,10 @@ class Cursor:
         self._pos = 0
         if control:
             if control == 1:
+                # A BEGIN's mode (DEFERRED, IMMEDIATE, EXCLUSIVE) is not passed on:
+                # Codename One's Database.beginTransaction() takes none, and each
+                # port opens the transaction its platform opens. One connection,
+                # which is what an application holds, cannot tell them apart.
                 conn._begin()
             elif control == 2:
                 conn._commit_raw()

@@ -55,4 +55,11 @@ executemany refused PRAGMA user_version
 executemany BEGIN IMMEDIATE True
 executemany begin exclusive transaction True
 with insert False
-[0, 1, 2, 10, 30, 40, 50, 72, 90, 91]
+executemany refused ''
+executemany refused '-- nothing'
+executemany iterates the parameters first
+ddl rowcount -1
+with rowcount -1
+no rows 0
+updated 3
+[0, 1, 2, 10, 30, 40, 50, 72, 90, 91, 92, 93]
