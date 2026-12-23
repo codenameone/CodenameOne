@@ -2349,6 +2349,11 @@ struct ThreadLocalData {
     //                          inside such a window, and the per-cycle reset is what
     //                          that path was proven with.
     volatile JAVA_BOOLEAN gcParkStable;
+    // Set while the thread runs a translator-parked loop (CN1_LOOP_PARK): a loop the
+    // translator proved allocates nothing, calls nothing, locks nothing and loads no
+    // reference from the heap, so it may run with threadActive=FALSE and the collector
+    // never waits for it. Owned by the thread itself; see CN1_LOOP_PARK.
+    JAVA_BOOLEAN cn1LoopParked;
     // signal-stop capture (async-signal-safe: handler only stores + spins).
     // GENERATION HANDSHAKE: request/stopped/release carry a per-thread generation
     // number (monotonic, GC-thread owned counter gcSigStopGen) instead of booleans,
@@ -3240,7 +3245,20 @@ extern JAVA_OBJECT cn1BibopAllocRecycled(CODENAME_ONE_THREAD_STATE, int size, st
 extern void cn1ClassReady(struct clazz* c);
 // The free-list half of cn1BibopFastAllocNoZero; see the note at its call.
 extern JAVA_OBJECT cn1BibopAllocRecycledNoZero(CODENAME_ONE_THREAD_STATE, int size, struct clazz* parent, int ci);
+/* A translator-parked loop (CN1_LOOP_PARK) must have resumed before its thread
+ * allocates or throws: a parked thread is one the collector does not wait for, so an
+ * allocation then races the mark. Every legitimate way out resumes first (exits,
+ * returns, the implicit-exception helpers), so under the verifier -- and in the bulk
+ * conformance build, -DCN1_LOOP_PARK_VERIFY -- seeing the flag here is a missed exit and
+ * aborts with PARKED LOOP ESCAPED instead of being silently resumed. */
+#if defined(CN1_GC_CAN_FORCE_STOP) && (defined(CN1_GC_VERIFY) || defined(CN1_LOOP_PARK_VERIFY))
+extern void cn1LoopParkEscaped(struct ThreadLocalData* ts, const char* where);
+#define CN1_LOOP_VERIFY_NOT_PARKED(ts, where) do { if(__builtin_expect((ts)->cn1LoopParked, 0)) { cn1LoopParkEscaped((ts), (where)); } } while(0)
+#else
+#define CN1_LOOP_VERIFY_NOT_PARKED(ts, where) do { (void)(ts); } while(0)
+#endif
 static inline __attribute__((always_inline)) JAVA_OBJECT cn1BibopFastAlloc(CODENAME_ONE_THREAD_STATE, int size, struct clazz* parent, int ci, uint16_t index) {
+    CN1_LOOP_VERIFY_NOT_PARKED(threadStateData, "cn1BibopFastAlloc");
     if(ci < 0) return (JAVA_OBJECT)0; // oversized: folded away for big types
     // No class registration here: this is reached only through CN1_FAST_NEW, after the
     // class's static-initializer guard, and the initializer registered the class
@@ -3323,6 +3341,7 @@ static inline __attribute__((always_inline)) JAVA_OBJECT cn1BibopFastAlloc(CODEN
 // callers, which allocate the String twins -- classes with no static initializer of their
 // own, registered by this test on first use.
 static inline __attribute__((always_inline)) JAVA_OBJECT cn1BibopFastAllocNoZeroImpl(CODENAME_ONE_THREAD_STATE, int size, struct clazz* parent, int ci, int registered) {
+    CN1_LOOP_VERIFY_NOT_PARKED(threadStateData, "cn1BibopFastAllocNoZero");
     if(ci < 0) return (JAVA_OBJECT)0; // oversized: folded away for big types
     if(!registered) {
         CN1_CLAZZ_REGISTER(parent); // see cn1BibopFastAlloc: every alloc path registers
@@ -3553,6 +3572,73 @@ extern JAVA_OBJECT cn1BibopFastNew(CODENAME_ONE_THREAD_STATE, int size, struct c
    holding this thread; see there for why a plain store of threadActive is not enough. */
 #define CN1_RESUME_THREAD_TS(ts) do { struct ThreadLocalData* __cn1rts = (ts); CN1_STALL_T0(__cn1rt0); do { while (__cn1rts->threadBlockedByGC){ if(!cn1VirtualThreadYieldIfVirtual()) { usleep((JAVA_INT)1000); } } } while(__cn1rts->gcPthreadValid && !cn1GcTryResumeActive(__cn1rts)); CN1_GC_PARK_RELEASE(__cn1rts); CN1_STALL_ADD(__cn1rt0, CN1_STALL_NATIVE_RESUME, __cn1rts); } while(0)
 #define CN1_RESUME_THREAD CN1_RESUME_THREAD_TS(getThreadLocalData())
+
+/* LOOP PARKING. ParparVM polls no safepoint on a loop back-edge, so a loop that never
+ * allocates holds every collection until it ends (or until the 250ms forced stop). The
+ * translator (LoopParking.java) brackets the outermost loop of a frameless method that
+ * provably cannot change what the collector sees -- no allocation, no call, no monitor,
+ * no static access, no reference store and no reference LOADED from the heap -- with
+ * CN1_LOOP_PARK on entry and CN1_LOOP_RESUME on every exit. Zero cost per iteration.
+ *
+ * The park is deliberately NOT a cooperative capture (no CN1_GC_PARK_CAPTURE, and
+ * gcParkCaptured is cleared): the loop keeps running, so a capture taken at entry
+ * would be scanned while the frame above it changes, and a reference the compiler
+ * moved from a spilled slot into a register would be missed. With no capture the
+ * collector takes the path it takes for a genuine native thread: it signal-stops the
+ * thread (cn1GcSignalStopOne), scans its registers and whole stack at one instant and
+ * releases it. That is sound for a running loop because the loop cannot create a
+ * reference the snapshot lacks -- every reference it can hold was already in its
+ * frame -- and the SATB barrier covers the rest, as it does for native threads. So it
+ * exists only where the signal stop does (CN1_GC_CAN_FORCE_STOP); elsewhere both
+ * macros are empty and such a loop waits for the collector as before.
+ *
+ * Every way out of a parked loop resumes first: the translator routes branch exits
+ * through trampolines and resumes before returns, and an implicit exception (array
+ * bounds, null, divide) resumes in CN1_LOOP_UNPARK_IF_PARKED, which the throw helpers
+ * and codenameOneGcMalloc run before anything is allocated. */
+#ifdef CN1_GC_CAN_FORCE_STOP
+/* gcPthreadValid: only a state with its own pthread can be signal-stopped, and that
+ * stop scans exactly the stack the loop runs on. A virtual thread's state never has
+ * one (and never raises threadActive -- see cn1_virtual_thread.c), so its loops never
+ * park and the collector keeps waiting for the virtual thread to switch out. The test
+ * is a correctness guard, not an off switch.
+ *
+ * realtimeThread: a real-time thread must never be signal-stopped (the collector's
+ * escalation skips it for the same reason): that freezes it mid-period, the one pause
+ * it exists to avoid, and a parked loop is scanned only by signal. Its loops stay
+ * active and the collector waits for the period's park (CN1_RT_PARK), as before.
+ * cn1RtEnter raises the flag on the thread itself, and a parked loop calls nothing,
+ * so it cannot change inside one. cn1GcScanThreadNativeStack reports a signal stop of
+ * a real-time thread, and the RtCheck step of embedded-linux.yml fails on that line.
+ *
+ * Ordering: gcParkCaptured is cleared, and cn1LoopParked set, BEFORE the release store
+ * of threadActive; the collector reads threadActive with acquire (and fences before
+ * the scan), so it cannot see the loop parked and still see a capture from an earlier
+ * park. Its unordered read of gcParkStable before the wait only decides whether the
+ * COLLECTOR also clears the capture -- a stale read there is covered by this clear. */
+#define CN1_LOOP_PARK(ts) do { struct ThreadLocalData* __cn1lp = (ts); \
+        if(__cn1lp->threadActive && __cn1lp->gcPthreadValid && !__cn1lp->realtimeThread) { \
+            CN1_GC_PARK_STABLE(__cn1lp, JAVA_FALSE); \
+            __atomic_store_n(&__cn1lp->gcParkCaptured, JAVA_FALSE, __ATOMIC_RELEASE); \
+            __cn1lp->cn1LoopParked = JAVA_TRUE; \
+            __atomic_store_n(&__cn1lp->threadActive, JAVA_FALSE, __ATOMIC_RELEASE); \
+        } } while(0)
+#define CN1_LOOP_RESUME(ts) do { struct ThreadLocalData* __cn1lr = (ts); \
+        if(__cn1lr->cn1LoopParked) { __cn1lr->cn1LoopParked = JAVA_FALSE; CN1_RESUME_THREAD_TS(__cn1lr); } } while(0)
+extern void cn1LoopResumeSlow(struct ThreadLocalData* ts);
+/* Uses a reference local at a parked loop's exits so the compiler keeps the OBJECT
+ * pointer live for the whole loop, not just a pointer into (or one past) its data.
+ * Emits no instruction. See LoopParking.keepAlive. */
+#define CN1_LOOP_KEEP(ref) __asm__ volatile("" :: "r"(ref))
+#define CN1_LOOP_UNPARK_IF_PARKED(ts) do { if(__builtin_expect((ts)->cn1LoopParked, 0)) { cn1LoopResumeSlow(ts); } } while(0)
+#define CN1_LOOP_RESUME_EXPR(ts) ((ts)->cn1LoopParked ? cn1LoopResumeSlow(ts) : (void)0)
+#else
+#define CN1_LOOP_PARK(ts) do { (void)(ts); } while(0)
+#define CN1_LOOP_RESUME(ts) do { (void)(ts); } while(0)
+#define CN1_LOOP_UNPARK_IF_PARKED(ts) do { (void)(ts); } while(0)
+#define CN1_LOOP_RESUME_EXPR(ts) ((void)(ts))
+#define CN1_LOOP_KEEP(ref) ((void)(ref))
+#endif
 /*
  * Park only a thread the VM already knows. getThreadLocalData() creates and
  * registers a VM thread for a pthread it has never seen, so a plain
@@ -3569,6 +3655,45 @@ extern struct ThreadLocalData* cn1ThreadLocalDataIfAttached(void);
  * undoes what its own yield did. */
 #define CN1_YIELD_THREAD_IF_ATTACHED(v) struct ThreadLocalData* v = cn1ThreadLocalDataIfAttached(); if(v != 0 && !v->threadActive) { v = 0; } if(v != 0) { CN1_YIELD_THREAD_TS(v); }
 #define CN1_RESUME_THREAD_IF_ATTACHED(v) if(v != 0) { CN1_RESUME_THREAD_TS(v); }
+/*
+ * Runs one blocking statement parked: a file system call, an EventKit or PassKit store call, a
+ * SQLite call, a capture or audio session start or stop, a media read. For every port native. Each can wait -- on the disk, on another process, on another connection holding
+ * the database (an application may set PRAGMA busy_timeout, after which sqlite3_step sleeps, and
+ * two threads can share one connection's mutex) -- and a collection waits for every ACTIVE Java
+ * thread, so an unparked wait here stalls every thread that allocates.
+ *
+ * Between the yield and the resume nothing may touch Java: no Java object field, no allocation
+ * (fromNSString, newString, __NEW_ anything), no call into Java, no throw. Convert arguments to
+ * NS/C values before and build Java results after; scripts/check-ios-native-blocking-ir.py
+ * (rule E) holds it. Never put a return, POOL_END or @synchronized inside: the resume would be
+ * skipped, or a lock held across the park.
+ *
+ * Variadic, so a statement with commas (a message with several arguments) passes whole.
+ * CN1_PARKED finds the thread itself, for helpers with no thread state; _IF_ATTACHED leaves a
+ * thread that is not a Java thread, or one an enclosing region already parked, alone.
+ * CN1_PARKED_TS takes the native's own threadStateData, for the SQLite natives, where the
+ * thread-local lookup costs about as much as stepping a statement of one row.
+ */
+#define CN1_PARKED(...) do { CN1_YIELD_THREAD_IF_ATTACHED(cn1ParkedTs); __VA_ARGS__; CN1_RESUME_THREAD_IF_ATTACHED(cn1ParkedTs); } while (0)
+#define CN1_PARKED_TS(ts, ...) do { struct ThreadLocalData* cn1ParkedTs = (ts); \
+        if (cn1ParkedTs != 0 && !cn1ParkedTs->threadActive) { cn1ParkedTs = 0; } \
+        if (cn1ParkedTs != 0) { CN1_YIELD_THREAD_TS(cn1ParkedTs); } \
+        __VA_ARGS__; \
+        if (cn1ParkedTs != 0) { CN1_RESUME_THREAD_TS(cn1ParkedTs); } } while (0)
+
+/* Keeps a Java object reachable up to this point; place it after the last CN1_PARKED of a
+ * native that hands a native peer of that object to the parked call. toNSString returns the
+ * String's own cached NSString, owned by the String alone and released when the String's
+ * slot is reclaimed. The collector scans a parked thread from its capture, and a parameter
+ * the optimizer no longer needs is in no register or stack slot by then -- so without this
+ * the String can be swept, and its peer freed, while Foundation is still reading it. A fresh
+ * peer is safe anyway (the native's pool holds it); a cached one is not. Emits no
+ * instruction; the memory clobber keeps it from being moved above the call. */
+#if defined(__GNUC__) || defined(__clang__)
+#define CN1_KEEP_ALIVE(obj) __asm__ __volatile__("" : : "r"(obj) : "memory")
+#else
+#define CN1_KEEP_ALIVE(obj) do { volatile JAVA_OBJECT cn1KeepAliveSlot = (obj); (void)cn1KeepAliveSlot; } while (0)
+#endif
 
 
 extern struct ThreadLocalData* getThreadLocalData();
@@ -3730,7 +3855,7 @@ extern JAVA_OBJECT __NEW_INSTANCE_java_lang_IllegalStateException(CODENAME_ONE_T
 // allocation must surface as the Java error rather than as a null table.
 extern JAVA_OBJECT __NEW_INSTANCE_java_lang_OutOfMemoryError(CODENAME_ONE_THREAD_STATE);
 #define CN1_THROW_OOM() throwException(threadStateData, __NEW_INSTANCE_java_lang_OutOfMemoryError(threadStateData))
-#define THROW_NULL_POINTER_EXCEPTION()    throwException(threadStateData, __NEW_INSTANCE_java_lang_NullPointerException(threadStateData))
+#define THROW_NULL_POINTER_EXCEPTION()    do { CN1_LOOP_UNPARK_IF_PARKED(threadStateData); throwException(threadStateData, __NEW_INSTANCE_java_lang_NullPointerException(threadStateData)); } while(0)
 
 #define THROW_ARRAY_INDEX_EXCEPTION(index)    throwArrayIndexOutOfBoundsException(threadStateData, index)
 
@@ -4006,6 +4131,7 @@ static inline JAVA_BOOLEAN cn1_array_access_in_bounds(JAVA_OBJECT array, JAVA_IN
  * of its own cost). `inline` stays so a file that never calls it does not warn. */
 static inline CN1_CLINIT_ATTR JAVA_BOOLEAN cn1_array_access_validate(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT array, JAVA_INT index) {
     if (array == JAVA_NULL) {
+        CN1_LOOP_UNPARK_IF_PARKED(threadStateData);
         throwException(threadStateData, __NEW_java_lang_NullPointerException(threadStateData));
         return JAVA_FALSE;
     }
@@ -5263,7 +5389,13 @@ static inline void* cn1GcParkLowBound(void* marker) {
 // release in 1ms sleeps, which would be the whole period of a 1kHz loop, where this
 // spins briefly and then waits on the collector's wake condition (CN1_GC_RESUME_ACTIVE).
 // A release comes microseconds after the scan of the thread's own shallow stack.
+// The park is a kernel sleep in its own frame, so the capture is a STABLE wait's
+// (CN1_PARK_STABLE_WAIT) and survives into the next cycle. Unmarked, a cycle that began
+// while the thread slept cleared it like any other and signal-stopped the thread for its
+// roots -- the stop the collector promises a real-time thread it never makes. CN1_RT_UNPARK
+// clears both, through CN1_GC_PARK_RELEASE, as every resume does.
 #define CN1_RT_PARK(ts) do { \
+        CN1_GC_PARK_STABLE(ts, CN1_PARK_STABLE_WAIT); \
         CN1_GC_PARK_CAPTURE(ts); \
         __atomic_store_n(&(ts)->threadActive, JAVA_FALSE, __ATOMIC_RELEASE); \
     } while(0)

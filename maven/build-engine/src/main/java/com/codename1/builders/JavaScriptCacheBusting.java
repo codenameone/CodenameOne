@@ -75,13 +75,15 @@ final class JavaScriptCacheBusting {
 
     private static final Pattern IMPORT_SCRIPTS = Pattern.compile("importScripts\\(([^)]*)\\)");
     private static final Pattern QUOTED = Pattern.compile("(['\"])([^'\"]*)\\1");
+    // The lookbehinds keep `data-src`, `data-rel` and `data-href` out: a word boundary alone also
+    // matches after the hyphen, and the first match in a tag is the one that gets the version.
     private static final Pattern SCRIPT_SRC = Pattern.compile(
-            "(<script\\b[^>]*?\\bsrc\\s*=\\s*)(['\"])([^'\"]*)\\2", Pattern.CASE_INSENSITIVE);
+            "(<script\\b[^>]*?(?<![-\\w])src\\s*=\\s*)(['\"])([^'\"]*)\\2", Pattern.CASE_INSENSITIVE);
     private static final Pattern LINK_TAG = Pattern.compile("<link\\b[^>]*>", Pattern.CASE_INSENSITIVE);
     private static final Pattern STYLESHEET = Pattern.compile(
-            "\\brel\\s*=\\s*(['\"])\\s*stylesheet\\s*\\1", Pattern.CASE_INSENSITIVE);
+            "(?<![-\\w])rel\\s*=\\s*(['\"])\\s*stylesheet\\s*\\1", Pattern.CASE_INSENSITIVE);
     private static final Pattern HREF = Pattern.compile(
-            "(\\bhref\\s*=\\s*)(['\"])([^'\"]*)\\2", Pattern.CASE_INSENSITIVE);
+            "((?<![-\\w])href\\s*=\\s*)(['\"])([^'\"]*)\\2", Pattern.CASE_INSENSITIVE);
     private static final Pattern HTML_TAG = Pattern.compile("<html\\b[^>]*>", Pattern.CASE_INSENSITIVE);
     private static final Pattern VERSION_ATTR = Pattern.compile(
             "\\b" + VERSION_ATTRIBUTE + "\\s*=\\s*(['\"])[^'\"]*\\1", Pattern.CASE_INSENSITIVE);
@@ -413,6 +415,50 @@ final class JavaScriptCacheBusting {
         }
         m.appendTail(out);
         return out.toString();
+    }
+
+    /// The inverse of [#versionScripts] and [#versionStylesheets]: drops the `?v=` this class
+    /// writes from exactly the references it writes it on, a script's `src` and a stylesheet
+    /// link's `href`, and only where it is what [#versioned] writes for that path in `app`.
+    /// Anything else keeps its query -- an author's own `?v=` above all, which this class never
+    /// writes over, since it leaves a reference that already has a query alone. Judged by shape,
+    /// an author's twelve hex digits would be stripped and the page would load a different URL.
+    static String unversionScriptsAndStylesheets(File app, String html) throws IOException {
+        Matcher m = SCRIPT_SRC.matcher(html);
+        StringBuffer out = new StringBuffer();
+        while (m.find()) {
+            m.appendReplacement(out, Matcher.quoteReplacement(
+                    m.group(1) + m.group(2) + unversioned(app, m.group(3)) + m.group(2)));
+        }
+        m.appendTail(out);
+        m = LINK_TAG.matcher(out.toString());
+        out = new StringBuffer();
+        while (m.find()) {
+            String tag = m.group();
+            if (STYLESHEET.matcher(tag).find()) {
+                Matcher h = HREF.matcher(tag);
+                if (h.find()) {
+                    tag = tag.substring(0, h.start()) + h.group(1) + h.group(2)
+                            + unversioned(app, h.group(3)) + h.group(2) + tag.substring(h.end());
+                }
+            }
+            m.appendReplacement(out, Matcher.quoteReplacement(tag));
+        }
+        m.appendTail(out);
+        return out.toString();
+    }
+
+    private static final Pattern VERSION_SUFFIX = Pattern.compile("\\?v=[0-9a-f]{12}$");
+
+    /// `path` without the version [#versioned] put on it, or `path` unchanged when the query is
+    /// not exactly that: the hash of the file the rest of the path names.
+    private static String unversioned(File app, String path) throws IOException {
+        Matcher m = VERSION_SUFFIX.matcher(path);
+        if (!m.find()) {
+            return path;
+        }
+        String plain = path.substring(0, m.start());
+        return versioned(app, plain).equals(path) ? plain : path;
     }
 
     static String stampVersion(String html, String version) {

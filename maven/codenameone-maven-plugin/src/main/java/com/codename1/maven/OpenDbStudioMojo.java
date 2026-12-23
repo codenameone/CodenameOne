@@ -119,7 +119,7 @@ public class OpenDbStudioMojo extends AbstractCN1Mojo {
         } catch (IOException ex) {
             throw new MojoExecutionException("Failed to write the DB Studio binding", ex);
         }
-        List<File> classpath = new ArrayList<File>(resolveDesktopTool(TOOL, dbStudioVersion(),
+        List<File> classpath = new ArrayList<File>(resolveDesktopTool(TOOL, onDemandToolVersion(),
                 "To work on DB Studio itself, build scripts/db-studio with -Pexecutable-jar."));
         // The driver of every database the studio may connect to: the one given, and those
         // the application's own configuration names, which the studio opens on its own.

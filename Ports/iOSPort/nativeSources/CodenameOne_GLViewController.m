@@ -3515,7 +3515,9 @@ void loadResourceFile
 (const char* name, int nameLen, const char* type, int typeLen, void* data) {
     //CN1Log(@"loadResourceFile started");
     NSString* path = [[NSBundle mainBundle] pathForResource:[NSString stringWithUTF8String:name] ofType:[NSString stringWithUTF8String:type]];
-    NSData* iData = [NSData dataWithContentsOfFile:path];
+    // Parked for the read only: data is the caller's Java array, written after the resume.
+    NSData* iData = nil;
+    CN1_PARKED(iData = [NSData dataWithContentsOfFile:path]);
     [iData getBytes:data];
     //CN1Log(@"loadResourceFile finished");
 }

@@ -112,6 +112,14 @@ jobs:
       - name: Use Google's copy of Maven Central first
         uses: ./.github/actions/maven-central-mirror
 
+      # Compiles the theme-settings natives (IOSNative.m's bridges, the Mac
+      # port's AppKit half) out of their sources against a stub preamble.
+      # Seconds, so it runs before the build. Nothing ran it before, and it had been
+      # failing on master since the natives gained CN1_YIELD_THREAD.
+      - name: Native theme settings bridges compile
+        run: python3 scripts/test_native_theme_settings.py
+        timeout-minutes: 5
+
       - name: Cache CocoaPods and user gems
         uses: actions/cache@v5
         with:
@@ -241,7 +249,9 @@ jobs:
           IOS_DEPENDENCY_ARGS: '-Dcodename1.arg.ios.themeGeneration=27'
         id: build-metal
         run: ./scripts/build-ios-app.sh -q -DskipTests
-        timeout-minutes: 30
+        # 21-22 minutes on green runs; the same build timed out at 30 in packaging when
+        # a runner translated slowly (see ios-packaging.yml).
+        timeout-minutes: 45
 
       # Every framework the port's natives need must be one the project DECLARES.
       # A framework that only reaches the link through an autolink hint -- a Swift
@@ -292,6 +302,37 @@ jobs:
           scripts/check-ios-private-api.py \
             --developer-dir "$DEVELOPER_DIR" \
             --project-dir "$(dirname "${{ steps.build-metal.outputs.workspace }}")"/*-src
+        timeout-minutes: 15
+
+      # Interprocedural: compiles every port native AND the VM runtime
+      # (vm/ByteCodeTranslator/src) to LLVM IR with the project's settings and
+      # walks every Java native entry. Fails on a wait while the Java thread is
+      # active, a contended lock whose holder waits or enters Java, Java under a
+      # native lock, and UIKit called from a Java thread. A finding here hangs
+      # the screenshot suite below (the collector cannot stop the thread), so it
+      # runs before the simulator boots. It cannot run on Linux in source-gates:
+      # it needs the iOS SDK and the translated headers of a generated project.
+      # A cold run (no module cache) measured 11 s on an M-series Mac.
+      - name: Check natives park for the collector (IR)
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && steps.build-metal.outcome == 'success' }}
+        env:
+          CN1_XCODE_VERSION_PIN: '27.1'
+        run: |
+          set -euo pipefail
+          # shellcheck source=/dev/null
+          source scripts/lib/xcode.sh
+          cn1_select_xcode || exit 1
+          # Exactly one generated source directory: an unmatched glob would pass the
+          # literal "*-src" and two matches would silently check only the first.
+          shopt -s nullglob
+          srcs=("$(dirname "${{ steps.build-metal.outputs.workspace }}")"/*-src)
+          if [ "${#srcs[@]}" -ne 1 ]; then
+            echo "::error::expected one *-src directory beside the workspace, found ${#srcs[@]}: ${srcs[*]:-none}"
+            exit 1
+          fi
+          scripts/check-ios-native-blocking-ir.py \
+            --developer-dir "$DEVELOPER_DIR" \
+            --project-dir "${srcs[0]}"
         timeout-minutes: 15
 
       # Apple can deprecate an API, or change a behaviour for anything LINKED

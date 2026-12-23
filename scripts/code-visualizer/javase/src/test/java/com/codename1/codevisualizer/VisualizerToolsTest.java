@@ -98,7 +98,20 @@ class VisualizerToolsTest {
                 + "        }\n        if (s instanceof Circle) {\n"
                 + "            return \"circle \" + ((Circle) s).radius(); // a reader checks the radius\n"
                 + "        }\n        return \"area: \" + s.area();\n    }\n}\n");
-        CodeVisualizer.setService(new LocalModelService(root.toString(), "HEAD~1"));
+        // The first answer is held back until a view has been asked for.
+        java.util.concurrent.CountDownLatch asked = new java.util.concurrent.CountDownLatch(1);
+        ModelService model = new LocalModelService(root.toString(), "HEAD~1");
+        CodeVisualizer.setService((ModelService) java.lang.reflect.Proxy.newProxyInstance(
+                ModelService.class.getClassLoader(), new Class<?>[]{ModelService.class}, (proxy, method, args) -> {
+                    if ("ask".equals(method.getName())) {
+                        asked.await();
+                    }
+                    try {
+                        return method.invoke(model, args);
+                    } catch (java.lang.reflect.InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                }));
         // The look the desktop app ships with, so the screenshots show what a user sees.
         System.setProperty("codename1.arg.desktop.themeMode", "native");
         com.codename1.impl.javase.JavaSEPort.setNativeTheme("/NativeTheme.res");
@@ -111,7 +124,18 @@ class VisualizerToolsTest {
             app = new CodeVisualizer();
             app.init(null);
             app.start();
+            // As an assistant does that opens the window and asks for a view at once.
+            app.go("queue", "", null, 0, 0);
         });
+        asked.countDown();
+        List<Object> trail = Data.list(waitFor("queue").get("trail"));
+        for (int i = 0; i < 600 && trail.size() < 2; i++) {
+            Thread.sleep(100);
+            trail = Data.list(call("visualizer_state", "{}").get("trail"));
+        }
+        assertEquals(java.util.Arrays.asList("Summary", "Changed files"), trail, "Back leads to the first view");
+        assertEquals("queue", call("visualizer_state", "{}").get("view"), "loading replaced the view asked for");
+        call("visualizer_show", "{\"view\":\"summary\"}");
         Map<String, Object> state = waitFor("summary");
         assertEquals("summary", state.get("view"), "the app never finished starting: " + state + " summary "
                 + callRaw("visualizer_model", "{\"request\":\"summary\"}"));
@@ -474,7 +498,7 @@ class VisualizerToolsTest {
 
     @Test
     void sourceOutsideTheRootIsRefused() {
-        LocalModelService s = (LocalModelService) serviceOf();
+        ModelService s = serviceOf();
         try {
             s.read("../../etc/passwd");
             throw new AssertionError("read outside the root");
@@ -535,7 +559,7 @@ class VisualizerToolsTest {
         return false;
     }
 
-    private static void press(final Button b) throws Exception {
+    static void press(final Button b) throws Exception {
         Display.getInstance().callSeriallyAndWait(() -> {
             b.pressed();
             b.released();
@@ -548,7 +572,7 @@ class VisualizerToolsTest {
         return bs;
     }
 
-    private static Component findNamed(Component c, String name) {
+    static Component findNamed(Component c, String name) {
         if (name.equals(c.getName())) {
             return c;
         }
@@ -593,7 +617,7 @@ class VisualizerToolsTest {
     }
 
     /// The first button under `c` whose text starts with `text`.
-    private static Button findButton(Component c, String text) {
+    static Button findButton(Component c, String text) {
         if (c instanceof Button && ((Button) c).getText() != null && ((Button) c).getText().startsWith(text)) {
             return (Button) c;
         }
@@ -608,7 +632,7 @@ class VisualizerToolsTest {
         return null;
     }
 
-    private static void shot(String name) throws Exception {
+    static void shot(String name) throws Exception {
         Path dir = new File("target/screens").toPath();
         Files.createDirectories(dir);
         final String file = dir.resolve(name + ".png").toString();
@@ -643,12 +667,12 @@ class VisualizerToolsTest {
         return s;
     }
 
-    private static Map<String, Object> call(String tool, String args) throws Exception {
+    static Map<String, Object> call(String tool, String args) throws Exception {
         return Data.parse(callRaw(tool, args));
     }
 
     /// The text a tool answered, unwrapped from the JSON-RPC result.
-    private static String callRaw(String tool, String args) throws Exception {
+    static String callRaw(String tool, String args) throws Exception {
         String response = MCP.getServer().handleMessage("{\"jsonrpc\":\"2.0\",\"id\":" + (++requestId)
                 + ",\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool + "\",\"arguments\":" + args + "}}");
         Map<String, Object> r = Data.parse(response);
@@ -657,7 +681,7 @@ class VisualizerToolsTest {
         return Data.s(Data.maps(result, "content").get(0), "text", "{}");
     }
 
-    private static void write(Path p, String text) throws IOException {
+    static void write(Path p, String text) throws IOException {
         Files.write(p, text.getBytes(StandardCharsets.UTF_8));
     }
 
@@ -680,7 +704,7 @@ class VisualizerToolsTest {
         return null;
     }
 
-    private static void git(Path root, String... args) throws Exception {
+    static void git(Path root, String... args) throws Exception {
         String[] cmd = new String[args.length + 1];
         cmd[0] = "git";
         System.arraycopy(args, 0, cmd, 1, args.length);

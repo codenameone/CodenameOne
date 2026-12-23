@@ -277,6 +277,94 @@ class GcHeapIntegrityIntegrationTest {
         }
     }
 
+    /**
+     * A thread spinning on a StringBuilder's lock word goes active again through the
+     * handshake (cn1BuilderLock in cn1_globals.m).
+     *
+     * <p>That spin parks when the collector raises its block and used to restore the saved
+     * threadActive with a plain store -- the pre-handshake resume, which the sweep that
+     * installed cn1GcTryResumeActive missed because it stores a variable rather than
+     * JAVA_TRUE. GcBuilderLockResumeApp contends on one builder while the main thread
+     * collects continuously, under forced stop-the-world cycles and
+     * {@code CN1_GC_FAULT=builderwindow}: the resume window of the test above, plus a hold
+     * that keeps the parked thread inactive until the collector raises its NEXT block.
+     * This resume only ever follows a release, so a timed window alone opens just after a
+     * cycle and closes before the next one -- it met a block in 0 of 80 windows. The build with the handshake must stay clean; the build
+     * with the plain store reinstated ({@code -DCN1_GC_FAULT_BUILDER_PLAIN_RESUME}) must
+     * be caught on the invariant, or the clean half proves nothing. That build is the only
+     * one with an unprotected resume, so it being caught also shows this workload reaches
+     * the builder park. {@code -Dcn1.gc.builderLockRuns=N} repeats each arm.</p>
+     */
+    @Test
+    void aThreadSpinningOnABuilderLockGoesActiveThroughTheHandshake() throws Exception {
+        int runs = Integer.getInteger("cn1.gc.builderLockRuns", 1);
+        Map<String, String> window = new HashMap<String, String>();
+        window.put("CN1_GC_HYBRID_FORCE", "1");
+        window.put("CN1_GC_FAULT", "builderwindow");
+
+        List<Path> tempDirs = new ArrayList<>();
+        try {
+            Parser.cleanup();
+            VerifiedBuild plain = buildVerified(tempDirs, "GcBuilderLockResumeApp",
+                    "-DCN1_GC_FAULT_BUILDER_PLAIN_RESUME");
+            int caught = 0;
+            String lastMissed = null;
+            for (int i = 0; i < runs; i++) {
+                Run r = run(plain.executable, plain.buildDir, new HashMap<String, String>(window));
+                assertTrue(r.output.contains("[GC-FAULT] every resume window widened"),
+                        "The resume-window fault did not engage. Output: " + tail(r.output));
+                System.out.println("[builder-lock] plain #" + i + " exit=" + r.exit + " "
+                        + extractLine(r.output, "[GC-FAULT] builder-lock parks=") + " "
+                        + extractLine(r.output, "[COLLECTIONS]"));
+                if (r.output.contains("HELD THREAD RAN") && r.exit != 0) {
+                    caught++;
+                } else {
+                    lastMissed = tail(r.output);
+                }
+            }
+            System.out.println("[builder-lock] plain store caught in " + caught + " of " + runs);
+
+            Parser.cleanup();
+            VerifiedBuild fixed = buildVerified(tempDirs, "GcBuilderLockResumeApp");
+            int clean = 0;
+            String lastDirty = null;
+            for (int i = 0; i < runs; i++) {
+                Run r = run(fixed.executable, fixed.buildDir, new HashMap<String, String>(window));
+                assertTrue(r.output.contains("[GC-FAULT] every resume window widened"),
+                        "The resume-window fault did not engage. Output: " + tail(r.output));
+                String site = extractLine(r.output, "[GC-FAULT] builder-lock parks=");
+                System.out.println("[builder-lock] fixed #" + i + " exit=" + r.exit + " " + site
+                        + " " + extractLine(r.output, "[COLLECTIONS]"));
+                // steppeddown counts handshakes at THIS site that found the block raised
+                // inside the window and stepped back down: without it, a clean run would
+                // only mean the fault never met a cycle here.
+                if (r.exit == 0 && !r.output.contains("HELD THREAD RAN")
+                        && !r.output.contains("DANGLING REFERENCE")
+                        && counter(site, "steppeddown=") > 0
+                        && verifyPasses(r.output) > 0
+                        && fixed.javaResult.equals(extractLine(r.output, "RESULT="))) {
+                    clean++;
+                } else {
+                    lastDirty = violationExcerpt(r.output) + "\n--- tail ---\n" + tail(r.output);
+                }
+            }
+            System.out.println("[builder-lock] handshake clean in " + clean + " of " + runs);
+
+            assertEquals(runs, clean,
+                    "With the handshake, a thread resuming from the builder-lock park must never "
+                            + "run while a stop-the-world cycle holds it, and the hold must have "
+                            + "met a block there (steppeddown > 0).\n" + lastDirty);
+            assertEquals(runs, caught,
+                    "The verifier did NOT detect a thread running through the builder-lock resume "
+                            + "with the plain store reinstated, so the clean half proves nothing. "
+                            + "Output: " + lastMissed);
+        } finally {
+            for (Path dir : tempDirs) {
+                deleteRecursively(dir);
+            }
+        }
+    }
+
     private static long counter(String line, String key) {
         int at = line.indexOf(key);
         if (at < 0) {

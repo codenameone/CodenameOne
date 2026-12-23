@@ -39,8 +39,10 @@ import java.util.Map;
 ///
 /// The requests are `summary`, `packages [MODULE]`, `package NAME`, `type NAME|ID`,
 /// `method ID|Type#name`, `callgraph ID [DEPTH]`, `diff`, `search TEXT`, `flow LINE PATH`,
-/// `flowdiff ID`, `filediff PATH`, `highlights` (a path relative to the root, or absolute), `history [WEEKS]` and `reload [REF|-]`
-/// (index again against another base, or with `-` against none).
+/// `flowdiff ID`, `filediff PATH`, `filediffsince COMMIT PATH` (against that commit and not the
+/// base, which there need not be), `highlights`, `history [WEEKS]` and `reload [REF|-]` (index again
+/// against another base, or with `-` against none). A path is relative to the root; that of `flow`
+/// can be absolute.
 ///
 /// A session is not thread safe; callers ask one question at a time.
 public final class CodeModelSession {
@@ -140,6 +142,11 @@ public final class CodeModelSession {
         try {
             if (req.startsWith("filediff ")) {
                 return FileDiff.of(model, req.substring(9).trim());
+            }
+            if (req.startsWith("filediffsince ")) {
+                String[] arg = req.substring(14).trim().split(" ", 2);
+                return arg.length < 2 ? ModelQueries.error("usage: filediffsince COMMIT PATH")
+                        : FileDiff.of(model, arg[1].trim(), arg[0]);
             }
             if (req.startsWith("flowdiff ")) {
                 return flowDiff(req.substring(9).trim());

@@ -24,6 +24,7 @@
         <dependency><groupId>com.codenameone</groupId><artifactId>codenameone-core</artifactId></dependency>
         <dependency><groupId>com.codenameone</groupId><artifactId>codenameone-javase</artifactId></dependency>
         <dependency><groupId>com.codenameone</groupId><artifactId>codenameone-code-model</artifactId><version>${cn1.version}</version></dependency>
+        <dependency><groupId>com.codenameone</groupId><artifactId>codenameone-ui-model</artifactId><version>${cn1.version}</version></dependency>
         <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter-api</artifactId><version>5.10.2</version><scope>test</scope></dependency>
         <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter-engine</artifactId><version>5.10.2</version><scope>test</scope></dependency>
     </dependencies>

@@ -237,7 +237,8 @@ with tempfile.TemporaryDirectory(prefix='cn1-generator-') as directory:
     shipped = '--shipped' in sys.argv[2:]
     subprocess.run(['java', '-Djava.awt.headless=true', '-cp', cp + os.pathsep + str(classes) + os.pathsep + str(resources),
                     'com.codename1.initializr.model.GenerateInitializr', str(output)] + (['shipped'] if shipped else []),
-                   check=True, timeout=60)
+                   # Ends a run that hangs. It takes seconds, and over a minute on a machine that is busy.
+                   check=True, timeout=600)
     if shipped:
         # Only the downloads; scripts/initializr/e2e-shipped.sh checks and runs them.
         print('Wrote the shipped downloads to', output)

@@ -124,11 +124,177 @@ public class GcUncooperativeThreadApp {
      * Deliberately NOT split into chunks with a check between them -- a chunk boundary that
      * touches the runtime is a safepoint, and the point of this method is to have none.
      */
+    // ---- screenshot-hash phase --------------------------------------------------
+    // fnv1a64Hex below is the CN1SS screenshot harness's hash
+    // (scripts/hellocodenameone/.../Cn1ssDeviceRunnerHelper.fnv1a64Hex and the
+    // fidelity-app copy), kept verbatim so this phase measures the shape that runs on
+    // the EDT for every screenshot: a per-byte loop over a multi-MB PNG that allocates
+    // nothing and calls nothing, i.e. reaches no safepoint until it returns. Keep the
+    // three copies identical.
+    //
+    // The buffer is sized at runtime, like the spin, so that every call outlives the
+    // collector's 250ms forced-stop bound (CN1_GC_SAFEPOINT_WAIT_MAX_US) on any runner:
+    // a collection is requested as each call starts, so an UNPARKED call is then
+    // force-stopped every time, and the gate can assert the mechanism (no forced stop
+    // when parked, forced stops when not) instead of inferring it from a stall. The
+    // target is uncontended; the allocator running beside it only makes calls longer.
+    private static final long TARGET_HASH_CALL_MS = 450;
+    private static final int MIN_HASH_BYTES = 4 * 1024 * 1024;
+    private static final int MAX_HASH_BYTES = 512 * 1024 * 1024;
+    // Enough calls that the gate can take a median of per-call worst stalls: one
+    // OS-descheduled chunk must not decide the comparison either way.
+    private static final int HASH_CALLS = 12;
+    private static volatile long hashCallMillis;
+    private static volatile long hashCallMinMillis;
+    // Windows (hash calls, or the baseline's sleeps) finished so far in this phase.
+    private static volatile int windowsDone;
+    private static volatile String hashResult;
+    private static int churn;
+
+    static String fnv1a64Hex(byte[] bytes) {
+        long h = 0xcbf29ce484222325L;
+        long prime = 0x100000001b3L;
+        for (int i = 0; i < bytes.length; i++) {
+            h ^= bytes[i] & 0xff;
+            h *= prime;
+        }
+        StringBuilder sb = new StringBuilder(16);
+        for (int i = 60; i >= 0; i -= 4) {
+            int nib = (int) ((h >>> i) & 0xf);
+            sb.append((char) (nib < 10 ? '0' + nib : 'a' + (nib - 10)));
+        }
+        return sb.toString();
+    }
+
+    private static final class Hasher implements Runnable {
+        private final byte[] data;
+
+        Hasher(byte[] data) {
+            this.data = data;
+        }
+
+        public void run() {
+            String r = null;
+            long worst = 0;
+            long best = Long.MAX_VALUE;
+            for (int c = 0; c < HASH_CALLS; c++) {
+                // One collection per call, requested as the call starts. gc() only sets
+                // a flag and notifies, so the cycle begins while the loop below runs and
+                // every call window holds one: the per-call median cannot be made of
+                // calls no collection happened to overlap.
+                System.gc();
+                long t0 = System.currentTimeMillis();
+                r = fnv1a64Hex(data);
+                windowsDone = c + 1;
+                long dt = System.currentTimeMillis() - t0;
+                if (dt > worst) {
+                    worst = dt;
+                }
+                if (dt < best) {
+                    best = dt;
+                }
+            }
+            hashCallMillis = worst;
+            hashCallMinMillis = best;
+            hashResult = r;
+        }
+    }
+
+    /** The baseline's stand-in for the hasher: the same windows with the same collection
+     *  requested at the start of each, and nothing for the collector to wait for. */
+    private static final class Sleeper implements Runnable {
+        private final long window;
+
+        Sleeper(long window) {
+            this.window = window;
+        }
+
+        public void run() {
+            for (int c = 0; c < HASH_CALLS; c++) {
+                System.gc();
+                try {
+                    Thread.sleep(window);
+                } catch (InterruptedException e) {
+                    // a shorter window only makes the baseline stricter
+                }
+                windowsDone = c + 1;
+            }
+        }
+    }
+
+    /** Bytes one hash call should cover to last about TARGET_HASH_CALL_MS here. */
+    private static int calibrateHashBytes() {
+        byte[] probe = new byte[MIN_HASH_BYTES];
+        // The FASTEST of several rounds: one slowed by a busy host would undersize every
+        // call, and the forced-stop assertions need every call to be long. Measured: a
+        // single 50ms round once sized calls at 257ms where the run before got 405ms.
+        double bestBytesPerMs = 0;
+        for (int round = 0; round < 5; round++) {
+            long hashed = 0;
+            long ms;
+            long t0 = System.currentTimeMillis();
+            do {
+                fnv1a64Hex(probe);
+                hashed += probe.length;
+                ms = System.currentTimeMillis() - t0;
+            } while (ms < 40);
+            double rate = (double) hashed / ms;
+            if (rate > bestBytesPerMs) {
+                bestBytesPerMs = rate;
+            }
+        }
+        long bytes = (long) (bestBytesPerMs * TARGET_HASH_CALL_MS);
+        if (bytes < MIN_HASH_BYTES) {
+            bytes = MIN_HASH_BYTES;
+        }
+        if (bytes > MAX_HASH_BYTES) {
+            bytes = MAX_HASH_BYTES;
+        }
+        return (int) bytes;
+    }
+
+    /**
+     * Allocates while {@code worker} runs its HASH_CALLS windows and returns the median,
+     * over windows, of the worst chunk this thread waited for during each one. A stall
+     * the collector spends waiting for an unparked hash recurs in every call, while a
+     * one-off (an OS deschedule, one slow cycle) moves one entry only.
+     */
+    private static long stallDuring(Thread worker, Node[] live) throws InterruptedException {
+        long[] perWindow = new long[HASH_CALLS];
+        while (worker.isAlive()) {
+            long t0 = System.currentTimeMillis();
+            int first = windowsDone;
+            Node head = null;
+            for (int i = 0; i < CHUNK_OBJECTS; i++) {
+                head = new Node(head, churn * 31L + i);
+            }
+            live[churn & 63] = head;
+            churn++;
+            long dt = System.currentTimeMillis() - t0;
+            // Charge the stall to every window it overlapped: a chunk the collector held
+            // across several unparked calls is the hazard in each of them, and a call
+            // that started no chunk of its own must not read as a 0ms stall.
+            int last = windowsDone;
+            for (int c = first; c <= last && c < HASH_CALLS; c++) {
+                if (dt > perWindow[c]) {
+                    perWindow[c] = dt;
+                }
+            }
+        }
+        worker.join();
+        return median(perWindow);
+    }
+
+    // Read through a static so the translator's loop parking (LoopParking) does NOT
+    // take this loop: it is the uncooperative thread the escalation is measured on.
+    // A static read reaches no safepoint, so the loop is exactly as uncooperative.
+    private static int burnShift = 7;
+
     private static long burn(long iterations) {
         long a = 1;
         for (long i = 0; i < iterations; i++) {
             a = a * 31 + i;
-            a ^= (a >>> 7);
+            a ^= (a >>> burnShift);
         }
         return a;
     }
@@ -142,12 +308,31 @@ public class GcUncooperativeThreadApp {
         }
     }
 
+    private static long median(long[] v) {
+        long[] s = new long[v.length];
+        System.arraycopy(v, 0, s, 0, v.length);
+        java.util.Arrays.sort(s);
+        return s[s.length / 2];
+    }
+
     public static void main(String[] args) throws Exception {
         // Retained set first: a collection that finds nothing to do finishes instantly and
         // would not hold the allocator long enough for the comparison to mean anything.
         liveSet = new Node[LIVE_SET];
         for (int i = 0; i < LIVE_SET; i++) {
             liveSet[i] = new Node(i > 0 ? liveSet[i - 1] : null, i);
+        }
+
+        // "hash" runs the screenshot-hash phase alone, in a process of its own. The gate reads
+        // that phase's forced stops from the collector's own markers, which print only when
+        // the PROCESS-wide count reaches a power of two. After an unparked spin phase that
+        // count stood anywhere from 4 to past 16, so a dozen stops in the hash phase could
+        // land between two powers of two and print nothing (16 to 19 plus twelve stays under
+        // 32). Started from zero, the phase's own stops are what the markers count.
+        if (args != null && args.length > 0 && "hash".equals(args[0])) {
+            hashPhase(calibrateHashBytes());
+            System.out.println("GC_UNCOOPERATIVE_DONE");
+            return;
         }
 
         // Size the spin against THIS machine, before any contention exists.
@@ -194,5 +379,40 @@ public class GcUncooperativeThreadApp {
         System.out.println("SPINACC=" + spinResult);
         System.out.println("RESULT=" + (checksum ^ calAcc ^ liveSet[0].b));
         System.out.println("GC_UNCOOPERATIVE_DONE");
+    }
+
+    private static void hashPhase(int hashBytes) throws InterruptedException {
+        // Screenshot-hash phase: one thread hashes a large byte[] the way the harness
+        // hashes a PNG while this thread allocates, with one collection requested at the
+        // start of every call. HASHSTALL is the median over calls of the longest this
+        // thread waited for a chunk of allocations during that call; HASHCALLMS the
+        // longest single call. BASESTALL is the same measurement with a sleeper in place
+        // of the hasher. The gate compares the three, so it is relative to this machine.
+        byte[] png = new byte[hashBytes];
+        for (int i = 0; i < hashBytes; i++) {
+            png[i] = (byte) (i * 131 + (i >>> 9));
+        }
+        // After the fill, not before it: the fill is a loop on this thread, and a forced
+        // stop landing in it must not count as the hash phase's in either arm.
+        System.out.println("HASHPHASE");
+        Node[] hashLive = new Node[64];
+        windowsDone = 0;
+        Thread hasher = new Thread(new Hasher(png));
+        hasher.start();
+        long hashStall = stallDuring(hasher, hashLive);
+        // Every forced stop of the hash phase prints between these two markers (stdout
+        // is unbuffered on this target, stderr too, so the order is the real one).
+        System.out.println("HASHEND");
+        long window = hashCallMillis < 1 ? 1 : hashCallMillis;
+        windowsDone = 0;
+        Thread sleeper = new Thread(new Sleeper(window));
+        sleeper.start();
+        long baseStall = stallDuring(sleeper, hashLive);
+        System.out.println("HASHBYTES=" + hashBytes);
+        System.out.println("BASESTALL=" + baseStall);
+        System.out.println("HASHCALLMS=" + hashCallMillis);
+        System.out.println("HASHCALLMINMS=" + hashCallMinMillis);
+        System.out.println("HASHSTALL=" + hashStall);
+        System.out.println("HASHRESULT=" + hashResult);
     }
 }

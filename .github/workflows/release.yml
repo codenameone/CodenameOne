@@ -208,7 +208,7 @@ jobs:
                           codenameone-build-hint-catalog codenameone-build-hint-tools \
                           codenameone-cil-translator codenameone-unity-compat \
                           codenameone-rive-runtime codenameone-rive-transcoder \
-                          codenameone-code-model codenameone-db-model codenameone-backend-kotlin \
+                          codenameone-code-model codenameone-db-model codenameone-ui-model codenameone-backend-kotlin \
                           cn1app-archetype cn1lib-archetype \
                           cn1-app-kit-common cn1-app-kit-backend cn1-app-kit-lib; do
             url="${R2_BASE_URL}/com/codenameone/${artifact}/${GITHUB_REF_NAME}/${artifact}-${GITHUB_REF_NAME}.pom?cb=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
@@ -448,8 +448,8 @@ jobs:
           echo "ok: codenameone-guibuilder ${GITHUB_REF_NAME} on R2"
 
       # --- Code Visualizer ----------------------------------------------------
-      # cn1:visualize resolves the visualizer and the analyzer (codenameone-code-model,
-      # published by the core reactor) at the plugin's own version, like cn1:guibuilder.
+      # cn1:visualize resolves the visualizer and its engines (codenameone-code-model and
+      # codenameone-ui-model, published by the core reactor) at the plugin's own version, like cn1:guibuilder.
       - name: Build and stage the Code Visualizer
         id: deploy_codevisualizer
         continue-on-error: true
