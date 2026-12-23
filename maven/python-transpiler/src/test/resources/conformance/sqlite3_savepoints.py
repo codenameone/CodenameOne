@@ -131,4 +131,21 @@ for sql in ("SAVEPOINT m", "RELEASE m", "ROLLBACK TO m", "BEGIN", "COMMIT", "END
         print("executemany ran", sql)
     except sqlite3.ProgrammingError as e:
         print("executemany", sql, e, con.in_transaction)
+# What it refuses is what SQLite calls read-only, a WITH read as its main
+# statement; BEGIN IMMEDIATE and EXCLUSIVE take the write lock, and run.
+for sql in ("BEGIN DEFERRED", "VALUES (3)", "WITH c(x) AS (SELECT 1) SELECT x FROM c",
+            "WITH a(x) AS (SELECT 1), b AS MATERIALIZED (SELECT x FROM a) SELECT * FROM b",
+            "EXPLAIN QUERY PLAN SELECT 1", "ATTACH ':memory:' AS a", "DETACH a", "PRAGMA user_version"):
+    try:
+        con.executemany(sql, [()])
+        print("executemany ran", sql)
+    except sqlite3.ProgrammingError:
+        print("executemany refused", sql)
+for sql in ("BEGIN IMMEDIATE", "begin exclusive transaction"):
+    con.executemany(sql, [()])
+    print("executemany", sql, con.in_transaction)
+    con.commit()
+con.executemany("WITH c(x) AS (SELECT ?) INSERT INTO t SELECT x FROM c", [(90,), (91,)])
+print("with insert", con.in_transaction)
+con.commit()
 print(sorted(r[0] for r in con.execute("SELECT x FROM t")))

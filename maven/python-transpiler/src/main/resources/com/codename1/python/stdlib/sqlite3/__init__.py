@@ -293,6 +293,72 @@ def _savepoint_name(stmt: str) -> str:
     return _ascii_upper(tokens[i][0]) if i < len(tokens) else ""
 
 
+def _skip_group(tokens, i: int) -> int:
+    """The index after the parenthesized group that opens at tokens[i]."""
+    depth = 0
+    while i < len(tokens):
+        text, quoted = tokens[i]
+        if not quoted and text == "(":
+            depth += 1
+        elif not quoted and text == ")":
+            depth -= 1
+            if depth <= 0:
+                return i + 1
+        i += 1
+    return i
+
+
+# Statements SQLite calls read-only whatever follows their first word.
+_READONLY_WORDS = ("SELECT", "VALUES", "PRAGMA", "COMMIT", "END", "ROLLBACK", "SAVEPOINT", "RELEASE",
+                   "ATTACH", "DETACH")
+
+
+def _readonly(stmt: str) -> bool:
+    """Whether SQLite calls stmt read-only (sqlite3_stmt_readonly), which is
+    what CPython's executemany() refuses: a query, and a statement that changes
+    only the connection -- transaction control, but for BEGIN IMMEDIATE and
+    EXCLUSIVE, which take the write lock, and ATTACH and DETACH. A WITH is read
+    as its main statement and an EXPLAIN as the one it explains. SQLite's
+    answer for a pragma depends on the pragma and the database, and a pragma is
+    taken as read-only, as most are; REINDEX, ANALYZE and VACUUM, which write
+    whenever there is something to write, are not."""
+    tokens = _lead_tokens(stmt, 2)
+    if tokens and (_keyword(tokens[0], "WITH") or _keyword(tokens[0], "EXPLAIN")):
+        # Every token: the main statement follows the common table expressions.
+        tokens = _lead_tokens(stmt, len(stmt))
+    i = 0
+    if i < len(tokens) and _keyword(tokens[i], "EXPLAIN"):
+        i += 1
+        if i + 1 < len(tokens) and _keyword(tokens[i], "QUERY") and _keyword(tokens[i + 1], "PLAN"):
+            i += 2
+    if i < len(tokens) and _keyword(tokens[i], "WITH"):
+        # WITH [RECURSIVE] name [(columns)] AS [NOT] [MATERIALIZED] (select), ...
+        i += 1
+        if i < len(tokens) and _keyword(tokens[i], "RECURSIVE"):
+            i += 1
+        while i < len(tokens):
+            i += 1
+            if i < len(tokens) and tokens[i] == ("(", False):
+                i = _skip_group(tokens, i)
+            i += 1
+            if i < len(tokens) and _keyword(tokens[i], "NOT"):
+                i += 1
+            if i < len(tokens) and _keyword(tokens[i], "MATERIALIZED"):
+                i += 1
+            i = _skip_group(tokens, i)
+            if i < len(tokens) and tokens[i] == (",", False):
+                i += 1
+            else:
+                break
+    if i >= len(tokens) or tokens[i][1]:
+        return False
+    word = _ascii_upper(tokens[i][0])
+    if word == "BEGIN":
+        return not (i + 1 < len(tokens)
+                    and (_keyword(tokens[i + 1], "IMMEDIATE") or _keyword(tokens[i + 1], "EXCLUSIVE")))
+    return word in _READONLY_WORDS
+
+
 _QUERY_WORDS =("SELECT", "PRAGMA", "WITH", "VALUES", "EXPLAIN")
 _DML_WORDS = ("INSERT", "UPDATE", "DELETE", "REPLACE")
 _PLAIN = (int, float, str, bytes)
@@ -581,10 +647,7 @@ class Cursor:
         stmt, names, rest, trig = _scan(sql)
         if not _is_blank(rest):
             raise ProgrammingError("You can only execute one statement at a time.")
-        word = _first_word(stmt)
-        # CPython refuses what sqlite3_stmt_readonly() calls read-only: queries,
-        # and the transaction control statements, which change no rows.
-        if (word in _QUERY_WORDS and word != "WITH") or _kind(stmt)[1]:
+        if _readonly(stmt):
             raise ProgrammingError("executemany() can only execute DML statements.")
         total = 0
         any_run = False

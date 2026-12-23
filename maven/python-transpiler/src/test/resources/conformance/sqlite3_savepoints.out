@@ -44,4 +44,15 @@ executemany BEGIN executemany() can only execute DML statements. False
 executemany COMMIT executemany() can only execute DML statements. False
 executemany END executemany() can only execute DML statements. False
 executemany ROLLBACK executemany() can only execute DML statements. False
-[0, 1, 2, 10, 30, 40, 50, 72]
+executemany refused BEGIN DEFERRED
+executemany refused VALUES (3)
+executemany refused WITH c(x) AS (SELECT 1) SELECT x FROM c
+executemany refused WITH a(x) AS (SELECT 1), b AS MATERIALIZED (SELECT x FROM a) SELECT * FROM b
+executemany refused EXPLAIN QUERY PLAN SELECT 1
+executemany refused ATTACH ':memory:' AS a
+executemany refused DETACH a
+executemany refused PRAGMA user_version
+executemany BEGIN IMMEDIATE True
+executemany begin exclusive transaction True
+with insert False
+[0, 1, 2, 10, 30, 40, 50, 72, 90, 91]
