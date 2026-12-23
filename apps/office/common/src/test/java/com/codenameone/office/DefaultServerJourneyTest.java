@@ -44,6 +44,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The app connects to its default server by itself and offers it among the places as Server;
@@ -119,30 +120,26 @@ public class DefaultServerJourneyTest {
         assertEquals("Server (sign in)", placeText(), "the default server is a place of its own");
         assertTrue(ASKED.contains("/.well-known/cn1-office"), "the app asked the default server: " + ASKED);
 
-        // choosing it asks only for the sign-in, not for a server's address
+        // choosing it asks only for the sign-in, not for a server's address: on a page of its
+        // own, which a phone's keyboard does not squash as it did the dialog
         int[] at = UserInput.centre(UserInput.byName("place.server"));
         UserInput.click(at[0], at[1]);
-        final String[] title = new String[1];
+        final Form[] page = new Form[1];
         until = System.currentTimeMillis() + 5000;
-        while (title[0] == null && System.currentTimeMillis() < until) {
+        while (page[0] == null && System.currentTimeMillis() < until) {
             UserInput.onEdt(() -> {
                 Form f = CN.getCurrentForm();
-                title[0] = f instanceof Dialog ? f.getTitle() : null;
+                page[0] = f != null && !(f instanceof Dialog) && "Sign in".equals(f.getTitle()) ? f : null;
             });
             Thread.sleep(100);
         }
-        assertNotNull(title[0], "choosing Server opens the sign-in");
-        assertTrue(title[0].startsWith("Sign in to"), title[0]);
-        // the UserInput lookups go to the EDT themselves: called from the test's thread
-        Button cancel = null;
-        for (Component c : UserInput.shown()) {
-            if (c instanceof Button && "Cancel".equals(((Button) c).getText())) {
-                cancel = (Button) c;
-            }
-        }
-        assertNotNull(cancel, "the sign-in can be cancelled");
-        at = UserInput.centre(cancel);
-        UserInput.click(at[0], at[1]);
+        assertNotNull(page[0], "choosing Server opens the sign-in");
+        assertNotNull(UserInput.byName("account.email"), "the sign-in asks for the account");
+        assertNotNull(UserInput.byName("account.password"));
+        // Back leaves it, as the dialog's Cancel did
+        UserInput.onEdt(() -> page[0].getBackCommand().actionPerformed(new com.codename1.ui.events.ActionEvent(null)));
+        UserInput.settle();
+        UserInput.onEdt(() -> assertNotSame(page[0], CN.getCurrentForm(), "Back stayed on the sign-in"));
     }
 
     @Test
