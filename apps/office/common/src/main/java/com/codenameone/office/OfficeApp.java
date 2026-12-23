@@ -423,6 +423,17 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
     // the file list as last shown, refreshed when the default server answers while it is up
     private Form homeForm;
 
+    /// A phone's or a tablet's way out of a document and back to the file list: an arrow at
+    /// the start of the title bar and Android's Back, both closing the file as Close does.
+    /// Back alone left an iPhone, which has no Back key, inside the document with its only way
+    /// out a Close under File in the side menu. With no back command at all, Android's Back put
+    /// the whole app away from inside a document. Not on a desktop: there Escape is the back
+    /// key, and it must not close the file.
+    static void closeOnBack(Form f, Runnable close) {
+        f.getToolbar().setBackCommand(Command.create("Close", null, e -> close.run()),
+                com.codename1.ui.Toolbar.BackCommandPolicy.AS_ARROW);
+    }
+
     // a desktop window big enough for a page and its tools; a window the person made
     // bigger stays as it is, and devices have no window to size
     private static void fitWindow() {
@@ -2738,11 +2749,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         helpMenu(m, strips.getCommands(), f, editor.getKind());
         m.install(f);
         if (!CN.isDesktop()) {
-            // Back on a phone or a tablet closes the file and returns to the file list, as
-            // Close does. With no back command Android's Back put the whole app away from
-            // inside a document. A desktop's Escape is the back key, and there it must not
-            // close the file
-            f.setBackCommand(Command.create("Close", null, e -> doc.close()));
+            closeOnBack(f, doc::close);
         }
         f.show();
         strips.refresh();
