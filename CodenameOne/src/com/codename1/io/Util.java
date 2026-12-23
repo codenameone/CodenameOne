@@ -144,7 +144,8 @@ public final class Util {
     }
 
     /// Copy the input stream into the output stream, closes both streams when finishing or in
-    /// a case of an exception
+    /// a case of an exception. A failure to close the output stream is thrown, because it can
+    /// mean that not everything was stored.
     ///
     /// #### Parameters
     ///
@@ -194,7 +195,8 @@ public final class Util {
     }
 
     /// Copy the input stream into the output stream, closes both streams when finishing or in
-    /// a case of an exception
+    /// a case of an exception. A failure to close the output stream is thrown, because it can
+    /// mean that not everything was stored.
     ///
     /// #### Parameters
     ///
@@ -204,10 +206,19 @@ public final class Util {
     ///
     /// - `bufferSize`: the size of the buffer, which should be a power of 2 large enough
     public static void copy(InputStream i, OutputStream o, int bufferSize) throws IOException {
+        boolean stored = false;
         try {
             copyNoClose(i, o, bufferSize);
+            // Not left to cleanup(), which only logs a failure: a file in a browser that is
+            // out of space learns no sooner than now that it is not stored.
+            if (o != null) {
+                o.close();
+            }
+            stored = true;
         } finally {
-            Util.getImplementation().cleanup(o);
+            if (!stored) {
+                Util.getImplementation().cleanup(o);
+            }
             Util.getImplementation().cleanup(i);
         }
     }

@@ -198,13 +198,10 @@ public class BlobUtil {
     }
     
     /**
-     * Stores a blob as a file. The file is stored when its stream closes, so
-     * Util.copy, which ignores a failure to close, cannot be used for it.
+     * Stores a blob as a file.
      */
     public static void copyToFile(Blob blob, String path) throws IOException {
-        OutputStream output = FileSystemStorage.getInstance().openOutputStream(path);
-        Util.copyNoClose(openInputStream(blob), output, 65536);
-        output.close();
+        Util.copy(openInputStream(blob), FileSystemStorage.getInstance().openOutputStream(path), 65536);
     }
 
     public static Blob canvasToBlob(HTMLCanvasElement canvas, String format, double quality) throws IOException {

@@ -794,7 +794,7 @@ The property applies to any URL the browser can hand off, which means anything c
 
 The files of `FileSystemStorage` are kept in the browser's IndexedDB, so a file can be as large as the browser's quota for the site allows. The entries of `Storage` and `Preferences` are kept in the browser's local storage, which holds about 5 MB for the whole site. Use a file for photos, documents and other large data.
 
-The browser stores a file when its stream is flushed or closed. When there is no room left, `flush()` or `close()` throws an `IOException`. `Util.copy()` and `Util.cleanup()` ignore a failure to close. When you need to know that the file was stored, use `Util.copyNoClose()` and call `close()` yourself.
+The browser stores a file when its stream is flushed or closed. When there is no room left, `flush()` or `close()` throws an `IOException`. `Util.copy()` passes that on, but `Util.cleanup()` only logs it. When you need to know that the file was stored, call `close()` yourself.
 
 Some private windows have no IndexedDB. Files are then kept in local storage and share its limit.
 
