@@ -7851,9 +7851,12 @@ public final class HttpServer {
             if (h == null) {
                 return;
             }
+            // Asked again after each: this virtual thread may be stopped in keepBorrowed, and
+            // yet another connection borrow the buffer meanwhile.
             Conn other = h.borrower;
-            if (other != null && other != this && other.borrowed) { //NOPMD CompareObjectsWithEquals - connections are compared by identity
+            while (other != null && other != this && other.borrowed) { //NOPMD CompareObjectsWithEquals - connections are compared by identity
                 other.keepBorrowed();
+                other = h.borrower;
             }
             h.borrower = null;
         }
@@ -7938,7 +7941,14 @@ public final class HttpServer {
         /// connection read there: a handler was given another client's header.
         void keepBorrowed() {
             if (kept == null) {
-                kept = new ArrayList();
+                // Room for all there ever is, the request's head and what was read last, so
+                // that nothing below allocates. A reader that calls this for another
+                // connection may be stopped right here, and that connection go on.
+                ArrayList room = new ArrayList(4);
+                if (!borrowed) {
+                    return;
+                }
+                kept = room;
             }
             // A request whose body is read as it arrives can stop in many buffers. Only
             // the one its head is in is still needed: whoever reads a body looks at
