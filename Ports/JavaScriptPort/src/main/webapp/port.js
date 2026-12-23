@@ -7746,11 +7746,18 @@ bindNative(["cn1_com_codename1_impl_html5_database_SQLiteNative_isCipherAvailabl
  *
  * The Java side runs synchronously inside sqlite3_step, so it must not block; a function that
  * does is reported as this function's error rather than suspending the statement.
+ *
+ * The names are QUOTED on purpose. Nothing in Java calls callFunction, and the translator's
+ * minifier keeps a function's name only when bridge JS spells it as a string literal
+ * (JavascriptBundleWriter.collectBridgeReferencedCn1Tokens). Read as a bare global.cn1_...
+ * property it was renamed in every production build, the lookup answered undefined and every
+ * Java SQL function failed its statement with "fn is not a function".
+ * JavascriptTargetIntegrationTest.keepsTheNamePortJsCallsSqlFunctionsThrough holds this.
  */
 function cn1SqliteCallJavaFunction(id, args, kinds) {
-  const fn = global.cn1_com_codename1_impl_html5_database_DatabaseImpl_callFunction_int_java_lang_Object_1ARRAY_int_1ARRAY_R_java_lang_Object_1ARRAY
-      || global.cn1_com_codename1_impl_html5_database_DatabaseImpl_callFunction___int_java_lang_Object_1ARRAY_int_1ARRAY_R_java_lang_Object_1ARRAY;
-  return cn1_ivsDrive(fn(id, args, kinds), "DatabaseImpl.callFunction");
+  const fn = global["cn1_com_codename1_impl_html5_database_DatabaseImpl_callFunction_int_java_lang_Object_1ARRAY_int_1ARRAY_R_java_lang_Object_1ARRAY"]
+      || global["cn1_com_codename1_impl_html5_database_DatabaseImpl_callFunction___int_java_lang_Object_1ARRAY_int_1ARRAY_R_java_lang_Object_1ARRAY"];
+  return global.cn1_ivsDrive(fn(id, args, kinds), "DatabaseImpl.callFunction");
 }
 
 bindNative(["cn1_com_codename1_impl_html5_database_SQLiteNative_createFunction_long_java_lang_String_int_int_R_boolean", "cn1_com_codename1_impl_html5_database_SQLiteNative_createFunction___long_java_lang_String_int_int_R_boolean"],

@@ -336,15 +336,30 @@
                         <id>build-skins</id>
                         <phase>process-resources</phase>
                         <configuration>
-                            <target>
+                            <target xmlns:unless="ant:unless">
                                 <echo>Installing iPhoneX.skin</echo>
                                 <mkdir dir="${project.build.directory}/skins"/>
                                 <!-- The Windows screenshot-capture job builds JavaSE
                                      from a clean workspace and needs this skin before
                                      tests can run. GitHub archive fetches occasionally
                                      fail at connection time, so retry the required
-                                     download instead of failing before assertions run. -->
-                                <get src="https://github.com/codenameone/codenameone-skins/archive/master.zip" dest="${project.build.directory}/skins/master.zip" skipexisting="true" retries="5"/>
+                                     download instead of failing before assertions run.
+                                     get's own retries go back to back, and GitHub's
+                                     archive endpoint answered 504 for the two minutes
+                                     they lasted, failing a build. The outer retry waits
+                                     between rounds, as pr.yml's curl fetch of the same
+                                     file does. The download goes to a .part file and
+                                     becomes master.zip only once complete: get deletes a
+                                     failed download without checking that the delete
+                                     worked, and a killed build leaves its file behind, so
+                                     a skip on the file's mere existence could keep a
+                                     partial archive for good. A complete master.zip is
+                                     still kept, so a rebuild needs no network. -->
+                                <available file="${project.build.directory}/skins/master.zip" property="skins.archive.present"/>
+                                <retry retrycount="6" retrydelay="30000" unless:set="skins.archive.present">
+                                    <get src="https://github.com/codenameone/codenameone-skins/archive/master.zip" dest="${project.build.directory}/skins/master.zip.part" retries="2"/>
+                                </retry>
+                                <move file="${project.build.directory}/skins/master.zip.part" tofile="${project.build.directory}/skins/master.zip" unless:set="skins.archive.present"/>
                                 <unzip src="${project.build.directory}/skins/master.zip" dest="${project.build.directory}/skins"/>
                                 <move file="${project.build.directory}/skins/codenameone-skins-master" tofile="${project.build.directory}/skins/codenameone-skins" />
                                 <ant dir="${project.build.directory}/skins/codenameone-skins" inheritAll="false" useNativeBasedir="true">

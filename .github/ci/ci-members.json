@@ -10,6 +10,9 @@
         "scripts/check-ios-framework-links.py",
         "scripts/check-ios-sdk-deltas.py",
         "scripts/check-ios-private-api.py",
+        "scripts/check-ios-native-blocking-ir.py",
+        "scripts/test_native_theme_settings.py",
+        "scripts/native-blocking-ir-fixtures/**",
         "scripts/lib/xcode.sh",
         "scripts/run-ios-ui-tests.sh",
         "scripts/ci/boot-ios-simulator.sh",
@@ -68,11 +71,9 @@
         "!docs/**",
         "scripts/build-fidelity-app.sh",
         "scripts/run-ios-fidelity-tests.sh",
-        "scripts/run-android-fidelity-tests.sh",
         "scripts/fidelity-app/**",
         "!scripts/fidelity-app/*-native-ref/**",
-        "CodenameOne/src/com/codename1/ui/plaf/**",
-        "native-themes/android-material/**"
+        "CodenameOne/src/com/codename1/ui/plaf/**"
       ]
     },
     "push": {
@@ -85,6 +86,9 @@
         "scripts/check-ios-framework-links.py",
         "scripts/check-ios-sdk-deltas.py",
         "scripts/check-ios-private-api.py",
+        "scripts/check-ios-native-blocking-ir.py",
+        "scripts/test_native_theme_settings.py",
+        "scripts/native-blocking-ir-fixtures/**",
         "scripts/lib/xcode.sh",
         "scripts/run-ios-ui-tests.sh",
         "scripts/ci/boot-ios-simulator.sh",
@@ -135,12 +139,9 @@
         "Ports/MacPort/**",
         "!maven/core-unittests/**",
         "scripts/build-fidelity-app.sh",
-        "scripts/run-android-fidelity-tests.sh",
         "scripts/run-ios-fidelity-tests.sh",
         "scripts/fidelity-app/**",
-        "!scripts/fidelity-app/*-native-ref/**",
-        "native-themes/android-material/**",
-        "Ports/Android/**"
+        "!scripts/fidelity-app/*-native-ref/**"
       ],
       "branches": [
         "master"

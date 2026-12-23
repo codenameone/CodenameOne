@@ -779,7 +779,7 @@ JAVA_INT com_codename1_backend_Tls_pendingImpl___long_R_int(CODENAME_ONE_THREAD_
 #ifndef _WIN32
     lock = cn1TlsLockOf(ssl);
     if(lock != NULL) {
-        pthread_mutex_lock(lock); // cn1-blocking: per-SSL lock serialises OpenSSL calls on one connection; holders make one non-waiting SSL call
+        pthread_mutex_lock(lock); // cn1-blocking: per-SSL lock serialises OpenSSL calls on one connection; holders make one SSL call on a non-blocking descriptor (cn1TlsNonBlocking), so none waits for the peer
     }
 #endif
     n = SSL_pending(ssl);
@@ -807,7 +807,7 @@ JAVA_INT com_codename1_backend_Tls_wantsWriteImpl___long_R_int(CODENAME_ONE_THRE
 #ifndef _WIN32
     lock = cn1TlsLockOf(ssl);
     if(lock != NULL) {
-        pthread_mutex_lock(lock); // cn1-blocking: per-SSL lock serialises OpenSSL calls on one connection; holders make one non-waiting SSL call
+        pthread_mutex_lock(lock); // cn1-blocking: per-SSL lock serialises OpenSSL calls on one connection; holders make one SSL call on a non-blocking descriptor (cn1TlsNonBlocking), so none waits for the peer
     }
 #endif
     wants = SSL_want_write(ssl) ? 1 : 0;
@@ -848,7 +848,7 @@ JAVA_VOID com_codename1_backend_Tls_closeImpl___long(CODENAME_ONE_THREAD_STATE, 
     {
         pthread_mutex_t* lock = cn1TlsLockOf(ssl);
         if(lock != NULL) {
-            pthread_mutex_lock(lock); // cn1-blocking: per-SSL lock serialises OpenSSL calls on one connection; holders make one non-waiting SSL call
+            pthread_mutex_lock(lock); // cn1-blocking: per-SSL lock serialises OpenSSL calls on one connection; holders make one SSL call on a non-blocking descriptor (cn1TlsNonBlocking), so none waits for the peer
         }
         SSL_shutdown(ssl);
         ERR_clear_error();

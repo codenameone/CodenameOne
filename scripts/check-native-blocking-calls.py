@@ -72,6 +72,14 @@ Rules:
      getaddrinfo, writeToFile:, WriteSample, ->Finalize ... -- unless the
      lock and the I/O both run parked. Reported on the lock line; a
      `cn1-blocking` reason cannot excuse it ("holders never wait" is false).
+  7. a signal handler -- a function passed to signal() or set as sa_sigaction /
+     sa_handler, cast or not, by assignment or designated initializer -- that
+     builds a Java object (__NEW_INSTANCE_*) calls
+     CN1_LOOP_UNPARK_IF_PARKED first. The translator parks loops that cannot
+     allocate (LoopParking, CN1_LOOP_PARK), and a null dereference inside one
+     faults onto a thread the collector holds as stopped; building the
+     exception there runs its class initializer and allocates. Read in text
+     order within the handler, so an unpark on another branch is trusted.
 `// cn1-blocking: <reason>` on the line excuses rule 1 only. Rule 2 is excused
 only by `// cn1-parking-helper: <reason>`, for a helper whose whole job is to
 yield or resume for its caller. Rule 3 is never excusable.
@@ -121,6 +129,12 @@ Known gaps:
   * wrapper names are matched by name across files, so a static helper
     shares its name with any other of the same spelling;
   * .h headers are not scanned in the runtime tree.
+
+Rules 5 and 6 (below) check the two kinds of reason that make a claim about
+OTHER code: "holders never wait" (every section of that lock, in every file)
+and "main thread / never runs Java" (not reachable from a native entry).
+scripts/check-ios-native-blocking-ir.py is the precise, interprocedural iOS
+check built on clang's IR.
 """
 
 import importlib.util
@@ -226,12 +240,22 @@ BLOCK_LITERAL = re.compile(r'\^\s*(?:[A-Za-z_][\w \t*]*)?(?:\([^(){};]*\))?\s*\{
 # A C++ lambda body: `[captures](args) mutable -> T {`.
 LAMBDA = re.compile(r'(?<![\w\])])\[[^\[\]{};]*\]\s*(?:\([^(){};]*\))?\s*(?:mutable\s*)?(?:->\s*[\w:<>*& ]+)?\{')
 UNLOCK = re.compile(r'\b\w*[Uu]nlock\w*\s*[(\]]|\bLeaveCriticalSection\s*\(|\bReleaseSRWLock\w*\s*\(|\sunlock\s*\]')
+# Store calls that wait on a daemon or a database file: the keychain (an IPC to
+# securityd), SQLite (file I/O and, behind a busy handler, another connection's
+# lock) and the AddressBook store (a database behind the contacts daemon). Rule 4
+# counts them as blocking I/O, and rule 5 as a wait of a "holders never wait" holder.
+STORE_IO = re.compile(
+    r'\bSecItem(?:CopyMatching|Add|Update|Delete)\s*\('
+    r'|\bsqlite3_(?:step|exec|prepare\w*|open\w*|close\w*|key\w*|rekey\w*)\s*\('
+    r'|\bABAddressBook(?:CreateWithOptions|Save|CopyArrayOfAllPeople\w*|GetPersonCount|GetPersonWithRecordID'
+    r'|AddRecord|RemoveRecord)\s*\('
+    r'|\bABPerson(?:CopyArrayOfAllLinkedPeople|CopyImageData\w*|HasImageData)\s*\(')
 # Blocking I/O: only counted inside a lock's critical section (rule 4).
 BLOCKING_IO = re.compile(
     r'(?<![\w.>:])(?:send|sendto|recv|recvfrom|connect|accept|fwrite|fread|fflush|fsync|ioctl|stat'
     r'|getaddrinfo|SSL_read|SSL_write|SSL_connect|SSL_do_handshake|SSL_CTX_load_verify_locations)\s*\('
     r'|\b(?:writeToFile|writeToURL|dataWithContentsOfFile|contentsOfFile)\s*:'
-    r'|\bWriteSample\s*\(|(?:->|\.)\s*Finalize\s*\(')
+    r'|\bWriteSample\s*\(|(?:->|\.)\s*Finalize\s*\(|' + STORE_IO.pattern)
 PP_DIRECTIVE = re.compile(r'^\s*#\s*(if|ifdef|ifndef|elif|elifdef|elifndef|else|endif)\b')
 DEFINE = re.compile(r'^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)')
 NOT_WRAPPER_NAMES = frozenset(['', 'if', 'while', 'for', 'switch', 'return', 'sizeof', 'main',
@@ -371,10 +395,87 @@ def enclosing_start(code, pos):
     return 0
 
 
+CASTS = ('static_cast', 'dynamic_cast', 'reinterpret_cast', 'const_cast')
+
+
+def _template_open(code, close):
+    """Offset of the `<` opening the template argument list whose `>` is at close, or None
+    when that `>` closes no such list: a comparison or shift (`x > y`, `a >> b`), anything
+    with an operator or a statement boundary in it, or a cast, whose parenthesized operand
+    is the object (`static_cast<std::mutex&>(mtx)` is `mtx`), not part of a name."""
+    depth, j = 0, close
+    while j >= 0:
+        c = code[j]
+        if c == '>':
+            depth += 1
+        elif c == '<':
+            depth -= 1
+            if depth == 0:
+                break
+        elif not (c.isalnum() or c in '_:,*& \t\n'):
+            return None
+        j -= 1
+    name = re.search(r'([A-Za-z_]\w*)\s*$', code[max(j - 200, 0):max(j, 0)])
+    if j < 0 or not name or name.group(1) in CASTS:
+        return None
+    return j
+
+
+def _member_receiver(code, m):
+    """The object of a C++ member call `mtx.lock()` / `p->unlock()` a LOCKS/UNLOCK match is
+    part of, or None when the match is not one. Only a call with no arguments is: in
+    `ops->unlock(&m)` the argument names the lock, and lock_target keys on it."""
+    t = m.group(0)
+    if t.rstrip().endswith('(') and not code[m.end():].lstrip().startswith(')'):
+        return None
+    k = len(t) - len(t.lstrip())
+    if t[k:k + 1] in ('.', '-'):
+        end = m.start() + k
+    else:
+        head = code[:m.start()].rstrip()
+        if not (head.endswith('.') or head.endswith('->')) or head.endswith('...'):
+            return None
+        end = len(head) - (1 if head.endswith('.') else 2)
+    # Spacing is free around every operator (`mtx .lock()`, `p -> q`), and `::` is part of a
+    # name, so `A::mtx` and `B::mtx` stay two locks. A bracket group is part of the receiver
+    # only when an operator follows it (`get().lock()`, `a[i].mu`, `((T*)p)->lock()`): one
+    # followed by a name is a cast or a condition, as in `(void)mtx.lock()` or
+    # `if (c) mtx.lock()`, and not part of the lock. Template arguments are part of a name
+    # followed by `::` or a call (`Box<A>::get()`, `get<A>()`), so two instantiations differ.
+    i = len(code[:end].rstrip())
+    while i > 0:
+        c = code[i - 1]
+        if c.isalnum() or c == '_':
+            i -= 1
+        elif c == '.' or (c in '>:' and i > 1 and code[i - 2] == ('-' if c == '>' else ':')):
+            i = len(code[:i - (1 if c == '.' else 2)].rstrip())
+        elif c == '>' and (code[i:].lstrip()[:2] == '::' or code[i:].lstrip()[:1] == '('):
+            j = _template_open(code, i - 1)
+            if j is None:
+                break
+            i = j
+        elif c in ')]' and code[i:].lstrip()[:1] in ('.', '-', '['):
+            depth, j = 0, i - 1
+            while j >= 0:
+                depth += {')': 1, ']': 1, '(': -1, '[': -1}.get(code[j], 0)
+                if depth == 0:
+                    break
+                j -= 1
+            i = max(j, 0)
+        elif c.isspace() and re.search(r'(?:[^.]\.|->|::)$', code[:i].rstrip()):
+            i = len(code[:i].rstrip())
+        else:
+            break
+    return code[i:end]
+
+
 def lock_target(code, m):
     """The lock expression a LOCKS/UNLOCK match names, normalized, or '' when
     it cannot be told (then any unlock ends the section, as before)."""
     t = m.group(0)
+    recv = _member_receiver(code, m)
+    if recv is not None:
+        return _lock_key(recv)
     if t.rstrip().endswith('('):
         depth, i = 1, m.end()
         while i < len(code) and depth:
@@ -399,7 +500,13 @@ def lock_target(code, m):
         b = code.rfind('[', 0, m.start() + 1)
         words = code[b + 1:m.end()].split() if b >= 0 else []
         arg = words[0] if len(words) > 1 else ''
-    return re.sub(r'[\s&()*]', '', arg)
+    return _lock_key(arg)
+
+
+def _lock_key(expr):
+    """A lock expression as a key: no spacing, address-of, casts' parens or derefs, and no
+    `this->` or leading `::`, which name the same member or global as the bare name."""
+    return re.sub(r'^(?:this(?:->|\.)|::)+', '', re.sub(r'[\s&()*]', '', expr))
 
 
 CONTAINER_HEAD = re.compile(r'(?:\bextern\s*|\bnamespace(?:\s+[\w:]+)?\s*)$')
@@ -563,6 +670,16 @@ def check_text(raw, path='<text>', helpers=frozenset(), entry_only=False, stats=
                 stats['locks'] += 1
             if found_wrappers is not None and (not marker(ln, REASON) or marker(ln, WRAPPER_REASON)):
                 found_wrappers.add((name, cls))
+            if kind == 'lock' and holder_waits_reason(raw_lines[ln - 1] if ln <= len(raw_lines) else '') \
+                    and not marker(ln, THREAD_REASON) and name not in wrappers:
+                # A reason that says the holder waits is excluded from rule 5's "never wait"
+                # claims (guard_claim) because it is why the acquirer parks. Taken unparked, it
+                # is the opposite: the contender waits unparked behind a holder that blocks.
+                # It stands only where the line also says this thread never runs Java (rule 6
+                # verifies that) or the function is a wrapper (its callers are checked).
+                add(gpos, 5, 'lock `%s` is taken unparked, but its reason says the holder blocks; a Java'
+                    ' thread waiting here stalls the collector behind that holder -- park the acquirer'
+                    ' with CN1_YIELD_THREAD, or say on the line that this thread never runs Java' % text)
             what = {'block': 'blocking call', 'lock': 'lock', 'wrap': 'call to blocking wrapper'}[kind]
             add(gpos, 1, '%s `%s` outside a CN1_YIELD_THREAD/CN1_RESUME_THREAD region' % (what, text))
 
@@ -704,28 +821,15 @@ def check_text(raw, path='<text>', helpers=frozenset(), entry_only=False, stats=
             found_parking.discard(name)
 
         # Rule 4: blocking I/O inside a lock's critical section that is not parked.
+        # The section is rule 5's (lock_section): it ends at this lock's own unconditional
+        # unlock, and an early exit's tail, which has released it, is not part of it.
         for m in locks:
             lp = m.start()
-            if '@synchronized' in m.group(0) or 'lock_guard' in m.group(0) or 'scoped_lock' in m.group(0) \
-                    or 'unique_lock' in m.group(0) or 'shared_lock' in m.group(0):
-                if '@synchronized' in m.group(0):
-                    b = body.find('{', m.end())
-                    sec_end = matching_brace(body, b) if b >= 0 else len(body)
-                else:
-                    sec_end = enclosing_end(body, lp)
-            else:
-                # the unlock of THIS lock: with a and b nested, unlock(b) ends b's section only
-                target = lock_target(body, m)
-                sec_end = None
-                for u in UNLOCK.finditer(body, m.end()):
-                    ut = lock_target(body, u)
-                    if not target or not ut or ut == target:
-                        sec_end = u.start()
-                        break
-                if sec_end is None:
-                    sec_end = enclosing_end(body, lp)
+            _, sec_end, early = lock_section(body, m)
             for io in sorted(ios, key=lambda x: x.start()):
                 if not m.end() <= io.start() < sec_end:
+                    continue
+                if any(a <= io.start() < z for a, z in early):
                     continue
                 # parking judged on the I/O's own path, not by source-text span
                 if parked_at.get(lp) and parked_at.get(io.start()):
@@ -877,6 +981,687 @@ def derive_wrappers(sources, helpers=frozenset(), java_macros=frozenset()):
         names, classes, parks = n2, c2, p2
 
 
+
+# ---------------------------------------------------------------------------
+# Rules 5 and 6: an exemption's reason is checked, not trusted.
+#
+# `// cn1-blocking: X guards ...; holders never wait` on a lock claims that
+# every critical section of that lock is short and never waits. A Java thread
+# that contends for it waits UNPARKED (threadActive stays set), so one holder
+# that waits -- or enters Java, which can reach a safepoint and wait for the
+# collector, or allocate -- stalls the collector behind the contender. Rule 5
+# finds every section holding the same lock (same lock expression, across the
+# files of one port) and follows the calls it can resolve in the file: C
+# functions, and Objective-C messages by their first selector word.
+#
+# `// cn1-blocking: ... main thread / never runs Java ...` claims the call is
+# not reached from a Java thread. Rule 6 fails it when the function is a Java
+# native entry, or is called (in the same file, not through a deferred block)
+# from one.
+GUARD_REASON = re.compile(r'//\s*cn1-blocking:.*\b(?:guards?|monitor|holders?|critical section)\b', re.I)
+# A reason that says the holder DOES wait ("parked above; the holder blocks in send") is
+# why the acquirer parks, the opposite of a "never wait" claim, and is not read as one.
+HOLDER_WAITS = re.compile(r'\bholders?\s+(?:may\s+|can\s+)?(?:block|blocks|stat|stats)\b', re.I)
+# A "never wait" claim that rests on the descriptor: the socket is in non-blocking mode,
+# so a send/recv or an SSL call under the lock returns at once instead of waiting for the
+# peer. Believed only in a file that puts descriptors in that mode (NONBLOCKING_MODE);
+# file I/O under such a lock is still a wait.
+NONBLOCKING_CLAIM = re.compile(r'\bnon-?blocking\s+(?:fd|descriptor|socket)s?\b', re.I)
+NONBLOCKING_MODE = re.compile(r'\bO_NONBLOCK\b|\bFIONBIO\b')
+SOCKET_IO = re.compile(r'(?:send|sendto|recv|recvfrom|connect|accept|SSL_read|SSL_write|SSL_connect'
+                       r'|SSL_do_handshake)\s*\($')
+
+
+def guard_claim(line):
+    """True when a `// cn1-blocking:` reason claims a lock's holders never wait."""
+    return bool(GUARD_REASON.search(line)) and not HOLDER_WAITS.search(line)
+
+
+def holder_waits_reason(line):
+    """True when the line's `// cn1-blocking:` reason says a holder of the lock waits."""
+    m = REASON.search(line)
+    return m is not None and HOLDER_WAITS.search(line, m.start()) is not None
+THREAD_REASON = re.compile(r'//\s*cn1-blocking:.*(?:\bmain thread|\bnever r[au]ns? Java|\bnative[- ]only'
+                           r'|\bnot a Java thread|\bonly (?:runs|reached) off a Java thread)', re.I)
+OBJC_METHOD = re.compile(r'^[ \t]*[-+]\s*\([^)]*\)\s*([A-Za-z_]\w*)', re.M)
+OBJC_SEND = re.compile(r'\[\s*(?:self|super|[A-Za-z_]\w*|\[[^\[\]]*\])\s+([A-Za-z_]\w*)\s*[:\]]')
+C_CALL = re.compile(r'(?<![\w.>])([A-Za-z_]\w*)\s*\(')
+# Waits UIKit / Metal / Foundation make on the caller's thread (rule 5 only;
+# rule 1 already has the dispatch / semaphore / condition / sleep family).
+UI_BLOCKING = re.compile(
+    r'\bwaitUntil(?:Completed|Scheduled)\b|\bnextDrawable\b|\[\s*CATransaction\s+flush\s*\]'
+    r'|\bwaitUntilDone\s*:\s*(?:YES|true)\b')
+
+
+def lock_section(body, m):
+    """(start, end, early) of the critical section the LOCKS match m opens in body.
+
+    The section ends at an unlock of the same lock at the lock's own brace depth. An
+    unlock nested deeper is an early exit (`if (e) { unlock(&m); return; }`): the code
+    after the branch still holds the lock, so the section goes on, and `early` lists the
+    (from, to) span of body from that unlock to the exit statement that ends its
+    branch, which does not.
+    An unlock call whose lock cannot be read (`cn1ScreenUnlocked()`) never ends a
+    section whose lock can, and a conditional one (`if (y) unlock(&m);`) neither ends it
+    nor opens an early exit: the lock may still be held after it."""
+    g = m.group(0)
+    if '@synchronized' in g:
+        b = body.find('{', m.end())
+        return m.end(), (matching_brace(body, b) if b >= 0 else len(body)), []
+    if any(k in g for k in ('lock_guard', 'scoped_lock', 'unique_lock', 'shared_lock')):
+        return m.end(), enclosing_end(body, m.start()), []
+    target = lock_target(body, m)
+    early = []
+    for u in UNLOCK.finditer(body, m.end()):
+        ut = lock_target(body, u)
+        if target and ut != target:
+            continue
+        if _conditional(body, u.start()):
+            continue
+        if body.count('{', m.end(), u.start()) > body.count('}', m.end(), u.start()):
+            early.append((u.start(), _early_exit_end(body, u.end(), enclosing_end(body, u.start()))))
+            continue
+        return m.end(), u.start(), early
+    return m.end(), enclosing_end(body, m.start()), early
+
+
+TAIL_END = re.compile(EXIT.pattern + r'|\bcase\b|\bdefault\s*:|\b[A-Za-z_]\w*\s*:(?!:)')
+COND_HEAD = re.compile(r'\s*(?:(?:case\b.*?[^:]|default|[A-Za-z_]\w*)\s*:(?!:)\s*)*(?:(if|while|for|switch)\s*\(|else\b)')
+
+
+# _operand_block, _statement_begin and _conditional decide whether an unlock always runs,
+# and they do it by scanning text, not by parsing C, C++ or Objective-C. They have known
+# limits, and the two directions of failure differ:
+# - Failing closed (a conditional verdict for an unlock that always runs) keeps a section
+#   open too long. That shows up as a finding on the full-tree run, so it cannot pass
+#   unnoticed.
+# - Failing open (an unconditional verdict for a guarded unlock) ends a section early, and
+#   nothing reports it. The known cases are block and lambda spellings this tree does not
+#   use: a specifier or return type outside the words below, or a block operand reached
+#   through a macro. The self-tests pin the spellings the tree does use.
+# On iOS, scripts/check-ios-native-blocking-ir.py reads the compiled IR and is
+# authoritative. This gate is the fast, every-port first line, and when the two disagree
+# the IR gate is right.
+FOR_HEAD = re.compile(r'\bfor\s*$')
+# What precedes the `{` of a statement's body; any other block is an operand.
+STMT_BLOCK_WORD = re.compile(r'(?:\b(?:else|do|try|__try|__finally)|@try|@finally|@autoreleasepool)\s*$')
+# Words that put an expression, not a statement's body, after a parenthesized group: an
+# expression keyword before a compound literal (`else (P){0}.x`), or a specifier between a
+# lambda's parameters and its body (`[]() noexcept(true) {`, `-> decltype(auto) {`).
+OPERAND_WORDS = frozenset((
+    'return', 'sizeof', 'alignof', '_Alignof', 'else', 'do', 'case', 'throw', 'co_await',
+    'co_yield', 'co_return', 'noexcept', 'decltype', '__attribute__', '__declspec', 'alignas',
+    '_Alignas', 'typeof', '__typeof', '__typeof__'))
+
+
+def _block_open(body, close):
+    """Offset of the `{` that the `}` at close matches."""
+    depth, j = 0, close
+    while j >= 0:
+        depth += {'}': 1, '{': -1}.get(body[j], 0)
+        if depth == 0:
+            return j
+        j -= 1
+    return 0
+
+
+def _operand_block(body, open_):
+    """Whether the block opened at open_ is an operand -- a block literal (`^{`,
+    `^(int a) {`), a lambda (`[&]{`, `](int a) {`), a compound literal or initializer
+    (`(T){0}`, `= {`), `i{0}` -- rather than a statement's body (`if (c) {`, `else {`,
+    `do {`, a bare block after `;`, `FOREACH(x) {`). Decided by what precedes the brace,
+    because what follows a statement's body can be anything a statement starts with:
+    `*p = 0`, `--n`. After a parenthesized group, a name before it makes the block a
+    statement's body -- `if`, `catch`, `@synchronized`, `if constexpr`, a loop macro --
+    since no expression puts a block literal after a call; `^(int a) {`, `](int a) {`
+    and `= (T){0}` have none, a specifier (`noexcept(true)`) or an expression keyword
+    (`else (P){0}`) is not one, and `^ BOOL (id o) {` / `^ unsigned int (void) {` /
+    `^NSString * _Nullable (id o) {` name a block's return type."""
+    k = open_ - 1
+    while k >= 0 and body[k].isspace():
+        k -= 1
+    if k < 0 or body[k] in ';{}:':
+        return False
+    if body[k] == ')':
+        depth, o = 0, k
+        while o >= 0:
+            depth += {')': 1, '(': -1}.get(body[o], 0)
+            if depth == 0:
+                break
+            o -= 1
+        w = o - 1
+        while w >= 0 and body[w].isspace():
+            w -= 1
+        e = w + 1
+        while w >= 0 and (body[w].isalnum() or body[w] in '_@'):
+            w -= 1
+        word = body[w + 1:e]
+        if o < 0 or not word or word[0].isdigit() or word in OPERAND_WORDS:
+            return True
+        # A statement keyword, a loop macro, or the last word of a block literal's return
+        # type: walk back over the rest of the type looking for the caret.
+        angle, lim = 0, max(0, w - 160)
+        while w >= lim:
+            ch = body[w]
+            if ch == '>':
+                angle += 1
+            elif ch == '<' and angle:
+                angle -= 1
+            elif not (ch.isalnum() or ch in '_@*&: \t\n' or (ch == ',' and angle)):
+                break
+            w -= 1
+        return w >= 0 and body[w] == '^'
+    return not STMT_BLOCK_WORD.search(body, max(0, k - 20), k + 1)
+
+
+def _statement_begin(body, pos):
+    """Where the statement holding pos begins: after the brace that opens its block or
+    closes the one before, else after the `;` before it. A `;` inside parentheses
+    separates a for header's clauses, which the scan learns only on reaching the `(`;
+    a header has two, so a third at one level means the first ended a statement. A block
+    literal or lambda body that is an operand (`x && f(^{ a; }, unlock(&m))`) is part of
+    the statement, not where it begins, and so is one inside a for header."""
+    depth = low = 0
+    semis = []
+    j = pos - 1
+    while j >= 0:
+        c = body[j]
+        if c in ')]':
+            depth += 1
+        elif c in '([':
+            depth -= 1
+            if depth < low:
+                low, semis = depth, []
+        elif depth == low:
+            if c == '}':
+                o = _block_open(body, j)
+                if not _operand_block(body, o):
+                    return j + 1
+                j = o
+            elif c == '{':
+                return j + 1
+            elif c == ';':
+                semis.append(j)
+                if len(semis) == 3:
+                    return semis[0] + 1
+        j -= 1
+    return 0
+
+
+def _conditional(body, pos):
+    """Whether the code at pos runs only on a condition: the body of an `if`/`else`/`while`/
+    `for` with no braces of its own, an operand behind `&&`, `||` or `?` at any level of
+    the expression holding it (`if (x && unlock(&m) == 0)`, `f(c ? unlock(&m) : 0)`,
+    `c ? a, unlock(&m) : 0`), or a `for` loop's increment. Not a condition itself,
+    `if (pthread_mutex_unlock(&m) != 0)`, and not an operand after a comma that ends the
+    guard: `v = a ? b : c, unlock(&m);` always unlocks."""
+    start = _statement_begin(body, pos)
+    # One entry per group still open at pos:
+    # [behind && or ||, `?` still open, behind a closed `?:`, `;` count, is a for header].
+    levels = [[False, 0, False, 0, False]]
+    i = start
+    while i < pos:
+        c = body[i]
+        lv = levels[-1]
+        if c == '{':
+            i = min(matching_brace(body, i), pos)
+        elif c in '([':
+            levels.append([False, 0, False, 0,
+                           c == '(' and FOR_HEAD.search(body, max(start, i - 40), i) is not None])
+        elif c in ')]':
+            if len(levels) > 1:
+                levels.pop()
+        elif c == ';':
+            if len(levels) == 1:
+                start = i + 1
+            lv[0], lv[1], lv[2] = False, 0, False
+            lv[3] += 1
+        elif c == ',':
+            # A comma inside an open `?`'s middle operand is still guarded by it.
+            lv[0] = lv[2] = False
+        elif c == '?':
+            lv[1] += 1
+        elif c == ':' and body[i + 1:i + 2] != ':' and body[i - 1:i] != ':':
+            if lv[1]:
+                lv[1] -= 1
+                lv[2] = True
+            else:
+                # A colon closing no `?` ends the expression before it: an ObjC selector
+                # part (`[o a:c ? x : y b:unlock(&m)]`), a label, a range-for.
+                lv[0] = lv[2] = False
+        elif body.startswith('&&', i) or body.startswith('||', i):
+            lv[0] = True
+            i += 1
+        i += 1
+    if any(a or q or k for a, q, k, _, _ in levels) or any(f and n >= 2 for _, _, _, n, f in levels):
+        return True
+    head = body[start:pos]
+    k = COND_HEAD.match(head)
+    if not k:
+        return False
+    if not k.group(1):
+        return True
+    # Past the condition's closing paren is the body; inside it, the guards above decided.
+    depth = 0
+    for c in head[k.end() - 1:]:
+        depth += {'(': 1, ')': -1}.get(c, 0)
+        if depth == 0:
+            return True
+    return False
+
+
+def _statement_start(body, pos):
+    """Whether the token at pos begins a statement: after `;`, a brace, or a label's colon
+    (not `::`). `if (x) return;`, `else break;` and `for (;;) break;` do not."""
+    j = pos - 1
+    while j >= 0 and body[j].isspace():
+        j -= 1
+    return j < 0 or body[j] in ';{}' or (body[j] == ':' and (j == 0 or body[j - 1] != ':'))
+
+
+def _early_exit_end(body, pos, limit):
+    """Where the tail of an early exit that unlocked at pos ends: after the first exit
+    statement at the unlock's own depth (`return`, `goto`, `break`...), or at the next label
+    there (`case`, `default`, a goto target), whichever comes first, else at limit, the end
+    of its block. A label can be reached with the lock held.
+    Not simply the block: in a switch that block holds every later `case`, which still holds
+    the lock when it is entered directly, fallen into or not. Only an exit that is a
+    statement of its own counts: a conditional `if (x) return;` is not where the branch
+    ends."""
+    for x in TAIL_END.finditer(body, pos, limit):
+        if body.count('{', pos, x.start()) != body.count('}', pos, x.start()):
+            continue
+        if not _statement_start(body, x.start()):
+            continue
+        if not EXIT.match(body, x.start()):
+            # `completion:` after a block argument (`animations:^{ ... }\n completion:`)
+            # starts a line after a brace like a label does, but sits inside the message.
+            if any(body.count(o, pos, x.start()) > body.count(z, pos, x.start()) for o, z in ('[]', '()')):
+                continue
+            return x.start()
+        semi = body.find(';', x.end(), limit)
+        return semi + 1 if semi >= 0 else limit
+    return limit
+
+
+def section_text(body, m):
+    """The text of the section m opens, with each early exit's tail blanked (lines kept)."""
+    s, e, early = lock_section(body, m)
+    out = list(body[s:e])
+    for a, z in early:
+        for i in range(max(a, s), min(z, e)):
+            if out[i - s] != '\n':
+                out[i - s] = ' '
+    return ''.join(out)
+
+
+def section_target(body, m):
+    """The lock expression, whitespace removed; `@synchronized(x)` keys on x."""
+    if '@synchronized' in m.group(0):
+        i, depth = m.end(), 1
+        while i < len(body) and depth:
+            depth += {'(': 1, ')': -1}.get(body[i], 0)
+            i += 1
+        return re.sub(r'\s+', '', body[m.end():i - 1])
+    return lock_target(body, m)
+
+
+def _file_index(code, fns, kinds=('c', 'objc')):
+    """name -> [deferred-blanked body] for the C functions ('c') and Objective-C
+    methods ('objc', keyed by the first selector word) of one file."""
+    idx = {}
+    for name, s, e, _ in fns:
+        mh = None
+        for mm in OBJC_METHOD.finditer(code, max(0, s - 400), s):
+            mh = mm
+        if mh is not None and not re.search(r'[{};]', code[mh.end():s]):
+            if 'objc' not in kinds:
+                continue
+            key = mh.group(1)
+        elif name and c_function_head(code, s, name):
+            if 'c' not in kinds:
+                continue
+            # A definition of a primitive the gate already classifies by name is an
+            # emulation of it -- the runtime's Windows pthread layer (cn1_win_compat.c)
+            # defines pthread_mutex_lock and pthread_cond_wait over SRW locks. A call to one
+            # is judged as that primitive; following it into the emulation would read a
+            # condition wait as a wait under the caller's own lock.
+            if LOCKS.match(name + '(') or BLOCKING.match(name + '('):
+                continue
+            key = name
+        else:
+            continue
+        idx.setdefault(key, []).append(blank_deferred_bodies(code[s:e + 1]))
+    return idx
+
+
+SYNC_BLOCK_CALL = re.compile(r'(?:\bdispatch_(?:barrier_)?sync\w*|\bcn1RunSync\w*|\benumerate\w*|\bsort\w*'
+                             r'|\bindexOfObject\w*|\bfilter\w*)\s*[(:]\s*(?:[^;{}]*[,:]\s*)?$')
+
+
+def blank_section_blocks(text, all_blocks=False):
+    """text with every block literal / lambda body blanked unless it is handed
+    to a call that runs it before returning: a block given to NSNotificationCenter,
+    a completion handler or a timer runs later, after the lock is released."""
+    out = list(text)
+    for pat in (BLOCK_LITERAL, LAMBDA):
+        for m in pat.finditer(text):
+            b = m.end() - 1
+            e = matching_brace(text, b)
+            if e is None or e <= b or text[e + 1:e + 40].lstrip().startswith('('):
+                continue
+            if not all_blocks and SYNC_BLOCK_CALL.search(text[max(0, m.start() - 200):m.start()]):
+                continue
+            for i in range(b + 1, e):
+                if out[i] != '\n':
+                    out[i] = ' '
+    return ''.join(out)
+
+
+def _cond_wait_on(m, text, own_target, sync=False):
+    """A condition wait on the held lock releases it while waiting.
+
+    sync: the held lock is an @synchronized (objc_sync) one. `[c wait]` releases
+    only the NSCondition's own mutex -- the one `[c lock]` takes -- never an
+    objc_sync lock on the same object, so inside @synchronized(c) it waits holding it."""
+    g = m.group(0)
+    if 'pthread_cond_' in g:
+        args = text[m.end():text.find(')', m.end())].split(',')
+        return len(args) > 1 and re.sub(r'[\s&()*]', '', args[1]) == own_target
+    # Only an Objective-C `[cond wait]` / `[cond waitUntilDate:...]` send, and only
+    # when the `[` found is the one enclosing the match: a C call such as
+    # dispatch_semaphore_wait( never releases the lock, and an earlier, already
+    # closed `[self foo]` must not be read as the wait's receiver.
+    sel = g.strip()
+    if sync or sel.endswith('(') or not (sel.startswith('waitUntilDate') or re.match(r'wait\s*\]$', sel)):
+        return False
+    b = text.rfind('[', 0, m.start() + 1)
+    if b < 0 or ']' in text[b:m.start()]:
+        return False
+    words = text[b + 1:m.end()].split()
+    return bool(words) and words[0] == own_target
+
+
+# Collector calls a holder may make, passing the collector's thread state: they never run
+# Java. gcMarkObject claims a mark bit and pushes onto the mark worklist. The debugger's root
+# pass (cn1_debugger_mark_issued_roots) calls it under its table lock when it cannot allocate
+# a copy, on the collector thread with no local mark buffer, where the push takes no lock
+# (gcMarkWorklistPush); a parallel worker or an assisting mutator flushes its buffer under
+# gcMarkWorklistMutex, whose holders only copy entries and broadcast. Only the name and the
+# thread-state argument are excused: anything else in the call is still checked, a call made
+# inside it or a `threadStateData->field` read alike, as it would be anywhere under a lock. Excusing
+# the whole call would hide whatever its other arguments call. The IR gate
+# excuses the collector the same way (COLLECTOR_ENTRIES in check-ios-native-blocking-ir.py).
+COLLECTOR_CALLS = re.compile(r'\bgcMarkObject\s*\(')
+
+
+def _blank_call_heads(text, pat):
+    """text with each call pat matches blanked through its first argument (lines kept)."""
+    out = list(text)
+    for m in pat.finditer(text):
+        i, depth = m.end(), 1
+        while i < len(text) and depth:
+            c = text[i]
+            if c in '([{':
+                depth += 1
+            elif c in ')]}':
+                depth -= 1
+            elif c == ',' and depth == 1:
+                break
+            i += 1
+        for k in range(m.start(), i):
+            if out[k] != '\n':
+                out[k] = ' '
+    return ''.join(out)
+
+
+def _hazard(text, own_target, pats, idx, seen, depth, lock_ok=None, sync=False, nonblocking=False):
+    """A description of the first thing in text that waits or enters Java.
+    lock_ok(target) says whether a nested lock is itself verified clean; sync,
+    whether the held lock is @synchronized (see _cond_wait_on); nonblocking, whether
+    the lock's claim rests on a non-blocking descriptor (NONBLOCKING_CLAIM)."""
+    helper_re, jmacro_re, wrap_re = pats
+    text = _blank_call_heads(text, COLLECTOR_CALLS)
+    # BLOCKING_IO, not STORE_IO alone (it includes it): a socket read or a file write
+    # is as much a wait for a "never wait" holder as a keychain query, and rule 4
+    # already counts all of it as blocking I/O inside a section.
+    for pat in (BLOCKING, UI_BLOCKING, BLOCKING_IO):
+        for m in pat.finditer(text):
+            if nonblocking and pat is BLOCKING_IO and SOCKET_IO.match(m.group(0)):
+                continue
+            if not _cond_wait_on(m, text, own_target, sync):
+                return 'blocks on `%s`' % m.group(0).strip(' (:]')
+    for m in LOCKS.finditer(text):
+        t = section_target(text, m)
+        if t != own_target and not (lock_ok is not None and lock_ok(t)):
+            return 'takes another lock `%s` whose holders are not verified' % m.group(0).strip(' (')
+    for pat in (JAVA_STATE_FIXED, helper_re, jmacro_re):
+        m = pat.search(text) if pat is not None else None
+        if m:
+            return 'enters Java `%s`' % m.group(0).strip(' (')
+    m = wrap_re.search(text) if wrap_re is not None else None
+    if m:
+        return 'calls blocking wrapper `%s`' % m.group(0).strip(' ({')
+    # No depth limit: `seen` expands each function once per question, which bounds the walk,
+    # and a limit would pass a holder whose wait is one call deeper than it.
+    for c in [x.group(1) for x in OBJC_SEND.finditer(text)] + [x.group(1) for x in C_CALL.finditer(text)]:
+        if c in seen or c not in idx:
+            continue
+        seen.add(c)
+        for b in idx[c]:
+            h = _hazard(b, own_target, pats, idx, seen, depth + 1, lock_ok, sync, nonblocking)
+            if h:
+                return '%s (via `%s`)' % (h, c)
+    return None
+
+
+def _objc_method(code, s):
+    """True when the body starting at s is an Objective-C method's."""
+    mh = None
+    for mm in OBJC_METHOD.finditer(code, max(0, s - 400), s):
+        mh = mm
+    return mh is not None and not re.search(r'[{};]', code[mh.end():s])
+
+
+def _tree(path):
+    """The source tree (a port's natives, the runtime) a path belongs to; C names are global within it."""
+    return next((d for d in PORT_DIRS + [RUNTIME_DIR] if path.startswith(d + '/')), '')
+
+
+def _entry_reachable(files):
+    """name -> the Java native entry that reaches it, over [(code, fns)] of one tree.
+
+    C calls are followed across the files of the tree (a "main thread only" helper
+    in one file called by an entry in another is checked), not through a deferred
+    block. Objective-C sends are not followed: a selector's first word (init, start,
+    close) is shared by unrelated classes, so a claim in an iOS method is left to
+    scripts/check-ios-native-blocking-ir.py, which resolves sends and ignores the
+    claim comments altogether."""
+    bodies = {}
+    for code, fns in files:
+        for name, s, e, _ in fns:
+            if name and ':' not in name and name not in NOT_WRAPPER_NAMES:
+                # every block is blanked: one handed to dispatch_sync / cn1RunSyncOnMainQueue
+                # runs on the queue it is sent to, which is what the claim is about
+                bodies.setdefault(name, []).append(blank_section_blocks(blank_deferred_bodies(code[s:e + 1]), True))
+    reach = {n: n for n in bodies if NATIVE_ENTRY.match(n)}
+    todo = list(reach)
+    while todo:
+        n = todo.pop()
+        for b in bodies[n]:
+            for m in C_CALL.finditer(b):
+                c = m.group(1)
+                if c in bodies and c not in reach:
+                    reach[c] = reach[n]
+                    todo.append(c)
+    return reach
+
+
+def exemption_findings(texts, helpers=frozenset(), java_macros=frozenset(), wrappers=frozenset(),
+                       wrapper_classes=frozenset()):
+    """Rules 5 and 6 as main() runs them, over every scanned {path: raw text}. The runtime's own
+    lock sections are not judged, but its functions are indexed: a port holder that calls a
+    runtime helper which waits is followed into it. The self-test goes through here too, so the
+    split is what it tests, not a call that hands verify_exemptions both trees itself."""
+    port = {p: t for p, t in texts.items() if not p.startswith(RUNTIME_DIR)}
+    runtime = {p: t for p, t in texts.items() if p.startswith(RUNTIME_DIR)}
+    return verify_exemptions(port, helpers, java_macros, wrappers, wrapper_classes, index_texts=runtime)
+
+
+def verify_exemptions(texts, helpers=frozenset(), java_macros=frozenset(), wrappers=frozenset(),
+                      wrapper_classes=frozenset(), index_texts=None):
+    """Rule 5 and rule 6 findings over {path: raw text}. index_texts ({path: raw text}) is read
+    only to follow a holder into a function defined there; its own sections are not checked."""
+    jmacro_re = re.compile(r'\b(?:' + '|'.join(sorted(map(re.escape, java_macros))) + r')\b') if java_macros else None
+    pats = (_name_re(helpers), jmacro_re, _name_re(wrappers, wrapper_classes))
+    # (target, path, line, exempt, section text, file index, @synchronized, tree, non-blocking claim)
+    sections = []
+    findings = []
+    parsed = {path: (blank_preprocessor(blank(raw)), raw.split('\n')) for path, raw in texts.items()}
+    parsed = {path: (code, lines, functions(code)) for path, (code, lines) in parsed.items()}
+    trees = {}
+    for path, (code, _lines, fns) in parsed.items():
+        trees.setdefault(_tree(path), []).append((code, fns))
+    for path, raw in (index_texts or {}).items():
+        if path not in parsed:
+            code = blank_preprocessor(blank(raw))
+            trees.setdefault(_tree(path), []).append((code, functions(code)))
+    reaches = {}
+    tree_index = {}
+    for path, (code, raw_lines, fns) in parsed.items():
+        idx = None
+        for name, start, end, cls in fns:
+            body = code[start:end + 1]
+            deferred = None
+            for m in list(LOCKS.finditer(body)) + list(BLOCKING.finditer(body)):
+                ln = line_of(code, start + m.start())
+                line = raw_lines[ln - 1] if ln <= len(raw_lines) else ''
+                if WRAPPER_REASON.search(line):
+                    continue
+                if LOCKS.match(body, m.start()):
+                    if idx is None:
+                        # This file's functions and methods, plus the C functions of every file
+                        # of the tree: C names are global within it, so a holder that calls a
+                        # blocking helper defined in another file is followed there. Objective-C
+                        # sends stay within the file: a first selector word such as `init`
+                        # names a method of nearly every class in the tree.
+                        # A port is linked with the runtime, so its holders are followed there too.
+                        tree = _tree(path)
+                        if tree not in tree_index:
+                            tree_index[tree] = {}
+                            linked = trees[tree] + (trees.get(RUNTIME_DIR, []) if tree and tree != RUNTIME_DIR else [])
+                            for tcode, tfns in linked:
+                                for k, v in _file_index(tcode, tfns, ('c',)).items():
+                                    tree_index[tree].setdefault(k, []).extend(v)
+                        idx = {k: list(v) for k, v in tree_index[tree].items()}
+                        for k, v in _file_index(code, fns, ('objc',)).items():
+                            idx.setdefault(k, []).extend(v)
+                    sections.append((section_target(body, m), path, ln, guard_claim(line),
+                                     blank_section_blocks(blank_deferred_bodies(section_text(body, m))), idx,
+                                     '@synchronized' in m.group(0), _tree(path),
+                                     guard_claim(line) and bool(NONBLOCKING_CLAIM.search(line))
+                                     and bool(NONBLOCKING_MODE.search(code))))
+                if not THREAD_REASON.search(line) or guard_claim(line):
+                    continue
+                if deferred is None:
+                    deferred = blank_deferred_bodies(body)
+                if deferred[m.start():m.end()] != body[m.start():m.end()]:
+                    continue  # inside a block that runs on another queue
+                if _objc_method(code, start):
+                    # Sends are not followed (see _entry_reachable), so the claim cannot be checked here.
+                    findings.append((path, ln, 6, '`%s` is excused as off the Java threads inside an Objective-C'
+                                     ' method; which threads send it cannot be verified across files here -- use'
+                                     ' the IR gate (check-ios-native-blocking-ir.py): park the wait, or move it'
+                                     ' into a C function whose callers this gate can follow'
+                                     % m.group(0).strip(' (')))
+                    continue
+                tree = _tree(path)
+                if tree not in reaches:
+                    reaches[tree] = _entry_reachable(trees[tree])
+                reach = reaches[tree]
+                if name in reach:
+                    findings.append((path, ln, 6, '`%s` is excused as off the Java threads, but `%s` is'
+                                     ' reached from Java native entry `%s` without a dispatch to another queue'
+                                     % (m.group(0).strip(' ('), name, reach[name])))
+    # One lock is one expression within one port: the ports are separate programs, so
+    # `s->lock` in the Linux camera and in the Windows one are two locks, and a claim made
+    # for one is not a claim about the other. (The runtime's own sections are not judged
+    # here, see exemption_findings, so no lock is shared with it.)
+    def holders(t, tree):
+        return [x for x in sections if x[0] == t and x[7] == tree]
+
+    def exempt(t, tree):
+        return bool(t) and any(x[3] for x in holders(t, tree))
+
+    def nonblocking(t, tree):
+        return any(x[8] for x in holders(t, tree))
+
+    verdict = {}
+
+    def lock_ok_in(tree):
+        def lock_ok(t):
+            """A nested lock is fine when it is itself excused and every holder is clean."""
+            if not exempt(t, tree):
+                return False
+            if (tree, t) not in verdict:
+                verdict[(tree, t)] = True  # assume clean while deciding (lock cycles)
+                nb = nonblocking(t, tree)
+                verdict[(tree, t)] = not any(
+                    _hazard(x[4], t, pats, x[5], set(), 0, lock_ok_in(x[7]), x[6], nb)
+                    for x in holders(t, tree))
+            return verdict[(tree, t)]
+        return lock_ok
+
+    for t, path, ln, ex, text, idx, sync, tree, _nb in sections:
+        if not exempt(t, tree):
+            continue
+        h = _hazard(text, t, pats, idx, set(), 0, lock_ok_in(tree), sync, nonblocking(t, tree))
+        if h:
+            findings.append((path, ln, 5, 'lock `%s` is excused as "holders never wait", but this holder %s'
+                             ' while holding it; a Java thread contending for the lock waits unparked and'
+                             ' stalls the collector' % (t, h)))
+    return findings
+
+
+# Rule 7: a fault handler resumes a parked loop before it builds a Java exception.
+# Every runtime throw path already does (THROW_NULL_POINTER_EXCEPTION,
+# cn1ThrowNullPointerHere, throwException itself), but a port's own handler builds the
+# exception BEFORE throwException can resume, and on iOS and Linux the port's handler is
+# the one installed last, replacing the runtime's cn1FaultHandler.
+# The signal number may be any expression (`signal(sigs[i], h)`), the handler may be cast
+# (`(sighandler_t)h`, `(void (*)(int))h`), and a sigaction field may be set in a designated
+# initializer (`{ .sa_sigaction = h, ... }`). A positional initializer of struct sigaction
+# is not recognized; nothing in the tree writes one.
+_HANDLER_CAST = r'(?:\(\s*(?:\w+\s*\**|\w+\s*\(\s*\*\s*\)\s*\([^()]*\))\s*\)\s*)?'
+SIGNAL_INSTALL = re.compile(r'\bsignal\s*\(\s*[^,()]+(?:\([^()]*\)[^,()]*)*,\s*' + _HANDLER_CAST
+                            + r'&?\s*([A-Za-z_]\w*)\s*\)'
+                            r'|\bsa_(?:sigaction|handler)\s*=\s*' + _HANDLER_CAST
+                            + r'&?\s*([A-Za-z_]\w*)\s*[;,}]')
+JAVA_OBJECT_NEW = re.compile(r'\b__NEW_INSTANCE_\w+\s*\(')
+LOOP_UNPARK = re.compile(r'\bCN1_LOOP_UNPARK_IF_PARKED\s*\(|\bcn1LoopResumeSlow\s*\(')
+
+
+def fault_handler_findings(raw, path='<text>'):
+    """Rule 7 for one file: a signal handler that builds a Java object before it resumes."""
+    if SIGNAL_INSTALL.search(raw) is None:
+        return []   # blanking only removes text, so a file with no install in it raw has none
+    code = blank_preprocessor(blank(raw))
+    handlers = {m.group(1) or m.group(2) for m in SIGNAL_INSTALL.finditer(code)} - {'SIG_DFL', 'SIG_IGN'}
+    out = []
+    for name, s, e, _ in (functions(code) if handlers else ()):
+        if name not in handlers:
+            continue
+        body = code[s:e]
+        m = JAVA_OBJECT_NEW.search(body)
+        u = LOOP_UNPARK.search(body)
+        if m is not None and (u is None or u.start() > m.start()):
+            out.append((path, line_of(code, s + m.start()), 7,
+                        'signal handler %s builds a Java object before CN1_LOOP_UNPARK_IF_PARKED: a fault inside'
+                        ' a parked loop would run its class initializer and allocate while the collector holds'
+                        ' the thread as stopped' % name))
+    return out
+
+
 def tracked(dirs):
     out = subprocess.run(['git', '-C', ROOT, 'ls-files', '--'] + dirs,
                          check=True, capture_output=True, text=True).stdout.split('\n')
@@ -963,6 +1748,18 @@ SELF_TEST = [
     ('rule 4: blocking I/O under an unparked lock', 4,
      'void f(void) { pthread_mutex_lock(&m); // cn1-blocking: holders never wait\n'
      ' send(s, b, n, 0); pthread_mutex_unlock(&m); }'),
+    ('rule 4: a SQLite step under an unparked lock', 4,
+     'void f(void) { pthread_mutex_lock(&m); // cn1-blocking: holders never wait\n'
+     ' sqlite3_step(st); pthread_mutex_unlock(&m); }'),
+    ('rule 4: an AddressBook save under an unparked lock', 4,
+     'void f(void) { pthread_mutex_lock(&m); // cn1-blocking: holders never wait\n'
+     ' ABAddressBookSave(book, &err); pthread_mutex_unlock(&m); }'),
+    ('rule 4: an unlock that is the body of an if does not end the section', 4,
+     'void f(void) { pthread_mutex_lock(&m); // cn1-blocking: holders never wait\n'
+     ' if (y) pthread_mutex_unlock(&m);\n send(s, b, n, 0); pthread_mutex_unlock(&m); }'),
+    ('rule 4: an early-exit unlock does not end the section', 4,
+     'void f(void) { pthread_mutex_lock(&m); // cn1-blocking: holders never wait\n'
+     ' if (e) { pthread_mutex_unlock(&m); return; }\n send(s, b, n, 0); pthread_mutex_unlock(&m); }'),
     ('rule 4: unlock after the resume', 4,
      'void f(void) { CN1_YIELD_THREAD; pthread_mutex_lock(&m); CN1_RESUME_THREAD; fwrite(b, 1, n, fp); pthread_mutex_unlock(&m); }'),
     ('rule 2: a parking function called through a macro alias while yielded', 2,
@@ -1001,8 +1798,19 @@ SELF_TEST = [
      ' prepare(); pthread_mutex_unlock(&m); }'),
     ('rule 1: std::lock_guard', 1,
      'void f(void) { std::lock_guard<std::mutex> g(m); }'),
+    # The active contender of rule 5's "a reason that says the holder blocks" passing case:
+    # the same wording on an acquisition that is NOT parked.
+    ('rule 5: an unparked acquirer whose reason says the holder blocks', 5,
+     'void com_x_Y_a__(CODENAME_ONE_THREAD_STATE) {\n'
+     ' pthread_mutex_lock(&m); // cn1-blocking: the holder may block in usleep\n'
+     ' n++;\n pthread_mutex_unlock(&m);\n}\n'
+     'void h(void) {\n CN1_YIELD_THREAD;\n pthread_mutex_lock(&m);\n usleep(5);\n'
+     ' pthread_mutex_unlock(&m);\n CN1_RESUME_THREAD;\n}\n'),
 ]
 SELF_TEST_PASS = [
+    ('I/O in an early exit that has unlocked',
+     'void f(void) { pthread_mutex_lock(&m); // cn1-blocking: holders never wait\n'
+     ' if (e) { pthread_mutex_unlock(&m); send(s, b, n, 0); return; }\n n++; pthread_mutex_unlock(&m); }\n'),
     ('timedlock keyed on its lock argument, not the timeout',
      'void f(void) { pthread_mutex_timedlock(&m, &dl); // cn1-blocking: holders never wait\n'
      ' n++; pthread_mutex_unlock(&m); send(s, b, n, 0); }\n'),
@@ -1017,6 +1825,15 @@ SELF_TEST_PASS = [
      ' pthread_mutex_unlock(&m); if (x) { CN1_RESUME_THREAD_IF_ATTACHED(v); log(); CN1_YIELD_THREAD_IF_ATTACHED(v); }\n'
      ' CN1_RESUME_THREAD_IF_ATTACHED(v); }\n'
      'void g(void) { pthread_mutex_lock(&m); // cn1-blocking: holders never wait\n n++; pthread_mutex_unlock(&m); send(s, b, n, 0); }\n'),
+    ('a holder-blocks reason on a parked acquirer, off a Java thread, and in a wrapper',
+     'void f(void) { CN1_YIELD_THREAD; pthread_mutex_lock(&m); // cn1-blocking: parked above; the holder blocks in send\n'
+     ' n++; pthread_mutex_unlock(&m); CN1_RESUME_THREAD; }\n'
+     'static void worker(void) { pthread_mutex_lock(&m); // cn1-blocking: worker thread, never runs Java;'
+     ' the holder may block in send\n n++; pthread_mutex_unlock(&m); }\n'
+     'static void stop(void) { pthread_join(t, 0); // cn1-blocking: wrapper; callers are checked\n'
+     ' pthread_mutex_lock(&m); // cn1-blocking: callers hold this thread parked; holders may block in send\n'
+     ' n++; pthread_mutex_unlock(&m); }\n'
+     'void g(void) { CN1_YIELD_THREAD; stop(); CN1_RESUME_THREAD; }\n'),
     ('a parking helper and a reasoned wrapper called inside a region',
      'static void yieldIt(void) { CN1_YIELD_THREAD; // cn1-parking-helper: callers pair it\n}\n'
      'static void w(void) { pthread_join(t, 0); // cn1-blocking: wrapper; callers are checked\n}\n'
@@ -1066,6 +1883,279 @@ def self_test():
         if got:
             print('self-test FAILED: %s: %s' % (label, got))
             ok = False
+    # Rules 5/6: exemptions are verified against every holder of the same lock.
+    g = '// cn1-blocking: G guards the queue; holders never wait'
+    nb = '// cn1-blocking: m serialises SSL calls; holders make one call on a non-blocking descriptor'
+    rule56 = [
+        ('rule 5: a holder of a "never wait" lock in another file blocks', 5, {
+            'a.m': '- (void)add:(id)o {\n @synchronized([C instance]) { %s\n  [q addObject:o];\n }\n}\n' % g,
+            'b.m': '- (void)drain {\n @synchronized([C instance]) { %s\n  [self flush];\n }\n}\n'
+                   '- (void)flush {\n dispatch_semaphore_wait(s, DISPATCH_TIME_FOREVER); // cn1-blocking: main thread only\n}\n' % g}),
+        ('rule 5: a C wait after a closed [self ...] send is not a condition wait on self', 5, {
+            'a.m': '- (void)add:(id)o {\n @synchronized(self) { %s\n  [self foo];\n'
+                   '  dispatch_semaphore_wait(s, DISPATCH_TIME_FOREVER);\n }\n}\n' % g}),
+        ('rule 5: a holder enters Java', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n com_x_Y_cb__(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);\n'
+                   ' pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: [c wait] inside @synchronized(c) waits holding the objc_sync lock', 5, {
+            'a.m': '- (void)g {\n @synchronized(cv) { %s\n  while (!d) { [cv wait]; }\n }\n}\n' % g}),
+        ('rule 5: a holder of a "never wait" lock reads the keychain', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n SecItemCopyMatching(q, &r);\n'
+                   ' pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a holder of a "never wait" lock reads a socket', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n recv(s, b, n, 0);\n'
+                   ' pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a non-blocking descriptor does not excuse file I/O', 5, {
+            'a.c': 'void f(void) {\n fcntl(fd, F_SETFL, O_NONBLOCK);\n pthread_mutex_lock(&m); %s\n'
+                   ' fwrite(b, 1, n, fp);\n pthread_mutex_unlock(&m);\n}\n' % nb}),
+        ('rule 5: a non-blocking claim in a file that never sets the mode', 5, {
+            'a.c': 'void f(void) {\n pthread_mutex_lock(&m); %s\n SSL_read(ssl, b, n);\n'
+                   ' pthread_mutex_unlock(&m);\n}\n' % nb}),
+        ('rule 5: an early-exit unlock does not end the section', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n if (e) { pthread_mutex_unlock(&m); return; }\n'
+                   ' usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: an unlock-named call with no lock does not end the section', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n cn1ScreenUnlocked();\n'
+                   ' usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a holder calls a blocking helper defined in another file', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n h();\n pthread_mutex_unlock(&m);\n}\n' % g,
+            'b.m': 'void h(void) {\n SecItemCopyMatching(q, &r);\n}\n'}),
+        ('rule 5: a wait seven calls below the holder', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n h1();\n pthread_mutex_unlock(&m);\n}\n' % g
+                   + ''.join('void h%d(void) {\n h%d();\n}\n' % (i, i + 1) for i in range(1, 7))
+                   + 'void h7(void) {\n usleep(5);\n}\n'}),
+        ('rule 5: a holder passes its thread state to anything but the collector', 5, {
+            'a.m': 'void f(CODENAME_ONE_THREAD_STATE) {\n pthread_mutex_lock(&m); %s\n'
+                   ' gcMarkObject(threadStateData, o, JAVA_FALSE);\n g(threadStateData);\n'
+                   ' pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a wait inside the collector call\'s other arguments', 5, {
+            'a.m': 'void f(CODENAME_ONE_THREAD_STATE) {\n pthread_mutex_lock(&m); %s\n'
+                   ' gcMarkObject(threadStateData, h(), JAVA_FALSE);\n pthread_mutex_unlock(&m);\n}\n'
+                   'void h(void) {\n usleep(5);\n}\n' % g}),
+        ('rule 5: an early exit in one case does not release the lock for the next', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n switch (k) {\n'
+                   '  case 1: pthread_mutex_unlock(&m); return;\n  case 2: usleep(5); break;\n }\n'
+                   ' pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a C++ member unlock ends only its own lock', 5, {
+            'a.mm': 'void f(void) {\n v[i] = 1;\n mtx.lock(); %s\n other.unlock();\n usleep(5);\n'
+                    ' mtx.unlock();\n}\n' % g}),
+        ('rule 5: a case that unlocks and falls through does not release the next case', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n switch (k) {\n'
+                   '  case 1: pthread_mutex_unlock(&m);\n  case 2: usleep(5); break;\n }\n'
+                   ' pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a spaced C++ member unlock ends only its own lock', 5, {
+            'a.mm': 'void f(void) {\n v[i] = 1;\n mtx .lock(); %s\n other .unlock();\n usleep(5);\n'
+                    ' mtx .unlock();\n}\n' % g}),
+        ('rule 5: a scoped C++ member unlock ends only its own lock', 5, {
+            'a.mm': 'void f(void) {\n v[i] = 1;\n A::mtx.lock(); %s\n B::mtx.unlock();\n usleep(5);\n'
+                    ' A::mtx.unlock();\n}\n' % g}),
+        ('rule 5: an unlock that is the body of an if does not open an early exit', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n if (e) {\n  if (y) pthread_mutex_unlock(&m);\n'
+                   '  usleep(5);\n }\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: an unlock that is the body of an if does not end the section', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n if (y) pthread_mutex_unlock(&m);\n'
+                   ' usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a goto target after an early exit is reached holding the lock', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n if (a) goto held;\n if (e) {\n'
+                   '  pthread_mutex_unlock(&m);\n  if (x) return;\n held:\n  usleep(5);\n  return;\n }\n'
+                   ' pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: two template instantiations hold two locks', 5, {
+            'a.mm': 'void f(void) {\n v[i] = 1;\n Box<A>::get().mu.lock(); %s\n Box<B>::get().mu.unlock();\n'
+                    ' usleep(5);\n Box<A>::get().mu.unlock();\n}\n' % g}),
+        ('rule 5: an unlock behind && in a condition does not end the section', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n if (x && pthread_mutex_unlock(&m) == 0) {\n  y();\n }\n'
+                   ' usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: an unlock behind ? in an argument does not end the section', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n (void)(c ? pthread_mutex_unlock(&m) : 0);\n'
+                   ' usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: an unlock in a ternary else operand does not end the section', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n (void)(c ? 0 : pthread_mutex_unlock(&m));\n'
+                   ' usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: an unlock after a comma in a ternary middle operand does not end the section', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n v = c ? a, pthread_mutex_unlock(&m) : 0;\n'
+                   ' usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a block argument does not hide the && that guards an unlock', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n x && foo(^{ y(); }, pthread_mutex_unlock(&m));\n'
+                   ' usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a block argument does not hide the if whose body is the message', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n if (c) [o a:^{ x(); } b:pthread_mutex_unlock(&m)];\n'
+                   ' usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a block in a for header does not hide its increment', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n for (b = ^{ x(); }; i < n; pthread_mutex_unlock(&m)) {\n'
+                   '  y();\n }\n usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: the body of a loop macro is a statement, not an operand hiding the next if', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n TAILQ_FOREACH(e, &h, l) {\n  b();\n }\n'
+                   ' if (c) pthread_mutex_unlock(&m);\n usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: an MSVC __finally body is a statement, not an operand hiding the next if', 5, {
+            'a.mm': 'void f(void) {\n pthread_mutex_lock(&m); %s\n __try {\n  b();\n } __finally {\n  d();\n }\n'
+                    ' if (c) pthread_mutex_unlock(&m);\n usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a block literal with a return type does not hide the && before it', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n x && foo(^ BOOL (id o) { return YES; },'
+                   ' pthread_mutex_unlock(&m));\n usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a lambda with parameters does not hide the && before it', 5, {
+            'a.mm': 'void f(void) {\n pthread_mutex_lock(&m); %s\n x && foo([&](int a) { y(a); },'
+                    ' pthread_mutex_unlock(&m));\n usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a compound literal does not hide the if whose body it is in', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n if (c) v = (P){0}.x, pthread_mutex_unlock(&m);\n'
+                   ' usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a lambda with a parenthesized specifier does not hide the && before it', 5, {
+            'a.mm': 'void f(void) {\n pthread_mutex_lock(&m); %s\n x && foo([]() noexcept(true) { y(); },'
+                    ' pthread_mutex_unlock(&m));\n usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a block literal with a multi-word return type does not hide the && before it', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n x && foo(^ unsigned int (void) { return 1u; },'
+                   ' pthread_mutex_unlock(&m));\n usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a compound literal after else does not hide the else', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n if (c) y(); else (P){0}.x, pthread_mutex_unlock(&m);\n'
+                   ' usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: an unlock in a for loop increment does not end the section', 5, {
+            'a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n for (i = 0; i < n; pthread_mutex_unlock(&m)) {\n'
+                   '  x();\n }\n usleep(5);\n pthread_mutex_unlock(&m);\n}\n' % g}),
+        ('rule 5: a port holder calls a runtime function that waits', 5, {
+            PORT_DIRS[0] + '/a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n rt();\n'
+                                   ' pthread_mutex_unlock(&m);\n}\n' % g,
+            RUNTIME_DIR + '/r.m': 'void rt(void) {\n usleep(5);\n}\n'}),
+        ('rule 6: "main thread only" in a helper an entry in another file calls', 6, {
+            'a.m': 'void h(void) {\n usleep(5); // cn1-blocking: runs on the main thread only\n}\n',
+            'b.m': 'void com_x_Y_z__(CODENAME_ONE_THREAD_STATE) {\n h();\n}\n'}),
+        ('rule 6: a "main thread only" claim in an Objective-C method cannot be verified', 6, {
+            'a.m': '- (void)flush {\n usleep(5); // cn1-blocking: runs on the main thread only\n}\n'}),
+        ('rule 6: "main thread only" in a function a native entry calls', 6, {
+            'a.m': 'static void h(void) {\n usleep(5); // cn1-blocking: runs on the main thread only\n}\n'
+                   'void com_x_Y_z__(CODENAME_ONE_THREAD_STATE) {\n h();\n}\n'}),
+    ]
+    for label, rule, texts in rule56:
+        got = {f[2] for f in exemption_findings(texts, helpers)}
+        if rule not in got:
+            print('self-test FAILED: %s produced rules %s' % (label, sorted(got)))
+            ok = False
+    passing = [
+        ('rule 5: a lock of the same name in another port is another lock', {
+            PORT_DIRS[2] + '/a.c': 'void f(void) {\n pthread_mutex_lock(&s->lock); %s\n s->n++;\n'
+                                   ' pthread_mutex_unlock(&s->lock);\n}\n' % g,
+            PORT_DIRS[1] + '/b.c': 'void h(void) {\n CN1_YIELD_THREAD;\n EnterCriticalSection(&s->lock);\n'
+                                   ' fwrite(b, 1, n, fp);\n LeaveCriticalSection(&s->lock);\n CN1_RESUME_THREAD;\n}\n'}),
+        ('rule 5: a reason that says the holder blocks is not a never-wait claim', {
+            'a.c': 'void f(void) {\n CN1_YIELD_THREAD;\n'
+                   ' pthread_mutex_lock(&w); // cn1-blocking: parked above; the holder blocks in send\n'
+                   ' send(s, b, n, 0);\n pthread_mutex_unlock(&w);\n CN1_RESUME_THREAD;\n}\n'}),
+        ('rule 5: SSL calls on a non-blocking descriptor do not wait', {
+            'a.c': 'void f(void) {\n fcntl(fd, F_SETFL, O_NONBLOCK);\n pthread_mutex_lock(&m); %s\n'
+                   ' SSL_read(ssl, b, n);\n pthread_mutex_unlock(&m);\n}\n'
+                   'void h(void) {\n CN1_YIELD_THREAD;\n pthread_mutex_lock(&m);\n SSL_write(ssl, b, n);\n'
+                   ' pthread_mutex_unlock(&m);\n CN1_RESUME_THREAD;\n}\n' % nb}),
+        ('rule 5: a condition wait is not followed into the runtime pthread emulation', {
+            PORT_DIRS[0] + '/a.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n pthread_cond_wait(&c, &m);\n'
+                                   ' pthread_mutex_unlock(&m);\n}\n' % g,
+            RUNTIME_DIR + '/w.c': 'int pthread_cond_wait(pthread_cond_t* c, pthread_mutex_t* m) {\n'
+                                  ' SleepConditionVariableSRW(c, m, INFINITE, 0);\n return 0;\n}\n'}),
+        ('rule 5: every holder short; a block handed to an observer runs later', {
+            'a.m': '- (void)add:(id)o {\n @synchronized([C instance]) { %s\n  [q addObject:o];\n'
+                   '  [nc addObserverForName:n object:nil queue:nil usingBlock:^(NSNotification *x) {\n'
+                   '   com_x_Y_cb__(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);\n  }];\n }\n}\n' % g,
+            'b.m': 'void f(void) {\n pthread_mutex_lock(&m); %s\n while (!d) { pthread_cond_wait(&c, &m); }\n'
+                   ' pthread_mutex_unlock(&m);\n}\n' % g,
+            'c.m': '- (void)g {\n [cv lock]; %s\n  while (!d) { [cv wait]; }\n [cv unlock];\n}\n' % g,
+            'd.m': 'void f(void) {\n pthread_mutex_lock(&m2); %s\n if (e) { pthread_mutex_unlock(&m2); usleep(5); return; }\n'
+                   ' x();\n pthread_mutex_unlock(&m2);\n}\n' % g.replace('G guards', 'G2 guards'),
+            'e.m': 'void f(CODENAME_ONE_THREAD_STATE) {\n pthread_mutex_lock(&m3); %s\n'
+                   ' gcMarkObject(threadStateData, o, JAVA_FALSE);\n pthread_mutex_unlock(&m3);\n}\n'
+                   % g.replace('G guards', 'G3 guards'),
+            'f.mm': 'void f(void) {\n v[i] = 1;\n mtx.lock(); %s\n x();\n mtx.unlock();\n usleep(5);\n'
+                    ' p->q.lock(); %s\n x();\n p->q.unlock();\n usleep(5);\n}\n'
+                    % (g.replace('G guards', 'G4 guards'), g.replace('G guards', 'G5 guards')),
+            'g.m': 'void f(void) {\n pthread_mutex_lock(&m6); %s\n switch (k) {\n'
+                   '  case 1: pthread_mutex_unlock(&m6); usleep(5); return;\n  case 2: x(); break;\n }\n'
+                   ' pthread_mutex_unlock(&m6);\n}\n' % g.replace('G guards', 'G6 guards'),
+            # A cast before a member lock, an unlock through an object that names its lock
+            # as an argument, and a conditional return inside an early exit.
+            'h.mm': 'void f(void) {\n v[i] = 1;\n (void)mtx7.lock(); %s\n x();\n mtx7.unlock();\n usleep(5);\n'
+                    ' pthread_mutex_lock(&m8); %s\n x();\n ops->unlock(&m8);\n usleep(5);\n'
+                    ' pthread_mutex_lock(&m9); %s\n if (e) {\n  pthread_mutex_unlock(&m9);\n'
+                    '  if (y) return;\n  usleep(5);\n  return;\n }\n x();\n pthread_mutex_unlock(&m9);\n}\n'
+                    % (g.replace('G guards', 'G7 guards'), g.replace('G guards', 'G8 guards'),
+                       g.replace('G guards', 'G9 guards')),
+            # `this->` names the bare member; an unlock in a condition always runs.
+            'i.mm': 'void f(void) {\n v[i] = 1;\n this->mtx10.lock(); %s\n x();\n mtx10.unlock();\n usleep(5);\n'
+                    ' pthread_mutex_lock(&m11); %s\n if (pthread_mutex_unlock(&m11) != 0) {\n  x();\n }\n'
+                    ' usleep(5);\n}\n'
+                    % (g.replace('G guards', 'G10 guards'), g.replace('G guards', 'G11 guards')),
+            # A comma ends what a `?` guards; a selector part after a block argument is no
+            # label, so the early exit's tail runs to its return.
+            'j.m': 'void f(void) {\n pthread_mutex_lock(&m12); %s\n v = a ? b : c, pthread_mutex_unlock(&m12);\n'
+                   ' usleep(5);\n pthread_mutex_lock(&m13); %s\n if (e) {\n  pthread_mutex_unlock(&m13);\n'
+                   '  [UIView animateWithDuration:0.3 animations:^{\n   x();\n  }\n  completion:^(BOOL f) {\n   y();\n'
+                   '  }];\n  usleep(5);\n  return;\n }\n pthread_mutex_unlock(&m13);\n}\n'
+                   % (g.replace('G guards', 'G12 guards'), g.replace('G guards', 'G13 guards')),
+            # A statement after an if's body starts its own statement, however it starts; a
+            # selector part ends the ternary in the argument before it.
+            'l.m': 'void f(void) {\n pthread_mutex_lock(&m15); %s\n if (y) {\n  a();\n }\n'
+                   ' *p = pthread_mutex_unlock(&m15);\n usleep(5);\n'
+                   ' pthread_mutex_lock(&m16); %s\n [o a:c ? x : y b:pthread_mutex_unlock(&m16)];\n usleep(5);\n}\n'
+                   % (g.replace('G guards', 'G15 guards'), g.replace('G guards', 'G16 guards')),
+            # A loop macro that is an if's body is the whole of it: the unlock after it
+            # always runs.
+            'm.m': 'void f(void) {\n pthread_mutex_lock(&m17); %s\n if (c) FOREACH(x) {\n  b();\n }\n'
+                   ' pthread_mutex_unlock(&m17);\n usleep(5);\n}\n' % g.replace('G guards', 'G17 guards'),
+            # A cast's operand is the lock; the cast is not part of its name.
+            'k.mm': 'void f(void) {\n static_cast<std::mutex&>(mtx14).lock(); %s\n x();\n mtx14.unlock();\n'
+                    ' usleep(5);\n}\n' % g.replace('G guards', 'G14 guards')}),
+        ('rule 6: the main-thread claim holds when the entry dispatches async', {
+            'a.m': 'static void h(void) {\n usleep(5); // cn1-blocking: runs on the main thread only\n}\n'
+                   'void com_x_Y_z__(CODENAME_ONE_THREAD_STATE) {\n dispatch_async(q, ^{ h(); });\n}\n'}),
+    ]
+    for label, texts in passing:
+        got = exemption_findings(texts, helpers)
+        if got:
+            print('self-test FAILED: %s: %s' % (label, got))
+            ok = False
+    npe = 'throwException(getThreadLocalData(), __NEW_INSTANCE_java_lang_NullPointerException(getThreadLocalData()));'
+    unpark = 'CN1_LOOP_UNPARK_IF_PARKED(getThreadLocalData());'
+    rule7 = [
+        ('rule 7: a signal() handler builds the exception while parked', True,
+         'static void h(int sig) { %s }\nstatic void i(void) { signal(SIGSEGV, h); }\n' % npe),
+        ('rule 7: a sigaction handler, installed before it is defined', True,
+         'static void i(void) { struct sigaction sa; sa.sa_sigaction = h; }\n'
+         'static void h(int s, siginfo_t* si, void* c) { %s }\n' % npe),
+        ('rule 7: the unpark comes after the construction', True,
+         'static void h(int sig) { JAVA_OBJECT e = __NEW_INSTANCE_java_lang_RuntimeException(getThreadLocalData()); %s'
+         ' throwException(getThreadLocalData(), e); }\nvoid i(void) { signal(SIGBUS, &h); }\n' % unpark),
+        ('rule 7: unparks first', False,
+         'static void h(int sig) { if (main()) { return; } %s %s }\nvoid i(void) { signal(SIGSEGV, h); }\n'
+         % (unpark, npe)),
+        ('rule 7: a handler that builds nothing', False,
+         'static void h(int sig) { signal(sig, SIG_DFL); raise(sig); }\nvoid i(void) { signal(SIGSEGV, h); }\n'),
+        ('rule 7: an exception built outside any handler', False,
+         'static void h(int sig) { abort(); }\nvoid j(void) { %s }\nvoid i(void) { signal(SIGABRT, h); }\n' % npe),
+        ('rule 7: an install in a comment or a #define does not count', False,
+         '// signal(SIGSEGV, h);\n#define X signal(SIGSEGV, h)\nstatic void h(int sig) { %s }\n' % npe),
+        ('rule 7: the signal number is a variable', True,
+         'static void h(int sig) { %s }\nvoid i(int s) { signal(s, h); }\n' % npe),
+        ('rule 7: the signal number is an expression with a call in it', True,
+         'static void h(int sig) { %s }\nvoid i(void) { signal(sigs[idx(2)], h); }\n' % npe),
+        ('rule 7: the handler is cast to a typedef', True,
+         'static void h(int sig) { %s }\nvoid i(void) { signal(SIGSEGV, (sighandler_t)h); }\n' % npe),
+        ('rule 7: the handler is cast to a function pointer', True,
+         'static void h(int sig) { %s }\nvoid i(void) { signal(SIGSEGV, (void (*)(int))&h); }\n' % npe),
+        ('rule 7: a designated initializer, mid-list', True,
+         'static void h(int s, siginfo_t* si, void* c) { %s }\n'
+         'void i(void) { struct sigaction sa = { .sa_sigaction = h, .sa_flags = SA_SIGINFO }; }\n' % npe),
+        ('rule 7: a designated initializer, last', True,
+         'static void h(int sig) { %s }\nvoid i(void) { struct sigaction sa = { .sa_handler = h }; }\n' % npe),
+        ('rule 7: a cast to an sa_handler field', True,
+         'static void h(int sig) { %s }\nvoid i(void) { struct sigaction sa; sa.sa_handler = (void (*)(int))h; }\n'
+         % npe),
+        ('rule 7: restoring SIG_DFL by variable does not name a handler', False,
+         'static void h(int sig) { signal(sig, SIG_DFL); raise(sig); }\nvoid j(void) { %s }\n'
+         'void i(int s) { signal(s, h); }\n' % npe),
+        ('rule 7: a word ending in signal is not an install', False,
+         'static void h(int sig) { %s }\nvoid i(void) { pthread_cond_signal(&c); dispatch_semaphore_signal(s); }\n'
+         % npe),
+    ]
+    for label, want, src in rule7:
+        got = fault_handler_findings(src)
+        if bool(got) != want or any(f[2] != 7 for f in got):
+            print('self-test FAILED: %s: %s' % (label, got))
+            ok = False
     entry = 'static void gc(void) { usleep(1); }\nvoid java_lang_Thread_sleep___long(CODENAME_ONE_THREAD_STATE, JAVA_LONG m) { usleep(m); }\n'
     got = check_text(entry, helpers=helpers, entry_only=True)
     if [f[1] for f in got] != [2]:
@@ -1104,6 +2194,9 @@ def main(argv):
         raw = texts[p] if p in texts else read(p)
         findings += check_text(raw, p, helpers, entry_only, stats, wnames, wclasses,
                                java_macros=jmacros, parking=parks, io_helpers=io_helpers)
+        findings += fault_handler_findings(raw, p)
+    # Rules 5/6 group lock sections across files, so they always read the whole scope.
+    findings += exemption_findings(texts, helpers, jmacros, wnames, wclasses)
     if not explicit and (len(files) < MIN_FILES or stats['blocking'] < MIN_BLOCKING
                          or stats['locks'] < MIN_LOCKS):
         print('ERROR: scanned %d files, %d blocking calls and %d locks, below the floor (%d / %d / %d);'

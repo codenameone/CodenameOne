@@ -151,11 +151,15 @@ int connections = 0;
         NSInputStream * input = [NSInputStream inputStreamWithFileAtPath:fixFilePath(file)];
         [request setHTTPBodyStream: input];
      } else {
-         NSData* d = [[NSFileManager defaultManager] contentsAtPath:fixFilePath(file)];
+         NSString* path = fixFilePath(file);
+         NSData* d = nil;
+         CN1_PARKED(d = [[NSFileManager defaultManager] contentsAtPath:path]);
          [request setHTTPBody: d];
      }
 #else
-    NSData* d = [[NSFileManager defaultManager] contentsAtPath:fixFilePath(file)];
+    NSString* path = fixFilePath(file);
+    NSData* d = nil;
+    CN1_PARKED(d = [[NSFileManager defaultManager] contentsAtPath:path]);
     [request setHTTPBody: d];
 #endif
 }

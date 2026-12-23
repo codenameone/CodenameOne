@@ -35,7 +35,11 @@ JAVA_BOOLEAN java_io_File_existsImpl___java_lang_String_R_boolean(CODENAME_ONE_T
     if(path == JAVA_NULL) return JAVA_FALSE;
     NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
     NSString* p = toNSString(CN1_THREAD_STATE_PASS_ARG path);
-    BOOL res = [[NSFileManager defaultManager] fileExistsAtPath:p];
+    BOOL res = NO;
+    // Parked: a stat is a file-system wait, and the collector must not wait on it
+    // (scripts/check-ios-native-blocking-ir.py). Nothing Java is touched inside.
+    CN1_PARKED_TS(threadStateData, res = [[NSFileManager defaultManager] fileExistsAtPath:p]);
+    CN1_KEEP_ALIVE(path);
     [pool release];
     return res;
 }
@@ -45,7 +49,9 @@ JAVA_BOOLEAN java_io_File_isDirectoryImpl___java_lang_String_R_boolean(CODENAME_
     NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
     NSString* p = toNSString(CN1_THREAD_STATE_PASS_ARG path);
     BOOL isDir = NO;
-    BOOL exists = [[NSFileManager defaultManager] fileExistsAtPath:p isDirectory:&isDir];
+    BOOL exists = NO;
+    CN1_PARKED_TS(threadStateData, exists = [[NSFileManager defaultManager] fileExistsAtPath:p isDirectory:&isDir]);
+    CN1_KEEP_ALIVE(path);
     [pool release];
     return exists && isDir;
 }
@@ -55,7 +61,9 @@ JAVA_BOOLEAN java_io_File_isFileImpl___java_lang_String_R_boolean(CODENAME_ONE_T
     NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
     NSString* p = toNSString(CN1_THREAD_STATE_PASS_ARG path);
     BOOL isDir = NO;
-    BOOL exists = [[NSFileManager defaultManager] fileExistsAtPath:p isDirectory:&isDir];
+    BOOL exists = NO;
+    CN1_PARKED_TS(threadStateData, exists = [[NSFileManager defaultManager] fileExistsAtPath:p isDirectory:&isDir]);
+    CN1_KEEP_ALIVE(path);
     [pool release];
     return exists && !isDir;
 }
@@ -73,7 +81,9 @@ JAVA_LONG java_io_File_lastModifiedImpl___java_lang_String_R_long(CODENAME_ONE_T
     if(path == JAVA_NULL) return 0;
     NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
     NSString* p = toNSString(CN1_THREAD_STATE_PASS_ARG path);
-    NSDictionary *attrs = [[NSFileManager defaultManager] attributesOfItemAtPath:p error:NULL];
+    NSDictionary *attrs = nil;
+    CN1_PARKED_TS(threadStateData, attrs = [[NSFileManager defaultManager] attributesOfItemAtPath:p error:NULL]);
+    CN1_KEEP_ALIVE(path);
     JAVA_LONG time = 0;
     if (attrs) {
         NSDate *date = [attrs fileModificationDate];
@@ -87,7 +97,9 @@ JAVA_LONG java_io_File_lengthImpl___java_lang_String_R_long(CODENAME_ONE_THREAD_
     if(path == JAVA_NULL) return 0;
     NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
     NSString* p = toNSString(CN1_THREAD_STATE_PASS_ARG path);
-    NSDictionary *attrs = [[NSFileManager defaultManager] attributesOfItemAtPath:p error:NULL];
+    NSDictionary *attrs = nil;
+    CN1_PARKED_TS(threadStateData, attrs = [[NSFileManager defaultManager] attributesOfItemAtPath:p error:NULL]);
+    CN1_KEEP_ALIVE(path);
     JAVA_LONG len = 0;
     if (attrs) {
         len = [attrs fileSize];
@@ -100,7 +112,9 @@ JAVA_BOOLEAN java_io_File_createNewFileImpl___java_lang_String_R_boolean(CODENAM
     if(path == JAVA_NULL) return JAVA_FALSE;
     NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
     NSString* p = toNSString(CN1_THREAD_STATE_PASS_ARG path);
-    BOOL res = [[NSFileManager defaultManager] createFileAtPath:p contents:nil attributes:nil];
+    BOOL res = NO;
+    CN1_PARKED_TS(threadStateData, res = [[NSFileManager defaultManager] createFileAtPath:p contents:nil attributes:nil]);
+    CN1_KEEP_ALIVE(path);
     [pool release];
     return res;
 }
@@ -109,7 +123,9 @@ JAVA_BOOLEAN java_io_File_deleteImpl___java_lang_String_R_boolean(CODENAME_ONE_T
     if(path == JAVA_NULL) return JAVA_FALSE;
     NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
     NSString* p = toNSString(CN1_THREAD_STATE_PASS_ARG path);
-    BOOL res = [[NSFileManager defaultManager] removeItemAtPath:p error:NULL];
+    BOOL res = NO;
+    CN1_PARKED_TS(threadStateData, res = [[NSFileManager defaultManager] removeItemAtPath:p error:NULL]);
+    CN1_KEEP_ALIVE(path);
     [pool release];
     return res;
 }
@@ -119,7 +135,9 @@ JAVA_OBJECT java_io_File_listImpl___java_lang_String_R_java_lang_String_1ARRAY(C
     enteringNativeAllocations();
     NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
     NSString* p = toNSString(CN1_THREAD_STATE_PASS_ARG path);
-    NSArray* files = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:p error:NULL];
+    NSArray* files = nil;
+    CN1_PARKED_TS(threadStateData, files = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:p error:NULL]);
+    CN1_KEEP_ALIVE(path);
     if (files == nil) {
         [pool release];
         finishedNativeAllocations();
@@ -158,7 +176,9 @@ JAVA_BOOLEAN java_io_File_mkdirImpl___java_lang_String_R_boolean(CODENAME_ONE_TH
     if(path == JAVA_NULL) return JAVA_FALSE;
     NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
     NSString* p = toNSString(CN1_THREAD_STATE_PASS_ARG path);
-    BOOL res = [[NSFileManager defaultManager] createDirectoryAtPath:p withIntermediateDirectories:NO attributes:nil error:NULL];
+    BOOL res = NO;
+    CN1_PARKED_TS(threadStateData, res = [[NSFileManager defaultManager] createDirectoryAtPath:p withIntermediateDirectories:NO attributes:nil error:NULL]);
+    CN1_KEEP_ALIVE(path);
     [pool release];
     return res;
 }
@@ -168,7 +188,9 @@ JAVA_BOOLEAN java_io_File_renameToImpl___java_lang_String_java_lang_String_R_boo
     NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
     NSString* p = toNSString(CN1_THREAD_STATE_PASS_ARG path);
     NSString* d = toNSString(CN1_THREAD_STATE_PASS_ARG dest);
-    BOOL res = [[NSFileManager defaultManager] moveItemAtPath:p toPath:d error:NULL];
+    BOOL res = NO;
+    CN1_PARKED_TS(threadStateData, res = [[NSFileManager defaultManager] moveItemAtPath:p toPath:d error:NULL]);
+    CN1_KEEP_ALIVE(dest); CN1_KEEP_ALIVE(path);
     [pool release];
     return res;
 }
@@ -178,7 +200,9 @@ JAVA_BOOLEAN java_io_File_setReadOnlyImpl___java_lang_String_R_boolean(CODENAME_
     NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
     NSString* p = toNSString(CN1_THREAD_STATE_PASS_ARG path);
     NSDictionary* attrs = [NSDictionary dictionaryWithObject:[NSNumber numberWithBool:YES] forKey:NSFileImmutable];
-    BOOL res = [[NSFileManager defaultManager] setAttributes:attrs ofItemAtPath:p error:NULL];
+    BOOL res = NO;
+    CN1_PARKED_TS(threadStateData, res = [[NSFileManager defaultManager] setAttributes:attrs ofItemAtPath:p error:NULL]);
+    CN1_KEEP_ALIVE(path);
     [pool release];
     return res;
 }
@@ -188,7 +212,9 @@ JAVA_BOOLEAN java_io_File_setWritableImpl___java_lang_String_boolean_R_boolean(C
     NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
     NSString* p = toNSString(CN1_THREAD_STATE_PASS_ARG path);
     NSDictionary* attrs = [NSDictionary dictionaryWithObject:[NSNumber numberWithBool:(!writable)] forKey:NSFileImmutable];
-    BOOL res = [[NSFileManager defaultManager] setAttributes:attrs ofItemAtPath:p error:NULL];
+    BOOL res = NO;
+    CN1_PARKED_TS(threadStateData, res = [[NSFileManager defaultManager] setAttributes:attrs ofItemAtPath:p error:NULL]);
+    CN1_KEEP_ALIVE(path);
     [pool release];
     return res;
 }
