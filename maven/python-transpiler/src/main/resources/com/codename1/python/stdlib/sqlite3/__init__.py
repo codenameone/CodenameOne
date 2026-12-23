@@ -207,35 +207,90 @@ def _first_word(sql: str) -> str:
     return sql[i:j].upper()
 
 
-def _savepoint_name(stmt: str) -> str:
-    """The savepoint a SAVEPOINT, RELEASE or ROLLBACK TO names: the statement's
-    last token, unquoted, and folded the way SQLite compares savepoint names
-    (sqlite3StrICmp, ASCII letters only)."""
-    s = stmt.rstrip()
-    while s.endswith(";"):
-        s = s[:-1].rstrip()
-    if not s:
-        return ""
-    last = s[-1]
-    if last == "]":
-        name = s[s.rfind("[") + 1:-1]
-    elif last == '"' or last == "'" or last == "`":
-        i = len(s) - 2
-        while i >= 0:
-            if s[i] == last:
-                if i > 0 and s[i - 1] == last:
+def _ascii_upper(s: str) -> str:
+    # Keywords and savepoint names compare ASCII letters only (sqlite3StrICmp).
+    return "".join(chr(ord(c) - 32) if "a" <= c <= "z" else c for c in s)
+
+
+def _lead_tokens(stmt: str, n: int):
+    """The first n tokens of a statement, as (text, quoted): a keyword or name
+    as written, a quoted or bracketed name unquoted. Comments and white space
+    between tokens are skipped, and a ';' ends the statement."""
+    out = []
+    i = 0
+    size = len(stmt)
+    while len(out) < n:
+        i = _skip_space(stmt, i)
+        if i >= size or stmt[i] == ";":
+            break
+        c = stmt[i]
+        if c == "[":
+            j = stmt.find("]", i + 1)
+            if j < 0:
+                j = size
+            out.append((stmt[i + 1:j], True))
+            i = j + 1
+        elif c == '"' or c == "'" or c == "`":
+            parts = []
+            j = i + 1
+            while j < size:
+                k = stmt.find(c, j)
+                if k < 0:
+                    parts.append(stmt[j:])
+                    j = size
+                    break
+                parts.append(stmt[j:k])
+                if k + 1 < size and stmt[k + 1] == c:
                     # A doubled quote is one quote of the name.
-                    i -= 2
-                    continue
-                break
-            i -= 1
-        name = s[i + 1:-1].replace(last + last, last)
-    else:
-        i = len(s)
-        while i > 0 and (s[i - 1].isalnum() or s[i - 1] == "_" or s[i - 1] == "$" or ord(s[i - 1]) > 127):
-            i -= 1
-        name = s[i:]
-    return "".join(chr(ord(c) - 32) if "a" <= c <= "z" else c for c in name)
+                    parts.append(c)
+                    j = k + 2
+                else:
+                    j = k + 1
+                    break
+            out.append(("".join(parts), True))
+            i = j
+        elif c.isalnum() or c == "_" or c == "$" or ord(c) > 127:
+            j = i + 1
+            while j < size and (stmt[j].isalnum() or stmt[j] == "_" or stmt[j] == "$" or ord(stmt[j]) > 127):
+                j += 1
+            out.append((stmt[i:j], False))
+            i = j
+        else:
+            out.append((c, False))
+            i += 1
+    return out
+
+
+def _keyword(token, word: str) -> bool:
+    return not token[1] and _ascii_upper(token[0]) == word
+
+
+def _rollback_to(tokens) -> int:
+    """Where the savepoint name of ROLLBACK [TRANSACTION [nm]] TO [SAVEPOINT] nm
+    starts in tokens, or -1 for a ROLLBACK of the whole transaction."""
+    i = 1
+    if i < len(tokens) and _keyword(tokens[i], "TRANSACTION"):
+        i += 1
+        if i < len(tokens) and not _keyword(tokens[i], "TO"):
+            i += 1
+    return i + 1 if i < len(tokens) and _keyword(tokens[i], "TO") else -1
+
+
+def _savepoint_name(stmt: str) -> str:
+    """The savepoint a SAVEPOINT, RELEASE or ROLLBACK TO names, read where
+    SQLite's grammar puts it -- SAVEPOINT nm, RELEASE [SAVEPOINT] nm,
+    ROLLBACK [TRANSACTION] TO [SAVEPOINT] nm -- rather than as the last token,
+    which a trailing comment would be; folded the way SQLite compares
+    savepoint names."""
+    tokens = _lead_tokens(stmt, 7)
+    if not tokens:
+        return ""
+    i = _rollback_to(tokens) if _keyword(tokens[0], "ROLLBACK") else 1
+    if i < 0:
+        return ""
+    if not _keyword(tokens[0], "SAVEPOINT") and i + 1 < len(tokens) and _keyword(tokens[i], "SAVEPOINT"):
+        i += 1
+    return _ascii_upper(tokens[i][0]) if i < len(tokens) else ""
 
 
 _QUERY_WORDS =("SELECT", "PRAGMA", "WITH", "VALUES", "EXPLAIN")
@@ -273,14 +328,14 @@ def _kind(stmt: str):
             control = 1
         elif word == "COMMIT" or word == "END":
             control = 2
-        elif word == "ROLLBACK" and "TO" not in upper.split():
-            control = 3
         elif word == "SAVEPOINT":
             control = 4
         elif word == "RELEASE":
             control = 5
         elif word == "ROLLBACK":
-            control = 6
+            # Read as tokens: ROLLBACK TO"a" names a savepoint, and the "to"
+            # of a comment does not.
+            control = 6 if _rollback_to(_lead_tokens(stmt, 4)) > 0 else 3
         else:
             control = 0
         # (returns rows, transaction control 0-6, DML, DDL, INSERT/REPLACE, a query word)

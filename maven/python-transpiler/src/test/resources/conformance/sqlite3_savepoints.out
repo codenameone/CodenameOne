@@ -30,4 +30,11 @@ cursor True -1 None
 cursor released False
 isolation None True
 isolation None released False
-[0, 1, 2, 10, 30, 40, 50]
+unspaced True (1,)
+unspaced bracket True (0,)
+released before a comment False
+implicit again True
+and committed False (1,)
+rollback before a comment False (0,)
+released before a block comment False
+[0, 1, 2, 10, 30, 40, 50, 72]
