@@ -11,6 +11,8 @@ let failInstall = false;
 let claimed = false;
 let skipped = false;
 let openPages = [];
+// What the worker notes about older versions, beside the files in its cache.
+const lists = new Map(), isList = url => /\/cn1-older-(pages|caches)$/.test(url);
 const context = {
     URL, Set, Request, Response, Promise, encodeURIComponent,
     self: {
@@ -22,10 +24,13 @@ const context = {
     },
     caches: {
         open: async name => {
-            assert.equal(name, prefix + 'new');
+            const own = name === prefix + 'new';
+            assert.ok(own || name === prefix + 'old', name);
             return {
-                addAll: async requests => { added = requests; if (failInstall) throw Error('missing asset'); },
-                match: async url => String(url).endsWith('cn1-older-pages') ? undefined : ({cached:url})
+                addAll: async requests => { assert.ok(own); added = requests; if (failInstall) throw Error('missing asset'); },
+                match: async url => isList(url) ? own && lists.get(url) : ({cached:url}),
+                put: async (url, response) => { assert.ok(own && isList(url), url); lists.set(url, response); },
+                delete: async url => lists.delete(url)
             };
         },
         keys: async () => [prefix+'old', prefix+'new', 'cn1-pwa:another-app:old', 'other-cache'],
@@ -81,7 +86,7 @@ const shellResponse = await (async () => {
     context.caches.open = async name => {
         const cache = await original(name);
         return {...cache, match: async url => {
-            if (url.endsWith('cn1-older-pages')) return undefined;
+            if (isList(url)) return undefined;
             const r = new Response('shell of ' + url, {status:200, statusText:'OK', headers:{'X-Cached':url}});
             Object.defineProperty(r, 'redirected', {value:true});
             return r;
@@ -137,8 +142,9 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
     for (const [path, body] of Object.entries(bodies)) if (path !== 'index.html') context.self.cn1Pwa.files[path] = hash(body);
     let put = [];
     const dropped = [];
-    const realOpen = context.caches.open, realDelete = context.caches.delete;
-    context.caches.open = async name => ({put: async (url, response) => { put.push(url); }, match: async () => null});
+    const realOpen = context.caches.open, realDelete = context.caches.delete, realKeys = context.caches.keys;
+    context.caches.keys = async () => [prefix+'old'];
+    context.caches.open = async name => ({put: async (url, response) => { if (!isList(url)) put.push(url); }, match: async () => null});
     context.caches.delete = async name => { dropped.push(name); put = []; };
     const serve = override => async request => new Response(
         (override && request.url.endsWith(override[0])) ? override[1] : bodies[request.url.substring(scope.length)]);
@@ -170,6 +176,7 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
     assert.equal(dropped.length, 1, 'the failed version\'s cache is deleted whole');
     context.caches.open = realOpen;
     context.caches.delete = realDelete;
+    context.caches.keys = realKeys;
     delete context.self.cn1Pwa.files;
     context.fetch = async () => assert.fail('a cached resource should not require the network');
     console.log('PASS: versioned requests and verified precache');
@@ -199,7 +206,8 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
             };
         }
     };
-    stores.set(prefix+'new', new Map([[scope+'index.html', 'new shell'], [scope+'assets/theme.res', 'new theme']]));
+    stores.set(prefix+'new', new Map([[scope+'index.html', 'new shell'], [scope+'assets/theme.res', 'new theme'],
+        [scope+'cn1-older-caches', JSON.stringify([prefix+'old'])]]));
     vm.runInNewContext(source, context);
     skipped = false;
     handlers.get('message')({data:{command:'pushClientReady'}, waitUntil:() => assert.fail('not a message for the cache')});
@@ -232,20 +240,102 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
     assert.deepEqual(removed, [prefix+'old'], 'the last page of the older version has closed');
     await navigate();
     assert.equal(removed.length, 1);
+    assert.deepEqual(Array.from(stores.get(prefix+'new').keys()), [scope+'index.html', scope+'assets/theme.res'], 'the lists go with them');
     console.log('PASS: switching on request, older pages keep their files');
+}
+
+// Three versions in a row. While one waits for the pages of an older one to close, the next may
+// already be installed: its cache is filled once, so the running version must leave it alone.
+{
+    const {createHash, webcrypto} = await import('node:crypto');
+    const hash = text => createHash('sha256').update(text).digest('hex').substring(0, 12);
+    const stores = new Map(), names = () => Array.from(stores.keys()).map(name => name.substring(prefix.length)).sort().join();
+    const caches = {
+        keys: async () => Array.from(stores.keys()),
+        delete: async name => stores.delete(name),
+        open: async name => {
+            if (!stores.has(name)) stores.set(name, new Map());
+            const store = stores.get(name);
+            return {
+                match: async url => store.has(url) ? new Response(store.get(url)) : undefined,
+                put: async (url, response) => { store.set(url, await response.text()); },
+                delete: async url => store.delete(url)
+            };
+        }
+    };
+    let pages = [], broken = false;
+    function build(version) {
+        const listeners = new Map(), shell = '<html data-cn1-app-version="' + version + '">', theme = 'theme of ' + version;
+        const send = async (name, event = {}) => {
+            const waits = [];
+            listeners.get(name)({...event, waitUntil: promise => waits.push(promise), respondWith: () => {}});
+            await Promise.all(waits);
+        };
+        vm.runInNewContext(source, {
+            URL, Set, Uint8Array, Request, Response, Promise, encodeURIComponent, caches, crypto: webcrypto,
+            fetch: async request => new Response(request.url.endsWith('index.html') ? shell : broken ? 'half' : theme),
+            self: {
+                registration: {scope}, clients: {claim: async () => {}, matchAll: async () => pages},
+                cn1Pwa: {version, bundle: version, startUrl: './index.html', files: {'theme.res': hash(theme)}, assets: ['index.html', 'theme.res']},
+                addEventListener: (name, listener) => listeners.set(name, listener), skipWaiting: async () => {}
+            }
+        });
+        return {install: () => send('install'), activate: () => send('activate'),
+            navigate: () => send('fetch', {request: {url: scope, mode: 'navigate', method: 'GET'}}),
+            say: async data => { let answer; await send('message', {data, ports: [{postMessage(value) { answer = value; }}]}); return answer; }};
+    }
+    const a = build('a'), b = build('b'), c = build('c');
+    await a.install();
+    await a.activate();
+    pages = [{id: 'tab'}];
+    await b.install();
+    await b.activate();
+    await c.install();
+    await b.navigate();
+    assert.equal(names(), 'a,b,c', 'the older page is still open');
+    pages = [{id: 'reloaded'}];
+    await b.navigate();
+    assert.equal(names(), 'b,c', 'only the older version goes, not the one that waits');
+    await c.activate();
+    pages = [{id: 'reloaded again'}];
+    await c.navigate();
+    assert.equal(names(), 'c');
+    assert.equal(stores.get(prefix+'c').get(scope+'theme.res'), 'theme of c', 'complete, so it starts offline');
+
+    // The host goes back to "a" while "b" still keeps the files of the first "a".
+    stores.clear();
+    pages = [{id: 'tab'}];
+    await a.install();
+    await b.install();
+    await b.activate();
+    await build('a').install();
+    pages = [{id: 'reloaded'}];
+    await b.navigate();
+    assert.equal(names(), 'a,b', 'the older version is the next one now');
+    broken = true;
+    await assert.rejects(build('a').install(), /does not match this build/);
+    assert.equal(stores.get(prefix+'a').get(scope+'theme.res'), 'theme of a', 'a failed install leaves the cache that was there');
+    await assert.rejects(build('d').install(), /does not match this build/);
+    assert.equal(names(), 'a,b', 'and none of its own');
+    assert.equal(await b.say({command: 'cn1Version'}), 'b');
+    console.log('PASS: a newer version keeps its files while older pages close');
 }
 
 // The page's half: when it tells the application, and what the switch does.
 {
     const page = fs.readFileSync(new URL('../../maven/build-engine/src/main/resources/com/codename1/builders/javascript/pwa.js', import.meta.url), 'utf8');
     const settle = () => new Promise(resolve => setTimeout(resolve, 5));
-    const worker = state => Object.assign(new EventTarget(), {state, asked:[], postMessage(message) { this.asked.push(message.command); }});
+    const worker = (state, version = 'b') => Object.assign(new EventTarget(), {state, asked:[], postMessage(message, ports) {
+        if (message.command === 'cn1Version') ports[0].postMessage(version);
+        else this.asked.push(message.command);
+    }});
     const become = (w, state) => { w.state = state; w.dispatchEvent(new Event('statechange')); };
     async function load(controller, registration) {
         const window = Object.assign(new EventTarget(), {told:[], reloads:0, location:{reload() { window.reloads++; }}});
         const serviceWorker = Object.assign(new EventTarget(), {controller, register: async () => registration});
         window.addEventListener('cn1inbox', event => window.told.push(event.detail + ' ' + event.code));
-        vm.runInNewContext(page, {window, navigator:{serviceWorker}, CustomEvent, Promise, console:{warn() {}}});
+        const document = {documentElement:{getAttribute: name => name === 'data-cn1-app-version' ? 'a' : null}};
+        vm.runInNewContext(page, {window, document, navigator:{serviceWorker}, CustomEvent, MessageChannel, Promise, setTimeout, clearTimeout, console:{warn() {}}});
         await settle();
         return {window, serviceWorker, start: () => window.dispatchEvent(new Event('aftercn1start'))};
     }
@@ -253,12 +343,13 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
     const install = (registration, w) => { registration.installing = w; registration.dispatchEvent(new Event('updatefound')); };
     const installed = (registration, w) => { registration.installing = null; registration.waiting = w; become(w, 'installed'); };
 
-    const firstWorker = worker('installing');
+    const firstWorker = worker('installing', 'a');
     const first = registrationOf({});
     const visit = await load(null, first);
     visit.start();
     install(first, firstWorker);
     installed(first, firstWorker);
+    await settle();
     assert.deepEqual(visit.window.told, [], 'a first install is not an update');
     first.waiting = null;
     first.active = visit.serviceWorker.controller = firstWorker;
@@ -284,6 +375,23 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
     assert.deepEqual(early.window.told, [], 'not before the application has started');
     early.start();
     assert.deepEqual(early.window.told, ['cn1-update-ready 428'], 'a version that was ready before');
+
+    // A forced reload: no worker controls the page, which comes from the server.
+    const reloaded = registrationOf({active:old}), shift = await load(null, reloaded);
+    shift.start();
+    const same = worker('installing', 'a'), later = worker('installing', 'b');
+    install(reloaded, same);
+    installed(reloaded, same);
+    assert.equal(await shift.window.cn1AppUpdate.check(), false, 'the version the page came with');
+    assert.equal(shift.window.cn1AppUpdate.start(), false);
+    install(reloaded, later);
+    installed(reloaded, later);
+    assert.equal(await shift.window.cn1AppUpdate.check(), true, 'one that came later');
+    assert.deepEqual(shift.window.told, ['cn1-update-ready 428']);
+    assert.equal(shift.window.cn1AppUpdate.start(), true);
+    become(later, 'activated');
+    assert.equal(shift.window.reloads, 1);
+
     const other = await load(old, registrationOf({active:old}));
     other.serviceWorker.controller = worker('activated');
     other.serviceWorker.dispatchEvent(new Event('controllerchange'));

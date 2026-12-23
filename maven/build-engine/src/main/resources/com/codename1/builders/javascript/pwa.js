@@ -34,15 +34,39 @@
     var watched = null;
     var switching = null;
     var current = null;
+    var ownVersion = document.documentElement.getAttribute('data-cn1-app-version');
+    var newer = null;
 
     workers.addEventListener('controllerchange', function () {
-        if (!ownWorker) ownWorker = workers.controller;
+        // Claimed by a version that is newer than this page: none of the workers is its own.
+        if (!ownWorker) ownWorker = workers.controller === newer ? {} : workers.controller;
     });
 
-    // The worker of a newer version. A page no worker controls came from the server, on a first
-    // visit or a forced reload, so what is being installed then is the version it runs.
+    // The worker of a newer version, once isNewer() has answered for it.
     function waiting() {
-        return current && workers.controller ? current.waiting : null;
+        return current && (workers.controller || newer === current.waiting) ? current.waiting : null;
+    }
+
+    // Whether an installed worker is of a newer version than this page. A page no worker controls
+    // came from the server, on a first visit or a forced reload, and what is installed then may
+    // be the version it runs, so that worker is asked. One that does not answer is no newer.
+    function isNewer(worker) {
+        if (workers.controller) return Promise.resolve(true);
+        return new Promise(function (resolve) {
+            var channel = new MessageChannel();
+            var limit = setTimeout(function () { resolve(false); }, 3000);
+            channel.port1.onmessage = function (answer) {
+                clearTimeout(limit);
+                channel.port1.close();
+                if (ownVersion && answer.data && answer.data !== ownVersion) newer = worker;
+                resolve(newer === worker);
+            };
+            worker.postMessage({command: 'cn1Version'}, [channel.port2]);
+        });
+    }
+    function newVersionWaits() {
+        var worker = current.waiting;
+        return worker ? isNewer(worker).then(function () { return !!waiting(); }) : Promise.resolve(false);
     }
 
     // Another tab switched to the new version, so this page is what is left of the old one.
@@ -65,11 +89,15 @@
         if (tellApp) announce();
     });
 
+    function announceWaiting() {
+        newVersionWaits().then(function (waits) { if (waits) announce(); });
+    }
+
     function watch(worker) {
         if (!worker || worker === watched) return;
         watched = worker;
         worker.addEventListener('statechange', function () {
-            if (worker.state === 'installed' && waiting()) announce();
+            if (worker.state === 'installed') announceWaiting();
         });
     }
 
@@ -85,7 +113,7 @@
         current = registration;
         registration.addEventListener('updatefound', function () { watch(registration.installing); });
         watch(registration.installing);
-        if (waiting()) announce();
+        announceWaiting();
     });
     registered.catch(function (error) { console.warn('PWA offline setup failed', error); });
 
@@ -93,11 +121,11 @@
     window.cn1AppUpdate = {
         // Whether a new version is ready; asks the server when none is known yet.
         check: function () {
-            return registered.then(function () {
-                if (waiting() || outdated()) return true;
+            return registered.then(newVersionWaits).then(function (waits) {
+                if (waits || outdated()) return true;
                 return current.update().then(function () {
                     return downloaded(current.installing);
-                }).then(function () { return !!waiting(); });
+                }).then(newVersionWaits);
             }).catch(function () { return false; });
         },
         // Switches to the new version and reloads this page, once. False when there is none.

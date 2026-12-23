@@ -36,6 +36,15 @@ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch({headless:true});
 const context = await browser.newContext();
+// waitForFunction() takes the promise of an async function for a true answer, so it cannot wait
+// for one. This does.
+const eventually = async (page, what, answers) => {
+    const until = Date.now() + 15000;
+    while (!await page.evaluate(answers)) {
+        assert.ok(Date.now() < until, what);
+        await new Promise(resolve => setTimeout(resolve, 100));
+    }
+};
 const waitForControl = async page => {
     await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, {timeout:15000});
 };
@@ -67,13 +76,13 @@ try {
     await context.setOffline(false);
     version = 2;
     await page.evaluate(async () => { const registration = await navigator.serviceWorker.ready; await registration.update(); });
-    await page.waitForFunction(async () => !!(await navigator.serviceWorker.ready).waiting);
+    await eventually(page, 'the new version waits', async () => !!(await navigator.serviceWorker.ready).waiting);
     assert.equal(await page.evaluate(async () => (await fetch('assets/theme.res')).text()), 'theme-v1', 'old tab stays on old bundle');
     await page.close();
     const updated = await context.newPage();
     await updated.goto(origin + '/cn1test/');
     await waitForControl(updated);
-    await updated.waitForFunction(async () => (await (await fetch('assets/theme.res')).text()) === 'theme-v2');
+    await eventually(updated, 'the new version runs', async () => (await (await fetch('assets/theme.res')).text()) === 'theme-v2');
     const currentKeys = await updated.evaluate(() => caches.keys());
     assert.equal(currentKeys.filter(key => key.startsWith('cn1-pwa:')).length, 2, 'only own obsolete cache deleted');
     assert.equal(await second.evaluate(async () => (await fetch('assets/theme.res')).text()), 'theme-v1');
@@ -127,7 +136,7 @@ try {
     await Promise.all([other.waitForEvent('load'), ask(other, 'start')]);
     assert.equal(await other.evaluate(() => document.documentElement.getAttribute('data-cn1-app-version')), 'second-build');
     await app.reload();
-    await app.waitForFunction(async () => (await caches.keys()).length === 1, null, {timeout:5000});
+    await eventually(app, 'the older version\'s cache is deleted', async () => (await caches.keys()).length === 1);
     console.log('PASS: update event, switch on request, one reload, other tabs keep their version');
     console.log('PASS: manifest/installability, subpath offline reload, chunks/resources, API exclusion, waiting update, cache isolation');
 } finally {

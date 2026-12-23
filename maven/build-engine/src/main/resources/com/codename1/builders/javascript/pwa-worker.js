@@ -57,16 +57,48 @@
         });
     }
     var scopeHref = new URL(self.registration.scope).href;
-    // In this version's cache: the ids of the pages that were open when it took over.
+    // Two lists in this version's cache: the ids of the pages that were open when it took over,
+    // and the names of the caches that were there before its own. Only those belong to older
+    // versions. A newer version may be downloading, or wait for its turn, at any time, and it
+    // never fills its cache again: deleted, it could not start offline.
     var olderPages = new URL('cn1-older-pages', self.registration.scope).href;
-    function olderCaches() {
+    var olderCaches = new URL('cn1-older-caches', self.registration.scope).href;
+    function readList(cache, url) {
+        return cache.match(url).then(function (response) { return response ? response.json() : []; });
+    }
+    function writeList(cache, url, list) {
+        return cache.put(url, new Response(JSON.stringify(list)));
+    }
+    function otherCaches() {
         return caches.keys().then(function (keys) {
             return keys.filter(function (key) { return key.indexOf(prefix) === 0 && key !== cacheName; });
         });
     }
+    // Part of the installation. A host that goes back to an earlier build installs a version
+    // whose cache may still be there, on the list of the one it replaces: it is not older now.
+    function noteOlderCaches() {
+        return otherCaches().then(function (keys) {
+            return caches.open(cacheName).then(function (cache) {
+                return writeList(cache, olderCaches, keys);
+            }).then(function () {
+                return Promise.all(keys.map(function (key) {
+                    return caches.open(key).then(function (cache) {
+                        return readList(cache, olderCaches).then(function (list) {
+                            if (list.indexOf(cacheName) < 0) return null;
+                            return writeList(cache, olderCaches, list.filter(function (name) { return name !== cacheName; }));
+                        });
+                    });
+                }));
+            });
+        });
+    }
     function deleteOlderCaches() {
-        return olderCaches().then(function (keys) {
-            return Promise.all(keys.map(function (key) { return caches.delete(key); }));
+        return caches.open(cacheName).then(function (cache) {
+            return readList(cache, olderCaches).then(function (keys) {
+                return Promise.all(keys.map(function (key) { return caches.delete(key); }));
+            }).then(function () {
+                return Promise.all([cache.delete(olderCaches), cache.delete(olderPages)]);
+            });
         });
     }
     // Deletes the older versions' caches when every page that ran one of them has closed.
@@ -77,7 +109,7 @@
                 return Promise.all([response.json(), self.clients.matchAll({type: 'window', includeUncontrolled: true})])
                     .then(function (known) {
                         var open = known[1].some(function (page) { return known[0].indexOf(page.id) >= 0; });
-                        return open ? null : deleteOlderCaches().then(function () { return cache.delete(olderPages); });
+                        return open ? null : deleteOlderCaches();
                     });
             });
         });
@@ -85,7 +117,7 @@
     // The bytes an older version cached for a ?v= URL. The version is a bundle's, which its shell
     // is stamped with, or the hash of the file itself. Null when no cache has them.
     function olderFile(url, version) {
-        return olderCaches().then(function (keys) {
+        return otherCaches().then(function (keys) {
             return keys.reduce(function (found, key) {
                 return found.then(function (response) { return response || cachedFile(key, url, version); });
             }, Promise.resolve(null));
@@ -144,7 +176,11 @@
         });
     }
     self.addEventListener('install', function (event) {
-        event.waitUntil(caches.open(cacheName).then(function (cache) {
+        var hadCache = false;
+        event.waitUntil(caches.keys().then(function (keys) {
+            hadCache = keys.indexOf(cacheName) >= 0;
+            return caches.open(cacheName);
+        }).then(function (cache) {
             if (!self.cn1Pwa.files) {
                 return cache.addAll(Array.from(assets).map(function (url) {
                     return new Request(url, {cache: 'reload'});
@@ -152,15 +188,17 @@
             }
             // Each file is written as soon as it checks out, so the bundle is never held in
             // memory at once; on any failure this version's cache is deleted whole, which keeps
-            // the guarantee addAll gives -- a failed install leaves no partial cache behind.
+            // the guarantee addAll gives -- a failed install leaves no partial cache behind. A
+            // cache that was there before holds the same files, and a page may be using it.
             return Promise.all(Array.from(assets).map(function (url) {
                 return fetch(new Request(url, {cache: 'reload'})).then(function (response) {
                     return verified(url, response);
                 }).then(function (response) { return cache.put(url, response); });
             })).catch(function (error) {
+                if (hadCache) throw error;
                 return caches.delete(cacheName).then(function () { throw error; });
             });
-        }));
+        }).then(noteOlderCaches));
     });
     self.addEventListener('activate', function (event) {
         // The pages this worker controls already are the ones it took over from an older version.
@@ -168,12 +206,14 @@
         event.waitUntil(self.clients.matchAll({type: 'window'}).then(function (pages) {
             if (!pages.length) return deleteOlderCaches();
             return caches.open(cacheName).then(function (cache) {
-                return cache.put(olderPages, new Response(JSON.stringify(pages.map(function (page) { return page.id; }))));
+                return writeList(cache, olderPages, pages.map(function (page) { return page.id; }));
             });
         }).then(function () { return self.clients.claim(); }));
     });
     self.addEventListener('message', function (event) {
-        if (event.data && event.data.command === 'cn1ActivateUpdate') event.waitUntil(self.skipWaiting());
+        if (!event.data) return;
+        if (event.data.command === 'cn1ActivateUpdate') event.waitUntil(self.skipWaiting());
+        if (event.data.command === 'cn1Version') event.ports[0].postMessage(self.cn1Pwa.bundle);
     });
     self.addEventListener('fetch', function (event) {
         if (event.request.method !== 'GET') return;
