@@ -1588,6 +1588,55 @@ SideMenuList {
     margin: 0;
 }
 
+/* a menu in a phone's side menu: a row naming it, with an arrow, that opens to show its
+   entries under it */
+MenuSectionItem {
+    background-color: transparent;
+    border: none;
+    padding: 0;
+    margin: 0;
+}
+
+MenuSection {
+    background-color: transparent;
+    border: none;
+    border-radius: 1.2mm;
+    padding: 0;
+    margin: 0;
+}
+
+MenuSection.pressed {
+    background-color: #e3e6ec;
+}
+
+MenuSectionTitle {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 8.0pt;
+    border: none;
+    padding: 2.2mm 3mm;
+    margin: 0;
+    text-align: left;
+}
+
+MenuSectionArrow {
+    color: #5f6673;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    border: none;
+    padding: 2.2mm 3mm;
+    margin: 0;
+}
+
+MenuSectionBody {
+    background-color: transparent;
+    border: none;
+    padding: 0 0 1.5mm 2mm;
+    margin: 0;
+}
+
 ToolLabelOn {
     color: #3a45b8;
     background-color: #eceefd;
@@ -2511,7 +2560,7 @@ ToastBarMessage {
 Button.selected, RaisedButton.selected, SectionAction.selected, ShareButton.selected,
 NavItem.selected, NavItemSelected.selected, Tool.selected, ToolOn.selected,
 ToolLabel.selected, BarIcon.selected, BarIconSelected.selected, Segment.selected,
-SegmentSelected.selected, MenuItem.selected, MenuItemSelected.selected {
+SegmentSelected.selected, MenuItem.selected, MenuItemSelected.selected, MenuSection.selected {
     border: 2px solid #4f5bd5;
     border-radius: 1.2mm;
 }
@@ -3640,6 +3689,18 @@ SearchResultTitle.pressed {
         background-color: #171a20;
     }
 
+    MenuSection.pressed {
+        background-color: #2a2f38;
+    }
+
+    MenuSectionTitle {
+        color: #e8eaef;
+    }
+
+    MenuSectionArrow {
+        color: #a0a7b4;
+    }
+
     ToolLabelOn {
         color: #b4b9ff;
         background-color: #262a4a;
@@ -3919,7 +3980,7 @@ SearchResultTitle.pressed {
     Button.selected, RaisedButton.selected, SectionAction.selected, ShareButton.selected,
     NavItem.selected, NavItemSelected.selected, Tool.selected, ToolOn.selected,
     ToolLabel.selected, BarIcon.selected, BarIconSelected.selected, Segment.selected,
-    SegmentSelected.selected, MenuItem.selected, MenuItemSelected.selected {
+    SegmentSelected.selected, MenuItem.selected, MenuItemSelected.selected, MenuSection.selected {
         border: 2px solid #8b93ff;
         border-radius: 1.2mm;
     }

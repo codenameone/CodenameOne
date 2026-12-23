@@ -661,17 +661,30 @@ public final class AppMenus {
         return l;
     }
 
-    /// The same entries as a phone's side menu: each menu a heading and each submenu a
-    /// smaller one over its entries, so "Document" reads under "New" and a format under
-    /// "Export as" instead of standing alone in a list.
+    /// The same entries as a phone's side menu: each menu a row that opens to show its entries,
+    /// one at a time, and each submenu a heading over its entries, so "Document" reads under
+    /// "New" and a format under "Export as" instead of standing alone in a list.
     private void installSideMenu(final Form form) {
         form.getToolbar().addComponentToSideMenu(sideMenuList(form));
     }
 
-    // the side menu's entries under their headings, for `form`
+    // The side menu's entries, for `form`: the application's own (About, Settings) first, then
+    // each menu as a row that opens to show its entries. Listed whole, every command of every
+    // menu was one list several screens long on a phone; closed, the menus' names fit on one
+    // screen and one opens at a time.
     com.codename1.ui.Container sideMenuList(final Form form) {
         com.codename1.ui.Container list = new com.codename1.ui.Container(
                 com.codename1.ui.layouts.BoxLayout.y(), "SideMenuList");
+        com.codename1.components.Accordion sections = new com.codename1.components.Accordion();
+        // the side menu scrolls; a scroller of its own inside it would fight it for the drag
+        sections.setScrollableY(false);
+        sections.setHeaderUIID("MenuSection");
+        sections.setBackgroundItemUIID("MenuSectionItem");
+        sections.setOpenCloseIconUIID("MenuSectionArrow");
+        sections.setCloseIcon(sections.isRTL() ? com.codename1.ui.FontImage.MATERIAL_KEYBOARD_ARROW_LEFT
+                : com.codename1.ui.FontImage.MATERIAL_KEYBOARD_ARROW_RIGHT);
+        sections.setOpenIcon(com.codename1.ui.FontImage.MATERIAL_KEYBOARD_ARROW_DOWN);
+        com.codename1.ui.Container body = list;
         String lastMenu = null;
         String lastSub = null;
         for (final Item i : items) {
@@ -683,14 +696,17 @@ public final class AppMenus {
             String menu = parts[0];
             String sub = parts.length > 1 ? parts[parts.length - 1] : null;
             if (!menu.equals(lastMenu)) {
-                if (!Command.DESKTOP_MENU_APP.equals(menu)) {
-                    list.add(heading(menu, lastMenu == null ? "MenuHeaderFirst" : "MenuHeader", 1));
+                if (Command.DESKTOP_MENU_APP.equals(menu)) {
+                    body = list;
+                } else {
+                    body = new com.codename1.ui.Container(com.codename1.ui.layouts.BoxLayout.y(), "MenuSectionBody");
+                    sections.addContent(new com.codename1.ui.Label(menu, "MenuSectionTitle"), body);
                 }
                 lastMenu = menu;
                 lastSub = null;
             }
             if (sub != null && !sub.equals(lastSub)) {
-                list.add(heading(sub, "MenuSubheader", 2));
+                body.add(heading(sub, "MenuSubheader", 2));
             }
             lastSub = sub;
             boolean on = i.checked != null && i.checked.on();
@@ -702,7 +718,10 @@ public final class AppMenus {
                 form.getToolbar().closeSideMenu();
                 i.action.run();
             });
-            list.add(b);
+            body.add(b);
+        }
+        if (sections.getComponentCount() > 0) {
+            list.add(sections);
         }
         return list;
     }
