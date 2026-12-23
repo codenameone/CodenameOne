@@ -132,6 +132,19 @@ public final class PyModule extends PyObject {
         this.slots = new Object[slotNames.length];
     }
 
+    /// Forgets every module, registered and loaded, so the next program in
+    /// this process starts as a fresh interpreter would. For a host that runs
+    /// one program after another in a single process -- Codename One Instant
+    /// runs each edit of a program from the same application -- where the
+    /// previous program's modules would otherwise answer the next one's
+    /// imports. The modules written in Java are made again on first import.
+    public static void resetAll() {
+        LOADERS.clear();
+        LOADED.clear();
+        SYS_MODULES.clear();
+        StdModules.forgetSys();
+    }
+
     /// Registers `loader` as the implementation of module `name`.
     public static void register(String name, Loader loader) {
         LOADERS.put(name, loader);

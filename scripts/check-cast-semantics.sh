@@ -46,6 +46,9 @@ DEFAULT_ROOTS=(
   "maven/javafx-compat/target/classes"
   # The Python runtime ships inside every application with Python sources.
   "maven/python-runtime/target/classes"
+  # The Python transpiler runs on the device inside Codename One Instant
+  # (its "device" jar); the JVM-only parts it leaves out pass too.
+  "maven/python-transpiler/target/classes"
   "maven/compose-compat/target/classes"
   # The Rive runtime ships inside every application with .riv files.
   "maven/rive-runtime/target/classes"

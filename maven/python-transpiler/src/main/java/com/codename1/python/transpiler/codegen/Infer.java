@@ -27,8 +27,6 @@ import com.codename1.python.transpiler.ast.Node;
 import com.codename1.python.transpiler.ast.Node.*;
 import com.codename1.python.transpiler.ast.Scope;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -5853,7 +5851,7 @@ final class Infer {
     private static synchronized Set<String> runtimeMethodNames() {
         if (runtimeNames == null) {
             Set<String> s = new HashSet<String>();
-            try (java.io.InputStream in = Infer.class.getResourceAsStream("/com/codename1/python/transpiler/runtime-names.txt")) {
+            try (java.io.InputStream in = com.codename1.python.transpiler.api.TranspilerResources.open("/com/codename1/python/transpiler/runtime-names.txt")) {
                 if (in == null) {
                     throw new IllegalStateException("runtime-names.txt is missing");
                 }
@@ -7636,7 +7634,7 @@ final class Infer {
     /// bytes))` returned, and an early pass's str yielded the str that
     /// typed every later key, bytes included.
     private Map.Entry<String, Ty> failedBuiltin(String x, Ty cur, Expr kinds, Scope sc) {
-        Set<Ty.K> hit = java.util.EnumSet.noneOf(Ty.K.class);
+        Set<Ty.K> hit = new HashSet<Ty.K>();
         for (Expr e : kinds instanceof TupleExpr ? ((TupleExpr) kinds).elts : Collections.singletonList(kinds)) {
             if (!(e instanceof Name) || sc.resolve(((Name) e).id) != Scope.Binding.GLOBAL
                     && sc.resolve(((Name) e).id) != Scope.Binding.BUILTIN
@@ -13320,27 +13318,13 @@ final class Infer {
         if (!(o instanceof Node)) {
             return;
         }
-        for (Class<?> c = o.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : c.getDeclaredFields()) {
-                if (Modifier.isStatic(f.getModifiers())) {
-                    continue;
+        for (Object x : Node.childrenOf(o)) {
+            if (x instanceof List) {
+                for (Object y : (List<?>) x) {
+                    v.on(y);
                 }
-                Class<?> t = f.getType();
-                if (!Node.class.isAssignableFrom(t) && !List.class.isAssignableFrom(t)) {
-                    continue;
-                }
-                try {
-                    Object x = f.get(o);
-                    if (x instanceof List) {
-                        for (Object y : (List<?>) x) {
-                            v.on(y);
-                        }
-                    } else if (x != null) {
-                        v.on(x);
-                    }
-                } catch (IllegalAccessException e) {
-                    throw new IllegalStateException(e);
-                }
+            } else {
+                v.on(x);
             }
         }
     }

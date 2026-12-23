@@ -300,7 +300,7 @@ public final class PythonProjectBuilder {
         Map<String, String> out;
         try {
             List<String> deferred = new ArrayList<String>();
-            out = PythonTranspiler.transpile(sources, entry, withProjectClasses(sources), nativeModules,
+            out = PythonTranspiler.transpile(sources, entry, com.codename1.python.transpiler.jvm.JvmClassSource.of(withProjectClasses(sources)), nativeModules,
                     stackBytes(), libraries, deferred, javaNames());
             for (String d : deferred) {
                 log.info("Python: " + d);

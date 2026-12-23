@@ -1,1 +1,1 @@
-Write, run and change Java user interfaces on your phone. A Java playground.
+Write, run and change Java and Python apps on your phone. A code playground.

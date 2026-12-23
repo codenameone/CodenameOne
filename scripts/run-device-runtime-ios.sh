@@ -181,8 +181,13 @@ xcrun simctl install "$SIM_UDID" "$APP_BUNDLE"
 if [ -n "${CN1_DEVRUNTIME_IDE_AUTORUN:-}" ]; then
     # The on-device IDE compiles and runs its starter project at launch when
     # this marker is in the app's home (Documents), and deletes it.
+    # CN1_DEVRUNTIME_IDE_AUTORUN=python runs the Python starter instead.
     DATA="$(xcrun simctl get_app_container "$SIM_UDID" com.codenameone.devruntime data)"
-    mkdir -p "$DATA/Documents" && touch "$DATA/Documents/cn1ide-autorun"
+    MARKER=cn1ide-autorun
+    [ "$CN1_DEVRUNTIME_IDE_AUTORUN" = python ] && MARKER=cn1ide-autorun-python
+    # =toggle shows the Java editor, switches to Python, then runs it.
+    [ "$CN1_DEVRUNTIME_IDE_AUTORUN" = toggle ] && MARKER=cn1ide-autorun-toggle
+    mkdir -p "$DATA/Documents" && touch "$DATA/Documents/$MARKER"
 fi
 
 # Starts "Try a sample push" at launch; it still stops at the pairing prompt.

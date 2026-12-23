@@ -99,7 +99,7 @@ cn1:prepare-simulator-classpath |  | cn1:prepare-simulator-classpath | A mojo th
 cn1:print-user-token |  | cn1:print-user-token | Prints the Codename One user token used for cloud builds. | 
 cn1:process-annotations |  | cn1:process-annotations | PROCESS_CLASSES Mojo. | 
 cn1:process-test-annotations |  | cn1:process-test-annotations | PROCESS_TEST_CLASSES: makes a backend module's @BackendTest classes runnable. | 
-cn1:push | push to device runtime, hot run on device, instant | cn1:push | Pushes the project source to a running Codename One Instant device runtime. | references/build-and-run.md
+cn1:push | push to device runtime, hot run on device, instant, python on device, python ide, pyodide, pythonista, python repl on phone, run python on iphone | cn1:push | Pushes the project source to a running Codename One Instant device runtime. | references/build-and-run.md
 cn1:push-stop |  | cn1:push-stop | Stops the program the Codename One Device Runtime app is running, from the computer that pushed it: mvn cn1:push-stop (with -Dcn1.push.lan or -Dcn1.push.device=... | 
 cn1:remap-android |  | cn1:remap-android | The name remap-compat had when Android was the only compatibility layer. | 
 cn1:remap-compat |  | cn1:remap-compat | Relocates the compiled application onto whichever compatibility layers it has switched on -- Android, Swing, JavaFX, in any mix -- and ships their runtimes with it; see CompatRemapper. | 

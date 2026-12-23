@@ -4048,6 +4048,23 @@
         "tags_set": true,
         "canonical_set": true,
         "syndicated_at": "2026-12-22T01:01:13+00:00"
+      },
+      "devto": {
+        "id": 5339646,
+        "url": "https://dev.to/codenameone/take-card-payments-and-run-a-register-from-java-1od",
+        "syndicated_at": "2026-12-22T14:01:30+00:00"
+      }
+    },
+    "agentic-photo-and-video-editing": {
+      "hashnode": {
+        "url": "https://debugagent.com/photo-and-video-editing-your-users-can-describe-in-words",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b2b1d388b78b61420bc247d",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-23T01:01:42+00:00"
       }
     }
   }

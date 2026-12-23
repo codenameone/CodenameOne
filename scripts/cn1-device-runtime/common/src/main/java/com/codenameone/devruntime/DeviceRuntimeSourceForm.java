@@ -66,14 +66,34 @@ public class DeviceRuntimeSourceForm extends Form {
 
     /// Stops the received program and opens a copy of its sources as a project.
     static void openInEditor(Hashtable<String, String> files, String main) {
-        String simple = main == null || main.length() == 0 ? "Received"
-                : main.substring(main.lastIndexOf('.') + 1);
+        // A Python program carries its .py files under python/ beside the Java
+        // the transpiler made of them. The project is the Python alone: the
+        // editor transpiles it again on Run, and editing the generated Java
+        // would be lost the next time it did.
+        // Only a program whose Java is all generated is a Python program: a
+        // Java application that ships a helper script keeps its Java.
+        Hashtable<String, String> python = new Hashtable<String, String>();
+        boolean ownJava = false;
+        for (String k : files.keySet()) {
+            if (k.startsWith("python/") && k.endsWith(".py")) {
+                python.put(k.substring("python/".length()), files.get(k));
+            } else if (k.endsWith(".java") && k.indexOf("generated/python/") < 0) {
+                ownJava = true;
+            }
+        }
+        if (ownJava) {
+            python.clear();
+        }
+        Hashtable<String, String> sources = python.isEmpty() ? files : python;
+        String entry = python.isEmpty() ? main : null;
+        String simple = entry == null || entry.length() == 0 ? "Received"
+                : entry.substring(entry.lastIndexOf('.') + 1);
         String name = simple;
         java.util.List<String> existing = IdeProject.listNames();
         for (int i = 2; existing.contains(name); i++) {
             name = simple + " " + i;
         }
-        final IdeProject p = IdeProject.create(name, files);
+        final IdeProject p = IdeProject.create(name, sources);
         DeviceRuntimeService.getInstance().stopProgramThen(() -> IdeForm.showProject(p));
     }
 
