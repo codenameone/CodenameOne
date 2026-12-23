@@ -22,6 +22,8 @@
  */
 package com.codename1.designimport;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -149,6 +151,50 @@ class MockupHeuristicsTest {
         assertEquals("BORDER CENTER=A", laidOut(autoLayout(DNode.Role.TABS, "A", 360)));
         assertEquals("BORDER WEST=a CENTER=B", laidOut(autoLayout(DNode.Role.TABS, "aB", 60, 300)));
         assertEquals("BORDER WEST=a CENTER=B EAST=c", laidOut(autoLayout(DNode.Role.TABS, "aBc", 60, 240, 60)));
+    }
+
+    /// Whichever of up to five children fill the row: each is still in it, in order, no side of
+    /// it holds two, the one that fills it stretches when a side can hold what is beside it, and
+    /// no tab is in a group, which would make one button of several.
+    @Test
+    void noRowLosesAChild() {
+        for (DNode.Role role : new DNode.Role[]{DNode.Role.TABS, DNode.Role.CONTAINER}) {
+            for (int count = 1; count <= 5; count++) {
+                for (int fills = 0; fills < 1 << count; fills++) {
+                    for (int uneven = 0; uneven < 2; uneven++) {
+                        StringBuilder names = new StringBuilder();
+                        double[] widths = new double[count];
+                        for (int i = 0; i < count; i++) {
+                            boolean f = (fills >> i & 1) == 1;
+                            names.append((char) ((f ? 'A' : 'a') + i));
+                            widths[i] = uneven == 1 && !f ? 30 : 360.0 / count;
+                        }
+                        DNode row = autoLayout(role, names.toString(), widths);
+                        String said = role + " " + names + " " + uneven + ": " + laidOut(row);
+                        StringBuilder in = new StringBuilder();
+                        List<String> slots = new java.util.ArrayList<String>();
+                        for (DNode c : row.children) {
+                            for (DNode g : c.children) {
+                                in.append(g.name);
+                            }
+                            in.append(c.children.isEmpty() ? c.name : "");
+                            assertFalse(slots.contains(c.slot), said);
+                            if (row.layout == DNode.Layout.BORDER) {
+                                slots.add(c.slot);
+                            }
+                        }
+                        assertEquals(names.toString(), in.toString(), said);
+                        int first = Integer.numberOfTrailingZeros(fills);
+                        if (Integer.bitCount(fills) == 1 && (role == DNode.Role.CONTAINER || first < 2 && count - first < 3)) {
+                            assertTrue(row.layout == DNode.Layout.BORDER && slots.contains("CENTER"), said);
+                        }
+                        if (role == DNode.Role.TABS) {
+                            assertEquals(count, row.children.size(), said);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     @Test
