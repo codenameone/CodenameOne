@@ -32,6 +32,7 @@ import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Display;
 import com.codename1.ui.Form;
+import com.codename1.ui.Image;
 import com.codename1.ui.Label;
 import com.codename1.ui.TextField;
 
@@ -68,9 +69,14 @@ public class LanguageJourneyTest extends AbstractTest {
 
         assertTrue(app.canGenerate(), "Kotlin's empty app can be generated");
 
+        assertTrue(app.isBuildStepShown(), "Kotlin has a Build step");
+
         app.chooseLanguage(Initializr.PYTHON);
         assertEqual(Template.PYTHON, app.selectedTemplate(), "Python starts from its empty app");
         assertTrue(app.canGenerate(), "Python's empty app can be generated");
+        assertFalse(app.isBuildStepShown(), "Python's empty app has no Build step: cn1 builds it");
+        assertNotNull(findLabel(Display.getInstance().getCurrent(), "pip install codenameone"),
+                "the Start step says how a Python project is run");
         // The Python editions ship with their Java templates: in Python every demo the
         // Java page lists is there, and none is greyed out.
         for (Template template : Template.values()) {
@@ -88,8 +94,20 @@ public class LanguageJourneyTest extends AbstractTest {
         Template edition = Initializr.pythonEdition(Template.BASTION);
         assertEqual(edition, app.selectedTemplate(), "Python keeps the banking app, in its Python edition");
         assertTrue(app.canGenerate(), "the banking app's Python edition can be generated");
+        assertFalse(app.isBuildStepShown(), "a Python edition has no Build step either");
+        assertNotNull(findLabel(Display.getInstance().getCurrent(), "python-backend"),
+                "the Start step says how the edition is run");
+        // A colour chip shows its colour: the swatch was once painted through a second
+        // Graphics and came out white, invisible on an unselected chip.
+        Component teal = findLabel(Display.getInstance().getCurrent(), "Teal");
+        assertTrue(teal instanceof Label && ((Label) teal).getIcon() != null, "the Teal chip has a swatch");
+        Image swatch = ((Label) teal).getIcon();
+        int[] pixels = swatch.getRGB();
+        int middle = pixels[(swatch.getHeight() / 2) * swatch.getWidth() + swatch.getWidth() / 2];
+        assertEqual(Integer.toHexString(0xff0f766e), Integer.toHexString(middle), "the Teal swatch is teal");
         app.chooseLanguage(Initializr.JAVA);
         assertEqual(Template.BASTION, app.selectedTemplate(), "and Java maps the edition back to the Java app");
+        assertTrue(app.isBuildStepShown(), "back in Java, the Build step returns");
 
         // Selected directly, as its card does: the mapping back to Java runs whatever
         // release the page is pinned to.
@@ -112,6 +130,16 @@ public class LanguageJourneyTest extends AbstractTest {
             }
             if (t.isPythonEdition()) {
                 assertTrue(Initializr.buildNote(t).indexOf("python-backend") >= 0, t + " names its Python server");
+                // No Build step to pick an IDE in, so a stale Java-mode choice must not leak in.
+                assertEqual(com.codename1.initializr.model.IDE.VS_CODE,
+                        Initializr.ideFor(t, com.codename1.initializr.model.IDE.ECLIPSE), t + " is set up for VS Code");
+                String summary = Initializr.summaryLine(t, com.codename1.initializr.model.IDE.ECLIPSE,
+                        com.codename1.initializr.model.ProjectOptions.defaults().forFullStack());
+                assertTrue(summary.indexOf("Eclipse") < 0 && summary.indexOf("VS Code") < 0,
+                        t + "'s summary names no IDE: " + summary);
+            } else {
+                assertEqual(com.codename1.initializr.model.IDE.ECLIPSE,
+                        Initializr.ideFor(t, com.codename1.initializr.model.IDE.ECLIPSE), t + " keeps the chosen IDE");
             }
         }
 

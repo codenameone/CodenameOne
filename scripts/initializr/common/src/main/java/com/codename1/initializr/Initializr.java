@@ -45,6 +45,7 @@ import com.codename1.ui.Container;
 import com.codename1.ui.Display;
 import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
+import com.codename1.ui.Graphics;
 import com.codename1.ui.Image;
 import com.codename1.ui.Label;
 import com.codename1.ui.RadioButton;
@@ -72,6 +73,8 @@ public class Initializr extends Lifecycle {
     /** The primary "Generate Project" button, enabled only for a template the
      *  pinned release can build. */
     private Button generateButton;
+    /// The Build step, which a Python project does without.
+    private Container buildStep;
 
     // UIIDs that have a "...Dark" variant in theme.css. Used to re-skin the whole
     // tree when the host website / system switches between light and dark.
@@ -171,6 +174,8 @@ public class Initializr extends Lifecycle {
         final Label previewTitle = new Label("Live preview");
         final SpanLabel languageNote = tip("");
         final SpanLabel buildNote = tip("");
+        // How a Python project is run, under its cards: it has no Build step to say it in.
+        final SpanLabel startNote = tip("");
 
         appNameField.setUIID("InitializrField");
         packageField.setUIID("InitializrField");
@@ -186,12 +191,13 @@ public class Initializr extends Lifecycle {
         bundleInfo.setTextUIID("InitializrGenerateInfo");
 
         // Built below, shown or hidden by refresh as the starting point allows.
-        final Container[] blocks = new Container[5];
+        final Container[] blocks = new Container[6];
         final int bIde = 0;
         final int bBuild = 1;
         final int bJava = 2;
         final int bLocale = 3;
         final int bLook = 4;
+        final int bBuildStep = 5;
 
         // Zero install: open the same app in the browser IDE, where it runs at once
         // and can be sent to the cloud. The IDE creates it from its own template
@@ -209,26 +215,31 @@ public class Initializr extends Lifecycle {
                         .withBuild(buildTool[0], projectType[0])
                         .withPlatformModules(allPlatformModules[0]);
                 boolean fullStack = template.isFullStack();
-                // The empty Python app is cn1 new's: no build tool, Java level, IDE
-                // import or bundles to choose. A Python edition of a complete app is
-                // a Maven project like its Java twin, so it keeps the IDE.
+                // A Python project has no Build step. The empty app is cn1 new's, with no
+                // build tool, Java level, IDE import or bundles to choose; a Python edition
+                // is a full-stack template, which settles all of those itself, and its IDE
+                // is the one ideFor picks rather than a choice the step would have to show.
                 boolean emptyPython = template.isPython();
+                boolean python = emptyPython || template.isPythonEdition();
                 if (fullStack) {
                     options = options.forFullStack().withScheme(brandColor[0], roundedCorners[0]);
                 }
                 // A full-stack template is one build, one project type and one Java
                 // level, so those blocks have nothing to ask; it has a look instead.
                 boolean buildChoices = GeneratorModel.isGradleOffered() || GeneratorModel.isMavenLayoutChoiceOffered();
-                show(blocks[bIde], !emptyPython);
-                show(blocks[bBuild], !fullStack && !emptyPython && buildChoices);
-                show(blocks[bJava], !fullStack && !emptyPython);
-                show(blocks[bLocale], !fullStack && !emptyPython);
+                show(blocks[bBuildStep], !python);
+                show(blocks[bIde], !python);
+                show(blocks[bBuild], !fullStack && !python && buildChoices);
+                show(blocks[bJava], !fullStack && !python);
+                show(blocks[bLocale], !fullStack && !python);
                 show(blocks[bLook], fullStack && template.hasColorScheme());
                 // The browser IDE would open a Java project for either kind of Python.
-                show(browserButton, !emptyPython && !template.isPythonEdition());
+                show(browserButton, !python);
                 String note = buildNote(template);
-                buildNote.setText(note);
-                show(buildNote, note.length() > 0);
+                buildNote.setText(python ? "" : note);
+                show(buildNote, !python && note.length() > 0);
+                startNote.setText(python ? note : "");
+                show(startNote, python && note.length() > 0);
                 languageNote.setText(languageNote(language));
 
                 if (ownScheme[0] != null) {
@@ -243,7 +254,7 @@ public class Initializr extends Lifecycle {
                 String appName = appNameField.getText() == null ? "" : appNameField.getText().trim();
                 // The name the download is saved under (GeneratorModel lower-cases it).
                 bundleInfo.setText(toLowerCaseAscii(appName.length() == 0 ? "App" : appName) + ".zip: "
-                        + summaryLine(template, selectedIde[0], options));
+                        + summaryLine(template, ideFor(template, selectedIde[0]), options));
                 show(bundleInfo, wide);
                 updateValidationErrorLabels(appNameField, packageField, appNameError, packageError);
                 form.revalidate();
@@ -271,7 +282,7 @@ public class Initializr extends Lifecycle {
         Container languageStep = step(1, "Language", BoxLayout.encloseY(languageGrid, languageNote));
 
         startingPoints = new Container(BoxLayout.y());
-        Container startStep = step(2, "Start from", startingPoints);
+        Container startStep = step(2, "Start from", BoxLayout.encloseY(startingPoints, startNote));
 
         Container fields = new Container(BoxLayout.y());
         fields.add(labeledFieldWithHelp("Main class", appNameField, "Main Class", HELP_MAIN_CLASS));
@@ -290,6 +301,8 @@ public class Initializr extends Lifecycle {
                 createLocalizationPanel(includeLocalizationBundles, previewLanguage, refresh));
         Container buildStep = step(4, "Build",
                 BoxLayout.encloseY(buildNote, blocks[bIde], blocks[bBuild], blocks[bJava], blocks[bLocale]));
+        blocks[bBuildStep] = buildStep;
+        this.buildStep = buildStep;
 
         final Container column = BoxLayout.encloseY(createIntro(), languageStep, startStep, projectStep, buildStep);
         column.setUIID("InitializrColumn");
@@ -326,8 +339,8 @@ public class Initializr extends Lifecycle {
                 options = options.forFullStack().withScheme(brandColor[0], roundedCorners[0])
                         .withIcon(AppIcon.png(appName, schemeColor(brandColor[0], selected)));
             }
-            GeneratorModel model = GeneratorModel.create(selectedIde[0], selected, appName, packageName,
-                    options);
+            GeneratorModel model = GeneratorModel.create(ideFor(selected, selectedIde[0]), selected, appName,
+                    packageName, options);
             if (model.generate()) {
                 showNextSteps(form, column, model);
             }
@@ -461,13 +474,14 @@ public class Initializr extends Lifecycle {
     /// What the build step says instead of the choices a starting point settles itself.
     static String buildNote(Template template) {
         if (template.isPython()) {
-            return "Built and run with the cn1 command (pip install codenameone): there is no IDE, build tool "
-                    + "or Java version to choose.";
+            return "A Python project, built and run with the cn1 command: pip install codenameone, then "
+                    + "cn1 run in its folder.";
         }
         if (template.isPythonEdition()) {
-            return "A Maven project on Java 17. The app is Python, in common/src/main/python. Start the "
-                    + "server with run-server, then the app with run; run-server starts the Java server in "
-                    + "backend/, and python-backend/ is the same server in Python, to run instead.";
+            return "A Maven project on Java 17, set up for VS Code. The app is Python, in "
+                    + "common/src/main/python. Start the server with run-server, then the app with run; "
+                    + "run-server starts the Java server in backend/, and python-backend/ is the same server "
+                    + "in Python, to run instead.";
         }
         if (template.isFullStack()) {
             return "A Maven project on Java 17: the app, its server and the module they share, with demo "
@@ -481,8 +495,12 @@ public class Initializr extends Lifecycle {
         if (template.isPython()) {
             return "empty Python app, built with cn1";
         }
+        if (template.isPythonEdition()) {
+            // No IDE: a Python edition has no Build step to choose one in (ideFor).
+            return templateTitle(template) + " app and server, Python, " + options.buildTool.label;
+        }
         String start = template.isFullStack()
-                ? templateTitle(template) + " app and server, " + (template.isPythonEdition() ? "Python" : "Java")
+                ? templateTitle(template) + " app and server, Java"
                 : "empty " + (template.IS_KOTLIN ? "Kotlin" : "Java") + " app";
         String build = options.buildTool.label;
         // The project type is named only when it is not the plain app.
@@ -705,6 +723,19 @@ public class Initializr extends Lifecycle {
         return generateButton != null && generateButton.isEnabled();
     }
 
+    /// Whether the Build step is on the page.
+    boolean isBuildStepShown() {
+        return buildStep != null && buildStep.isVisible() && !buildStep.isHidden();
+    }
+
+    /// The IDE a project is generated for. A Python edition has no Build step to choose
+    /// one in, so it gets VS Code, the editor most Python developers already have,
+    /// rather than whatever was last picked for a Java project. Its run scripts come
+    /// from the common files, not the IDE's.
+    static IDE ideFor(Template template, IDE chosen) {
+        return template.isPythonEdition() ? IDE.VS_CODE : chosen;
+    }
+
     /// Paints the chosen card as chosen. The cards are not toggle buttons, so the
     /// page says which one is chosen itself, in the current light or dark style.
     private void restyleCards() {
@@ -851,9 +882,12 @@ public class Initializr extends Lifecycle {
     private static Image swatch(int color) {
         int dot = convertToPixels(3);
         Image swatch = Image.createImage(dot, dot, 0);
-        swatch.getGraphics().setAntiAliased(true);
-        swatch.getGraphics().setColor(color);
-        swatch.getGraphics().fillArc(0, 0, dot, dot, 0, 360);
+        // One Graphics: getGraphics() makes a new one each call, so a colour set on one
+        // was never used by the fill on the next, and every swatch came out white.
+        Graphics g = swatch.getGraphics();
+        g.setAntiAliased(true);
+        g.setColor(color);
+        g.fillArc(0, 0, dot, dot, 0, 360);
         return swatch;
     }
 
@@ -862,7 +896,9 @@ public class Initializr extends Lifecycle {
     /// colour from a block of variables, so this is all it takes to re-skin it.
     private Container createLookPanel(int[] brandColor, boolean[] roundedCorners, Label icon,
                                       Runnable onSelectionChanged) {
-        Container colors = new Container(new GridLayout(2, 3));
+        // Two columns, as the IDE grid: on a phone a third clipped a swatch and its label
+        // ("As designed" read "design", "Graphite" lost its last letter).
+        Container colors = new Container(new GridLayout(3, 2));
         colors.setUIID("InitializrChoicesGrid");
         ButtonGroup group = new ButtonGroup();
         for (int i = 0; i < SCHEME_COLORS.length; i++) {
@@ -870,6 +906,7 @@ public class Initializr extends Lifecycle {
             RadioButton button = choice(SCHEME_LABELS[i]);
             // The template's own colour is painted when the template is known.
             button.setIcon(swatch(color < 0 ? 0 : color));
+            button.setGap(convertToPixels(1));
             if (color < 0) {
                 ownScheme[0] = button;
             }

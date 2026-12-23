@@ -36,7 +36,8 @@ public class InitializrRenderTest extends AbstractTest {
         // (panels + the live preview at the end) instead of only the first screen.
         String heightProp = System.getProperty("initializr.height");
 
-        new Initializr().runApp();
+        Initializr app = new Initializr();
+        app.runApp();
         Form form = Initializr.lastBuiltForm;
         assertNotNull(form, "Initializr should build a form");
 
@@ -51,7 +52,24 @@ public class InitializrRenderTest extends AbstractTest {
         form.layoutContainer();
 
         capture(form, "initializr-" + suffix, w, h);
+
+        // Python's page has no Build step; its Start step says how the project is run.
+        // Tall enough for every step, which a phone-sized capture would scroll past.
+        int tall = Math.max(h, w * 9);
+        app.chooseLanguage(Initializr.PYTHON);
+        layout(form, w, tall);
+        capture(form, "initializr-python-" + suffix, w, tall);
+        app.selectTemplate(Initializr.pythonEdition(com.codename1.initializr.model.Template.BASTION));
+        layout(form, w, tall);
+        capture(form, "initializr-python-demo-" + suffix, w, tall);
         return true;
+    }
+
+    private static void layout(Form form, int w, int h) {
+        form.setWidth(w);
+        form.setHeight(h);
+        form.revalidate();
+        form.layoutContainer();
     }
 
     private static void capture(Form form, String name, int w, int h) throws Exception {
