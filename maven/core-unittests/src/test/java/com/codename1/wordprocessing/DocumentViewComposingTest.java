@@ -85,6 +85,29 @@ class DocumentViewComposingTest extends UITestBase {
         assertEquals("ok!", text(v), "an emptied composition leaves nothing behind");
     }
 
+    /// iOS's on-screen keyboard, as `CN1TextInputView` hands it on: each key is a commit,
+    /// Backspace and an autocorrection replace a range of the paragraph, and a marked
+    /// (predicted) word is composed and then committed as typed.
+    @FormTest
+    void theIosKeyboardTypesDeletesCorrectsAndPredicts() {
+        DocumentView v = view("", 0);
+        v.commitText("T");
+        v.commitText("e");
+        v.commitText("h");
+        v.commitText("x");
+        assertEquals("Tehx", text(v), "each key lands");
+        v.replaceRange(3, 4, "");
+        assertEquals("Teh", text(v), "Backspace removes the last letter");
+        v.replaceRange(0, 3, "The");
+        v.commitText(" ");
+        assertEquals("The ", text(v), "an autocorrection replaces the word before its space");
+        v.setComposingText("ran", 3);
+        assertEquals("The ran", text(v), "a marked word shows as it is spelled");
+        v.commitText("ran");
+        v.commitText(".");
+        assertEquals("The ran.", text(v), "a committed marked word is typed once");
+    }
+
     @FormTest
     void aCaretMovedAwayLeavesTheWordWhereItWas() {
         DocumentView v = view("abc", 3);
