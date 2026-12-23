@@ -343,8 +343,16 @@
                                      from a clean workspace and needs this skin before
                                      tests can run. GitHub archive fetches occasionally
                                      fail at connection time, so retry the required
-                                     download instead of failing before assertions run. -->
-                                <get src="https://github.com/codenameone/codenameone-skins/archive/master.zip" dest="${project.build.directory}/skins/master.zip" skipexisting="true" retries="5"/>
+                                     download instead of failing before assertions run.
+                                     get's own retries go back to back, and GitHub's
+                                     archive endpoint answered 504 for the two minutes
+                                     they lasted, failing a build. The outer retry waits
+                                     between rounds, as pr.yml's curl fetch of the same
+                                     file does. A failed get leaves no file behind, so
+                                     skipexisting cannot keep a partial download. -->
+                                <retry retrycount="6" retrydelay="30000">
+                                    <get src="https://github.com/codenameone/codenameone-skins/archive/master.zip" dest="${project.build.directory}/skins/master.zip" skipexisting="true" retries="2"/>
+                                </retry>
                                 <unzip src="${project.build.directory}/skins/master.zip" dest="${project.build.directory}/skins"/>
                                 <move file="${project.build.directory}/skins/codenameone-skins-master" tofile="${project.build.directory}/skins/codenameone-skins" />
                                 <ant dir="${project.build.directory}/skins/codenameone-skins" inheritAll="false" useNativeBasedir="true">
