@@ -80,9 +80,43 @@ Rules:
      faults onto a thread the collector holds as stopped; building the
      exception there runs its class initializer and allocates. Read in text
      order within the handler, so an unpark on another branch is trusted.
+  8. nothing inside CN1_PARKED(...) / CN1_PARKED_TS(ts, ...) uses Java state
+     -- the fixed names, the derived helpers and macros, a Java object's
+     storage or length, or a function of the same file that touches any of
+     those -- parks or resumes again, leaves the region (return, goto,
+     longjmp), or drains a pool or holds a lock across it (POOL_END,
+     @synchronized, which cn1_globals.h forbids there); storage taken from a
+     Java array or String before a region and used in it -- or the NSString
+     toNSString caches in a String, which the String releases with its slot --
+     is followed by CN1_KEEP_ALIVE of that object after the region and after
+     the last use of what was taken from it (through
+     `x = (cast)y` aliases, fields, messages sent to the holder, the file's
+     helpers' parameters and what its helpers return); and in every file that calls
+     sqlite3_* (SQLITE_PARKED_FILES -- cn1_db_sqlite_impl.h, which the Linux
+     and Windows ports share, and IOSNative.m -- with parse floors, and any
+     other outside SQLITE_EXEMPT_DIRS) every call that takes the connection's
+     mutex -- or a #define alias of one -- runs inside such a region, or in a
+     helper marked `// cn1-parked-only: <reason>` that is itself called only
+     from one. Connections are opened FULLMUTEX and may be shared between
+     threads: a thread waiting for that mutex while active is one the
+     collector waits for, while the holder may be inside a SQL function
+     written in Java, active and waiting out the collection. The calls that
+     take no mutex (sqlite3_column_count, _bind_parameter_index, _errstr,
+     _value_*, _result_* ...) are SQLITE_UNLOCKED, each read in the
+     amalgamation; sqlite3_changes and the other field reads that lock are not.
+     The files are read raw, macro bodies included; an alias is judged by
+     every sqlite3_ call in its body. A function's body is read un-macroed, so
+     a native written as a #define is checked like any other, and each floor
+     counts the calls, the regions and the functions read.
 `// cn1-blocking: <reason>` on the line excuses rule 1 only. Rule 2 is excused
 only by `// cn1-parking-helper: <reason>`, for a helper whose whole job is to
-yield or resume for its caller. Rule 3 is never excusable.
+yield or resume for its caller. Rule 3 is never excusable, and neither is the
+Java-state half of rule 8; `// cn1-parked-only:` marks a rule-8 helper. Every
+marker may be written as a block comment, `/* cn1-blocking: <reason> */`, the
+only kind a #define body can hold.
+
+Natives written as #define bodies (MACRO_BINDINGS, the shared SQLite binding)
+are held to rules 1-7 as well, read un-macroed with every offset kept.
 
 Wrappers: a function, C++ class (RAII guard) or #define whose body holds an
 unbracketed blocking call or lock with no reason -- or with the reason
@@ -97,6 +131,17 @@ a rule-2 finding unless the branch yields again before it ends.
 
 Block literals and C++ lambdas pair their own yields and resumes; a region
 open where the block is written stays open inside it for rules 1 and 3.
+
+Every rule reads both arms of an #if as code, and matches braces per arm
+(arm_brace_pairs): a function whose #if and #else each open a block that one
+shared brace closes ends at its own closing brace. Matched across the arms,
+that brace closed the first arm's block only, and the function ran on into
+every function below it, which the rules then never read as functions.
+
+Spin-lock backoffs (SPIN_BACKOFFS, rpmalloc's _rpmalloc_spin) are leaves: a
+CPU pause on every architecture a port builds for, behind a fallback arm that
+sleeps for zero time. The collector's own entries (COLLECTOR_CALLS) are no
+rule-4 I/O helper: their only I/O is a validation build's stderr report.
 
 Parking functions: CN1_YIELD_THREAD/CN1_RESUME_THREAD are not nesting-aware.
 A C function holding a plain (non-_IF_ATTACHED) yield, or calling a parking
@@ -128,7 +173,31 @@ Known gaps:
     definition and its callers are not checked;
   * wrapper names are matched by name across files, so a static helper
     shares its name with any other of the same spelling;
-  * .h headers are not scanned in the runtime tree.
+  * .h headers are not scanned in the runtime tree, except MACRO_BINDINGS;
+  * file I/O (stat, unlink, fopen ...) is not a rule-1 blocking call, in any
+    file; the SQLite binding parks its own (cn1DbFileExists, cn1DbFileRemove);
+  * rule 8's mutex check skips vm/backend/native (SQLITE_EXEMPT_DIRS): that
+    binding offloads its slow calls parked and serializes each connection in
+    Java (Db's gate), so no thread there waits on a mutex another one holds;
+  * the keep-alive half of rule 8 follows storage through plain assignments
+    and the file's own helpers, not through a struct field written by one
+    function and read by another, nor across files; a cached NSString is
+    followed only from toNSString's value or the receiver of a message sent to
+    it, never from a message that takes it as an argument;
+  * CN1_KEEP_ALIVE of an array is accepted for storage read out of one of its
+    ELEMENTS, although another thread can replace that element while the
+    region runs; the binding copies such a slot by hand (cn1DbOwnSlot);
+  * two over-reports, both failing safe: code under #if 0 is checked like any
+    other arm, and a return inside a block literal written in a region is
+    reported as leaving the region, though it leaves only the block;
+  * a `cn1-parked-only` marker on a prototype line is not told from one on
+    the definition;
+  * storage or a cached NSString handed to a function or method that parks
+    inside itself (cn1IntentsWriteStagedImages, setBody:, transferFile:) is
+    not followed into it; those callers keep the object alive by hand;
+  * where a keep-alive sits is judged in text order, not per path: one inside
+    a branch counts for the paths that skip it, and an early return between
+    the last use and the keep-alive is not seen.
 
 Rules 5 and 6 (below) check the two kinds of reason that make a claim about
 OTHER code: "holders never wait" (every section of that lock, in every file)
@@ -229,12 +298,13 @@ JAVA_STATE_FIXED = re.compile(
     r'\bthreadStateData\b|\bCN1_THREAD_STATE_\w*|\bCN1_THREAD_GET_STATE_\w*'
     r'|\b(?:com|java|javax|net|org)_[A-Za-z0-9_]+\s*\('
     r'|\b__NEW_\w+|\bvirtual_\w+\s*\(')
+# Every marker may also be written /* cn1-...: <reason> */, the only comment a #define body can hold.
 # Excuses rule 1 only. Rule 3 is never excusable.
-REASON = re.compile(r'//\s*cn1-blocking:\s*\S')
+REASON = re.compile(r'(?://|/\*)\s*cn1-blocking:\s*\S')
 # A reason that hands the check to the callers: the function becomes a blocking name.
-WRAPPER_REASON = re.compile(r'//\s*cn1-blocking:\s*wrapper\b')
+WRAPPER_REASON = re.compile(r'(?://|/\*)\s*cn1-blocking:\s*wrapper\b')
 # Excuses rule 2 only, for a helper whose whole job is to yield or resume for its caller.
-PARKING = re.compile(r'//\s*cn1-parking-helper:\s*\S')
+PARKING = re.compile(r'(?://|/\*)\s*cn1-parking-helper:\s*\S')
 NATIVE_ENTRY = re.compile(r'^(?:com|java|javax|net|org)_')
 BLOCK_LITERAL = re.compile(r'\^\s*(?:[A-Za-z_][\w \t*]*)?(?:\([^(){};]*\))?\s*\{')
 # A C++ lambda body: `[captures](args) mutable -> T {`.
@@ -513,8 +583,70 @@ CONTAINER_HEAD = re.compile(r'(?:\bextern\s*|\bnamespace(?:\s+[\w:]+)?\s*)$')
 CLASS_HEAD = re.compile(r'\b(?:struct|class|union)\s+(?:\w+\s+)*?([A-Za-z_]\w*)\s*(?:final\s*)?(?::[^{};()]*)?$')
 
 
-def functions(code, lo=0, hi=None, cls=None):
-    """(name, body_start, body_end, class) for every function body.
+def arm_brace_pairs(text):
+    """{open: close} offsets of the braces in text (comments and strings blanked, directive lines
+    still in it), matched per #if arm. Every arm starts from the braces open at its #if, and the
+    code after #endif goes on from the first arm's, plus any deeper ones another arm left open
+    (`#ifdef X` / `#else` / `if (b) {` / `#endif`, closed by a later `#ifndef X`); a brace another
+    arm leaves open at a depth the first arm reaches closes where the first arm's at that depth
+    does. Matched across both arms instead, `#if !TARGET_OS_TV`
+    / `if (a) {` / `#else` / `if (b) {` / `#endif` is two opens and one close, and the function
+    holding it runs on through every function after it."""
+    pairs, alias, stack, frames = {}, {}, [], []
+    pos = 0
+    cont = False
+    for line in text.split('\n'):
+        if cont or line.lstrip().startswith('#'):
+            m = None if cont else PP_DIRECTIVE.match(line)
+            if m is not None:
+                d = m.group(1)
+                if d.startswith('if'):
+                    frames.append([list(stack), None, []])   # at the #if, first arm's end, the others'
+                elif d == 'endif':
+                    if frames:
+                        snap, first, others = frames.pop()
+                        if first is None:
+                            first = list(stack)
+                        else:
+                            others.append(list(stack))
+                        # The first arm's braces go on, and the deepest other arm's beyond them: a
+                        # brace only a later arm opens is closed later, in a later #if or after.
+                        deepest = max(others, key=len) if others else first
+                        target = first + deepest[len(first):]
+                        for o in [first] + others:
+                            for k, b in enumerate(o):
+                                if k < len(target) and b != target[k]:
+                                    alias[b] = target[k]
+                        stack = target
+                elif frames:   # else, elif
+                    f = frames[-1]
+                    if f[1] is None:
+                        f[1] = list(stack)
+                    else:
+                        f[2].append(list(stack))
+                    stack = list(f[0])
+            cont = line.rstrip().endswith('\\')
+        else:
+            for b in re.finditer(r'[{}]', line):
+                if b.group(0) == '{':
+                    stack.append(pos + b.start())
+                elif stack:
+                    pairs.setdefault(stack.pop(), pos + b.start())
+        pos += len(line) + 1
+    for o in alias:
+        f = alias[o]
+        for _ in range(len(alias)):
+            if f not in alias:
+                break
+            f = alias[f]
+        if f in pairs:
+            pairs.setdefault(o, pairs[f])
+    return pairs
+
+
+def functions(code, lo=0, hi=None, cls=None, pairs=None):
+    """(name, body_start, body_end, class) for every function body. `pairs`, from
+    arm_brace_pairs, matches braces per #if arm.
 
     extern "C" {}, namespace {} and struct/class bodies are descended into, so
     each function inside them is a unit of its own (a C++ method also records
@@ -525,16 +657,18 @@ def functions(code, lo=0, hi=None, cls=None):
     n = len(code) if hi is None else hi
     while i < n:
         if code[i] == '{':
-            end = matching_brace(code, i)
+            end = pairs.get(i) if pairs is not None else None
+            if end is None:
+                end = matching_brace(code, i)
             head = code[max(0, i - 400):i]
             tail = head.rstrip()
             if CONTAINER_HEAD.search(tail):
-                out += functions(code, i + 1, end, cls)
+                out += functions(code, i + 1, end, cls, pairs)
                 i = end + 1
                 continue
             mc = CLASS_HEAD.search(tail)
             if mc and '(' not in tail[mc.start():]:
-                out += functions(code, i + 1, end, mc.group(1))
+                out += functions(code, i + 1, end, mc.group(1), pairs)
                 i = end + 1
                 continue
             m = re.search(r'([A-Za-z_~][A-Za-z0-9_]*)\s*\([^{};]*\)\s*(?:const\s*|noexcept\s*|override\s*)*(?::[^{};]*)?$', head)
@@ -570,7 +704,8 @@ def check_text(raw, path='<text>', helpers=frozenset(), entry_only=False, stats=
     or lock with no reason, or with the reason `wrapper`. found_parking
     collects the functions that park with a plain (not _IF_ATTACHED) yield,
     or call a parking function outside any region."""
-    code = blank_preprocessor(blank(raw))
+    blanked = blank(raw)
+    code = blank_preprocessor(blanked)
     raw_lines = raw.split('\n')
     arms = preprocessor_arms(raw)
     findings = []
@@ -604,7 +739,7 @@ def check_text(raw, path='<text>', helpers=frozenset(), entry_only=False, stats=
             if not name.startswith(('CN1_YIELD_THREAD', 'CN1_RESUME_THREAD')) and park_re.search(body):
                 found_parking.add(name)
 
-    for name, start, end, cls in functions(code):
+    for name, start, end, cls in functions(code, pairs=arm_brace_pairs(blanked)):
         if entry_only and not NATIVE_ENTRY.match(name):
             continue
         body = code[start:end + 1]
@@ -939,8 +1074,14 @@ def derive_io_helpers(texts):
     follows `lock; helper(); unlock` to the send the helper makes."""
     bodies = []
     for raw in texts:
-        code = blank_preprocessor(blank(raw))
-        for name, s, e, _ in functions(code):
+        blanked = blank(raw)
+        code = blank_preprocessor(blanked)
+        for name, s, e, _ in functions(code, pairs=arm_brace_pairs(blanked)):
+            # The collector's own entries are excused here as rule 5 excuses them (COLLECTOR_CALLS):
+            # their only I/O is the stderr report of a validation build (CN1_BIBOP_VALIDATE, the
+            # CN1_GC_VERIFY mark trace), a corruption printed before abort() or a trace line.
+            if COLLECTOR_CALLS.match(name + '('):
+                continue
             if name and ':' not in name and name not in NOT_WRAPPER_NAMES and c_function_head(code, s, name):
                 bodies.append((name, blank_deferred_bodies(code[s:e + 1])))
     found = set()
@@ -1306,6 +1447,16 @@ def section_target(body, m):
     return lock_target(body, m)
 
 
+# Spin-lock backoffs: functions that wait only by pausing the CPU while another thread holds a
+# lock whose holders do bounded native work and never enter Java, so a thread spinning there is
+# never waiting on the collector. rpmalloc's _rpmalloc_spin is one `pause` or `yield` instruction
+# on every architecture a port builds for (x86, aarch64, ARMv7, MSVC); its zero-length nanosleep is
+# the fallback arm for any other, and the gate reads every arm of an #if as code. A call to one is
+# a leaf, not followed. rpmalloc.c is upstream's byte for byte (see malloc.c), so the
+# classification lives here rather than as a marker on its line.
+SPIN_BACKOFFS = frozenset(['_rpmalloc_spin'])
+
+
 def _file_index(code, fns, kinds=('c', 'objc')):
     """name -> [deferred-blanked body] for the C functions ('c') and Objective-C
     methods ('objc', keyed by the first selector word) of one file."""
@@ -1326,7 +1477,7 @@ def _file_index(code, fns, kinds=('c', 'objc')):
             # defines pthread_mutex_lock and pthread_cond_wait over SRW locks. A call to one
             # is judged as that primitive; following it into the emulation would read a
             # condition wait as a wait under the caller's own lock.
-            if LOCKS.match(name + '(') or BLOCKING.match(name + '('):
+            if LOCKS.match(name + '(') or BLOCKING.match(name + '(') or name in SPIN_BACKOFFS:
                 continue
             key = name
         else:
@@ -1517,15 +1668,17 @@ def verify_exemptions(texts, helpers=frozenset(), java_macros=frozenset(), wrapp
     # (target, path, line, exempt, section text, file index, @synchronized, tree, non-blocking claim)
     sections = []
     findings = []
-    parsed = {path: (blank_preprocessor(blank(raw)), raw.split('\n')) for path, raw in texts.items()}
-    parsed = {path: (code, lines, functions(code)) for path, (code, lines) in parsed.items()}
+    parsed = {path: (blank(raw), raw.split('\n')) for path, raw in texts.items()}
+    parsed = {path: (blank_preprocessor(b), lines, functions(blank_preprocessor(b), pairs=arm_brace_pairs(b)))
+              for path, (b, lines) in parsed.items()}
     trees = {}
     for path, (code, _lines, fns) in parsed.items():
         trees.setdefault(_tree(path), []).append((code, fns))
     for path, raw in (index_texts or {}).items():
         if path not in parsed:
-            code = blank_preprocessor(blank(raw))
-            trees.setdefault(_tree(path), []).append((code, functions(code)))
+            blanked = blank(raw)
+            code = blank_preprocessor(blanked)
+            trees.setdefault(_tree(path), []).append((code, functions(code, pairs=arm_brace_pairs(blanked))))
     reaches = {}
     tree_index = {}
     for path, (code, raw_lines, fns) in parsed.items():
@@ -1654,10 +1807,11 @@ def fault_handler_findings(raw, path='<text>'):
     """Rule 7 for one file: a signal handler that builds a Java object before it resumes."""
     if SIGNAL_INSTALL.search(raw) is None:
         return []   # blanking only removes text, so a file with no install in it raw has none
-    code = blank_preprocessor(blank(raw))
+    blanked = blank(raw)
+    code = blank_preprocessor(blanked)
     handlers = {m.group(1) or m.group(2) for m in SIGNAL_INSTALL.finditer(code)} - {'SIG_DFL', 'SIG_IGN'}
     out = []
-    for name, s, e, _ in (functions(code) if handlers else ()):
+    for name, s, e, _ in (functions(code, pairs=arm_brace_pairs(blanked)) if handlers else ()):
         if name not in handlers:
             continue
         body = code[s:e]
@@ -1668,6 +1822,552 @@ def fault_handler_findings(raw, path='<text>'):
                         'signal handler %s builds a Java object before CN1_LOOP_UNPARK_IF_PARKED: a fault inside'
                         ' a parked loop would run its class initializer and allocate while the collector holds'
                         ' the thread as stopped' % name))
+    return out
+
+
+# Rule 8. The Linux and Windows ports share one SQLite binding, and every call it makes that takes
+# the connection's mutex runs parked (see the header comment in cn1_db_sqlite_impl.h for why).
+# The header is generated into each port's build from here, so it is read raw: its natives are the
+# body of a #define, which blank_preprocessor would erase.
+SQLITE_PARKED_FILES = ['vm/ByteCodeTranslator/src/cn1_db_sqlite_impl.h', 'Ports/iOSPort/nativeSources/IOSNative.m']
+# Natives written as the body of a #define. Rules 1-7 read them un-macroed (unmacro), as code.
+MACRO_BINDINGS = ['vm/ByteCodeTranslator/src/cn1_db_sqlite_impl.h']
+# Beyond the two bindings, every scanned file that calls sqlite3_ is held to rule 8's mutex check,
+# except the backend's binding: it offloads its slow calls parked and serializes each connection in
+# Java (Db's gate), so no thread there waits on a mutex another one holds.
+SQLITE_EXEMPT_DIRS = ('vm/backend/native/',)
+# Per file, (calls, regions, functions): a parser that matches nothing must not report clean. The
+# header's functions are its natives read un-macroed; read without unmacro it has a handful.
+SQLITE_FLOORS = {'vm/ByteCodeTranslator/src/cn1_db_sqlite_impl.h': (45, 30, 150),
+                 'Ports/iOSPort/nativeSources/IOSNative.m': (34, 62, 1200)}
+SQLITE_CALL = re.compile(r'\bsqlite3_(\w+)\s*\(')
+# No connection mutex (read off the bundled amalgamation, cn1_sqlite3_amalgamation.h): a field
+# read, a code's text, the allocator (whose own mutex is a leaf, never held across anything that
+# waits), and what a SQL function calls on the thread that already holds the connection's mutex.
+# Not sqlite3_changes, sqlite3_last_insert_rowid or sqlite3_get_autocommit: each reads one field,
+# but takes the connection's mutex to do it.
+SQLITE_UNLOCKED = re.compile(
+    r'(?:column_count|bind_parameter_count|bind_parameter_index|bind_parameter_name|data_count'
+    r'|stmt_readonly|sql|db_handle|context_db_handle|errstr|libversion(?:_number)?|free|malloc'
+    r'|realloc|user_data|value_\w+|result_\w+)$')
+# `#define cn1SqlKey(db, k, n) sqlite3_key(...)`: the alias is checked where it is called.
+SQLITE_ALIAS = re.compile(
+    r'^[ \t]*#[ \t]*define[ \t]+(\w+)(?:\([^)]*\))?(?:[ \t]|\\\n)+\(?[ \t]*sqlite3_(\w+)\b', re.M)
+PARKED_SPAN = re.compile(r'\bCN1_PARKED(_TS)?\s*\(')
+PARKED_ONLY = re.compile(r'(?://|/\*)\s*cn1-parked-only:\s*\S')
+# A declaration (`extern int sqlite3_key(sqlite3 *db, ...)`) is not a call: a type name in front of
+# the name (`*` counts only after one, so `(*sqlite3_errmsg(d))` is a call), on this side of any
+# preprocessor line, and a parameter list -- every parameter a type with an optional name.
+DECLARED_BY = re.compile(r'\b(?!return\b|else\b|do\b|case\b|sizeof\b)[A-Za-z_]\w*(?:\s*\*)*\s*$')
+PARAMETER = re.compile(r'^\s*(?:\.\.\.|(?:(?:const|volatile|unsigned|signed|struct|enum|union)\s+)*'
+                       r'[A-Za-z_]\w*(?:\s*\*+\s*|\s+)(?:const\s*)?(?:[A-Za-z_]\w*)?\s*(?:\[\s*\])?'
+                       r'|(?:(?:const|unsigned|signed|struct)\s+)*[A-Za-z_]\w*\s*\**\s*'
+                       r'\(\s*\*\s*(?:[A-Za-z_]\w*)?\s*\)\s*\([^()]*\)'   # void (*xDel)(void*)
+                       r'|void|char|short|int|long|float|double|size_t)\s*$')
+# An empty parameter list, `int sqlite3_key();`, is a declaration only after a word that starts
+# one: a bare macro line (`POOL_BEGIN`) followed by a call has the same shape otherwise.
+DECLARATION_HEAD = re.compile(r'^\s*(?:extern|static|typedef|SQLITE_API|void|int|long|char|short'
+                              r'|unsigned|signed|const|double|float)\b')
+PARKED_EXIT = re.compile(r'(?<![\w@])(?:return|goto)\b|@throw\b|\b(?:_?longjmp|siglongjmp)\s*\(')
+# cn1_globals.h forbids both inside CN1_PARKED: a pool drained, or a lock held, across the park.
+PARKED_FORBIDDEN = re.compile(r'\bPOOL_END\b|@synchronized\b')
+# A Java object's storage read while parked: the collector may be moving or sweeping it.
+PARKED_HEAP = re.compile(r'\bCN1_ARRAY_DATA\s*\(|\(\s*JAVA_ARRAY\s*\)|\bstruct\s+obj__\w+'
+                         r'|->java_\w+|\bcn1Str\w*\s*\(|->\s*length\b')
+# Storage taken from a Java array or String, and what keeps its object reachable past a region.
+STORAGE_OF = re.compile(r'\b(?:CN1_ARRAY_DATA|cn1StrChars)\s*\((?:\s*\()*\s*(?:\(\s*\w+\s*\**\s*\)\s*)?(\w+)\s*\)'
+                        r'(?!\s*[\w(])')   # `((JAVA_ARRAY)v)`: JAVA_ARRAY followed by v was a cast
+# A String's cached NSString: owned by the String, released when its slot is reclaimed. Every
+# message sent to it, or to what it answers, is taken to carry it (`[p UTF8String]` does).
+# toNSString(<thread state>, s): either PASS_ARG macro, or a state variable or getter and a comma.
+PEER_OF = re.compile(r'\btoNSString\s*\(\s*(?:CN1_THREAD_(?:GET_)?STATE_PASS_ARG|\w+(?:\s*\(\s*\))?\s*,)\s*'
+                     r'(?:\(\s*\w+\s*\**\s*\)\s*)?(\w+)\s*\)')
+RETURN_EXPR = re.compile(r'\breturn\b([^;]*);')
+KEPT_ALIVE = re.compile(r'\bCN1_KEEP_ALIVE\s*\(\s*(\w+)\s*\)')
+ALIAS_OF = re.compile(r'\b(\w+)\s*=\s*(?:\(\s*\w+\s*\**\s*\)\s*)?(\w+)\s*;')
+C_WORDS = frozenset('if else for while do switch case return sizeof goto break continue'.split())
+# A park or resume inside a region nests inside the region's own and leaves it active.
+PARKED_PARKING = re.compile(r'\bCN1_(?:YIELD|RESUME)_THREAD\w*|\bcn1GcTryResumeActive\b')
+# CN1_PARKED_TS is a do { } while (0): a break or continue of its own leaves without the resume.
+PARKED_JUMP = re.compile(r'(?<![\w@])(break|continue)\b')
+LOOP_HEAD = re.compile(r'(?:\bfor\s*\([^{}]*\)|\b(while|switch)\s*\([^{};]*\)|\bdo)\s*$')
+
+
+def _close_paren(code, i):
+    depth = 0
+    for j in range(i, len(code)):
+        if code[j] == '(':
+            depth += 1
+        elif code[j] == ')':
+            depth -= 1
+            if depth == 0:
+                return j
+    return len(code)
+
+
+def _first_comma(code, lo, hi):
+    depth = 0
+    for j in range(lo, hi):
+        c = code[j]
+        if c in '([{':
+            depth += 1
+        elif c in ')]}':
+            depth -= 1
+        elif c == ',' and depth == 0:
+            return j
+    return hi
+
+
+def _statement_head(code, lo, pos):
+    """The text of the statement that ends at pos, back to the `;`, `{` or `}` that starts it,
+    skipping parenthesized text (a for header's own semicolons)."""
+    depth = 0
+    i = pos - 1
+    while i >= lo:
+        c = code[i]
+        if c == ')':
+            depth += 1
+        elif c == '(':
+            depth -= 1
+        elif depth == 0 and c in ';{}':
+            break
+        i -= 1
+    return code[i + 1:pos]
+
+
+def unmacro(raw):
+    """A file whose natives are #define bodies, made plain code with every offset kept: the first
+    line of a continued #define becomes spaces, each continuation backslash a space, `##` two."""
+    out = []
+    cont = False
+    for line in raw.split('\n'):
+        ends = line.rstrip().endswith('\\')
+        if not cont and ends and line.lstrip().startswith('#'):
+            out.append(' ' * len(line))
+        elif cont or ends:
+            out.append(re.sub(r'\\(\s*)$', r' \1', line).replace('##', '  '))
+        else:
+            out.append(line)
+        cont = ends
+    return '\n'.join(out)
+
+
+def _split_args(text):
+    parts, depth, cur = [], 0, []
+    for c in text:
+        if c in '([{':
+            depth += 1
+        elif c in ')]}':
+            depth -= 1
+        if c == ',' and depth == 0:
+            parts.append(''.join(cur))
+            cur = []
+        else:
+            cur.append(c)
+    parts.append(''.join(cur))
+    return [p.strip() for p in parts]
+
+
+def _is_declaration(code, start, open_paren):
+    before = code[max(0, start - 200):start].split('\n')
+    for k in range(len(before) - 2, -1, -1):
+        if before[k].lstrip().startswith('#'):
+            before = before[k + 1:]
+            break
+    before = '\n'.join(before)
+    if not DECLARED_BY.search(before[-80:]):
+        return False
+    args = code[open_paren + 1:_close_paren(code, open_paren)]
+    if not args.strip():
+        return DECLARATION_HEAD.match(re.split(r'[;{}]', before)[-1]) is not None
+    return all(PARAMETER.match(p) for p in _split_args(args))
+
+
+def _parameters(fcode, body_start):
+    """The parameter names of the function whose body opens at body_start, in order."""
+    head = fcode[max(0, body_start - 800):body_start].rstrip()
+    head = head.replace('CN1_THREAD_STATE_MULTI_ARG', 'CODENAME_ONE_THREAD_STATE,')
+    if not head.endswith(')'):
+        return []
+    depth = 0
+    for i in range(len(head) - 1, -1, -1):
+        if head[i] == ')':
+            depth += 1
+        elif head[i] == '(':
+            depth -= 1
+            if depth == 0:
+                names = []
+                for p in _split_args(head[i + 1:-1]):
+                    m = re.search(r'(\w+)\s*(?:\[\s*\])?$', p)
+                    names.append(m.group(1) if m else '')
+                return names
+    return []
+
+
+def _call_args(code, m):
+    """The arguments of the call whose name m matched (m ends at the open parenthesis)."""
+    op = m.end() - 1
+    text = code[op + 1:_close_paren(code, op)].replace('CN1_THREAD_STATE_PASS_ARG', 'threadStateData,')
+    out = []
+    for a in _split_args(text):
+        a = re.sub(r'^(?:\(\s*\w+\s*\**\s*\)\s*)?&?\s*', '', a)   # a cast, an address
+        out.append(a if re.match(r'^\w+$', a) else '')
+    return out
+
+
+def _derived(code, lo, hi, names, messages=False):
+    """names, and every variable assigned in [lo, hi) from an expression that carries one of them:
+    `bytes = n ? (const void*)data : ""` carries data; `rc = f(data)` and `d = [NSData
+    dataWithBytes:data length:n]` do not -- a call or a message uses it, and `data[i]` carries it.
+    With `messages`, a message sent to one of them carries it, `c = [p UTF8String]`: what an
+    NSString answers can be its own storage. One that only takes it as an argument does not."""
+    names = set(names)
+    stmts = code[lo:hi].split(';')
+    grew = True
+    while grew:
+        grew = False
+        for st in stmts:
+            m = re.match(r'\s*(?:[\w\s*]*?\b)?(\w+)(?:\s*(?:->|\.)\s*\w+)*\s*=(?!=)(.*)$', st, re.S)
+            if m is None or m.group(1) in names:
+                continue
+            rhs = m.group(2)
+            while True:
+                calls = re.sub(r'\b\w+\s*\([^()]*\)', ' ', rhs)
+                calls = re.sub(r'(?<![\w\])])\[\s*(\w+)\b[^\[\]]*\]',
+                               lambda k: ' %s ' % k.group(1) if messages and k.group(1) in names else ' ', calls)
+                if calls == rhs:
+                    break
+                rhs = calls
+            if any(re.search(r'\b%s\b' % re.escape(n), rhs) for n in names):
+                names.add(m.group(1))
+                grew = True
+    return names
+
+
+def _jumps_out(code, lo, pos, kw):
+    """True when the break/continue at pos belongs to no loop (or, for break, switch) opened
+    inside [lo, pos) -- so it would leave the parked region itself."""
+    if re.search(r'\b(?:for|while)\s*\(|\bdo\b', _statement_head(code, lo, pos)):
+        return False   # an unbraced loop: `for (...) if (x) break;`
+    depth = 0
+    for i in range(pos - 1, lo - 1, -1):
+        c = code[i]
+        if c == '}':
+            depth += 1
+        elif c == '{':
+            if depth:
+                depth -= 1
+                continue
+            m = LOOP_HEAD.search(code[max(lo, i - 300):i])
+            if m is not None and (kw == 'break' or m.group(1) != 'switch'):
+                return False
+    return True
+
+
+def _alias_groups(code, lo, hi):
+    """Names in [lo, hi) joined by `x = (cast)y;`: each maps to every name holding the same object."""
+    group = {}
+    for m in ALIAS_OF.finditer(code, lo, hi):
+        a, b = m.group(1), m.group(2)
+        g = group.get(a, {a}) | group.get(b, {b})
+        for n in g:
+            group[n] = g
+    return group
+
+
+def _peer_holder(code, pos):
+    """The variable assigned the NSString toNSString answers at pos, or a message sent to it:
+    `p = toNSString(...)`, `q = x ? nil : toNSString(...)`, `c = [toNSString(...) UTF8String]`.
+    Not `e = [store eventWithIdentifier:toNSString(...)]`, which only reads it."""
+    i = pos
+    while i > 0 and code[i - 1] not in ';{}':
+        i -= 1
+    if re.search(r'(?:=(?!=)|\?|\s:)\s*(?:\(\s*[\w\s*]+\)\s*)?(?:\[\s*)*$', code[i:pos]) is None:
+        return None
+    return _assigned_by(code, pos)
+
+
+def _assigned_by(code, pos):
+    """The variable the statement around pos assigns (`s` for `s->p = ...`, `s.p`, `s[i].p`), or None."""
+    i = pos
+    while i > 0 and code[i - 1] not in ';{}':
+        i -= 1
+    m = re.match(r'\s*(?:[\w\s*]*?\b)?(\w+)\s*(?:\[[^\]]*\]\s*)*(?:(?:->|\.)\s*\w+\s*(?:\[[^\]]*\]\s*)*)*=(?!=)',
+                 code[i:pos])
+    return m.group(1) if m else None
+
+
+def parked_findings(raw, path='<text>', helpers=frozenset(), java_macros=frozenset(), sqlite=True,
+                    stats=None, macro=None):
+    """Rule 8 for one file: what runs inside CN1_PARKED / CN1_PARKED_TS, and, in the SQLite
+    runtime (`sqlite`), that every call taking the connection's mutex runs there. `macro`: the
+    natives are #define bodies (default: the file is one of MACRO_BINDINGS)."""
+    if not sqlite and PARKED_SPAN.search(raw) is None and PARKED_ONLY.search(raw) is None:
+        return []
+    code = blank(raw)
+    if macro is None:
+        macro = path in MACRO_BINDINGS
+    # Function bodies, read from the un-macroed text (same offsets) where the natives are macros.
+    ftext = blank(unmacro(raw)) if macro else code
+    fcode = blank_preprocessor(ftext)
+    lines = raw.split('\n')
+    spans = []
+    out = []
+    for m in PARKED_SPAN.finditer(code):
+        op = m.end() - 1
+        end = _close_paren(code, op)
+        if end >= len(code):
+            out.append((path, line_of(code, m.start()), 8,
+                        'this parked region\'s parentheses do not balance (a preprocessor branch inside'
+                        ' it?): it cannot be checked, so it is not accepted'))
+            continue
+        lo = op + 1
+        if m.group(1):
+            lo = _first_comma(code, lo, end) + 1   # the thread state argument is not parked
+        spans.append((lo, end, 'the parked region'))
+    fns = [(n, s, e) for n, s, e, _ in functions(fcode, pairs=arm_brace_pairs(ftext)) if n and n not in C_WORDS]
+    bodies = []
+    for name, s, e in fns:
+        ln = line_of(code, s)
+        if any(0 < k <= len(lines) and PARKED_ONLY.search(lines[k - 1]) for k in (ln, ln - 1)):
+            bodies.append((s, e, name))
+    regions = spans + [(s, e, 'cn1-parked-only %s' % n) for s, e, n in bodies]
+    counts = None
+    if stats is not None and sqlite:
+        counts = stats.setdefault('rule8', {}).setdefault(path, [0, 0, 0])
+        counts[1] += len(spans)
+        counts[2] += len(fns)
+
+    def parked(pos):
+        return any(lo <= pos < hi for lo, hi, _ in regions)
+
+    helper_re = _name_re(helpers)
+    jmacro_re = re.compile(r'\b(?:' + '|'.join(sorted(map(re.escape, java_macros))) + r')\b') if java_macros else None
+    touches = [p for p in (JAVA_STATE_FIXED, helper_re, jmacro_re, PARKED_HEAP) if p is not None]
+    # This file's own functions that touch Java state or the heap, directly or through each other.
+    heap_fns = {n for n, s, e in fns if any(p.search(code, s, e) for p in touches)}
+    while heap_fns:
+        call = _name_re(heap_fns)
+        more = {n for n, s, e in fns if n not in heap_fns and call.search(code, s + 1, e)}
+        if not more:
+            break
+        heap_fns |= more
+    heap_re = _name_re(heap_fns - {n for _, _, n in bodies})
+    for lo, hi, what in regions:
+        for pat in touches + ([heap_re] if heap_re is not None else []):
+            for m in pat.finditer(code, lo, hi):
+                out.append((path, line_of(code, m.start()), 8,
+                            '%s inside %s: nothing Java runs parked -- read arguments before the'
+                            ' region and make Java values after it%s'
+                            % (m.group(0).rstrip('( \t'), what,
+                               ' (it touches Java state itself)' if pat is heap_re else '')))
+        for m in PARKED_PARKING.finditer(code, lo, hi):
+            out.append((path, line_of(code, m.start()), 8,
+                        '%s inside %s: the region already parks, and this leaves the rest of it'
+                        ' active' % (m.group(0), what)))
+        if what == 'the parked region':
+            for m in PARKED_FORBIDDEN.finditer(code, lo, hi):
+                out.append((path, line_of(code, m.start()), 8,
+                            '%s inside a parked region: cn1_globals.h forbids it (a pool drained, or a'
+                            ' lock held, across the park)' % m.group(0)))
+            for m in PARKED_EXIT.finditer(code, lo, hi):
+                out.append((path, line_of(code, m.start()), 8,
+                            '%s inside a parked region leaves it without the resume' % m.group(0).rstrip('( \t')))
+            for m in PARKED_JUMP.finditer(code, lo, hi):
+                if _jumps_out(code, lo, m.start(), m.group(1)):
+                    out.append((path, line_of(code, m.start()), 8,
+                                '%s inside a parked region leaves it without the resume: the region is'
+                                ' a do { } while (0)' % m.group(1)))
+    out += _keep_alive_findings(fcode, path, fns, spans, parked)
+    if not sqlite:
+        return out
+    aliases, alias_lines = set(), set()
+    for m in SQLITE_ALIAS.finditer(code):
+        end = _define_end(code, m.start())
+        if any(not SQLITE_UNLOCKED.match(n) for n in re.findall(r'\bsqlite3_(\w+)', code[m.start():end])):
+            aliases.add(m.group(1))
+        alias_lines |= set(range(line_of(code, m.start()), line_of(code, end) + 1))
+    call_re = SQLITE_CALL if not aliases else re.compile(
+        r'\b(?:sqlite3_(\w+)|' + '|'.join(sorted(map(re.escape, aliases))) + r')\s*\(')
+    for m in call_re.finditer(code):
+        if (m.group(1) is not None and SQLITE_UNLOCKED.match(m.group(1))) or line_of(code, m.start()) in alias_lines \
+                or _is_declaration(code, m.start(), m.end() - 1):
+            continue
+        if counts is not None:
+            counts[0] += 1
+        if not parked(m.start()):
+            out.append((path, line_of(code, m.start()), 8,
+                        '%s takes the connection\'s mutex, so it runs parked: inside CN1_PARKED_TS,'
+                        ' or in a helper marked // cn1-parked-only: called only from one'
+                        % m.group(0).rstrip('( \t')))
+    names = {n for _, _, n in bodies if n}
+    if names:
+        defs = {line_of(code, s) - k for s, _, _ in bodies for k in (0, 1)}
+        for m in re.finditer(r'\b(?:' + '|'.join(sorted(map(re.escape, names))) + r')\s*\(', code):
+            ln = line_of(code, m.start())
+            if ln in defs:
+                continue   # the definition's own header
+            if not parked(m.start()):
+                out.append((path, ln, 8, '%s is cn1-parked-only and is called outside a parked region'
+                            % m.group(0).rstrip('( \t')))
+    return out
+
+
+def _define_end(code, start):
+    """The end of the #define that starts at start: its last continued line."""
+    i = start
+    while True:
+        j = code.find('\n', i)
+        if j < 0:
+            return len(code)
+        if not code[i:j].rstrip().endswith('\\'):
+            return j
+        i = j + 1
+
+
+def sqlite_scoped(path, raw):
+    """Whether rule 8's mutex check holds this file: the two bindings, and any other native that
+    calls sqlite3_ outside SQLITE_EXEMPT_DIRS."""
+    return path in SQLITE_PARKED_FILES or (
+        not path.startswith(SQLITE_EXEMPT_DIRS) and 'sqlite3_' in raw and SQLITE_CALL.search(blank(raw)) is not None)
+
+
+def _keep_alive_findings(code, path, fns, spans, parked):
+    """Storage taken from a Java array or String before a parked region and used inside it, or a
+    String's cached NSString: the object has to stay reachable until the region is over, which
+    CN1_KEEP_ALIVE after the region says -- the collector runs while the thread is parked, and
+    nothing else keeps the reference live. Followed through this file's helpers: one that takes
+    its parameter's storage into another argument, and one whose return value is that storage."""
+    params = {}
+    for n, s, _ in fns:
+        params.setdefault(n, _parameters(code, s))
+    storage = {}   # helper -> indices of the parameters whose storage it takes
+    returns = {}   # helper -> indices of the parameters whose storage it answers
+    for _ in range(6):
+        grew = False
+        call = _name_re(storage)
+        rcall = _name_re(returns)
+        for n, s, e in fns:
+            groups = _alias_groups(code, s, e)
+            plist = params.get(n, [])
+            taken = []   # (where, object, names holding it)
+            for m in STORAGE_OF.finditer(code, s, e):
+                held = _assigned_by(code, m.start())
+                taken.append((m.start(), m.group(1), {held} if held else set()))
+            if call is not None:
+                for m in call.finditer(code, s + 1, e):
+                    args = _call_args(code, m)
+                    taken += [(m.start(), args[i], set()) for i in storage[m.group(0).rstrip('( \t')]
+                              if i < len(args) and args[i]]
+            if rcall is not None:
+                for m in rcall.finditer(code, s + 1, e):
+                    args = _call_args(code, m)
+                    held = _assigned_by(code, m.start())
+                    taken += [(m.start(), args[i], {held} if held else set())
+                              for i in returns[m.group(0).rstrip('( \t')] if i < len(args) and args[i]]
+            idx, ridx = set(), set()
+            rets = [(r.start(), r.end(), r.group(1)) for r in RETURN_EXPR.finditer(code, s, e)]
+            for where, obj, held in taken:
+                objs = groups.get(obj, {obj})
+                mine = {i for i, q in enumerate(plist) if q in objs}
+                if not mine:
+                    continue
+                idx |= mine
+                held = _derived(code, where, e, held)
+                if any(a <= where < b or any(re.search(r'\b%s\b' % re.escape(h), x) for h in held)
+                       for a, b, x in rets):
+                    ridx |= mine
+            for table, got in ((storage, idx), (returns, ridx)):
+                if got - table.get(n, set()):
+                    table[n] = table.get(n, set()) | got
+                    grew = True
+        if not grew:
+            break
+    call = _name_re(storage)
+    rcall = _name_re(returns)
+    out = []
+    for n, s, e in fns:
+        groups = None
+        for lo, hi, _ in spans:
+            if not s < lo < e:
+                continue
+            need = []   # (where, object, names that hold what was taken, kind, messages carry)
+            for m in STORAGE_OF.finditer(code, s, lo):
+                held = _assigned_by(code, m.start())
+                if held and not parked(m.start()):
+                    need.append((m.start(), m.group(1), {held}, 'the storage', False))
+            for m in PEER_OF.finditer(code, s, lo):
+                held = _peer_holder(code, m.start())
+                if held and not parked(m.start()):
+                    need.append((m.start(), m.group(1), {held}, 'the cached NSString', True))
+            if call is not None:
+                for m in call.finditer(code, s + 1, lo):
+                    if parked(m.start()):
+                        continue
+                    args = _call_args(code, m)
+                    idx = storage[m.group(0).rstrip('( \t')]
+                    held = {a for j, a in enumerate(args) if j not in idx and a and a != 'threadStateData'}
+                    need += [(m.start(), args[i], held, 'the storage', False) for i in idx if i < len(args) and args[i]]
+            if rcall is not None:
+                for m in rcall.finditer(code, s + 1, lo):
+                    held = _assigned_by(code, m.start())
+                    if not held or parked(m.start()):
+                        continue
+                    args = _call_args(code, m)
+                    need += [(m.start(), args[i], {held}, 'the storage', False)
+                             for i in returns[m.group(0).rstrip('( \t')] if i < len(args) and args[i]]
+            for where, obj, held, kind, messages in need:
+                held = _derived(code, where, lo, held, messages)
+                if not any(re.search(r'\b%s\b' % re.escape(h), code[lo:hi]) for h in held):
+                    continue   # nothing taken reaches the region
+                if groups is None:
+                    groups = _alias_groups(code, s, e)
+                keep = groups.get(obj, {obj})
+                # Kept alive past the last use of what was taken, not just past the region: a use
+                # after the keep-alive (an error log of the path) reads it once nothing holds the
+                # object, and a forced stop can collect it there. What is taken from the holder after
+                # the region (`c = [p UTF8String]`, `q = b + 1`) is followed too.
+                after = _derived(code, where, e, held, messages)
+                last = max([hi] + [hi + u.end() for h in after
+                                   for u in re.finditer(r'\b%s\b' % re.escape(h), code[hi:e])])
+                if any(k.group(1) in keep for k in KEPT_ALIVE.finditer(code, last, e)):
+                    continue
+                early = [k for k in KEPT_ALIVE.finditer(code, hi, last) if k.group(1) in keep]
+                if early:
+                    out.append((path, line_of(code, where), 8,
+                                '%s of %s is used at line %d, after CN1_KEEP_ALIVE(%s) at line %d: nothing keeps'
+                                ' %s reachable there; move the keep-alive past that use'
+                                % (kind[0].upper() + kind[1:], obj, line_of(code, last - 1), obj,
+                                   line_of(code, early[-1].start()), obj)))
+                    continue
+                out.append((path, line_of(code, where), 8,
+                            '%s of %s is used in the parked region at line %d, and nothing keeps'
+                            ' %s reachable until it ends: CN1_KEEP_ALIVE(%s) after the region'
+                            % (kind[0].upper() + kind[1:], obj, line_of(code, lo), obj, obj)))
+    return out
+
+
+def rule_text(path, raw):
+    """What rules 1-7 read of a file: a binding written as #define bodies, un-macroed."""
+    return unmacro(raw) if path in MACRO_BINDINGS else raw
+
+
+def explicit_files(paths):
+    """(path, entry_only) for files named on the command line: the runtime's own sources are held
+    to their native entry points, a macro binding (also under the runtime) to every native."""
+    return [(p, p.startswith(RUNTIME_DIR) and p not in MACRO_BINDINGS) for p in paths]
+
+
+def floor_errors(stats):
+    """Rule 8's per-file floors (SQLITE_FLOORS) against what a run counted."""
+    out = []
+    for p in SQLITE_PARKED_FILES:
+        got = list(stats.get('rule8', {}).get(p, [])) + [0, 0, 0]
+        want = SQLITE_FLOORS[p]
+        if any(g < w for g, w in zip(got, want)):
+            out.append('rule 8 read %d SQLite calls, %d parked regions and %d functions in %s, below the'
+                       ' floor (%d / %d / %d); the parser or the binding is broken'
+                       % (got[0], got[1], got[2], p, want[0], want[1], want[2]))
     return out
 
 
@@ -1815,6 +2515,9 @@ SELF_TEST = [
      ' n++;\n pthread_mutex_unlock(&m);\n}\n'
      'void h(void) {\n CN1_YIELD_THREAD;\n pthread_mutex_lock(&m);\n usleep(5);\n'
      ' pthread_mutex_unlock(&m);\n CN1_RESUME_THREAD;\n}\n'),
+    ('rule 4: a lock held across a helper that writes a report', 4,
+     'static void dump(JAVA_OBJECT o) {\n#ifdef CN1_BIBOP_VALIDATE\n fprintf(stderr, "x");\n fflush(stderr);\n#endif\n}\n'
+     'void f(void) {\n pthread_mutex_lock(&m);\n dump(o);\n pthread_mutex_unlock(&m);\n}\n'),
 ]
 SELF_TEST_PASS = [
     ('I/O in an early exit that has unlocked',
@@ -1869,6 +2572,12 @@ SELF_TEST_PASS = [
      '  CN1_RESUME_THREAD_TS(threadStateData);\n'
      '  r = fromNSString(CN1_THREAD_STATE_PASS_ARG s); /* "usleep(1)" */\n'
      '}\n'),
+    ('the collector\'s validation report is not a lock holder\'s I/O (COLLECTOR_CALLS)',
+     'void gcMarkObject(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT o, JAVA_BOOLEAN force) {\n#ifdef CN1_BIBOP_VALIDATE\n'
+     ' fprintf(stderr, "x");\n fflush(stderr);\n abort();\n#endif\n}\n'
+     'void f(CODENAME_ONE_THREAD_STATE) {\n pthread_mutex_lock(&m); // cn1-blocking: holders never wait\n'
+     ' gcMarkObject(threadStateData, o, JAVA_FALSE);\n'
+     ' pthread_mutex_unlock(&m);\n}\n'),
 ]
 
 
@@ -2037,12 +2746,25 @@ def self_test():
             'a.m': 'static void h(void) {\n usleep(5); // cn1-blocking: runs on the main thread only\n}\n'
                    'void com_x_Y_z__(CODENAME_ONE_THREAD_STATE) {\n h();\n}\n'}),
     ]
+    # A spin that reaches a wait is still one; only the named backoffs are leaves (SPIN_BACKOFFS).
+    spin = ('#if defined(__aarch64__)\n __asm__ volatile("yield" ::: "memory");\n#else\n'
+            ' struct timespec ts = {0};\n nanosleep(&ts, 0);\n#endif\n')
+    rule56.append(('rule 5: a holder whose allocator spins in a backoff that is not a named one', 5, {
+        PORT_DIRS[0] + '/a.c': 'void f(void) {\n pthread_mutex_lock(&m); %s\n p = realloc(p, n);\n'
+                               ' pthread_mutex_unlock(&m);\n}\n' % g,
+        RUNTIME_DIR + '/malloc.c': 'void* realloc(void* p, size_t n) {\n while (busy) { my_spin(); }\n return p;\n}\n'
+                                   'static void my_spin(void) {\n%s}\n' % spin}))
     for label, rule, texts in rule56:
         got = {f[2] for f in exemption_findings(texts, helpers)}
         if rule not in got:
             print('self-test FAILED: %s produced rules %s' % (label, sorted(got)))
             ok = False
     passing = [
+        ('rule 5: a holder whose allocator spins in rpmalloc\'s backoff', {
+            PORT_DIRS[0] + '/a.c': 'void f(void) {\n pthread_mutex_lock(&m); %s\n p = realloc(p, n);\n'
+                                   ' pthread_mutex_unlock(&m);\n}\n' % g,
+            RUNTIME_DIR + '/malloc.c': 'void* realloc(void* p, size_t n) {\n while (busy) { _rpmalloc_spin(); }\n'
+                                       ' return p;\n}\nstatic void _rpmalloc_spin(void) {\n%s}\n' % spin}),
         ('rule 5: a lock of the same name in another port is another lock', {
             PORT_DIRS[2] + '/a.c': 'void f(void) {\n pthread_mutex_lock(&s->lock); %s\n s->n++;\n'
                                    ' pthread_mutex_unlock(&s->lock);\n}\n' % g,
@@ -2170,6 +2892,250 @@ def self_test():
         if bool(got) != want or any(f[2] != 7 for f in got):
             print('self-test FAILED: %s: %s' % (label, got))
             ok = False
+    rule8 = [
+        ('rule 8: an unparked step in a #define body', True, True,
+         '#define D(P) \\\nJAVA_INT P##_s(CODENAME_ONE_THREAD_STATE, JAVA_LONG s) { \\\n'
+         ' return sqlite3_step((sqlite3_stmt*)s); \\\n}\n'),
+        ('rule 8: a cn1-parked-only helper called outside a region', True, True,
+         'static int h(sqlite3* d) { // cn1-parked-only: exec\n return sqlite3_exec(d, "x", 0, 0, 0);\n}\n'
+         'int f(sqlite3* d) { return h(d); }\n'),
+        ('rule 8: a call through a #define alias, unparked, at the call', [2], True,
+         '#define K(d, k, n) sqlite3_key((d), (k), (n))\nint f(sqlite3* d) { return K(d, "k", 1); }\n'),
+        ('rule 8: a call through a continued #define alias, at the call', [3], True,
+         '#define K(d, k, n) \\\n    sqlite3_key((d), (k), (n))\nint f(sqlite3* d) { return K(d, "k", 1); }\n'),
+        ('rule 8: Java state inside a parked region', True, False,
+         'void f(CODENAME_ONE_THREAD_STATE) { CN1_PARKED_TS(threadStateData, g = stringToUTF8(threadStateData, s)); }\n'),
+        ('rule 8: a break of the region itself', True, False,
+         'void f(CODENAME_ONE_THREAD_STATE) { CN1_PARKED_TS(threadStateData, { if (x) break; g(); }); }\n'),
+        ('rule 8: a continue inside a switch still leaves the region', True, False,
+         'void f(CODENAME_ONE_THREAD_STATE) { CN1_PARKED_TS(threadStateData, { switch (x) { case 1: continue; } }); }\n'),
+        ('rule 8: break and continue of loops inside the region', False, False,
+         'void f(CODENAME_ONE_THREAD_STATE) { CN1_PARKED_TS(threadStateData, {\n'
+         ' for (i = 0; i < n; i++) { if (a[i]) break; }\n do { if (y) continue; } while (z);\n'
+         ' while (w) { switch (v) { case 1: break; } }\n}); }\n'),
+        ('rule 8: a return inside a parked region', True, False,
+         'int f(CODENAME_ONE_THREAD_STATE) { CN1_PARKED_TS(threadStateData, { if (x) return 1; }); return 0; }\n'),
+        ('rule 8: a generated Java call inside a cn1-parked-only helper', True, False,
+         'static void h(void) { // cn1-parked-only: x\n java_lang_Long_valueOf___long_R_java_lang_Long(0, 1);\n}\n'),
+        ('rule 8: a parked call in a #define body; unlocked calls stay active', False, True,
+         '#define D(P) \\\nJAVA_INT P##_c(CODENAME_ONE_THREAD_STATE, JAVA_LONG s) { \\\n int rc; \\\n'
+         ' CN1_PARKED_TS(threadStateData, rc = sqlite3_step((sqlite3_stmt*)s)); \\\n'
+         ' return rc + sqlite3_column_count((sqlite3_stmt*)s); \\\n}\n'),
+        ('rule 8: declarations are not calls', False, True,
+         'extern int sqlite3_key(sqlite3 *db, const void *pKey, int nKey);\n'
+         'static int sqlite3_rekey(sqlite3 *db, const void *p, int n) { return 1; }\n'),
+        ('rule 8: a cn1-parked-only helper and an alias, called parked', False, True,
+         '#define K(d, k, n) sqlite3_key((d), (k), (n))\n'
+         'static int h(sqlite3* d) { // cn1-parked-only: exec\n return sqlite3_exec(d, "x", 0, 0, 0) + K(d, "k", 1);\n}\n'
+         'int f(CODENAME_ONE_THREAD_STATE, sqlite3* d) { int rc; CN1_PARKED_TS(threadStateData, rc = h(d)); return rc; }\n'),
+        ('rule 8: a SQL function reads its values and sets its result active', False, True,
+         'static void fn(sqlite3_context* c, int n, sqlite3_value** v) {'
+         ' sqlite3_result_int64(c, sqlite3_value_int64(v[0])); }\n'),
+        ('rule 8: sqlite3_changes takes the connection mutex', True, True,
+         'JAVA_LONG f(sqlite3* d) { return sqlite3_changes(d); }\n'),
+        ('rule 8: sqlite3_get_autocommit takes the connection mutex', True, True,
+         'int f(sqlite3* d) { return sqlite3_get_autocommit(d) ? 0 : 1; }\n'),
+        ('rule 8: sqlite3_last_insert_rowid takes the connection mutex', True, True,
+         'JAVA_LONG f(sqlite3* d) { return sqlite3_last_insert_rowid(d); }\n'),
+        ('rule 8: field reads that take no mutex stay active', False, True,
+         'int f(sqlite3_stmt* s, sqlite3_context* c) { return sqlite3_data_count(s)'
+         ' + sqlite3_stmt_readonly(s) + (sqlite3_context_db_handle(c) != 0); }\n'),
+        ('rule 8: a region whose parentheses do not balance', True, False,
+         'void f(CODENAME_ONE_THREAD_STATE) { CN1_PARKED_TS(threadStateData, g(); }\n'),
+        ('rule 8: a Java array read inside a region', True, False,
+         'void f(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT a) {'
+         ' CN1_PARKED_TS(threadStateData, n = ((JAVA_ARRAY)a)->length); }\n'),
+        ('rule 8: Java array storage inside a region', True, False,
+         'void f(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT a) {'
+         ' CN1_PARKED_TS(threadStateData, p = CN1_ARRAY_DATA(a)); }\n'),
+        ('rule 8: a call through an object-like alias, unparked', [2], True,
+         '#define S sqlite3_step\nint f(sqlite3_stmt* s) { return S(s); }\n'),
+        ('rule 8: a call under a dereference is a call', True, True,
+         'int f(sqlite3* d) { return *sqlite3_errmsg(d) != 0; }\n'),
+        ('rule 8: a yield nested inside a region', True, False,
+         'void f(CODENAME_ONE_THREAD_STATE) { CN1_PARKED_TS(threadStateData,'
+         ' { CN1_YIELD_THREAD; g(); CN1_RESUME_THREAD; }); }\n'),
+        ('rule 8: a break that belongs to an unbraced loop inside a region', False, False,
+         'void f(CODENAME_ONE_THREAD_STATE) { CN1_PARKED_TS(threadStateData, {\n'
+         ' for (i = 0; i < n; i++) if (a[i]) break;\n while (w) if (v) continue;\n}); }\n'),
+        ('rule 8: a pointer declaration is not a call', False, True,
+         'extern const char *sqlite3_errmsg(sqlite3 *db);\n'),
+        ('rule 8: a call after a preprocessor line is a call', [5], True,
+         'int f(sqlite3_stmt* s) {\n#ifdef X\n int a;\n#endif\n sqlite3_step(s);\n return 0;\n}\n'),
+        ('rule 8: a call after a bare macro line is a call', [3], True,
+         'int f(sqlite3_stmt* s) {\n POOL_BEGIN\n sqlite3_step(s);\n return 0;\n}\n'),
+        ('rule 8: calls after else, do and a multiplication are calls', [1, 2, 3], True,
+         'int f(sqlite3_stmt* s, int x) { if (x) g(); else sqlite3_step(s); return 0; }\n'
+         'int h(sqlite3_stmt* s) { do sqlite3_step(s); while (0); return 0; }\n'
+         'JAVA_LONG k(sqlite3* d, int y) { return y * sqlite3_changes(d); }\n'),
+        ('rule 8: prototypes with and without names are not calls', False, True,
+         'int sqlite3_a(sqlite3*);\nint sqlite3_b(void);\nint sqlite3_c(sqlite3_stmt *p, int, ...);\n'),
+        ('rule 8: unlocked reads stay active', False, True,
+         'int f(sqlite3_stmt* s) { return sqlite3_bind_parameter_index(s, ":a")'
+         ' + (sqlite3_sql(s) != 0) + (sqlite3_bind_parameter_name(s, 1) != 0) + (sqlite3_libversion() != 0); }\n'),
+        ('rule 8: sqlite3_errcode takes the connection mutex', [1], True,
+         'int f(sqlite3* d) { return sqlite3_errcode(d); }\n'),
+        ('rule 8: a Java-state helper alone, inside a region', [1], False,
+         'void f(JAVA_OBJECT s) { CN1_PARKED(myJavaHelper(s)); }\n', {'helpers': frozenset({'myJavaHelper'})}),
+        ('rule 8: a Java-state macro alone, inside a region', [1], False,
+         'void f(JAVA_OBJECT s) { CN1_PARKED(MY_JMACRO(s)); }\n', {'java_macros': frozenset({'MY_JMACRO'})}),
+        ('rule 8: a file-local helper that reads the heap, called in a region, directly or not', [3, 4], False,
+         'static int h(JAVA_OBJECT s) { return ((struct obj__java_lang_String*)s)->java_lang_String_count; }\n'
+         'static int h2(JAVA_OBJECT s) { return h(s) + 1; }\n'
+         'void f(JAVA_OBJECT s) { int n; CN1_PARKED(n = h(s)); }\n'
+         'void g(JAVA_OBJECT s) { int n; CN1_PARKED(n = h2(s)); }\n'),
+        ('rule 8: array storage used parked with nothing keeping the array', [2], False,
+         'void f(JAVA_OBJECT a, int n) {\n JAVA_ARRAY_BYTE* p = (JAVA_ARRAY_BYTE*)CN1_ARRAY_DATA(a);\n int rc;\n'
+         ' CN1_PARKED(rc = g(p, n));\n}\n'),
+        ('rule 8: kept alive, through an alias of the array', False, False,
+         'void f(JAVA_OBJECT a, int n) {\n JAVA_ARRAY arr = (JAVA_ARRAY)a;\n void* p = CN1_ARRAY_DATA(arr);\n'
+         ' CN1_PARKED(g(p, n));\n CN1_KEEP_ALIVE(a);\n}\n'),
+        ('rule 8: storage carried into the region by an expression', [2], False,
+         'void f(JAVA_OBJECT a, int n) {\n void* p = CN1_ARRAY_DATA(a);\n'
+         ' const void* q = n > 0 ? (const void*)p : "";\n CN1_PARKED(g(q, n));\n}\n'),
+        ('rule 8: storage copied by a call or a message before the region needs nothing', False, False,
+         'void f(JAVA_OBJECT a, int n) {\n void* p = CN1_ARRAY_DATA(a);\n int rc = h(p, n);\n'
+         ' NSData* d = [NSData dataWithBytes:p length:n];\n CN1_PARKED(rc = [d write] + rc);\n}\n'),
+        ('rule 8: String storage taken by a helper, through its parameter', [2], False,
+         'static void fill(JAVA_OBJECT v, slot* s) { s->p = cn1StrChars(v); }\n'
+         'void f(JAVA_OBJECT v) { slot s; fill(v, &s); CN1_PARKED(g(&s)); }\n'),
+        ('rule 8: String storage taken by a helper, kept alive', False, False,
+         'static void fill(JAVA_OBJECT v, slot* s) { s->p = cn1StrChars(v); }\n'
+         'void f(JAVA_OBJECT v) { slot s; fill(v, &s); CN1_PARKED(g(&s)); CN1_KEEP_ALIVE(v); }\n'),
+        ('rule 8: a keep-alive before the region keeps nothing through it', [2], False,
+         'void f(JAVA_OBJECT a, int n) {\n void* p = CN1_ARRAY_DATA(a);\n CN1_KEEP_ALIVE(a);\n'
+         ' CN1_PARKED(g(p, n));\n}\n'),
+        ('rule 8: an array length read inside a region', [1], False,
+         'void f(JAVA_ARRAY a) { int n; CN1_PARKED(n = a->length); }\n'),
+        ('rule 8: storage used parked in a #define body, nothing keeping it', [3], False,
+         '#define D(P) \\\nvoid P##_f(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT a, JAVA_INT n) { \\\n'
+         ' void* p = CN1_ARRAY_DATA(a); \\\n CN1_PARKED_TS(threadStateData, g(p, n)); \\\n}\n', {'macro': True}),
+        ('rule 8: storage used parked in a #define body, kept alive', False, False,
+         '#define D(P) \\\nvoid P##_f(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT a, JAVA_INT n) { \\\n'
+         ' void* p = CN1_ARRAY_DATA(a); \\\n CN1_PARKED_TS(threadStateData, g(p, n)); \\\n'
+         ' CN1_KEEP_ALIVE(a); \\\n}\n', {'macro': True}),
+        ('rule 8: storage under extra parentheses, and into a dot field', [2, 6], False,
+         'void f(JAVA_OBJECT a, int n) {\n void* p = CN1_ARRAY_DATA(((JAVA_ARRAY)a));\n CN1_PARKED(g(p, n));\n}\n'
+         'void h(JAVA_OBJECT a, int n) {\n slot s; s.p = CN1_ARRAY_DATA(a);\n CN1_PARKED(g(&s, n));\n}\n'),
+        ('rule 8: storage answered by a file-local helper', [3], False,
+         'static const void* bytes(JAVA_OBJECT v) { return CN1_ARRAY_DATA(v); }\n'
+         'void f(JAVA_OBJECT v, int n) {\n const void* b = bytes(v);\n CN1_PARKED(g(b, n));\n}\n'),
+        ('rule 8: storage answered by a file-local helper, kept alive', False, False,
+         'static const void* bytes(JAVA_OBJECT v) { return CN1_ARRAY_DATA(v); }\n'
+         'void f(JAVA_OBJECT v, int n) {\n const void* b = bytes(v);\n CN1_PARKED(g(b, n));\n CN1_KEEP_ALIVE(v);\n}\n'),
+        ('rule 8: a cached NSString, or a message to it, read in a region', [2, 6, 11], False,
+         'void f(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT sql, sqlite3* d) {\n'
+         ' const char* c = [toNSString(CN1_THREAD_STATE_PASS_ARG sql) UTF8String];\n'
+         ' CN1_PARKED_TS(threadStateData, sqlite3_exec(d, c, 0, 0, 0));\n}\n'
+         'void g(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT path) {\n NSString* p = toNSString(CN1_THREAD_STATE_PASS_ARG path);\n'
+         ' BOOL ok;\n CN1_PARKED(ok = [fm fileExistsAtPath:p]);\n}\n'
+         'void h(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT s) {\n NSString* p = x ? nil : toNSString(CN1_THREAD_STATE_PASS_ARG s);\n'
+         ' const char* c = [p fileSystemRepresentation];\n CN1_PARKED(k(c));\n}\n'),
+        ('rule 8: what was taken is used again after the keep-alive', [2, 9], False,
+         'void f(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT path) {\n NSString* p = toNSString(CN1_THREAD_STATE_PASS_ARG path);\n'
+         ' BOOL ok;\n CN1_PARKED(ok = [fm removeItemAtPath:p error:nil]);\n CN1_KEEP_ALIVE(path);\n'
+         ' if (!ok) { NSLog(@"%@", p); }\n}\n'
+         'void g(JAVA_OBJECT a, int n) {\n char* b = (char*)CN1_ARRAY_DATA(a);\n CN1_PARKED(h(b, n));\n'
+         ' CN1_KEEP_ALIVE(a);\n k(b[0]);\n}\n'),
+        ('rule 8: what is taken from the holder after the region is used after the keep-alive', [2, 10], False,
+         'void f(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT path) {\n NSString* p = toNSString(CN1_THREAD_STATE_PASS_ARG path);\n'
+         ' BOOL ok;\n CN1_PARKED(ok = [fm removeItemAtPath:p error:nil]);\n const char* c = [p UTF8String];\n'
+         ' CN1_KEEP_ALIVE(path);\n if (!ok) { printf("%s", c); }\n}\n'
+         'void g(JAVA_OBJECT a, int n) {\n char* b = (char*)CN1_ARRAY_DATA(a);\n CN1_PARKED(h(b, n));\n'
+         ' char* q = b + 1;\n CN1_KEEP_ALIVE(a);\n k(q[0]);\n}\n'),
+        ('rule 8: kept alive past the last use of what was taken', False, False,
+         'void f(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT path) {\n NSString* p = toNSString(CN1_THREAD_STATE_PASS_ARG path);\n'
+         ' BOOL ok;\n CN1_PARKED(ok = [fm removeItemAtPath:p error:nil]);\n'
+         ' if (!ok) { NSLog(@"%@", p); }\n CN1_KEEP_ALIVE(path);\n}\n'),
+        ('rule 8: a cached NSString made with any form of the thread state', [2, 7, 12], False,
+         'void f(JAVA_OBJECT a) {\n NSString* p = toNSString(CN1_THREAD_GET_STATE_PASS_ARG a);\n'
+         ' BOOL ok;\n CN1_PARKED(ok = [fm fileExistsAtPath:p]);\n}\n'
+         'void g(JAVA_OBJECT a) {\n NSString* p = toNSString(getThreadLocalData(), a);\n'
+         ' BOOL ok;\n CN1_PARKED(ok = [fm fileExistsAtPath:p]);\n}\n'
+         'void h(struct ThreadLocalData* tsd, JAVA_OBJECT a) {\n NSString* p = toNSString(tsd, a);\n'
+         ' BOOL ok;\n CN1_PARKED(ok = [fm fileExistsAtPath:p]);\n}\n'),
+        ('rule 8: a cached NSString read only before the region, or kept alive', False, False,
+         'void f(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT id) {\n'
+         ' EKEvent* e = [store eventWithIdentifier:toNSString(CN1_THREAD_STATE_PASS_ARG id)];\n'
+         ' NSString* p = toNSString(CN1_THREAD_STATE_PASS_ARG id);\n NSString* full = [dir stringByAppendingPathComponent:p];\n'
+         ' BOOL ok;\n CN1_PARKED(ok = [store removeEvent:e] && [fm fileExistsAtPath:full]);\n}\n'
+         'void g(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT path) {\n NSString* p = toNSString(CN1_THREAD_STATE_PASS_ARG path);\n'
+         ' BOOL ok;\n CN1_PARKED(ok = [fm fileExistsAtPath:p]);\n CN1_KEEP_ALIVE(path);\n}\n'),
+        ('rule 8: an alias that takes the mutex in any call of its body', [3], True,
+         '#define C(s) sqlite3_column_count(s) + \\\n  sqlite3_step(s)\nint f(sqlite3_stmt* s) { return C(s); }\n'),
+        ('rule 8: POOL_END and @synchronized inside a region', [1, 2], False,
+         'void f(void) { CN1_PARKED({ g(); POOL_END(); }); }\n'
+         'void h(id o) { CN1_PARKED(@synchronized(o) { g(); }); }\n'),
+        ('rule 8: function-pointer parameters and an empty list are declarations', False, True,
+         'int sqlite3_create_function_v2(sqlite3* db, const char* z, int n, int e, void* p,'
+         ' void (*xFunc)(sqlite3_context*, int, sqlite3_value**), void (*)(void*));\n'
+         'extern int sqlite3_key();\nstatic int sqlite3_shutdown(void);\n'),
+        ('rule 8: an empty-argument call after a bare macro line is a call', [3], True,
+         'int f(void) {\n POOL_BEGIN\n sqlite3_shutdown();\n return 0;\n}\n'),
+        ('rule 8: a function whose #if arms each open a brace ends at its own brace', [9], False,
+         'void f(JAVA_OBJECT a, int n) {\n#if X\n if (n) {\n#else\n if (!n) {\n#endif\n  g();\n }\n'
+         ' void* p = CN1_ARRAY_DATA(a); CN1_PARKED(g(p, n));\n}\nvoid h(JAVA_OBJECT a) { CN1_KEEP_ALIVE(a); }\n'),
+    ]
+    for case in rule8:
+        label, want, sq, src = case[:4]
+        kw = dict(helpers=helpers, sqlite=sq)
+        kw.update(case[4] if len(case) > 4 else {})
+        got = parked_findings(src, **kw)
+        lines = sorted(f[1] for f in got)
+        if (lines != want if isinstance(want, list) else bool(got) != want) or any(f[2] != 8 for f in got):
+            print('self-test FAILED: %s: %s' % (label, got))
+            ok = False
+    step = 'int f(sqlite3_stmt* s) { return sqlite3_step(s); }\n'
+    for p, src, want in (('Ports/LinuxPort/nativeSources/cn1_linux_db.c', step, True),
+                         ('vm/backend/native/cn1_backend_db.c', step, False),
+                         ('Ports/LinuxPort/nativeSources/x.c', '// sqlite3_step(s)\nint f(void);\n', False),
+                         ('vm/ByteCodeTranslator/src/cn1_db_sqlite_impl.h', '', True)):
+        if sqlite_scoped(p, src) != want:
+            print('self-test FAILED: rule 8 scope of %s' % p)
+            ok = False
+    # main()'s wiring: what rules 1-7 read, which named files are entry-only, the rule-8 floors.
+    h = MACRO_BINDINGS[0]
+    mac0 = '#define D(P) \\\nvoid P##_f(void) { \\\n usleep(1); \\\n}\n'
+    if rule_text(h, mac0) != unmacro(mac0) or rule_text('Ports/LinuxPort/nativeSources/x.c', mac0) != mac0:
+        print('self-test FAILED: rule_text')
+        ok = False
+    if explicit_files([h, RUNTIME_DIR + '/cn1_globals.m', 'Ports/LinuxPort/nativeSources/x.c']) != [
+            (h, False), (RUNTIME_DIR + '/cn1_globals.m', True), ('Ports/LinuxPort/nativeSources/x.c', False)]:
+        print('self-test FAILED: explicit_files')
+        ok = False
+    full = {'rule8': {p: list(SQLITE_FLOORS[p]) for p in SQLITE_PARKED_FILES}}
+    short = {'rule8': {p: list(SQLITE_FLOORS[p]) for p in SQLITE_PARKED_FILES}}
+    short['rule8'][h][2] -= 1
+    if floor_errors(full) or len(floor_errors(short)) != 1 or len(floor_errors({})) != len(SQLITE_PARKED_FILES):
+        print('self-test FAILED: floor_errors')
+        ok = False
+    # Braces matched per #if arm: both arms are code, and a function ends at its own brace.
+    arms_src = ('void f(int n) {\n#if X\n if (n) {\n#else\n if (!n) {\n#endif\n }\n}\n'
+                '#ifndef V\nvoid g(void) { }\n#else\nvoid g(int k) { if (k) { } }\n#endif\nvoid h(void) { }\n'
+                # a brace only the second arm opens, closed by a later #if; then an empty first arm
+                'void i(void) {\n#ifdef X\n a();\n#else\n if (b) {\n#endif\n c();\n#ifndef X\n }\n#endif\n d();\n}\n'
+                'void j(void) {\n#if 0\n#else\n if (b) {\n#endif\n c();\n#if 1\n }\n#endif\n d();\n}\nvoid k(void) { }\n')
+    b = blank(arms_src)
+    code_b = blank_preprocessor(b)
+    spans = [(n, line_of(code_b, e)) for n, _, e, _ in functions(code_b, pairs=arm_brace_pairs(b))]
+    if spans != [('f', 8), ('g', 10), ('g', 12), ('h', 14), ('i', 26), ('j', 37), ('k', 38)]:
+        print('self-test FAILED: functions per #if arm: %s' % spans)
+        ok = False
+    # A binding written as #define bodies is held to rules 1-7 once un-macroed, with every offset kept.
+    mac = ('#define D(P) \\\nJAVA_INT P##_s(CODENAME_ONE_THREAD_STATE, JAVA_LONG m) { \\\n'
+           ' usleep(m); \\\n return 0; \\\n}\n')
+    un = unmacro(mac)
+    if len(un) != len(mac) or un.count('\n') != mac.count('\n'):
+        print('self-test FAILED: unmacro moved an offset')
+        ok = False
+    got = check_text(un, helpers=helpers)
+    if [f[1] for f in got] != [3]:
+        print('self-test FAILED: rules 1-7 over a #define body: %s' % got)
+        ok = False
+    got = check_text(unmacro(mac.replace('usleep(m); ', 'usleep(m); /* cn1-blocking: a test */ ')), helpers=helpers)
+    if got:
+        print('self-test FAILED: a block-comment reason in a #define body: %s' % got)
+        ok = False
     entry = 'static void gc(void) { usleep(1); }\nvoid java_lang_Thread_sleep___long(CODENAME_ONE_THREAD_STATE, JAVA_LONG m) { usleep(m); }\n'
     got = check_text(entry, helpers=helpers, entry_only=True)
     if [f[1] for f in got] != [2]:
@@ -2202,13 +3168,25 @@ def main(argv):
     jmacros = derive_java_macros(macro_texts, helpers)
     wnames, wclasses, parks = derive_wrappers([(texts[p], e) for p, e in files], helpers, jmacros)
     io_helpers = derive_io_helpers(list(texts.values()))
+    # The binding header's natives are a #define body; un-macroed, they are held to rules 1-7 like
+    # a port's natives. It is added after the derivations so its macros name no wrapper.
+    files += [(p, False) for p in MACRO_BINDINGS if p not in texts]
     if explicit:
-        files = [(p, p.startswith(RUNTIME_DIR)) for p in explicit]
+        # Named relative to the checkout, as tracked() names them, so `./vm/...` or an absolute
+        # path is held to the same rules (rule 8 picks the SQLite bindings by name).
+        explicit = [os.path.normpath(os.path.relpath(os.path.join(ROOT, p), ROOT)) for p in explicit]
+        files = explicit_files(explicit)
     for p, entry_only in files:
         raw = texts[p] if p in texts else read(p)
-        findings += check_text(raw, p, helpers, entry_only, stats, wnames, wclasses,
-                               java_macros=jmacros, parking=parks, io_helpers=io_helpers)
+        findings += check_text(rule_text(p, raw), p, helpers, entry_only, stats,
+                               wnames, wclasses, java_macros=jmacros, parking=parks, io_helpers=io_helpers)
         findings += fault_handler_findings(raw, p)
+        findings += parked_findings(raw, p, helpers, jmacros, sqlite=sqlite_scoped(p, raw), stats=stats)
+    if not explicit:
+        scanned = {p for p, _ in files}
+        for p in SQLITE_PARKED_FILES:
+            if p not in scanned:
+                findings += parked_findings(read(p), p, helpers, jmacros, stats=stats)
     # Rules 5/6 group lock sections across files, so they always read the whole scope.
     findings += exemption_findings(texts, helpers, jmacros, wnames, wclasses)
     if not explicit and (len(files) < MIN_FILES or stats['blocking'] < MIN_BLOCKING
@@ -2216,6 +3194,10 @@ def main(argv):
         print('ERROR: scanned %d files, %d blocking calls and %d locks, below the floor (%d / %d / %d);'
               ' the parser or the scope is broken'
               % (len(files), stats['blocking'], stats['locks'], MIN_FILES, MIN_BLOCKING, MIN_LOCKS))
+        return 2
+    if not explicit and floor_errors(stats):
+        for e in floor_errors(stats):
+            print('ERROR: ' + e)
         return 2
     for path, ln, rule, msg in findings:
         print('%s:%d: rule %d: %s' % (path, ln, rule, msg))

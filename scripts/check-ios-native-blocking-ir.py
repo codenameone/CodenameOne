@@ -189,6 +189,8 @@ BLOCKING_FUNCS = {
     "sqlite3_column_text", "sqlite3_column_type", "sqlite3_column_name", "sqlite3_errmsg",
     "sqlite3_reset", "sqlite3_finalize", "sqlite3_create_function_v2",
     "sqlite3_create_function",
+    # Each only reads a field, but takes the connection's mutex to do it.
+    "sqlite3_changes", "sqlite3_changes64", "sqlite3_last_insert_rowid", "sqlite3_get_autocommit",
 }
 # Called with this second argument, fcntl waits for another process's lock.
 F_SETLKW = "9"
@@ -210,9 +212,9 @@ KNOWN_EXTERNAL_PREFIXES = (
     # sqlite3_result_* only assert the mutex: a SQL function calls them on the thread
     # already holding it. sqlite3_free takes the allocator's leaf mutex, whose holders
     # never wait. Every other sqlite3_ call is in BLOCKING_FUNCS or unknown.
-    "sqlite3_column_count", "sqlite3_bind_parameter_count", "sqlite3_changes",
-    "sqlite3_last_insert_rowid", "sqlite3_free", "sqlite3_data_count", "sqlite3_result_",
-    "sqlite3_value_", "sqlite3_db_handle", "sqlite3_errstr", "sqlite3_get_autocommit",
+    "sqlite3_column_count", "sqlite3_bind_parameter_count", "sqlite3_free",
+    "sqlite3_data_count", "sqlite3_result_", "sqlite3_value_", "sqlite3_db_handle",
+    "sqlite3_errstr",
     # Core Media / Core Video buffer and time arithmetic: in-memory.
     "CMBlockBuffer", "CMSampleBuffer", "CMTime", "CMAudioFormatDescription", "CVPixelBuffer",
     # Accessibility settings reads: a cached flag.

@@ -3890,12 +3890,13 @@ JAVA_INT com_codename1_impl_ios_IOSNative_writeToFile___byte_1ARRAY_java_lang_St
     NSData* d = [NSData dataWithBytes:data length:length];
     NSError *error = nil;
     CN1_PARKED([d writeToFile:ns options:NSAtomicWrite error:&error]);
-    CN1_KEEP_ALIVE(path);
     if(error != nil) {
         CN1Log(@"Error writeToFile: %@ for the file %@", [error localizedDescription], ns);
+        CN1_KEEP_ALIVE(path);
         POOL_END();
         return 1;
     }
+    CN1_KEEP_ALIVE(path);
     POOL_END();
     return 0;
 }
@@ -3937,10 +3938,10 @@ JAVA_INT com_codename1_impl_ios_IOSNative_getFileSize___java_lang_String(CN1_THR
     NSError *error = nil;
     NSDictionary *attrs = nil;
     CN1_PARKED(attrs = [man attributesOfItemAtPath:ns error:&error]);
-    CN1_KEEP_ALIVE(path);
     if(error != nil) {
         CN1Log(@"Error getFileSize: %@ for the file %@", [error localizedDescription], ns);
     }
+    CN1_KEEP_ALIVE(path);
     UInt32 result = (UInt32)[attrs fileSize];
 #ifndef CN1_USE_ARC
     [man release];
@@ -3960,10 +3961,10 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_getFileLastModified___java_lang_Strin
     NSError *error = nil;
     NSDictionary *attrs = nil;
     CN1_PARKED(attrs = [man attributesOfItemAtPath:ns error:&error]);
-    CN1_KEEP_ALIVE(path);
     if(error != nil) {
         CN1Log(@"Error getFileLastModified: %@ for the file %@", [error localizedDescription], ns);
     }
+    CN1_KEEP_ALIVE(path);
     NSDate* modDate = [attrs fileModificationDate];
     //[modDate timeIntervalSince1970];
     //NSTimeZone *tzone = [NSTimeZone timeZoneWithName:@"GMT"];
@@ -4030,10 +4031,10 @@ void com_codename1_impl_ios_IOSNative_deleteFile___java_lang_String(CN1_THREAD_S
     }
     NSError *error = nil;
     CN1_PARKED([fm removeItemAtPath:ns error:&error]);
-    CN1_KEEP_ALIVE(file);
     if(error != nil) {
         CN1Log(@"Error in deleteFile: %@ for the file %@", [error localizedDescription], ns);
     }
+    CN1_KEEP_ALIVE(file);
 #ifndef CN1_USE_ARC
     [fm release];
 #endif
@@ -4134,10 +4135,10 @@ void com_codename1_impl_ios_IOSNative_createDirectory___java_lang_String(CN1_THR
     BOOL made = NO;
     CN1_PARKED(made = [fm createDirectoryAtPath:ns withIntermediateDirectories:YES
                         attributes:nil error:&mkdirError]);
-    CN1_KEEP_ALIVE(dir);
     if (!made) {
         CN1Log(@"Failed to create directory %@: %@", ns, mkdirError);
     }
+    CN1_KEEP_ALIVE(dir);
 #ifndef CN1_USE_ARC
     [fm release];
 #endif
@@ -13960,8 +13961,10 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSImplementation_instanceofDoubleArrayI___j
  * for the call and can wait out a collection there. A waiter still active is one the collector
  * waits for, so the three would wait on each other. Parked, the waiter is not counted. The calls
  * that read a field and take no mutex (sqlite3_column_count, sqlite3_bind_parameter_count,
- * sqlite3_changes, sqlite3_last_insert_rowid, sqlite3_get_autocommit, sqlite3_db_handle,
- * sqlite3_errstr) are left active; scripts/check-ios-native-blocking-ir.py holds the split.
+ * sqlite3_db_handle, sqlite3_errstr) are left active. sqlite3_changes, sqlite3_last_insert_rowid
+ * and sqlite3_get_autocommit read a field too but take the mutex to do it, so they are parked.
+ * scripts/check-ios-native-blocking-ir.py and rule 8 of check-native-blocking-calls.py hold the
+ * split.
  */
 
 /** Copies the connection's last error message out, parked (it takes the connection's mutex). */
@@ -14025,15 +14028,16 @@ void com_codename1_impl_ios_IOSNative_sqlDbDelete___java_lang_String(CN1_THREAD_
         NSError* err = nil;
         BOOL removed = NO;
         CN1_PARKED(removed = [files removeItemAtPath:nsPath error:&err]);
-        CN1_KEEP_ALIVE(path);
         if (!removed) {
             NSString* failure = [NSString stringWithFormat:@"The database %@ could not be "
                     "deleted: %@", nsPath, err != nil ? [err localizedDescription] : @"unknown error"];
+            CN1_KEEP_ALIVE(path);
             cn1ThrowSqlMessage(CN1_THREAD_STATE_PASS_ARG [failure UTF8String]);
             POOL_END();
             return;
         }
     }
+    CN1_KEEP_ALIVE(path);
     POOL_END();
 }
 
@@ -14241,15 +14245,21 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_sqlDbInTransaction___long(CN1_THRE
     // The engine's own answer. After a script fails partway SQLite stops at the failing statement,
     // and nothing outside can see which one that was, so reading the script cannot tell an
     // unexecuted trailing COMMIT from an executed one.
-    return sqlite3_get_autocommit((sqlite3*)dbPeer) ? JAVA_FALSE : JAVA_TRUE;
+    int autocommit;
+    CN1_PARKED_TS(threadStateData, autocommit = sqlite3_get_autocommit((sqlite3*)dbPeer));
+    return autocommit ? JAVA_FALSE : JAVA_TRUE;
 }
 
 JAVA_LONG com_codename1_impl_ios_IOSNative_sqlDbChanges___long_R_long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG dbPeer) {
-    return (JAVA_LONG)sqlite3_changes((sqlite3*)dbPeer);
+    JAVA_LONG changes;
+    CN1_PARKED_TS(threadStateData, changes = (JAVA_LONG)sqlite3_changes((sqlite3*)dbPeer));
+    return changes;
 }
 
 JAVA_LONG com_codename1_impl_ios_IOSNative_sqlDbLastInsertRowid___long_R_long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG dbPeer) {
-    return (JAVA_LONG)sqlite3_last_insert_rowid((sqlite3*)dbPeer);
+    JAVA_LONG rowid;
+    CN1_PARKED_TS(threadStateData, rowid = (JAVA_LONG)sqlite3_last_insert_rowid((sqlite3*)dbPeer));
+    return rowid;
 }
 
 void com_codename1_impl_ios_IOSNative_sqlDbExecScript___long_java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG dbPeer, JAVA_OBJECT sql) {
@@ -15683,7 +15693,6 @@ void com_codename1_impl_ios_IOSNative_registerBundledFont___java_lang_String(CN1
                             stringByAppendingPathComponent:f];
         BOOL present = NO;
         CN1_PARKED(present = [[NSFileManager defaultManager] fileExistsAtPath:path]);
-        CN1_KEEP_ALIVE(fileName);
         @synchronized (done) { // cn1-blocking: done guards the registered font set; holder registers a bundled font (CoreText, no wait), never waits
             if (![done containsObject:f]) {
                 [done addObject:f];
@@ -15699,6 +15708,9 @@ void com_codename1_impl_ios_IOSNative_registerBundledFont___java_lang_String(CN1
             }
         }
     }
+    // `f` is the String's cached peer: the set and Core Text read it above, the lock's wait
+    // included, so the String is kept reachable until here.
+    CN1_KEEP_ALIVE(fileName);
     POOL_END();
 }
 
@@ -22671,6 +22683,9 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_documentsRemoveTree___java_lang_St
         // "Nothing is left there" is the contract, and a path that was never there satisfies it.
         ok = !left;
     }
+    // `target` is the String's cached peer, released with the String's slot: keep the String
+    // reachable through the parked calls and the log that read it.
+    CN1_KEEP_ALIVE(path);
     POOL_END();
     return ok ? JAVA_TRUE : JAVA_FALSE;
 }
