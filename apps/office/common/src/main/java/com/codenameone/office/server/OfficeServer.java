@@ -343,11 +343,12 @@ public final class OfficeServer {
         policy = RestClients.create(PolicyApi.class, base);
         privacyApi = RestClients.create(PrivacyApi.class, base);
         workflows = RestClients.create(WorkflowApi.class, base);
-        if (serverPolicy) {
-            // the last server's rules go with it; the installed policy file is the baseline
-            // again. Without a server's policy in force that file's is, and stays: connecting
-            // (which a launch does to the default server unasked) once switched it off
-            serverPolicy = false;
+        // the last server's rules go with it; the installed policy file is the baseline
+        // again. Without a server's policy in force that file's is, and stays: connecting
+        // (which a launch does to the default server unasked) once switched it off
+        boolean leftServerPolicy = serverPolicy;
+        serverPolicy = false;
+        if (leftServerPolicy) {
             OrgPolicy.set(null);
             LocalPolicy.applyInstalled();
         }
