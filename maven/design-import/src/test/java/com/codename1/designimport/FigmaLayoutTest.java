@@ -107,6 +107,48 @@ class FigmaLayoutTest {
         }
     }
 
+    /// A row or a column with a width of its own keeps it, and the free space in it.
+    @Test
+    void aRowOfItsOwnWidthKeepsIt() throws Exception {
+        String end = frame("row", "HORIZONTAL", "FIXED", "MAX", 0, 24, 200, chip("cancel", 64, 76), chip("save", 148, 76));
+        String ends = frame("two", "HORIZONTAL", "FIXED", "SPACE_BETWEEN", 0, 24, 200, chip("less", 24, 80), chip("more", 154, 70));
+        for (int width : new int[]{390, 600}) {
+            assertAt(place(column("MIN", end), width), "cancel", 64, "save", 148);
+            assertAt(place(column("MIN", ends), width), "less", 24, "more", 154);
+        }
+        String painted = end.replace("'fills':[]", fill(0.9));
+        assertAt(place(column("MIN", painted), 390), "row", 24, "cancel", 64, "save", 148);
+        assertEquals(200, place(column("MIN", painted), 390).get("row")[1], 12, "the painted row is as wide as it was drawn");
+    }
+
+    @Test
+    void centredRowsAreInTheMiddleOfAWiderScreen() throws Exception {
+        String narrow = frame("one", "HORIZONTAL", "HUG", null, 0, 121, 148, chip("a", 121, 70), chip("b", 199, 70));
+        String widest = frame("two", "HORIZONTAL", "HUG", null, 0, 95, 200, chip("c", 95, 96), chip("d", 199, 96));
+        assertAt(place(column("CENTER", narrow, widest), 430), "a", 141, "b", 219, "c", 115, "d", 219);
+        // Figma leaves out a padding of zero.
+        String column = column("CENTER", narrow, widest).replace("'paddingLeft':24,'paddingRight':24,", "").replace(box(0, 80, 390, 100), box(24, 80, 342, 100));
+        assertAt(place(column, 430), "a", 141, "b", 219, "c", 115, "d", 219);
+    }
+
+    @Test
+    void aRowThatGrowsInARowIsSpreadToo() throws Exception {
+        String inner = frame("inner", "HORIZONTAL", "FILL", "SPACE_BETWEEN", 0, 72, 294, chip("language", 72, 80), chip("english", 296, 70))
+                .replace("'layoutSizingHorizontal':'FILL'", "'layoutSizingHorizontal':'FILL','layoutGrow':1");
+        String row = frame("row", "HORIZONTAL", "FILL", null, 0, 24, 342, chip("icon", 24, 40), inner);
+        assertAt(place(column("MIN", row), 390), "icon", 24, "language", 72, "english", 296);
+        assertAt(place(column("MIN", row), 430), "icon", 24, "language", 72, "english", 336);
+    }
+
+    /// Cards wider together than the row that holds them are a strip, not two ends of a row.
+    @Test
+    void anOverflowingRowIsNotSpread() throws Exception {
+        String row = frame("row", "HORIZONTAL", "FILL", "SPACE_BETWEEN", 0, 24, 342, chip("a", 24, 280), chip("b", 312, 280), chip("c", 600, 280));
+        Map<String, double[]> placed = place(column("MIN", row), 390);
+        assertAt(placed, "a", 24);
+        assertTrue(placed.get("b")[0] >= placed.get("a")[0] + placed.get("a")[1] - 1, "b is beside a, not over it");
+    }
+
     /// Asserts where the parts begin: id, x, id, x. A pixel of the test's screen is more than one
     /// of the design's, and each width and padding is rounded to one.
     private static void assertAt(Map<String, double[]> placed, Object... expected) {

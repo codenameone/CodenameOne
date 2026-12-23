@@ -169,8 +169,12 @@ final class FormWalker {
                         wrap = 3;
                         break;
                     default:
-                        if (fillsNaturally(ch)) {
+                        if (fillsNaturally(ch) && !keepsItsWidth(ch)) {
                             m[3] = ch.indent;
+                        } else if (ch.layout == DNode.Layout.BORDER || ch.layout == DNode.Layout.GRID) {
+                            // Its parts share its width, which its content alone does not give.
+                            m[3] = ch.indent;
+                            m[1] = Math.max(0, inner - ch.indent - ch.w);
                         } else {
                             wrap = 1;
                             m[3] = ch.indent;
@@ -234,9 +238,27 @@ final class FormWalker {
         }
     }
 
+    /// Whether something in one of the design's own rows or columns would move, or be stretched,
+    /// if it were wider than it is drawn.
+    static boolean keepsItsWidth(DNode n) {
+        if (!LayoutStage.auto(n)) {
+            return false;
+        }
+        if (n.layout != DNode.Layout.BOX_Y) {
+            return n.layout == DNode.Layout.BORDER || n.layout == DNode.Layout.GRID;
+        }
+        for (DNode c : n.children) {
+            if (c.align == DNode.Align.CENTER || c.align == DNode.Align.RIGHT || c.align == DNode.Align.FILL
+                    && (!fillsNaturally(c) || c.role == DNode.Role.DIVIDER || keepsItsWidth(c))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// Labels and containers read fine stretched across a column; buttons, fields and images
     /// keep their design width.
-    private static boolean fillsNaturally(DNode ch) {
+    static boolean fillsNaturally(DNode ch) {
         return ch.role == DNode.Role.LABEL || ch.role == DNode.Role.DIVIDER
                 || (!ch.children.isEmpty() && ch.role != DNode.Role.BUTTON && ch.role != DNode.Role.TEXT_FIELD
                 && !ch.rasterize && ch.background == null && ch.borderColor == null);

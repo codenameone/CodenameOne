@@ -531,7 +531,11 @@ final class PrototypeLinks {
             // The group everything is in, not something to tap.
             return null;
         }
-        if (e.node.role == DNode.Role.LABEL && "CENTER".equals(e.node.slot) && e.parent.node.role == DNode.Role.TOOLBAR) {
+        // A bar's title: the only words in its middle, whatever icon is beside them. Several there
+        // are the places the bar goes to.
+        Element middle = e.node.slot == null && e.parent != null ? e.parent : e;
+        if (e.node.role != DNode.Role.BUTTON && "CENTER".equals(middle.node.slot) && middle.parent != null
+                && middle.parent.node.role == DNode.Role.TOOLBAR && norm(middle.text()).equals(norm(e.text()))) {
             return null;
         }
         String text = norm(e.text());

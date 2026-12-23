@@ -560,4 +560,38 @@ class LaunchpadPublisherTest {
         Files.write(f.toPath(), new byte[] {1, 2, 3});
         assertThrows(BuildException.class, () -> LaunchpadPicture.read(f));
     }
+
+    /// A phone stores a portrait photo on its side and says so in the Exif block, which a picture
+    /// that is written again does not have.
+    @Test
+    void aPhotoTakenUprightIsShownUpright(@TempDir Path tmp) throws Exception {
+        java.awt.image.BufferedImage stored = new java.awt.image.BufferedImage(2000, 1000, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.awt.Graphics2D g = stored.createGraphics();
+        g.setColor(java.awt.Color.RED);
+        g.fillRect(0, 0, 1000, 1000);
+        g.dispose();
+        java.io.ByteArrayOutputStream jpeg = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(stored, "jpg", jpeg);
+        byte[] plain = jpeg.toByteArray();
+        for (int o = 1; o <= 8; o++) {
+            byte[] exif = {(byte) 0xff, (byte) 0xe1, 0, 34, 'E', 'x', 'i', 'f', 0, 0, 'I', 'I', 42, 0, 8, 0, 0, 0, 1, 0,
+                    0x12, 1, 3, 0, 1, 0, 0, 0, (byte) o, 0, 0, 0, 0, 0, 0, 0};
+            byte[] photo = new byte[plain.length + exif.length];
+            System.arraycopy(plain, 0, photo, 0, 2);
+            System.arraycopy(exif, 0, photo, 2, exif.length);
+            System.arraycopy(plain, 2, photo, 2 + exif.length, plain.length - 2);
+            Path file = tmp.resolve("photo" + o + ".jpg");
+            java.nio.file.Files.write(file, photo);
+            java.awt.image.BufferedImage shown = javax.imageio.ImageIO.read(
+                    new java.io.ByteArrayInputStream(LaunchpadPicture.read(file.toFile()).bytes()));
+            assertEquals(o > 4 ? 780 : 1560, shown.getWidth(), "orientation " + o);
+            assertEquals(o > 4 ? 1560 : 780, shown.getHeight(), "orientation " + o);
+            // The red half of the stored picture: left, right, right, left, top, top, bottom, bottom.
+            int[] red = {195, 1365, 1365, 195, 390, 390, 390, 390};
+            int[] redY = {390, 390, 390, 390, 195, 195, 1365, 1365};
+            int[] blackY = {390, 390, 390, 390, 1365, 1365, 195, 195};
+            assertTrue((shown.getRGB(red[o - 1], redY[o - 1]) >> 16 & 0xff) > 200, "orientation " + o);
+            assertTrue((shown.getRGB(o > 4 ? 390 : 1560 - red[o - 1], blackY[o - 1]) >> 16 & 0xff) < 50, "orientation " + o);
+        }
+    }
 }

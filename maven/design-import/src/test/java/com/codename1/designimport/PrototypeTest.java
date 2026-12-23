@@ -521,6 +521,37 @@ class PrototypeTest {
         return new String[]{l.toString(), r[1]};
     }
 
+    /// The title in the middle of a bar names the screen it is on. It does not lead to another
+    /// screen of that name, whether it is the bar's own or in the group its middle became.
+    @Test
+    void aBarsTitleLeadsNowhere(@TempDir Path tmp) throws Exception {
+        for (int icons = 0; icons < 3; icons++) {
+            StringBuilder bar = new StringBuilder(words("1:3", "Back", 16, 58, 40, ""));
+            bar.append(',').append(words("1:4", "Home", 170, 58, 50, ""));
+            // Then an icon at the end, one beside the title too, or another place to go to.
+            if (icons > 0) {
+                bar.append(',').append(icons == 1 ? node("1:5", "FRAME", "Star", 270, 58, 20, 20, fill("\"r\":1,\"g\":0,\"b\":0"))
+                        : words("1:5", "Pricing", 250, 58, 50, ""));
+            }
+            bar.append(',').append(node("1:6", "FRAME", "More", 354, 58, 20, 20, fill("\"r\":0,\"g\":0,\"b\":0")));
+            String filter = frame("1:1", "Home filter", 0, "", node("1:2", "FRAME", "Header", 0, 44, 390, 48,
+                    fill("\"r\":0.9,\"g\":0.9,\"b\":0.95") + ",\"layoutMode\":\"HORIZONTAL\",\"primaryAxisAlignItems\":\"SPACE_BETWEEN\","
+                            + "\"paddingLeft\":16,\"paddingRight\":16,\"layoutSizingHorizontal\":\"FIXED\",\"children\":[" + bar + "]"),
+                    words("1:9", "Show everything", 24, 200, 150, ""));
+            String home = frame("2:1", "Home", 450, "", words("2:2", "Your week", 24, 100, 100, ""));
+            String json = "{\"name\":\"Bar\",\"document\":{\"id\":\"0:0\",\"type\":\"DOCUMENT\",\"name\":\"d\",\"children\":[{\"id\":\"0:1\","
+                    + "\"type\":\"CANVAS\",\"name\":\"Page 1\",\"children\":[" + filter + "," + home + "]}]}}";
+            File dir = new File(tmp.toFile(), "bar" + icons);
+            assertTrue(dir.mkdir());
+            File out = new File(dir, "out");
+            String[] r = run("bar", project(dir.toPath()), write(new File(dir, "bar.fig"), json), out);
+            assertEquals("0", r[0], r[1]);
+            List<String> named = links(out);
+            named.removeIf(line -> !line.startsWith("Home filter ") || !line.endsWith(" Home name"));
+            assertEquals(icons == 2 ? "[Home filter home Home name]" : "[]", named.toString(), r[1]);
+        }
+    }
+
     private static String tablet(String id, double x, String content) {
         return "<g id=\"" + id + "\" transform=\"translate(" + x + ",950)\"><rect width=\"834\" height=\"1112\" fill=\"#ffffff\"/>"
                 + content + "</g>";
