@@ -2601,6 +2601,15 @@ public class InPlaceEditView extends FrameLayout{
                 endEditing(InPlaceEditView.REASON_SYSTEM_KEY, false, true, 0);
                 return true;
             }
+            // An input method that is not serving this field yet takes none of its keys. The field
+            // takes the focus first and the input method follows when it restarts input on it; a
+            // hardware key in between was lost with Gboard (and arrived with no input method
+            // enabled), so letters typed just after a field opened went missing. Until then the
+            // key goes to the field's own key handling, as it does with no input method at all.
+            if (!event.isSystem() && mInputManager != null && !mInputManager.isActive(this)) {
+                event.dispatch(this, getKeyDispatcherState(), this);
+                return true;
+            }
             return super.onKeyPreIme(keyCode, event);
         }
 
