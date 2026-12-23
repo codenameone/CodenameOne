@@ -1914,6 +1914,14 @@ bindNative([
   return null;
 });
 
+// The keys typed while one text field closes and the next opens wait on the main thread.
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5Implementation__fieldSwitched_com_codename1_html5_js_dom_HTMLInputElement"
+], function*(editor) {
+  yield jvm.invokeHostNative("__cn1_field_switched__", [editor]);
+  return null;
+});
+
 // The iframe's window lives on the main thread, so posting to its page and telling its
 // messages from those of other windows both happen there.
 bindNative([

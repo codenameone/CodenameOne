@@ -1375,10 +1375,13 @@ public class HTML5Implementation extends CodenameOneImplementation {
                             el.blur();
                             Accessor.moveFocusByTab(form, key.isShiftKey());
                             Component next = form.getFocused();
-                            if (next == null) return;
-                            if (next.getNativeOverlay() instanceof SelectionTextOverlay) {
-                                SelectionTextOverlay overlay = (SelectionTextOverlay) next.getNativeOverlay();
-                                if (overlay.visible) overlay.el.focus();
+                            if (next != null && next.getNativeOverlay() instanceof SelectionTextOverlay
+                                    && ((SelectionTextOverlay) next.getNativeOverlay()).visible) {
+                                HTMLInputElement editor = ((SelectionTextOverlay) next.getNativeOverlay()).el;
+                                editor.focus();
+                                _fieldSwitched(editor);
+                            } else {
+                                releaseHeldKeys(editingSessionCount);
                             }
                         }
                     });
@@ -2888,17 +2891,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 // ``mouseDown=true`` already set at handler entry — see comment
                 // at top. Don't unset/re-set here; doing so opens the same
                 // every-other-half-drop race we just closed.
-                callSerially(new Runnable() {
-                    public void run() {
-                        
-                        if (isEditing && editingSessionCount == sessionAtPress){
-                            finishTextEditing();
-                        } 
-                    }
-                });
                 lastMouseEvent = me;
                 installBacksideHooksInUserInteraction();
-                nativeCallSerially(new Runnable() {
+                final Runnable dispatchPress = new Runnable() {
                     public void run() {
                         try {
                             applyMouseMetadata(me);
@@ -2907,7 +2902,31 @@ public class HTML5Implementation extends CodenameOneImplementation {
                             completePressInFlight(press);
                         }
                     }
-                });
+                };
+                if (sessionAtPress == -1) {
+                    nativeCallSerially(dispatchPress);
+                } else {
+                    // The edit ends before the framework hears of the press. The press moves the
+                    // focus, and a field that is still edited then fires its action event with the
+                    // text from before the edit, and once more when the edit does end.
+                    callSerially(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (isEditing && editingSessionCount == sessionAtPress) {
+                                finishTextEditing();
+                            }
+                            // Behind the end of the edit, which is a serial call as well. It is not
+                            // run right here: the keys typed last are still on their way to the
+                            // framework, and would open the editor again once the edit is over.
+                            callSerially(new Runnable() {
+                                @Override
+                                public void run() {
+                                    nativeCallSerially(dispatchPress);
+                                }
+                            });
+                        }
+                    });
+                }
                 // No context menu from here: the browser raises contextmenu for the same click
                 // (and for Ctrl+click on a Mac), and contextListener answers that. Calling it here
                 // too showed the menu twice, and the second showing tore down the first's pane.
@@ -2930,6 +2949,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     CancelableEvent cevt = (CancelableEvent)evt;
                     nativeEventListener.handleEvent(evt);
                     if (cevt.isDefaultPrevented()) {
+                        releaseHeldKeys(editingSessionCount);
                         return;
                     }
                 }
@@ -2949,10 +2969,12 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 if (pointerState.isTouchDown()) {
                     debugLog("[mouseUp] touchIsDown");
                     releaseMouseDown(press);
+                    releaseHeldKeys(editingSessionCount);
                     return;
                 }
 
                 if (!pointerState.isMouseDown()) {
+                    releaseHeldKeys(editingSessionCount);
                     return;
                 }
                 releaseMouseDown(press);
@@ -2965,7 +2987,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     public void run() {
                         nativeCallSerially(new Runnable() {
                             public void run() {
+                                int session = editingSessionCount;
                                 HTML5Implementation.this.pointerReleased(new int[]{x}, new int[]{y});
+                                releaseHeldKeys(session);
                             }
                         });
                         callSerially(new Runnable() {
@@ -7206,6 +7230,55 @@ public class HTML5Implementation extends CodenameOneImplementation {
         });
     }
     
+    /**
+     * Ends what browser_bridge.js starts when a click or Tab leaves a field: it holds the keys
+     * typed from then on, because the next editor can open only after this one has closed in
+     * the worker. They go to the given editor now, and to the canvas without one. Does nothing
+     * when no keys are held.
+     */
+    private native static void _fieldSwitched(HTMLInputElement editor);
+
+    /**
+     * The component Tab moves to from a field that was edited. After the last field that is,
+     * on a desktop, the next component of any kind, and then the first one again.
+     */
+    private Component tabFrom(Form form, Component field, boolean backwards) {
+        Component next = backwards ? form.getPreviousComponent(field) : form.getNextComponent(field);
+        if (next == null && isDesktop()) {
+            Accessor.moveFocusByTab(form, backwards);
+            next = form.getFocused();
+        }
+        return next == field ? null : next;
+    }
+
+    /**
+     * Gives the held keys back when a click or Tab did not open an editor.
+     *
+     * @param session the editing session count before it. An editor that opened since has
+     *     already taken the keys, and may have been left by another click.
+     */
+    private void releaseHeldKeys(int session) {
+        // The release of the click may still wait in the event queue, and a field may be asked
+        // to start editing in a serial call of its own. Each step runs after what is queued now.
+        releaseHeldKeys(session, 2);
+    }
+
+    private void releaseHeldKeys(final int session, final int steps) {
+        Display.getInstance().callSerially(new Runnable() {
+            @Override
+            public void run() {
+                if (editingSessionCount != session) {
+                    return;
+                }
+                if (steps > 0) {
+                    releaseHeldKeys(session, steps - 1);
+                } else {
+                    _fieldSwitched(isEditing ? currentInputField : null);
+                }
+            }
+        });
+    }
+
     private SelectionTextOverlay currentSelectionEditor() {
         Object overlay = currentEditingField == null ? null : currentEditingField.getNativeOverlay();
         if (overlay instanceof SelectionTextOverlay && currentInputField == ((SelectionTextOverlay) overlay).el) {
@@ -7733,6 +7806,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
     private HTMLInputElement inputEl;
     private String text;
     private Runnable editingCompleteCallback;
+    // The end of a session that was asked to finish. It is a serial call, so the release of the
+    // same click can be handled, and ask for the next session, before it has run.
+    private Runnable queuedCompletion;
     private final Map<Form, HTMLInputElement> legacyEditorPaddingOwners = new HashMap<Form, HTMLInputElement>();
 
     private void restoreLegacyEditorPadding(Form form, HTMLInputElement owner) {
@@ -7911,6 +7987,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 overlayEl.updateNativeEditorText(ta.getText());
             }
             overlayEl.el.focus();
+            _fieldSwitched(overlayEl.el);
             return;
         }
         if (usePreemptiveNativeTextFieldApproach() && preemptiveFocusTextField == null) {
@@ -7918,10 +7995,14 @@ public class HTML5Implementation extends CodenameOneImplementation {
             // event.  If it isn't set up, then we won't proceed.
             return;
         }
-        if (isEditing) {
+        Form shown = getCurrentForm();
+        // Both sessions may use the same native field: the old one has to read it and let go of
+        // it before this one writes to it.
+        boolean completed = completeQueuedEdit();
+        if (isEditing || completed && getCurrentForm() != shown) {
             return;
         }
-        text = origText;
+        text = completed && cmp instanceof TextArea ? ((TextArea) cmp).getText() : origText;
         isEditing=true;
         editingSessionCount++;
         
@@ -7962,7 +8043,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 if (tabNext) {
                     Form f = Display.getInstance().getCurrent();
                     if (f != null) {
-                        Component focused = f.getNextComponent(cmp);
+                        Component focused = tabFrom(f, cmp, false);
                         
                         if (focused != null) {
                             if (!(focused instanceof TextArea)) {
@@ -7974,15 +8055,18 @@ public class HTML5Implementation extends CodenameOneImplementation {
                                         fFocused.requestFocus();
                                         fFocused.startEditingAsync();
                                         outputCanvas.focus();
-                                        
+                                        releaseHeldKeys(editingSessionCount);
                                     }
                                 });
                                 
                             } else {
                                 focused.requestFocus();
                                 focused.startEditingAsync();
+                                releaseHeldKeys(editingSessionCount);
                             }
                             
+                        } else {
+                            _fieldSwitched(null);
                         }
 
                     }
@@ -7990,7 +8074,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     Form f = Display.getInstance().getCurrent();
                     if (f != null) {
 
-                        Component focused = f.getPreviousComponent(cmp);
+                        Component focused = tabFrom(f, cmp, true);
                         
                         if (focused != null) {
                             if (!(focused instanceof TextArea)) {
@@ -8002,13 +8086,16 @@ public class HTML5Implementation extends CodenameOneImplementation {
                                         fFocused.requestFocus();
                                         fFocused.startEditingAsync();
                                         outputCanvas.focus();
-                                        
+                                        releaseHeldKeys(editingSessionCount);
                                     }
                                 });
                             } else {
                                 focused.requestFocus();
                                 focused.startEditingAsync();
+                                releaseHeldKeys(editingSessionCount);
                             }
+                        } else {
+                            _fieldSwitched(null);
                         }
 
                     }
@@ -8407,6 +8494,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             // On iOS the user has to click the field twice for now.... once
             // to make it visible, and a second time to focus it.
             inputEl.focus();
+            _fieldSwitched(inputEl);
             
             // This is where we block the EDT and wait for the editing lock to be
             // released.
@@ -8617,13 +8705,34 @@ public class HTML5Implementation extends CodenameOneImplementation {
         }
         if (!useNativeOverlaysForTextFields()) {
             if (editingCompleteCallback != null) {
-                Display.getInstance().callSerially(editingCompleteCallback);
+                queuedCompletion = editingCompleteCallback;
                 editingCompleteCallback = null;
-            } else {
+                Display.getInstance().callSerially(new Runnable() {
+                    @Override
+                    public void run() {
+                        completeQueuedEdit();
+                    }
+                });
+            } else if (queuedCompletion == null) {
                 isEditing=false;
             }
         }
         
+    }
+
+    /**
+     * Runs the queued end of an editing session, unless the next session already did.
+     *
+     * @return false when there was none
+     */
+    private boolean completeQueuedEdit() {
+        Runnable completion = queuedCompletion;
+        queuedCompletion = null;
+        if (completion == null) {
+            return false;
+        }
+        completion.run();
+        return true;
     }
     
     /**

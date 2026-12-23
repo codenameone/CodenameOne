@@ -2157,6 +2157,17 @@
     }, true);
   }
 
+  // What a NUMERIC field takes of the text typed at its caret, or null when it refuses it.
+  // The place of a composition is not known, so a sign is taken anywhere in it.
+  function numberText(el, typed, composition) {
+    var text = typed.trim(), allowed = /^-?[0-9]*$/;
+    if (!composition) {
+      if (el.selectionStart > 0) allowed = /^[0-9]*$/;
+      else if (el.value.charAt(el.selectionEnd) === '-') allowed = /^$/;
+    }
+    return allowed.test(text) ? text : null;
+  }
+
   // A NUMERIC field takes digits after an optional sign, and is an input of type "text" (see
   // applyTextInputConstraints). Anything else is refused here, on the main thread, because by
   // the time the worker hears of it the text is already there and more was typed.
@@ -2172,17 +2183,12 @@
       var typed = event.data;
       if (typed == null && event.dataTransfer) typed = event.dataTransfer.getData('text/plain');
       if (!typed) return;
-      var text = typed.trim(), allowed = /^-?[0-9]*$/;
-      if (event.cancelable) {
-        if (el.selectionStart > 0) allowed = /^[0-9]*$/;
-        else if (el.value.charAt(el.selectionEnd) === '-') allowed = /^$/;
-      }
-      var accepted = allowed.test(text);
-      if (accepted && text === typed) return;
+      var text = numberText(el, typed, !event.cancelable);
+      if (text === typed) return;
       if (event.cancelable) {
         event.preventDefault();
         // A copied number often comes with white space around it.
-        if (accepted && text) doc.execCommand('insertText', false, text);
+        if (text) doc.execCommand('insertText', false, text);
       } else {
         // An input method cannot be refused, only undone.
         refused = { el: el, value: el.value, start: el.selectionStart, end: el.selectionEnd };
@@ -2196,6 +2202,134 @@
       refused = null;
     }, true);
   }
+
+  // Leaving a text field for the next one takes a while: the worker has to end the first edit
+  // before it can open the second editor, which may even be the same DOM element. Keys typed
+  // in between used to land in the field that was left. They wait here from the click or Tab
+  // that leaves a field until the worker calls __cn1_field_switched__, together with any
+  // further press, so that everything arrives in the order it was made.
+  var fieldSwitch = null;
+
+  // Not the "preemptive" editors of iOS, where the browser itself moves from field to field.
+  function isFieldEditor(el) {
+    return !!(el && el.classList && el.classList.contains('cn1-edit-string') && !el.classList.contains('preemptive'));
+  }
+
+  function beginFieldSwitch(editor) {
+    fieldSwitch = { held: [], pressed: false,
+      // Never leave the keyboard dead, whatever happened to the answer of the worker.
+      timer: global.setTimeout(function() { endFieldSwitch(null); }, 10000) };
+    // An input method writes to the focused element without keys that could be held.
+    if (isFieldEditor(editor)) editor.blur();
+  }
+
+  function isCommandKey(event) {
+    return (event.ctrlKey || event.metaKey) && !(event.getModifierState && event.getModifierState('AltGraph'))
+        || event.altKey && !/Mac/.test(global.navigator && global.navigator.platform || '');
+  }
+
+  function belongsToNextField(event) {
+    if (event.type.indexOf('pointer') === 0) return fieldSwitch.pressed || event.type === 'pointerdown';
+    if (event.type === 'keyup') {
+      return fieldSwitch.held.some(function(held) { return held.type === 'keydown' && held.code === event.code; });
+    }
+    // Browser commands and modifiers go on as usual; an input method cannot be replayed.
+    return !event.isComposing && event.keyCode !== 229 && !isCommandKey(event)
+        && !/^(Dead|Shift|Control|Alt|AltGraph|Meta|CapsLock|NumLock|Fn|F[0-9]+)$/.test(event.key);
+  }
+
+  function holdForNextField(event) {
+    fieldSwitch.pressed = fieldSwitch.pressed || event.type === 'pointerdown';
+    fieldSwitch.held.push(event);
+  }
+
+  function installFieldSwitch() {
+    var doc = global.document;
+    if (!doc || !global.addEventListener || doc.__cn1FieldSwitch) return;
+    doc.__cn1FieldSwitch = true;
+    function listener(event) {
+      if (fieldSwitch) {
+        if (!event.__cn1Replayed && belongsToNextField(event)) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          holdForNextField(event);
+        } else if (event.type === 'pointercancel'
+            || event.type === 'pointerup' && !(event.target && event.target.id === 'codenameone-canvas')) {
+          // The worker hears of a release on the canvas only, so this press opens nothing.
+          endFieldSwitch(null);
+        }
+        return;
+      }
+      if (event.type === 'pointerdown') {
+        // A context menu can swallow the release of a right click.
+        if (event.pointerType !== 'touch' && event.button === 0 && isFieldEditor(doc.activeElement)
+            && event.target && event.target.id === 'codenameone-canvas') beginFieldSwitch(doc.activeElement);
+      } else if (event.type === 'keydown' && event.key === 'Tab' && !event.isComposing
+          && !event.ctrlKey && !event.altKey && !event.metaKey) {
+        var el = event.target;
+        if (isFieldEditor(el) || /^(INPUT|TEXTAREA)$/.test(el && el.tagName) && nativeSelectionElement(el)) {
+          // The worker chooses the next field, not the browser.
+          event.preventDefault();
+          event.__cn1FieldTab = isFieldEditor(el);
+          beginFieldSwitch(el);
+        }
+      }
+    }
+    // The first listeners of the window, so a held event reaches nobody else.
+    ['keydown', 'keyup', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach(function(type) {
+      global.addEventListener(type, listener, { capture: true, passive: false });
+    });
+  }
+
+  function typeInto(editor, event) {
+    var doc = global.document, key = event.key;
+    if (key === 'Backspace' || key === 'Delete') {
+      doc.execCommand(key === 'Delete' ? 'forwardDelete' : 'delete');
+      return;
+    }
+    var text = key === 'Enter' && editor.tagName === 'TEXTAREA' ? '\n' : key.length === 1 ? key : null;
+    if (text && editor.getAttribute('data-cn1-numeric') === 'true') text = numberText(editor, text);
+    if (text) doc.execCommand('insertText', false, text);
+  }
+
+  function replayForNextField(event, editor) {
+    var canvas = global.document.getElementById('codenameone-canvas');
+    var isKey = event.type.indexOf('key') === 0;
+    var target = isKey ? editor || canvas : canvas;
+    if (!target) return;
+    // The copy takes the coordinates, the key and the modifiers from the event.
+    var copy = new event.constructor(event.type, event);
+    copy.__cn1Replayed = true;
+    if (!target.dispatchEvent(copy) || event.type !== 'keydown') return;
+    if (editor) {
+      typeInto(editor, event);
+    } else if (event.key.length === 1) {
+      var code = event.key.charCodeAt(0);
+      target.dispatchEvent(new global.KeyboardEvent('keypress', { key: event.key, code: event.code,
+        charCode: code, keyCode: code, which: code, shiftKey: event.shiftKey, bubbles: true, cancelable: true }));
+    }
+  }
+
+  function endFieldSwitch(editor) {
+    if (!fieldSwitch) return;
+    var held = fieldSwitch.held;
+    global.clearTimeout(fieldSwitch.timer);
+    fieldSwitch = null;
+    if (editor) editor.focus({ preventScroll: true });
+    // A Tab or a press among them leaves the new field as well. What follows it waits again.
+    held.forEach(function(event) {
+      if (fieldSwitch && belongsToNextField(event)) {
+        holdForNextField(event);
+      } else {
+        replayForNextField(event, editor);
+      }
+    });
+  }
+
+  hostBridge.register('__cn1_field_switched__', function(editorArg) {
+    endFieldSwitch(editorArg == null ? null : resolveHostRef(editorArg));
+    return true;
+  });
 
   function nativeTextOwnsKey(event, nativeText) {
     var code = event.keyCode || event.which || 0;
@@ -2232,6 +2366,9 @@
       // listeners too starts CN1's selection or moves focus after the browser has
       // already selected text. Copy must likewise stay inside this dispatch.
       if (event && event.__cn1NativeTextGesture && !nativeSelectionElement(event.currentTarget)) return;
+      // The editor moves on to the next field. The key listeners of the window would have the
+      // form move the focus as well, and skip a field.
+      if (event && event.__cn1FieldTab && event.currentTarget !== event.target) return;
       var nativeText = nativeSelectionElement(event && event.target);
       if (!nativeText && event && event.type === 'copy' && global.getSelection) {
         var selection = global.getSelection();
@@ -2681,6 +2818,8 @@
     // the host page hundreds of pixels down (Firefox).
     if (kind !== 'getter' && kind !== 'setter' && member === 'focus' && !(payload.args && payload.args.length)
         && receiver && typeof receiver.focus === 'function') {
+      // The field the user has just left must not get the keyboard back.
+      if (fieldSwitch && isFieldEditor(receiver)) return null;
       receiver.focus({ preventScroll: true });
       return null;
     }
@@ -8089,6 +8228,7 @@
   function installWorkerMode() {
     installNativeTextInteractions();
     installNumericFields();
+    installFieldSwitch();
     log('worker-mode');
     diag('BOOT', 'bridgeMode', 'worker');
     // The build stamps a hash of the whole bundle on <html data-cn1-app-version>, and
