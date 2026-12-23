@@ -603,6 +603,8 @@ public class HTML5BrowserComponent extends HTML5Peer {
             });
         } else {
             iframe.setAttribute("src", url);
+            // An iframe with a "srcdoc" ignores its "src"; see setPage().
+            iframe.removeAttribute("srcdoc");
         }
     }
     
@@ -650,8 +652,9 @@ public class HTML5BrowserComponent extends HTML5Peer {
             Log.p("Not added to document yet.  Appending...");
             uninstallFrameListeners();
             if (pageLost && page != null) {
-                // The page set last wins over an earlier URL, which would load now.
+                // The page set last wins over an earlier URL or page, which would load now.
                 iframe.removeAttribute("src");
+                iframe.removeAttribute("srcdoc");
             }
             if (isFirefox()) {
                 // For some unknown reason firefox won't deliver events to the iframe properly
@@ -698,7 +701,9 @@ public class HTML5BrowserComponent extends HTML5Peer {
             // There is no document to write to. initComponent() writes the page.
             return;
         }
-        if (!supportsSrcdocAttribute) {
+        // The browser does not let us write into the document of another origin, but the element
+        // is ours and can replace that document.
+        if (!supportsSrcdocAttribute && !isCORSRestricted(iframe)) {
             DocumentExt doc = (DocumentExt)iframe.getContentWindow().getDocument();
             doc.open("text/htmlreplace");
             doc.write(content);
