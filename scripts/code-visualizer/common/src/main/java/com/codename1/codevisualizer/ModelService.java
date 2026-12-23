@@ -41,7 +41,7 @@ public interface ModelService {
     String getRoot();
 
     /// The revision the branch is compared against, or null. Without one given at the start it is
-    /// what the screens were compared with, and `ui follow` takes that of a newer comparison.
+    /// what the screens were compared with, and `ui follow SHA` takes that of a newer comparison.
     String getBase();
 
     /// What indexing is doing right now, for the loading screen; null once it is done or
@@ -50,7 +50,7 @@ public interface ModelService {
 
     /// Whether the root is a Codename One application, whose screens can be compared.
     /// `ask` then also answers `ui screens`, `ui screen NAME`, `ui verdict JSON`, `ui run`
-    /// and `ui follow`, whose `changed` says whether the code has another base than before.
+    /// and `ui follow SHA`, whose `changed` says whether the code has another base than before.
     boolean hasScreens();
 
     /// The bytes of a picture a `ui` answer names.

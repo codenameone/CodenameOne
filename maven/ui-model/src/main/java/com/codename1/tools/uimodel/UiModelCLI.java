@@ -224,7 +224,7 @@ public final class UiModelCLI {
             }
         }
         if (verdict != null) {
-            report.writePage(new File(dir, PAGE), review);
+            UiModelSession.writePage(dir, new File(report.json.getString("root")));
         }
         return 0;
     }
@@ -303,7 +303,7 @@ public final class UiModelCLI {
     private int finish(Report r, File root, File dir, PrintStream err) throws IOException {
         Review review = UiModelSession.review(r, root);
         JSONObject reviewed = r.withReview(review);
-        r.writePage(new File(dir, PAGE), review);
+        UiModelSession.writePage(dir, root);
         writeJar(new File(dir, JAR));
         out.print(ReportText.list(reviewed));
         out.println();

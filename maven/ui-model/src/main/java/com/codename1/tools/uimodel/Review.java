@@ -128,22 +128,36 @@ final class Review {
     }
 
     /// Whether `line` breaks off: a program that was ended while it wrote leaves the beginning of an entry, and
-    /// nobody was told that verdict had been recorded. One that somebody edited has its end, whatever is wrong
-    /// before that.
+    /// nobody was told that verdict had been recorded. In one that somebody edited there is something that cannot
+    /// be the beginning of an entry, and that is a mistake to be told about and not to be left out.
     private static boolean isHalf(String line) {
         boolean quoted = false;
-        int open = 0;
+        // What closes the objects and lists that are open.
+        StringBuilder open = new StringBuilder();
         for (int i = 0; i < line.length(); i++) {
             char c = line.charAt(i);
-            if (quoted && c == '\\') {
-                i++;
+            if (quoted) {
+                if (c == '\\') {
+                    i++;
+                } else if (c == '"') {
+                    quoted = false;
+                    if (i + 1 < line.length() && ",:}]".indexOf(line.charAt(i + 1)) < 0) {
+                        return false;
+                    }
+                }
             } else if (c == '"') {
-                quoted = !quoted;
-            } else if (!quoted) {
-                open += c == '{' || c == '[' ? 1 : c == '}' || c == ']' ? -1 : 0;
+                quoted = true;
+            } else if (c == '{' || c == '[') {
+                open.append(c == '{' ? '}' : ']');
+            } else if (c == '}' || c == ']') {
+                int last = open.length() - 1;
+                if (last < 0 || open.charAt(last) != c) {
+                    return false;
+                }
+                open.setLength(last);
             }
         }
-        return line.startsWith("{") && !line.trim().endsWith("}") && (quoted || open > 0);
+        return line.startsWith("{") && (quoted || open.length() > 0);
     }
 
     /// Takes the entries of `text` for all there are. Returns false when the last line is only half of one.

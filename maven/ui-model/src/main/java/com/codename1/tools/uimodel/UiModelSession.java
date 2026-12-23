@@ -111,15 +111,19 @@ public final class UiModelSession {
         return new Review(file, sha.length() == 0 ? Collections.<String>emptyList() : BaseTree.lines(root, sha, file));
     }
 
-    /// The commit the last comparison was made with, or null. There may be none; and once another
-    /// branch is checked out, it says nothing about the code that is here now.
+    /// The commit the last comparison was made with, or null.
     public String comparedWith() {
         try {
-            String sha = open(out).json.optString("sha");
-            return sha.length() > 10 && BaseTree.isBehindHead(root, sha) ? sha.substring(0, 10) : null;
+            return base(open(out).json.optString("sha"));
         } catch (IOException | JSONException none) {
             return null;
         }
+    }
+
+    /// What to compare the code with beside screens that were compared with `sha`, or null. There may be no such
+    /// commit; and once another branch is checked out, it says nothing about the code that is here now.
+    public String base(String sha) {
+        return sha.matches("[0-9a-f]{11,64}") && BaseTree.isBehindHead(root, sha) ? sha.substring(0, 10) : null;
     }
 
     /// What a `run` is doing, or null. Safe to call from any thread while one is going.
@@ -156,7 +160,7 @@ public final class UiModelSession {
                     record(report, review, v.getString("verdict"), target, v.optString("by", PERSON.equals(role)
                             ? System.getProperty("user.name", "reviewer") : AGENT), role, v.optString("reason"));
                 }
-                writePage(report);
+                writePage();
                 return report.withReview(review).toString();
             }
             JSONObject all = report.withReview(review);
@@ -241,11 +245,39 @@ public final class UiModelSession {
         return 0;
     }
 
-    /// Two verdicts can be given at once, and the page is to have both.
-    private void writePage(Report report) throws IOException {
+    private void writePage() throws IOException {
         synchronized (page) {
-            report.writePage(new File(out, UiModelCLI.PAGE), review(report, root));
+            writePage(out, root);
         }
+    }
+
+    /// Writes the page of the comparison that is in `out` by now, which can be another than the one a verdict was
+    /// just given on. A shell and the window can do this at once, and a run can end meanwhile: whoever wrote looks
+    /// whether it is still the last word, so the last one to write has everything.
+    static void writePage(File out, File root) throws IOException {
+        File from = reportFile(out);
+        String was;
+        String is;
+        do {
+            try {
+                was = stamp(from);
+                Report report = open(out);
+                File verdicts = review(report, root).getFile();
+                was += stamp(verdicts);
+                report.writePage(new File(out, UiModelCLI.PAGE), review(report, root));
+                is = stamp(from) + stamp(verdicts);
+            } catch (IOException e) {
+                if (from.isFile()) {
+                    throw e;
+                }
+                // The run that has taken it away writes a page when it is done.
+                return;
+            }
+        } while (!was.equals(is));
+    }
+
+    private static String stamp(File file) {
+        return file.length() + " " + file.lastModified() + " ";
     }
 
     /// Closing the window ends this program and not the build it is waiting for.
@@ -271,7 +303,8 @@ public final class UiModelSession {
         Runtime.getRuntime().addShutdownHook(end);
         try {
             // As the command line does, which goes on from here: the result is one and the same.
-            writePage(r.run());
+            r.run();
+            writePage();
             File jar = new File(out, UiModelCLI.JAR);
             if (!jar.isFile()) {
                 UiModelCLI.writeJar(jar);
@@ -295,7 +328,10 @@ public final class UiModelSession {
 
     /// What a verdict on a screen or a change is on, which is an error if there is nothing.
     ///
-    /// @param look the `look` of the screen when it was looked at, or empty for one who does not say
+    /// @param look the `look` of the screen when it was looked at, or empty for one who does not say. That is
+    ///     allowed: whoever types an id made the comparison, or has just read it, and nothing else replaces it. The
+    ///     verdict holds for the prints it was recorded with and no others, and the command line lists what those
+    ///     are of. The window gives the look and `show` prints it, so where it is known it is checked.
     static List<JSONObject> decidable(Report report, String target, String look) throws IOException {
         JSONObject screen = report.find(target);
         if (look.length() > 0 && (screen == null || !look.equals(Report.look(screen)))) {

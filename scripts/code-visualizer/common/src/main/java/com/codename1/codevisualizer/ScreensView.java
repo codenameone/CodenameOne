@@ -66,7 +66,6 @@ final class ScreensView {
     private static final String APPROVED = "approved";
 
     private final CodeVisualizer app;
-    private final ModelService service;
     /// Kept from one screen to the next: whoever reviews the dark phone wants the next dark phone.
     private String mode = ScreenCompare.SIDE;
     private String variant;
@@ -78,17 +77,21 @@ final class ScreensView {
     private final LayoutTools tools = new LayoutTools();
     private boolean running;
 
-    ScreensView(CodeVisualizer app, ModelService service) {
+    ScreensView(CodeVisualizer app) {
         this.app = app;
-        this.service = service;
     }
 
     void build(final Place p, final Screens.Callback cb) {
+        final int mine = ++asked;
         if (running) {
             cb.ready(progress());
             return;
         }
         app.ask("ui screens", r -> {
+            // Answers do not come in the order of the questions.
+            if (mine != asked) {
+                return;
+            }
             if (Data.error(r) != null) {
                 cb.ready(invite(Data.error(r)));
                 return;
@@ -115,7 +118,7 @@ final class ScreensView {
             }
             p.title = "Screen " + Data.s(shown, "name", "");
             final Map<String, Object> screen = shown;
-            screen(r, screen, p.arg, body -> cb.ready(page(r, all, screen, body)));
+            screen(mine, r, screen, p.arg, body -> cb.ready(page(r, all, screen, body)));
         });
     }
 
@@ -205,11 +208,12 @@ final class ScreensView {
         Container c = new Container(BoxLayout.y());
         c.setUIID("VizSummary");
         c.add(new Label("Screens", "VizSummaryTitle"));
-        c.add(new SpanLabel(service.hasScreens() ? "Compares every screen of the application as it is now with the "
+        boolean has = CodeVisualizer.service().hasScreens();
+        c.add(new SpanLabel(has ? "Compares every screen of the application as it is now with the "
                 + "same screen at the base. The first comparison builds the base, which takes a few minutes; "
                 + "later ones reuse it." : "This is not the root of a Codename One application, so there are no "
                 + "screens to compare.", "VizSummaryLead"));
-        if (service.hasScreens()) {
+        if (has) {
             c.add(FlowLayout.encloseLeftMiddle(compareButton("Compare Screens", "VizPrimary")));
         }
         SpanLabel detail = new SpanLabel(why, "VizMeta");
@@ -268,7 +272,7 @@ final class ScreensView {
                 timer[0].cancel();
                 return;
             }
-            String now = service.progress();
+            String now = CodeVisualizer.service().progress();
             if (now != null && !now.equals(what.getText())) {
                 what.setText(now);
                 box.revalidate();
@@ -392,8 +396,8 @@ final class ScreensView {
     /// How many screens have been asked for: only the last one is shown.
     private int asked;
 
-    private void screen(final Map<String, Object> report, final Map<String, Object> s, final String target,
-                        final Ready done) {
+    private void screen(final int mine, final Map<String, Object> report, final Map<String, Object> s,
+                        final String target, final Ready done) {
         List<String> variants = new ArrayList<String>();
         for (Object v : Data.list(s, "variants")) {
             variants.add(String.valueOf(v));
@@ -417,7 +421,6 @@ final class ScreensView {
         final String shown = shown(s, target, variants);
         final Map<String, Object> shot = Data.map(Data.map(s, "shots"), shown);
         final Image[] images = new Image[3];
-        final int mine = ++asked;
         CN.startThread(() -> {
             String[] keys = {"before", "after", "diff"};
             for (int i = 0; i < keys.length; i++) {
@@ -455,7 +458,7 @@ final class ScreensView {
             return null;
         }
         try {
-            byte[] data = service.picture(path);
+            byte[] data = CodeVisualizer.service().picture(path);
             return Image.createImage(data, 0, data.length);
         } catch (IOException e) {
             Log.e(e);

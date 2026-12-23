@@ -72,6 +72,9 @@ class BaseTreeTest {
         SourceChangesTest.write(report, "{\"sha\": \"" + head(root) + "\"}");
         Proc.git(root, "checkout", "-q", "-b", "other", start);
         assertNull(session.comparedWith(), "another branch");
+        // Whichever comparison is there by now, the one on show was made with this commit.
+        assertEquals(start.substring(0, 10), session.base(start));
+        assertNull(session.base("--all"), "no commit");
         SourceChangesTest.write(report, "{\"sha\": \"1234567890123456789012345678901234567890\"}");
         assertNull(session.comparedWith(), "a commit that is not here");
         SourceChangesTest.write(report, "{}");

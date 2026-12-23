@@ -40,6 +40,8 @@ import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -47,6 +49,10 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.imageio.ImageIO;
 import javax.swing.JPanel;
 import org.junit.jupiter.api.AfterAll;
@@ -645,13 +651,73 @@ class ScreensViewTest {
         show("CartForm");
         ScreenCompare first = compare();
         onEdt(() -> {
-            app.go(new Place("screens", "NewForm", "Screen NewForm"));
+            app.go(new Place("screens", "AboutForm", "Screen AboutForm"));
             app.go(new Place("screens", "CartForm", "Screen CartForm"));
             return null;
         });
         until("the last one is shown", () -> compare() != null && compare() != first);
         Thread.sleep(500);
         assertEquals("CartForm", compare().describe(0, 0).get("screen"));
+    }
+
+    /// Whichever answer is the last to arrive: the report for the first screen, or the pictures of it.
+    @Test
+    void theScreenAskedForLastIsShownHoweverLateTheOthersAnswersAre() throws Exception {
+        for (String late : new String[]{"ui screens", "AboutForm.png"}) {
+            LocalModelService real = new LocalModelService(root.toString(), "HEAD");
+            CountDownLatch asked = new CountDownLatch(1);
+            CountDownLatch first = new CountDownLatch(1);
+            CountDownLatch pictures = new CountDownLatch(1);
+            AtomicBoolean second = new AtomicBoolean();
+            List<String> parts = new CopyOnWriteArrayList<String>();
+            CodeVisualizer.setService((ModelService) Proxy.newProxyInstance(ModelService.class.getClassLoader(),
+                    new Class<?>[]{ModelService.class}, (proxy, method, args) -> {
+                        String what = args == null || args.length == 0 ? "" : String.valueOf(args[0]);
+                        if (what.startsWith("ui parts")) {
+                            parts.add(what);
+                        }
+                        if (what.endsWith(late) && !second.get()) {
+                            asked.countDown();
+                            assertTrue(first.await(1, TimeUnit.MINUTES));
+                        } else if (what.contains("CartForm") && what.endsWith(".png")) {
+                            assertTrue(pictures.await(1, TimeUnit.MINUTES));
+                        }
+                        try {
+                            return method.invoke(real, args);
+                        } catch (InvocationTargetException e) {
+                            throw e.getCause();
+                        }
+                    }));
+            try {
+                onEdt(() -> {
+                    app.setDark(Theme.isDark());
+                    app.go(new Place("screens", "AboutForm", "Screen AboutForm"));
+                    return null;
+                });
+                assertTrue(asked.await(1, TimeUnit.MINUTES), late);
+                second.set(true);
+                onEdt(() -> {
+                    app.go(new Place("screens", "CartForm", "Screen CartForm"));
+                    return null;
+                });
+                Thread.sleep(300);
+                first.countDown();
+                Thread.sleep(300);
+                pictures.countDown();
+                until("the last one is shown, with a late " + late, () -> compare() != null
+                        && "CartForm".equals(compare().describe(0, 0).get("screen")) && !parts.isEmpty());
+                Thread.sleep(300);
+                assertFalse(parts.toString().contains("AboutForm"), "made for nobody, with a late " + late);
+            } finally {
+                first.countDown();
+                pictures.countDown();
+                CodeVisualizer.setService(real);
+                onEdt(() -> {
+                    app.setDark(Theme.isDark());
+                    return null;
+                });
+            }
+        }
     }
 
     /// What is said about the place of the pointer is about what is there after the pictures moved under it.
@@ -1184,7 +1250,7 @@ class ScreensViewTest {
             assertNull(summary.get("warning"), String.valueOf(summary));
             until("the changed files", () -> text(app.getCurrentCenter()).contains("CartForm.java"));
             VisualizerToolsTest.shot("screens-summary");
-            assertNotNull(Data.error(ask("ui follow")), "it changes what the window shows");
+            assertNotNull(Data.error(ask("ui follow " + head())), "it changes what the window shows");
         } finally {
             VisualizerToolsTest.write(report, was);
             CodeVisualizer.setService(new LocalModelService(root.toString(), "HEAD"));

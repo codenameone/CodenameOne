@@ -107,11 +107,12 @@ final class Project {
     /// moved, the one with the same main class. Never just another one of the project: all of that would be
     /// reported as changed into this.
     Project asOf(File then) throws IOException {
-        Map<String, String> there = applications(then);
-        Map<String, String> here = applications();
-        if (mainClass.equals(there.get(path()))) {
+        // Read where it is: one that was named can be further down than `applications` looks.
+        if (isApplication(then, path()) && mainClass.equals(mainClass(new File(then, path())))) {
             return new Project(then, path());
         }
+        Map<String, String> there = applications(then);
+        Map<String, String> here = applications();
         for (Map.Entry<String, String> e : there.entrySet()) {
             // One that is still where it was did not move here: this is a copy of it.
             if (e.getValue().equals(mainClass) && !mainClass.equals(here.get(e.getKey()))) {

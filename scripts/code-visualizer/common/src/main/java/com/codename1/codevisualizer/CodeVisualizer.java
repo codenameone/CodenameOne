@@ -102,6 +102,11 @@ public class CodeVisualizer extends Lifecycle {
         service = s;
     }
 
+    /// The model in use, which `ask` goes to as well.
+    static ModelService service() {
+        return service;
+    }
+
     /// The running visualizer, or null before `runApp`.
     public static CodeVisualizer getInstance() {
         return instance;
@@ -152,7 +157,7 @@ public class CodeVisualizer extends Lifecycle {
             return;
         }
         followed = sha;
-        ask("ui follow", a -> {
+        ask("ui follow " + sha, a -> {
             if (!"true".equals(String.valueOf(a.get("changed")))) {
                 return;
             }
@@ -541,7 +546,7 @@ public class CodeVisualizer extends Lifecycle {
 
     ScreensView screens() {
         if (screens == null) {
-            screens = new ScreensView(this, service);
+            screens = new ScreensView(this);
         }
         return screens;
     }

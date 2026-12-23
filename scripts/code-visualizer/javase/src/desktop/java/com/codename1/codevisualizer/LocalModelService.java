@@ -64,15 +64,16 @@ final class LocalModelService implements ModelService {
 
     @Override
     public String ask(String request) {
-        if ("ui follow".equals(request)) {
-            return "{\"changed\":" + follow() + "}";
+        if (request.startsWith("ui follow ")) {
+            return "{\"changed\":" + follow(request.substring(10).trim()) + "}";
         }
         return request.startsWith("ui ") ? screens.ask(request.substring(3)) : askModel(request);
     }
 
-    /// Takes the base of a comparison that was made since; the next question indexes again.
-    private boolean follow() {
-        String now = given == null ? screens.comparedWith() : null;
+    /// Takes the base of the comparison on show, which was made since; the next question indexes again. It is
+    /// told which: another run can have put a newer one in its place by now, or be about to.
+    private boolean follow(String sha) {
+        String now = given == null ? screens.base(sha) : null;
         if (now == null || now.equals(base.get())) {
             return false;
         }

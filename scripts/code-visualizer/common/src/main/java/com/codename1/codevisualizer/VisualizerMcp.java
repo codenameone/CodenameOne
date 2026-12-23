@@ -105,7 +105,7 @@ final class VisualizerMcp {
                         // Both change what every view shows; through here the toolbar would
                         // not know. visualizer_show's commit and the Approve buttons do it.
                         if (req.equals("commit") || req.startsWith("commit ") || req.startsWith("commit\t")
-                                || req.startsWith("hide") || req.equals("ui follow")) {
+                                || req.startsWith("hide") || req.equals("ui follow") || req.startsWith("ui follow ")) {
                             return error("this request changes the views; use visualizer_show with commit");
                         }
                         // It builds the application twice: minutes no assistant's call waits for.

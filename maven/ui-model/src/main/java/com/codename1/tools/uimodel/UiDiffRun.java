@@ -30,8 +30,14 @@ import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.AclFileAttributeView;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -59,14 +65,16 @@ final class UiDiffRun {
     /// Base captures kept: a branch that moves between a few bases does not rebuild them.
     private static final int KEPT_BASES = 4;
     private static final String DONE = "complete";
-    /// What a result is made of, and where the last one is while another takes its place.
-    private static final String[] RESULT = {"report", "current", "again"};
+    /// How the last run built, for "Compare Again".
+    private static final String BUILD = "build.json";
+    private static final String REPORT = "report";
+    /// What a result is made of, and where the last one is while another takes its place. They are taken in this
+    /// order and put back in the other: `restore` goes by that.
+    private static final String[] RESULT = {BUILD, REPORT, "current", "again"};
     static final String LAST = "last";
     private static final String BASE = "base";
     /// Gradle's option for a script of its own, whose file comes after it.
     private static final String INIT = "--init-script";
-    /// How the last run built, for "Compare Again".
-    private static final String BUILD = "build.json";
     /// Beside a base's directory: it has been captured before.
     private static final String RETRIED = ".retried";
     /// As `UiShots` takes one.
@@ -145,11 +153,19 @@ final class UiDiffRun {
     void rememberBuild() throws IOException {
         File file = new File(out, BUILD);
         File part = new File(out, BUILD + ".part");
+        try {
+            rememberBuild(file, part);
+        } catch (IOException e) {
+            // The comparison is made, and is worth more than this.
+            Files.deleteIfExists(file.toPath());
+            System.err.println("ui-diff: Compare Again will build without the options of this run: " + e.getMessage());
+        }
+    }
+
+    private void rememberBuild(File file, File part) throws IOException {
         Files.deleteIfExists(file.toPath());
         Files.deleteIfExists(part.toPath());
-        // Windows has no such rights, and a user's directories there are the user's.
-        if (!(part.createNewFile() && part.setReadable(false, false) && part.setReadable(true, true))
-                && !Proc.isWindows()) {
+        if (!part.createNewFile() || !isKeptFromOthers(part)) {
             // What it was given can be a password, and is not written where others read it.
             Files.deleteIfExists(part.toPath());
             System.err.println("ui-diff: files in " + out + " can be read by others, so Compare Again will build "
@@ -159,6 +175,22 @@ final class UiDiffRun {
         Files.write(part.toPath(), new JSONObject().put("maven", maven).put("args", new org.json.JSONArray(buildArgs))
                 .toString().getBytes(StandardCharsets.UTF_8));
         Files.move(part.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    /// Sees to it that only this user can read `file`, and says whether that is so.
+    private static boolean isKeptFromOthers(File file) {
+        AclFileAttributeView acl = Files.getFileAttributeView(file.toPath(), AclFileAttributeView.class);
+        if (acl == null) {
+            return file.setReadable(false, false) && file.setReadable(true, true);
+        }
+        // Windows: in place of what it has from its directory.
+        try {
+            acl.setAcl(Collections.singletonList(AclEntry.newBuilder().setType(AclEntryType.ALLOW)
+                    .setPrincipal(acl.getOwner()).setPermissions(EnumSet.allOf(AclEntryPermission.class)).build()));
+            return true;
+        } catch (IOException | UnsupportedOperationException none) {
+            return false;
+        }
     }
 
     private void likeLast() {
@@ -339,11 +371,13 @@ final class UiDiffRun {
         Report r = replace(out, new Comparison() {
             @Override
             public Report compare() throws IOException {
-                return UiDiffRun.compare(new Capture(baseDir), new Capture(current), new Capture(again),
-                        SourceChanges.read(root, sha), about, new File(out, "report"));
+                Report made = UiDiffRun.compare(new Capture(baseDir), new Capture(current), new Capture(again),
+                        SourceChanges.read(root, sha), about, new File(out, REPORT));
+                // Part of the result: with another run's options, "Compare Again" would build something else.
+                rememberBuild();
+                return made;
             }
         });
-        rememberBuild();
         prune(baseDir);
         return r;
     }
@@ -395,7 +429,12 @@ final class UiDiffRun {
     /// Puts back what `replace` took away, also for a run that was ended while it compared.
     private static void restore(File out) throws IOException {
         File last = new File(out, LAST);
-        for (String part : RESULT) {
+        if (new File(last, REPORT).exists() && !new File(last, BUILD).exists()) {
+            // Nobody wrote down how that one was built, so what is there is from the one that was not finished.
+            Files.deleteIfExists(new File(out, BUILD).toPath());
+        }
+        for (int i = RESULT.length - 1; i >= 0; i--) {
+            String part = RESULT[i];
             File was = new File(last, part);
             if (was.exists()) {
                 Proc.deleteTree(new File(out, part));
@@ -433,12 +472,16 @@ final class UiDiffRun {
     /// Compares two captures and writes the report into `reportDir`.
     static Report compare(Capture before, Capture after, Capture again, SourceChanges changes,
             Map<String, String> about, File reportDir) throws IOException {
-        clear(reportDir);
+        // Beside the pictures of the report that is there: until this one is written, that is the last result.
+        File json = new File(reportDir, "report.json");
+        String[] into = {"diff", "diff-2"};
+        int free = isInUse(json, into[0]) ? 1 : 0;
+        clear(new File(reportDir, into[free]));
         Capture.shareIgnored(!"false".equals(about.get("everyScreen")), before, after, again);
         List<ScreenDiff> screens = new ArrayList<ScreenDiff>();
         for (String[] names : pair(before, after)) {
             ScreenDiff d = ScreenDiff.compare(names[0], names[1], names[2], before, after, again,
-                    new File(reportDir, "diff"));
+                    new File(reportDir, into[free]));
             for (Change c : d.changes) {
                 if (changes != null && !c.unstable && c.follows == null) {
                     c.causes.addAll(changes.explain(c, d.cls));
@@ -449,7 +492,8 @@ final class UiDiffRun {
         }
         Report r = Report.of(about, withoutReached(screens));
         r.json.put("variants", new org.json.JSONArray(after.variants));
-        r.write(new File(reportDir, "report.json"));
+        r.write(json);
+        clear(new File(reportDir, into[1 - free]));
         return r;
     }
 
@@ -477,12 +521,29 @@ final class UiDiffRun {
         return out;
     }
 
-    /// Deletes what an earlier comparison wrote, and nothing else: the directory is one that a
-    /// person can name.
-    private static void clear(File reportDir) throws IOException {
-        Proc.mkdirs(reportDir);
-        Files.deleteIfExists(new File(reportDir, "report.json").toPath());
-        File[] pictures = new File(reportDir, "diff").listFiles();
+    /// Whether the pictures the report in `json` names are in the directory `name`.
+    private static boolean isInUse(File json, String name) {
+        try {
+            for (JSONObject s : Report.objects(Report.read(json).json.getJSONArray("screens"))) {
+                JSONObject shots = s.getJSONObject("shots");
+                for (String variant : shots.keySet()) {
+                    String diff = shots.getJSONObject(variant).optString("diff");
+                    if (diff.length() > 0) {
+                        return name.equals(new File(diff).getParentFile().getName());
+                    }
+                }
+            }
+        } catch (IOException | org.json.JSONException none) {
+            // Then there is no result to keep.
+            return false;
+        }
+        return false;
+    }
+
+    /// Deletes the pictures an earlier comparison wrote into `dir`, and nothing else: the directory is in one that
+    /// a person can name.
+    private static void clear(File dir) throws IOException {
+        File[] pictures = dir.listFiles();
         if (pictures != null) {
             for (File f : pictures) {
                 if (f.getName().endsWith(".diff.png")) {

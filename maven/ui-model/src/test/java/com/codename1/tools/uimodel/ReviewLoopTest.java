@@ -164,9 +164,11 @@ class ReviewLoopTest {
     void nothingThatIsNotAComparisonsIsDeleted() throws IOException {
         File mine = new File(tmp.toFile(), "target/cn1-ui-diff/report/notes.txt");
         SourceChangesTest.write(mine, "mine");
+        File drawn = new File(tmp.toFile(), "target/cn1-ui-diff/report/diff/marked.png");
+        SourceChangesTest.write(drawn, "mine");
         assertEquals(0, compare("Sum"));
         assertEquals(0, compare("Sum again"));
-        assertTrue(mine.isFile(), "compare clears what it wrote, not the directory");
+        assertTrue(mine.isFile() && drawn.isFile(), "compare clears what it wrote, not the directory");
         File other = new File(tmp.toFile(), "other/index.html");
         SourceChangesTest.write(other, "mine");
         assertEquals(3, UiModelCLI.run(new String[]{"compare", "--before", before.getPath(), "--after",
@@ -279,6 +281,12 @@ class ReviewLoopTest {
         File old = new File(tmp.toFile(), "old");
         application(old, "store", "store");
         assertEquals("store", new Project(now, "shop").asOf(old).path());
+        // One that was named is there however far down, and what was elsewhere is a copy of it.
+        String deep = "a/b/c/d/e/f/shop";
+        application(now, deep, "deep");
+        application(old, deep, "deep");
+        application(old, "store", "deep");
+        assertEquals(deep, new Project(now, deep).asOf(old).path());
     }
 
     /// Gradle builds have them two directories down, and `HomeForm` of one is not that of the other.
@@ -403,7 +411,7 @@ class ReviewLoopTest {
     void aComparisonThatFailsPutsTheLastResultBack() throws IOException {
         final File out = tmp.toFile();
         for (String part : new String[]{"report/report.json", "current/a.png", "again/a.png", "base/tried/a.png",
-            "base/other/a.png"}) {
+            "base/other/a.png", "build.json"}) {
             SourceChangesTest.write(new File(out, part), "one");
         }
         for (String part : new String[]{"next/current/a.png", "next/again/a.png", "next/base/tried/a.png",
@@ -418,13 +426,15 @@ class ReviewLoopTest {
             assertTrue(org.junit.jupiter.api.Assertions.assertThrows(IOException.class,
                     () -> UiModelSession.open(out)).getMessage().contains("being compared right now"));
             SourceChangesTest.write(new File(out, "report/half"), "a report");
+            SourceChangesTest.write(new File(out, "build.json"), "two");
             throw new OutOfMemoryError("as with a huge picture");
         }));
         assertEquals("one one one", read(out, "report/report.json") + " " + read(out, "current/a.png") + " "
                 + read(out, "again/a.png"));
         assertEquals("one one", read(out, "base/tried/a.png") + " " + read(out, "base/other/a.png"),
                 "the pictures the last report is about");
-        assertFalse(new File(out, "report/half").exists() || new File(out, "last").exists());
+        assertEquals("one", read(out, "build.json"), "and how that was built");
+        assertFalse(new File(out, "report/half").exists() || new File(out, UiDiffRun.LAST).exists());
         for (String part : new String[]{"next/current/a.png", "next/again/a.png"}) {
             SourceChangesTest.write(new File(out, part), "three");
         }
@@ -434,7 +444,73 @@ class ReviewLoopTest {
             return made;
         }));
         assertEquals("three three", read(out, "report/report.json") + " " + read(out, "current/a.png"));
-        assertFalse(new File(out, "last").exists() || new File(out, "next").exists());
+        assertFalse(new File(out, UiDiffRun.LAST).exists() || new File(out, "next").exists());
+        // The last one was made where its options could not be kept from others, so there are none to put back.
+        Files.deleteIfExists(new File(out, "build.json").toPath());
+        for (String part : new String[]{"next/current/a.png", "next/again/a.png"}) {
+            SourceChangesTest.write(new File(out, part), "four");
+        }
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> UiDiffRun.replace(out, () -> {
+            SourceChangesTest.write(new File(out, "build.json"), "four");
+            throw new IllegalStateException("ended here");
+        }));
+        assertEquals("three three", read(out, "report/report.json") + " " + read(out, "current/a.png"));
+        assertFalse(new File(out, "build.json").exists(), "it is not how that one was built");
+    }
+
+    /// Two captures are compared into a directory of somebody's own, and a comparison that fails takes neither
+    /// the last result nor anything else from it.
+    @Test
+    void whenTwoCapturesCannotBeComparedTheLastResultStays() throws IOException {
+        final File out = tmp.resolve("target/cn1-ui-diff").toFile();
+        File theirs = new File(out, "report/login.diff.png");
+        SourceChangesTest.write(theirs, "theirs");
+        SourceChangesTest.write(new File(out, "next/notes.txt"), "theirs");
+        String[] into = new String[3];
+        for (int i = 0; i < into.length; i++) {
+            assertEquals(0, compare("Sum " + i));
+            File diff = new File(cart().getJSONObject("shots").getJSONObject("phone-light").getString("diff"));
+            assertTrue(diff.isFile(), diff.getPath());
+            into[i] = diff.getParentFile().getName();
+            // One that ends when its pictures are made and its report is not.
+            final Capture after = new Capture(new File(tmp.toFile(), "after-Sum " + i));
+            org.junit.jupiter.api.Assertions.assertThrows(OutOfMemoryError.class, () -> UiDiffRun.compare(
+                    new Capture(before), after, null, null, new java.util.HashMap<String, String>() {
+                        private static final long serialVersionUID = 1L;
+
+                        @Override
+                        public java.util.Set<java.util.Map.Entry<String, String>> entrySet() {
+                            throw new OutOfMemoryError("as with a huge report");
+                        }
+                    }, new File(out, "report")));
+            assertTrue(diff.isFile(), "its pictures are where the report says");
+            assertEquals(0, cli("show", "Cart"));
+            assertTrue(text.contains("Sum " + i), text);
+        }
+        assertEquals("[diff, diff-2, diff]", Arrays.toString(into));
+        assertEquals(0, compare("Sum"));
+        assertEquals(0, new File(out, "report/diff").list().length, "those of the one before are gone");
+        assertEquals(1, new File(out, "report/diff-2").list().length, "and those of the one that was broken off");
+        assertTrue(theirs.isFile() && new File(out, "next/notes.txt").isFile());
+        assertFalse(new File(out, "lock").exists(), "it is still not a directory a run may write over");
+    }
+
+    /// A run that ends while somebody decides on the screens of the one before: the page is of the later one.
+    @Test
+    void aVerdictDoesNotBringAnEarlierPageBack() throws IOException {
+        compare("Sum");
+        final File out = tmp.resolve("target/cn1-ui-diff").toFile();
+        UiModelSession window = new UiModelSession(tmp.toFile(), null);
+        assertTrue(page().contains("Sum") && !page().contains("Amount"), "the first one");
+        compare("Amount");
+        UiModelSession.writePage(out, tmp.toFile());
+        assertTrue(page().contains("Amount"), "the page is of what is there");
+        assertFalse(window.ask("verdict {\"verdict\":\"approved\",\"target\":\"Cart\"}").contains("\"error\""));
+        assertTrue(page().contains("Amount"));
+        // While the next one is being made there is nothing to make a page of, and that is no error.
+        Files.move(new File(out, "report").toPath(), new File(out, "away").toPath());
+        UiModelSession.writePage(out, tmp.toFile());
+        assertTrue(page().contains("Amount"));
     }
 
     private static String read(File dir, String name) throws IOException {
@@ -500,27 +576,35 @@ class ReviewLoopTest {
         assertEquals("approved agent", said.getString("verdict") + " " + said.getString("role"));
     }
 
-    /// A window and a shell, or two buttons of a window: neither may write into the other's line.
     /// The computer went down in the middle of a verdict. It is no reason to lose all those before it.
     @Test
     void halfAVerdictAtTheEndIsNone() throws IOException {
         compare("Sum");
-        assertEquals(0, cli("comment", "Cart", "--reason", "look at \u00e4ll of this"));
+        assertEquals(0, cli("comment", "Cart", "--reason", "look at \u00e4ll of {this} \"[now]\", c:\\tmp"));
         java.nio.file.Path file = tmp.resolve("ui-review.jsonl");
         byte[] whole = Files.readAllBytes(file);
         Files.write(file, "{\"verdict\":\"approved\",\"by\":\"d".getBytes("UTF-8"),
                 java.nio.file.StandardOpenOption.APPEND);
         assertEquals(0, cli("list"), errors);
         assertEquals("new", cart().getString("review"));
-        assertEquals(0, cli("approve", "Cart"));
+        assertEquals(0, cli("approve", "Cart", "--reason", "shows {name}, \"both\" [1] of c:\\tmp\\"));
         List<String> lines = Files.readAllLines(file);
         assertEquals(2, lines.size(), lines.toString());
         assertEquals(new String(whole, "UTF-8").trim(), lines.get(0));
         assertEquals("approved", new JSONObject(lines.get(1)).getString("verdict"));
+        // Wherever it ends: also after the brace of something in it.
+        String entry = lines.get(1);
+        assertTrue(entry.indexOf("}") < entry.length() - 1, entry);
+        for (int end = 1; end < entry.length(); end++) {
+            Files.write(file, (lines.get(0) + "\n" + entry.substring(0, end)).getBytes("UTF-8"));
+            assertEquals("new", UiModelSession.open(tmp.resolve("target/cn1-ui-diff").toFile()).withReview(
+                    new Review(file.toFile())).getJSONArray("screens").getJSONObject(0).getString("review"));
+        }
         // Anywhere else, and of anything else, it is a mistake somebody has to look at.
         for (String broken : new String[]{"{\"verdict\":\n" + lines.get(0) + "\n", lines.get(0) + "\n<<<<<<< HEAD",
             lines.get(0) + "\n" + lines.get(1).replace("\"by\":\"", "\"reason\":\"say \"why\" here\",\"by\":\""),
-            lines.get(0) + "\n" + lines.get(1).replace("\"by\":\"", "\"by\":\"\"")}) {
+            lines.get(0) + "\n" + lines.get(1).replace("\"by\":\"", "\"by\":\"\""),
+            lines.get(0) + "\n" + lines.get(1).replace("}]", "}")}) {
             assertFalse(broken.equals(lines.get(0) + "\n" + lines.get(1)));
             Files.write(file, broken.getBytes("UTF-8"));
             assertEquals(3, cli("list"));
