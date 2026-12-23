@@ -711,6 +711,22 @@ The service worker caches the generated application files, including the runtime
 
 A content change creates a new cache even when the application version is unchanged. An update waits until the previous app's tabs/windows close before activating, so a running app doesn't mix runtime and resource versions. Each deployment path has its own cache. Allow browsers to revalidate `sw.js` and deploy the files together.
 
+[[web-app-updates]]
+==== Switching to a new version
+
+Reloading the page keeps the old version, because the page that's reloading still counts as open. The app can find out that a new version is ready and switch to it when it suits the user. The browser downloads a new version in the background, and the app then gets the message `cn1-update-ready`, with the code 428:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=app-updates-web,indent=0]
+----
+
+`AppUpdates.startUpdate` activates the new version and reloads the page once, so save the user's work before you call it. It answers `false` when no new version is ready. Other tabs of the app aren't reloaded. They keep running the old version, with its files, until they're reloaded or closed.
+
+The browser looks for a new version when the page loads. An app that stays open for days can call `AppUpdates.check`, for example when it comes back to the foreground. It asks the server right away and answers `LEVEL_AVAILABLE` when a new version is ready. A large app may take longer to download than the check waits. The message then arrives when the download is complete.
+
+An app that does none of this behaves as described above: the new version starts after the last tab closes. The first installation isn't an update and sends no message.
+
 ==== Related applications
 
 One nice feature (discussed above) of progressive web apps, is the ability to specify related applications in the app manifest. Browsers that support the PWA standard use some heuristics to "offer" the user to install the associated native app when it's clear that the user is using the app on a regular basis. Use the `javascript.manifest.related_applications` build hint to specify the location of the native version of your app. For example, `javascript.manifest.related_applications=[{"platform":"play", "id":"my.app.id"}]`

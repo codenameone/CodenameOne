@@ -20,8 +20,102 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-// Register independently of push subscription and Java application startup.
-if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js', {scope: './', updateViaCache: 'none'})
-        .catch(function(error) { console.warn('PWA offline setup failed', error); });
-}
+// Registers the service worker, independently of push subscription and Java application startup,
+// and tells the application about a new version of it. A new version never takes over by itself:
+// it waits until the application asks (AppUpdates.startUpdate) or its last tab closes.
+(function () {
+    'use strict';
+    if (!('serviceWorker' in navigator)) return;
+    var workers = navigator.serviceWorker;
+    // The worker of this page's version: it loaded the page, or claimed it on a first visit.
+    var ownWorker = workers.controller;
+    var appStarted = !!window.cn1Started;
+    var tellApp = false;
+    var watched = null;
+    var switching = null;
+    var current = null;
+
+    workers.addEventListener('controllerchange', function () {
+        if (!ownWorker) ownWorker = workers.controller;
+    });
+
+    // The worker of a newer version. A page no worker controls came from the server, on a first
+    // visit or a forced reload, so what is being installed then is the version it runs.
+    function waiting() {
+        return current && workers.controller ? current.waiting : null;
+    }
+
+    // Another tab switched to the new version, so this page is what is left of the old one.
+    function outdated() {
+        return !!ownWorker && workers.controller !== ownWorker;
+    }
+
+    // Held back until the application's start() returned: before that it has no listener.
+    function announce() {
+        tellApp = true;
+        if (!appStarted) return;
+        tellApp = false;
+        var event = new CustomEvent('cn1inbox', {detail: 'cn1-update-ready'});
+        event.code = 428;
+        window.dispatchEvent(event);
+    }
+
+    window.addEventListener('aftercn1start', function () {
+        appStarted = true;
+        if (tellApp) announce();
+    });
+
+    function watch(worker) {
+        if (!worker || worker === watched) return;
+        watched = worker;
+        worker.addEventListener('statechange', function () {
+            if (worker.state === 'installed' && waiting()) announce();
+        });
+    }
+
+    // Answers once the worker is downloaded, or has failed to be.
+    function downloaded(worker) {
+        return new Promise(function (resolve) {
+            if (!worker || worker.state !== 'installing') return resolve();
+            worker.addEventListener('statechange', resolve);
+        });
+    }
+
+    var registered = workers.register('sw.js', {scope: './', updateViaCache: 'none'}).then(function (registration) {
+        current = registration;
+        registration.addEventListener('updatefound', function () { watch(registration.installing); });
+        watch(registration.installing);
+        if (waiting()) announce();
+    });
+    registered.catch(function (error) { console.warn('PWA offline setup failed', error); });
+
+    // AppUpdates reaches this through browser_bridge.js.
+    window.cn1AppUpdate = {
+        // Whether a new version is ready; asks the server when none is known yet.
+        check: function () {
+            return registered.then(function () {
+                if (waiting() || outdated()) return true;
+                return current.update().then(function () {
+                    return downloaded(current.installing);
+                }).then(function () { return !!waiting(); });
+            }).catch(function () { return false; });
+        },
+        // Switches to the new version and reloads this page, once. False when there is none.
+        start: function () {
+            var next = waiting();
+            if (!next) {
+                if (!outdated()) return false;
+                window.location.reload();
+                return true;
+            }
+            if (next !== switching) {
+                switching = next;
+                next.addEventListener('statechange', function () {
+                    if (next.state === 'activated') window.location.reload();
+                });
+                next.postMessage({command: 'cn1ActivateUpdate'});
+            }
+            return true;
+        }
+    };
+}());

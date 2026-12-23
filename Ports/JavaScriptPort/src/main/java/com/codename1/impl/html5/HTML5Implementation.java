@@ -2352,7 +2352,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
     @JSBody(params={"evt"}, script="return ''+evt.detail")
     private static native String getEventDetailString(Event evt);
     
-    @JSBody(params={"evt"}, script="if (evt.code){return evt.code}else{return 0}")
+    @JSBody(params={"evt"}, script="return evt.code | 0")
     private static native int getEventCode(Event evt);
 
     @JSBody(params={"message", "code"}, script="return new CustomEvent('cn1outbox', {detail:message, code:code});")
@@ -5412,6 +5412,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
         }
         // Passkeys through the page's navigator.credentials.
         HTML5WebAuthn.install();
+        com.codename1.system.AppUpdates.setProvider(new HTML5AppUpdates());
         // The companion browser extension, when there is one. Started here rather than on first
         // use: a tap in the extension's popup may be what opened this tab.
         HTML5ExtensionBridge.install();

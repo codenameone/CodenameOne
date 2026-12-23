@@ -4,11 +4,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import http from 'node:http';
+import {createHash} from 'node:crypto';
 import {createRequire} from 'node:module';
 const require = createRequire(new URL('../../scripts/package.json', import.meta.url));
 const {chromium} = require(process.env.CN1_PLAYWRIGHT_MODULE || 'playwright');
 const fixture = path.resolve(process.argv[2]);
 let version = 1;
+const hash = text => createHash('sha256').update(text).digest('hex').substring(0, 12);
+const bundle = /data-cn1-app-version="([^"]*)"/.exec(await fs.readFile(path.join(fixture, 'index.html'), 'utf8'))[1];
 const server = http.createServer(async (req, res) => {
     try {
         const url = new URL(req.url, 'http://localhost');
@@ -19,7 +22,9 @@ const server = http.createServer(async (req, res) => {
         if (relative.split('/').includes('..')) { res.writeHead(400).end(); return; }
         let body = await fs.readFile(path.join(fixture, relative));
         if (version === 2 && prefix === '/cn1test/') {
-            if (relative === 'sw.js') body = Buffer.from(body.toString().replace(/"version":\s*"[a-f0-9]+"/, '"version":"second-build"'));
+            if (relative === 'sw.js') body = Buffer.from(body.toString().replace(/"version":\s*"[a-f0-9]+"/, '"version":"second-build"')
+                .replace(hash('theme-v1'), hash('theme-v2')).replaceAll(bundle, 'second-build'));
+            if (relative === 'index.html') body = Buffer.from(body.toString().replace(`data-cn1-app-version="${bundle}"`, 'data-cn1-app-version="second-build"'));
             if (relative === 'assets/theme.res') body = Buffer.from('theme-v2');
         }
         const ext = path.extname(relative);
@@ -75,6 +80,55 @@ try {
     await context.setOffline(true);
     await updated.reload();
     assert.equal(await updated.evaluate(async () => (await fetch('assets/theme.res')).text()), 'theme-v2');
+    // The application hears of a new version, and switches to it when it asks to.
+    version = 1;
+    const user = await browser.newContext();
+    await user.addInitScript(() => {
+        window.told = [];
+        window.addEventListener('cn1inbox', event => window.told.push(event.detail + ' ' + event.code));
+        sessionStorage.setItem('loads', Number(sessionStorage.getItem('loads')) + 1);
+    });
+    const started = async tab => { await waitForControl(tab); await tab.evaluate(() => window.dispatchEvent(new Event('aftercn1start'))); };
+    const told = tab => tab.evaluate(() => window.told);
+    const ask = (tab, what) => tab.evaluate(name => window.cn1AppUpdate[name](), what);
+    const theme = tab => tab.evaluate(async v => (await fetch('assets/theme.res?v=' + v)).text(), bundle);
+    const loads = tab => tab.evaluate(() => Number(sessionStorage.getItem('loads')));
+    const app = await user.newPage(), other = await user.newPage();
+    await app.goto(origin + '/cn1test/');
+    await started(app);
+    assert.equal(await ask(app, 'check'), false, 'the server has nothing newer');
+    assert.equal(await ask(app, 'start'), false);
+    assert.deepEqual(await told(app), [], 'a first install is not an update');
+    await other.goto(origin + '/cn1test/');
+    await started(other);
+    version = 2;
+    assert.equal(await ask(app, 'check'), true);
+    await app.waitForFunction(() => window.told.length === 1);
+    assert.deepEqual(await told(app), ['cn1-update-ready 428']);
+    assert.deepEqual(await told(other), ['cn1-update-ready 428'], 'every tab hears of it');
+    await app.reload();
+    await waitForControl(app);
+    await app.waitForTimeout(500);
+    assert.deepEqual(await told(app), [], 'not before the application has started');
+    await started(app);
+    assert.deepEqual(await told(app), ['cn1-update-ready 428'], 'a version that waited since before the start');
+    assert.equal(await theme(app), 'theme-v1', 'nothing changes until the application asks');
+    const before = await loads(app);
+    assert.equal(await ask(app, 'start'), true);
+    await app.waitForFunction(() => document.documentElement.getAttribute('data-cn1-app-version') === 'second-build');
+    await app.waitForTimeout(1000);
+    assert.equal(await loads(app), before + 1, 'the page reloads once');
+    await started(app);
+    assert.deepEqual(await told(app), []);
+    assert.equal(await ask(app, 'check'), false);
+    assert.equal(await loads(other), 1, 'the other tab does not reload');
+    assert.equal(await theme(other), 'theme-v1', 'and keeps its own version\'s files');
+    assert.equal(await ask(other, 'check'), true, 'a tab of the older version still has an update');
+    await Promise.all([other.waitForEvent('load'), ask(other, 'start')]);
+    assert.equal(await other.evaluate(() => document.documentElement.getAttribute('data-cn1-app-version')), 'second-build');
+    await app.reload();
+    await app.waitForFunction(async () => (await caches.keys()).length === 1, null, {timeout:5000});
+    console.log('PASS: update event, switch on request, one reload, other tabs keep their version');
     console.log('PASS: manifest/installability, subpath offline reload, chunks/resources, API exclusion, waiting update, cache isolation');
 } finally {
     await browser.close();

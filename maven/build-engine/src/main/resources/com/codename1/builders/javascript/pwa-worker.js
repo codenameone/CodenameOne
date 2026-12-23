@@ -20,8 +20,10 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-// Each application and each complete bundle has its own cache. Do not activate a
-// replacement while an older page still uses its worker/runtime/chunks.
+// Each application and each complete bundle has its own cache. A new version does not activate
+// by itself while an older page still uses its worker/runtime/chunks. When the application asks
+// for it (cn1-pwa.js), the page that asked reloads; pages of an older version that stay open keep
+// getting their own files from their own cache, which is deleted once they are gone.
 (function () {
     'use strict';
     var prefix = 'cn1-pwa:' + encodeURIComponent(self.registration.scope) + ':';
@@ -55,6 +57,57 @@
         });
     }
     var scopeHref = new URL(self.registration.scope).href;
+    // In this version's cache: the ids of the pages that were open when it took over.
+    var olderPages = new URL('cn1-older-pages', self.registration.scope).href;
+    function olderCaches() {
+        return caches.keys().then(function (keys) {
+            return keys.filter(function (key) { return key.indexOf(prefix) === 0 && key !== cacheName; });
+        });
+    }
+    function deleteOlderCaches() {
+        return olderCaches().then(function (keys) {
+            return Promise.all(keys.map(function (key) { return caches.delete(key); }));
+        });
+    }
+    // Deletes the older versions' caches when every page that ran one of them has closed.
+    function forgetClosedPages() {
+        return caches.open(cacheName).then(function (cache) {
+            return cache.match(olderPages).then(function (response) {
+                if (!response) return null;
+                return Promise.all([response.json(), self.clients.matchAll({type: 'window', includeUncontrolled: true})])
+                    .then(function (known) {
+                        var open = known[1].some(function (page) { return known[0].indexOf(page.id) >= 0; });
+                        return open ? null : deleteOlderCaches().then(function () { return cache.delete(olderPages); });
+                    });
+            });
+        });
+    }
+    // The bytes an older version cached for a ?v= URL. The version is a bundle's, which its shell
+    // is stamped with, or the hash of the file itself. Null when no cache has them.
+    function olderFile(url, version) {
+        return olderCaches().then(function (keys) {
+            return keys.reduce(function (found, key) {
+                return found.then(function (response) { return response || cachedFile(key, url, version); });
+            }, Promise.resolve(null));
+        });
+    }
+    function cachedFile(key, url, version) {
+        return caches.open(key).then(function (cache) {
+            return Promise.all([cache.match(url), cache.match(shell.href)]);
+        }).then(function (cached) {
+            if (!cached[0]) return null;
+            return (cached[1] ? cached[1].text() : Promise.resolve('')).then(function (html) {
+                if (stampOf(html) === version) return cached[0];
+                return cached[0].clone().arrayBuffer().then(function (body) {
+                    return crypto.subtle.digest('SHA-256', body);
+                }).then(function (digest) { return hex12(digest) === version ? cached[0] : null; });
+            });
+        });
+    }
+    function stampOf(html) {
+        var stamp = /data-cn1-app-version\s*=\s*["']([^"']*)["']/.exec(html);
+        return stamp ? stamp[1] : null;
+    }
     function hex12(buffer) {
         var bytes = new Uint8Array(buffer), out = '';
         for (var i = 0; i < 6; i++) out += (bytes[i] < 16 ? '0' : '') + bytes[i].toString(16);
@@ -74,8 +127,8 @@
             // checked by its stamp instead: a shell of another build would ask for that build's
             // ?v= files, which this cache does not hold, and offline the app would not start.
             return response.clone().text().then(function (html) {
-                var stamp = /data-cn1-app-version\s*=\s*["']([^"']*)["']/.exec(html);
-                if (stamp && self.cn1Pwa.bundle && stamp[1] !== self.cn1Pwa.bundle) {
+                var stamp = stampOf(html);
+                if (stamp && self.cn1Pwa.bundle && stamp !== self.cn1Pwa.bundle) {
                     throw new Error('Precache of ' + url + ' is another build\'s shell');
                 }
                 return response;
@@ -110,11 +163,17 @@
         }));
     });
     self.addEventListener('activate', function (event) {
-        event.waitUntil(caches.keys().then(function (keys) {
-            return Promise.all(keys.filter(function (key) {
-                return key.indexOf(prefix) === 0 && key !== cacheName;
-            }).map(function (key) { return caches.delete(key); }));
+        // The pages this worker controls already are the ones it took over from an older version.
+        // There are none unless the application asked for the switch.
+        event.waitUntil(self.clients.matchAll({type: 'window'}).then(function (pages) {
+            if (!pages.length) return deleteOlderCaches();
+            return caches.open(cacheName).then(function (cache) {
+                return cache.put(olderPages, new Response(JSON.stringify(pages.map(function (page) { return page.id; }))));
+            });
         }).then(function () { return self.clients.claim(); }));
+    });
+    self.addEventListener('message', function (event) {
+        if (event.data && event.data.command === 'cn1ActivateUpdate') event.waitUntil(self.skipWaiting());
     });
     self.addEventListener('fetch', function (event) {
         if (event.request.method !== 'GET') return;
@@ -122,6 +181,7 @@
         // Query parameters on navigations select application state, not another
         // copy of the shell. Never intercept unknown URLs, APIs or proxy traffic.
         if (event.request.mode === 'navigate') {
+            event.waitUntil(forgetClosedPages());
             url.search = '';
             url.hash = '';
             if (url.href === self.registration.scope ||
@@ -134,8 +194,9 @@
         // worker cached -- the version is this bundle's, or this file's -- the cache answers,
         // so a page of this build keeps getting this build's files even after the host replaced
         // them with the next build's (a host serves the newest file whatever the query says).
-        // Any other version belongs to a build this worker does not hold: left to the network,
-        // never answered with this cache's older bytes under the newer file's URL.
+        // Any other version is answered from the older build's cache that has it, for a page that
+        // stayed open while another one switched to this version. Failing that it is left to the
+        // network, never answered with this cache's bytes under another file's URL.
         // The page's own switches ride along on the worker's URL (worker.js?v=..&cn1TextLayer=0),
         // so other parameters do not make it a different file.
         if (url.searchParams.has('v')) {
@@ -145,7 +206,12 @@
             var requested = url.searchParams.get('v');
             var path = plain.href.substring(scopeHref.length);
             var files = self.cn1Pwa.files || {};
-            if (requested !== self.cn1Pwa.bundle && requested !== files[path]) return;
+            if (requested !== self.cn1Pwa.bundle && requested !== files[path]) {
+                event.respondWith(olderFile(plain.href, requested).then(function (response) {
+                    return response ? unredirected(response) : fetch(event.request);
+                }));
+                return;
+            }
             event.respondWith(caches.open(cacheName).then(function (cache) {
                 return cache.match(plain.href).then(function (response) {
                     return response ? unredirected(response) : fetch(event.request);

@@ -2932,6 +2932,20 @@ bindNative([
 });
 
 bindNative([
+  "cn1_com_codename1_impl_html5_HTML5AppUpdates_nativeUpdateReady_R_boolean",
+  "cn1_com_codename1_impl_html5_HTML5AppUpdates_nativeUpdateReady___R_boolean"
+], function*() {
+  return (yield jvm.invokeHostNative("__cn1_app_update__", ["check"])) ? 1 : 0;
+});
+
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5AppUpdates_nativeStartUpdate_R_boolean",
+  "cn1_com_codename1_impl_html5_HTML5AppUpdates_nativeStartUpdate___R_boolean"
+], function*() {
+  return (yield jvm.invokeHostNative("__cn1_app_update__", ["start"])) ? 1 : 0;
+});
+
+bindNative([
   "cn1_com_codename1_teavm_ext_usermedia_FileChooser_nativeOpenDialog_com_codename1_html5_js_dom_HTMLInputElement_R_int",
   "cn1_com_codename1_teavm_ext_usermedia_FileChooser_nativeOpenDialog___com_codename1_html5_js_dom_HTMLInputElement_R_int"
 ], function*(el) {

@@ -1932,7 +1932,8 @@
     if ('pointerId' in evt) out.pointerId = evt.pointerId | 0;
     if ('button'  in evt) out.button  = evt.button  | 0;
     if ('buttons' in evt) out.buttons = evt.buttons | 0;
-    if ('detail'  in evt) out.detail  = evt.detail  | 0;
+    // A number for the browser's own events, the message for a cn1inbox event.
+    if ('detail'  in evt) out.detail  = typeof evt.detail === 'string' ? evt.detail : evt.detail | 0;
     if ('deltaX'  in evt) out.deltaX  = +evt.deltaX || 0;
     if ('deltaY'  in evt) out.deltaY  = +evt.deltaY || 0;
     if ('deltaZ'  in evt) out.deltaZ  = +evt.deltaZ || 0;
@@ -5687,6 +5688,13 @@
   // into a hidden iframe and invoke the browser print dialog. Resolves {ok,
   // error} once afterprint fires or the 1s fallback elapses; the worker then
   // invokes the Java PrintFrameCallback with the outcome.
+  // AppUpdates: cn1-pwa.js, which registers the service worker, knows about new
+  // versions. A page without one (an extension, an unpackaged bundle) has none.
+  hostBridge.register('__cn1_app_update__', function(action) {
+    var updates = global.cn1AppUpdate;
+    return updates ? updates[action === 'start' ? 'start' : 'check']() : false;
+  });
+
   // FileChooser: the files the user picked in the <input type=file>. The input
   // host-ref is resolved here, and a file goes from the page straight to the
   // file store; the worker names it and hears whether it was stored.

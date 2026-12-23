@@ -49,7 +49,8 @@ import java.util.concurrent.atomic.AtomicReference;
 /// - **The store.** On Android the check uses Google Play in-app updates,
 ///   which the build adds when this class is referenced. Everywhere else it
 ///   asks the App Store lookup service for the version published under the
-///   bundle id.
+///   bundle id. A web application has no store: its newer version is the one
+///   deployed on its server, see below.
 /// - **The update policy.** A minimum and a recommended version, set for the
 ///   app in the Codename One cloud console (App updates, under Build) or
 ///   through the `codenameone-cloud` MCP server, and fetched by the app on
@@ -86,6 +87,14 @@ import java.util.concurrent.atomic.AtomicReference;
 ///     }
 /// });
 /// ```
+///
+/// A browser downloads a new version of a web application in the background and
+/// keeps running the old one until all of its tabs are closed. `#check(SuccessCallback)`
+/// answers whether such a version is ready, and `#startUpdate(boolean)` switches
+/// to it and reloads the page. The application is also told without asking: a
+/// listener added with `com.codename1.ui.CN#addMessageListener` gets the message
+/// `cn1-update-ready` (code 428) when a new version has been downloaded, or after
+/// `start()` when one was ready before.
 ///
 /// The prompt's text comes from the theme's localization bundle under the
 /// keys `cn1.appUpdate.title`, `cn1.appUpdate.recommended`,
@@ -258,7 +267,8 @@ public final class AppUpdates {
     }
 
     /// A platform update service. The Android build registers the Google Play
-    /// one; applications do not normally implement this.
+    /// one and the JavaScript port the one for web applications; applications do
+    /// not normally implement this.
     public interface Provider {
         /// Checks for an update and answers on any thread.
         ///
@@ -489,8 +499,10 @@ public final class AppUpdates {
     /// answer reached nobody, so the gate stayed closed on every retry.
     private static final long RECHECK_TIMEOUT_MS = 2L * (POLICY_TIMEOUT_MS + 2000) + 2000;
 
-    /// Starts the update: Play's update flow on Android, or the store page
-    /// otherwise (see `#openStore()`).
+    /// Starts the update: Play's update flow on Android, the switch to a new
+    /// version that is ready in a web application, or the store page otherwise
+    /// (see `#openStore()`). The switch reloads the page, so save the user's work
+    /// first.
     ///
     /// #### Parameters
     ///
@@ -499,7 +511,7 @@ public final class AppUpdates {
     ///
     /// #### Returns
     ///
-    /// true when a flow or store page was opened
+    /// true when a flow or store page was opened, or the page is about to reload
     public static boolean startUpdate(boolean immediate) {
         Provider p = PROVIDER.provider;
         // The provider is Google Play's update flow; an install from another store updates there.

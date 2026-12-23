@@ -243,7 +243,7 @@ com.codename1.system.NativeInterface | native code, JNI, platform channel, Metho
 com.codename1.system.NativeLookup | load native implementation, native interface lookup | references/native-interfaces.md
 com.codename1.system.Battery | battery level, charging state, BatteryManager, UIDevice battery
 com.codename1.system.ScreenBrightness | screen brightness, keep screen on, wake lock
-com.codename1.system.AppUpdates | in-app update, force update, check for new version, minimum version, minimum supported version, required update, recommended update, update prompt, mandatory update, kill switch, update gate, AppUpdateManager, Siren, upgrader, open app store page, store listing link, per-store update policy, multi-store update, installer package, install source, AppGallery update, Amazon Appstore update
+com.codename1.system.AppUpdates | service worker update, PWA update, new version of a web app, skipWaiting, SwUpdate, reload to update, in-app update, force update, check for new version, minimum version, minimum supported version, required update, recommended update, update prompt, mandatory update, kill switch, update gate, AppUpdateManager, Siren, upgrader, open app store page, store listing link, per-store update policy, multi-store update, installer package, install source, AppGallery update, Amazon Appstore update
 com.codename1.sensors.MotionSensorManager | accelerometer, gyroscope, magnetometer, compass, SensorManager, CoreMotion, device motion, shake detection
 com.codename1.security.Biometrics | fingerprint, Face ID, Touch ID, BiometricPrompt, LocalAuthentication, local_auth, biometric login
 com.codename1.security.Hash | SHA-256, MD5, hash, digest, MessageDigest, CryptoKit hash

@@ -9,21 +9,23 @@ const deleted = [];
 let added;
 let failInstall = false;
 let claimed = false;
+let skipped = false;
+let openPages = [];
 const context = {
     URL, Set, Request, Response, Promise, encodeURIComponent,
     self: {
         registration: {scope},
         cn1Pwa: {version:'new', startUrl:'./dashboard?installed=1#section', assets:['index.html', 'worker.js', 'translated_app_1.js', 'assets/font%20name.ttf']},
-        clients: {claim:async () => { claimed = true; }},
+        clients: {claim:async () => { claimed = true; }, matchAll:async () => openPages},
         addEventListener: (name, handler) => handlers.set(name, handler),
-        skipWaiting: () => assert.fail('must not replace the worker of an open app')
+        skipWaiting: async () => { skipped = true; }
     },
     caches: {
         open: async name => {
             assert.equal(name, prefix + 'new');
             return {
                 addAll: async requests => { added = requests; if (failInstall) throw Error('missing asset'); },
-                match: async url => ({cached:url})
+                match: async url => String(url).endsWith('cn1-older-pages') ? undefined : ({cached:url})
             };
         },
         keys: async () => [prefix+'old', prefix+'new', 'cn1-pwa:another-app:old', 'other-cache'],
@@ -46,9 +48,10 @@ await assert.rejects(lifecycle('install'), /missing asset/, 'a partial cache mus
 await lifecycle('activate');
 assert.deepEqual(deleted, [prefix+'old']);
 assert.ok(claimed);
+assert.ok(!skipped, 'neither installing nor activating replaces the worker of an open app');
 async function cached(url, mode = 'cors', method = 'GET') {
     let response;
-    handlers.get('fetch')({request:{url, mode, method}, respondWith:promise => { response = promise; }});
+    handlers.get('fetch')({request:{url, mode, method}, waitUntil:() => {}, respondWith:promise => { response = promise; }});
     return response ? await response : null;
 }
 assert.equal((await cached(scope+'?installed=1', 'navigate')).cached, scope+'index.html');
@@ -78,12 +81,13 @@ const shellResponse = await (async () => {
     context.caches.open = async name => {
         const cache = await original(name);
         return {...cache, match: async url => {
+            if (url.endsWith('cn1-older-pages')) return undefined;
             const r = new Response('shell of ' + url, {status:200, statusText:'OK', headers:{'X-Cached':url}});
             Object.defineProperty(r, 'redirected', {value:true});
             return r;
         }};
     };
-    handlers.get('fetch')({request:{url:scope+'?theme=light', mode:'navigate', method:'GET'}, respondWith:promise => { response = promise; }});
+    handlers.get('fetch')({request:{url:scope+'?theme=light', mode:'navigate', method:'GET'}, waitUntil:() => {}, respondWith:promise => { response = promise; }});
     const result = await response;
     context.caches.open = original;
     return result;
@@ -110,8 +114,12 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
         'the bundle\'s version is this cache\'s copy');
     assert.equal((await cached(scope+'worker.js?v=b1b1b1b1b1b1&cn1bundle=b1b1b1b1b1b1&cn1TextLayer=0')).cached,
         scope+'worker.js', 'the page query on the worker URL does not make it another file');
-    assert.equal(await cached(scope+'translated_app_1.js?v=0e0e0e0e0e0e'), null,
+    const realKeys = context.caches.keys;
+    context.caches.keys = async () => [prefix+'new'];
+    context.fetch = async request => 'network ' + request.url;
+    assert.equal(await cached(scope+'translated_app_1.js?v=0e0e0e0e0e0e'), 'network '+scope+'translated_app_1.js?v=0e0e0e0e0e0e',
         'another build\'s version is not this cache\'s to answer');
+    context.caches.keys = realKeys;
     assert.equal(await cached(scope+'unknown.js?v=b1b1b1b1b1b1'), null, 'a versioned URL outside the bundle is not intercepted');
     context.fetch = async () => assert.fail('a cached resource should not require the network');
 }
@@ -165,4 +173,126 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
     delete context.self.cn1Pwa.files;
     context.fetch = async () => assert.fail('a cached resource should not require the network');
     console.log('PASS: versioned requests and verified precache');
+}
+
+// A new version takes over only when the application asks. The pages that ran the older version
+// and stay open keep its files, by bundle version and by file hash, until they are closed.
+{
+    const {createHash, webcrypto} = await import('node:crypto');
+    const hash = text => createHash('sha256').update(text).digest('hex').substring(0, 12);
+    const stores = new Map([[prefix+'old', new Map([
+        [scope+'index.html', '<html data-cn1-app-version="a0a0a0a0a0a0">'], [scope+'assets/theme.res', 'old theme']])]]);
+    const removed = [];
+    context.crypto = webcrypto;
+    context.self.cn1Pwa = {version:'new', bundle:'b1b1b1b1b1b1', startUrl:'./index.html',
+        files:{'assets/theme.res': hash('new theme')}, assets:['index.html', 'assets/theme.res']};
+    context.caches = {
+        keys: async () => Array.from(stores.keys()),
+        delete: async name => { removed.push(name); return stores.delete(name); },
+        open: async name => {
+            if (!stores.has(name)) stores.set(name, new Map());
+            const store = stores.get(name);
+            return {
+                match: async url => store.has(url) ? new Response(store.get(url)) : undefined,
+                put: async (url, response) => { store.set(url, await response.text()); },
+                delete: async url => store.delete(url)
+            };
+        }
+    };
+    stores.set(prefix+'new', new Map([[scope+'index.html', 'new shell'], [scope+'assets/theme.res', 'new theme']]));
+    vm.runInNewContext(source, context);
+    skipped = false;
+    handlers.get('message')({data:{command:'pushClientReady'}, waitUntil:() => assert.fail('not a message for the cache')});
+    assert.ok(!skipped);
+    let pending;
+    handlers.get('message')({data:{command:'cn1ActivateUpdate'}, waitUntil:promise => { pending = promise; }});
+    await pending;
+    assert.ok(skipped, 'the application asked');
+    openPages = [{id:'asked'}, {id:'other tab'}];
+    await lifecycle('activate');
+    assert.deepEqual(removed, [], 'a page that is still open needs its version\'s cache');
+    context.fetch = async request => 'network ' + request.url;
+    assert.equal(await (await cached(scope+'assets/theme.res?v=a0a0a0a0a0a0')).text(), 'old theme', 'by the older bundle\'s version');
+    assert.equal(await (await cached(scope+'assets/theme.res?v='+hash('old theme'))).text(), 'old theme', 'by the older file\'s hash');
+    assert.equal(await (await cached(scope+'assets/theme.res?v=b1b1b1b1b1b1')).text(), 'new theme');
+    assert.equal(await cached(scope+'assets/theme.res?v=0e0e0e0e0e0e'), 'network '+scope+'assets/theme.res?v=0e0e0e0e0e0e');
+    const navigate = async () => {
+        handlers.get('fetch')({request:{url:scope, mode:'navigate', method:'GET'}, waitUntil:promise => { pending = promise; }, respondWith:() => {}});
+        await pending;
+    };
+    openPages = [{id:'other tab'}, {id:'reloaded'}];
+    await navigate();
+    assert.deepEqual(removed, [], 'the other tab is still open');
+    openPages = [{id:'reloaded'}];
+    await navigate();
+    assert.deepEqual(removed, [prefix+'old'], 'the last page of the older version has closed');
+    await navigate();
+    assert.equal(removed.length, 1);
+    console.log('PASS: switching on request, older pages keep their files');
+}
+
+// The page's half: when it tells the application, and what the switch does.
+{
+    const page = fs.readFileSync(new URL('../../maven/build-engine/src/main/resources/com/codename1/builders/javascript/pwa.js', import.meta.url), 'utf8');
+    const settle = () => new Promise(resolve => setTimeout(resolve, 5));
+    const worker = state => Object.assign(new EventTarget(), {state, asked:[], postMessage(message) { this.asked.push(message.command); }});
+    const become = (w, state) => { w.state = state; w.dispatchEvent(new Event('statechange')); };
+    async function load(controller, registration) {
+        const window = Object.assign(new EventTarget(), {told:[], reloads:0, location:{reload() { window.reloads++; }}});
+        const serviceWorker = Object.assign(new EventTarget(), {controller, register: async () => registration});
+        window.addEventListener('cn1inbox', event => window.told.push(event.detail + ' ' + event.code));
+        vm.runInNewContext(page, {window, navigator:{serviceWorker}, CustomEvent, Promise, console:{warn() {}}});
+        await settle();
+        return {window, serviceWorker, start: () => window.dispatchEvent(new Event('aftercn1start'))};
+    }
+    const registrationOf = parts => Object.assign(new EventTarget(), {active:null, waiting:null, installing:null, update: async () => {}}, parts);
+    const install = (registration, w) => { registration.installing = w; registration.dispatchEvent(new Event('updatefound')); };
+    const installed = (registration, w) => { registration.installing = null; registration.waiting = w; become(w, 'installed'); };
+
+    const firstWorker = worker('installing');
+    const first = registrationOf({});
+    const visit = await load(null, first);
+    visit.start();
+    install(first, firstWorker);
+    installed(first, firstWorker);
+    assert.deepEqual(visit.window.told, [], 'a first install is not an update');
+    first.waiting = null;
+    first.active = visit.serviceWorker.controller = firstWorker;
+    visit.serviceWorker.dispatchEvent(new Event('controllerchange'));
+    assert.equal(await visit.window.cn1AppUpdate.check(), false);
+    assert.equal(visit.window.cn1AppUpdate.start(), false);
+
+    const next = worker('installing');
+    first.update = async () => { install(first, next); setTimeout(() => installed(first, next), 2); };
+    assert.equal(await visit.window.cn1AppUpdate.check(), true, 'check waits for the download');
+    assert.deepEqual(visit.window.told, ['cn1-update-ready 428'], 'and the application is told once');
+    assert.deepEqual(next.asked, [], 'nothing switches by itself');
+    assert.equal(visit.window.cn1AppUpdate.start(), true);
+    assert.equal(visit.window.cn1AppUpdate.start(), true);
+    assert.deepEqual(next.asked, ['cn1ActivateUpdate'], 'asked once');
+    become(next, 'activating');
+    assert.equal(visit.window.reloads, 0);
+    become(next, 'activated');
+    assert.equal(visit.window.reloads, 1);
+
+    const old = worker('activated');
+    const early = await load(old, registrationOf({active:old, waiting:worker('installed')}));
+    assert.deepEqual(early.window.told, [], 'not before the application has started');
+    early.start();
+    assert.deepEqual(early.window.told, ['cn1-update-ready 428'], 'a version that was ready before');
+    const other = await load(old, registrationOf({active:old}));
+    other.serviceWorker.controller = worker('activated');
+    other.serviceWorker.dispatchEvent(new Event('controllerchange'));
+    assert.equal(other.window.reloads, 0, 'another tab switched, this one goes on');
+    assert.equal(await other.window.cn1AppUpdate.check(), true);
+    assert.equal(other.window.cn1AppUpdate.start(), true);
+    assert.equal(other.window.reloads, 1);
+
+    // The message reaches the application's worker as text.
+    const bridge = fs.readFileSync(new URL('../../vm/ByteCodeTranslator/src/javascript/browser_bridge.js', import.meta.url), 'utf8');
+    const from = bridge.indexOf('  function serializeEventForWorker('), to = bridge.indexOf('\n  }\n', from) + 5;
+    const copy = vm.runInNewContext('(' + bridge.slice(from, to).trim() + ')', {});
+    assert.equal(copy({type:'cn1inbox', detail:'cn1-update-ready'}).detail, 'cn1-update-ready');
+    assert.equal(copy({type:'click', detail:2}).detail, 2);
+    console.log('PASS: update message, check and switch in the page');
 }
