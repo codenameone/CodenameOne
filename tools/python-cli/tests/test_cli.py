@@ -145,12 +145,12 @@ class FullStackTemplateTest(unittest.TestCase):
 
     def test_a_pip_edition_is_run_with_cn1(self):
         self.assertEqual("Created TARGET\n\n"
-                         "  cd my-ledge\n"
-                         "  cn1 run              # the app, in the simulator\n"
-                         "\n"
                          "  cd %s\n"
-                         "  cn1 run              # its server, in a second terminal\n" % os.path.join("my-ledge",
-                                                                                                     "server"),
+                         "  cn1 run              # the server\n"
+                         "\n"
+                         "  cd my-ledge\n"
+                         "  cn1 run              # the app, in the simulator, in a second terminal\n"
+                         % os.path.join("my-ledge", "server"),
                          self.new_full_stack("pip"))
 
     def test_a_server_runs_the_dev_profile_unless_one_is_named(self):

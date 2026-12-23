@@ -167,13 +167,16 @@ def _new_full_stack(args, target, package):
     print("")
     shown = os.path.relpath(target)
     shown = target if shown.startswith("..") else shown
-    print("  cd %s" % shown)
     if layout == "pip":
-        print("  cn1 run              # the app, in the simulator")
-        print("")
+        # The server first, as the project's README and the Initializr's steps
+        # have it: the app's first screen asks it for something.
         print("  cd %s" % os.path.join(shown, "server"))
-        print("  cn1 run              # its server, in a second terminal")
+        print("  cn1 run              # the server")
+        print("")
+        print("  cd %s" % shown)
+        print("  cn1 run              # the app, in the simulator, in a second terminal")
         return 0
+    print("  cd %s" % shown)
     print("  ./run-server.sh      # the server (.\\run-server.bat on Windows)")
     print("  ./run.sh             # the app, in the simulator, in a second terminal (.\\run.bat on Windows)")
     if os.path.isdir(os.path.join(target, "python-backend")):
