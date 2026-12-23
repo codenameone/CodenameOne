@@ -405,7 +405,8 @@ class Project(object):
                       "    options.compilerArgs = ['-proc:none']",
                       "}",
                       "tasks.withType(com.codename1.gradle.tasks.TranspilePythonTask).configureEach {",
-                      "    javaClassPath.from(cn1JavaImports)",
+                      # The classes alone: a task's outputs hold files that are not jars.
+                      "    javaClassPath.from(cn1JavaImports.flatMap { it.destinationDirectory })",
                       "}"]
         if self.libraries:
             # An app takes a library as a cn1lib, which brings the per-platform

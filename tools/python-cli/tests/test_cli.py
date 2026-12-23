@@ -199,7 +199,7 @@ class ProjectTest(unittest.TestCase):
             self.assertIn("        java.srcDir('../java')\n        java.srcDir('../shared')\n", gradle)
             self.assertEqual(1, gradle.count("'../java'"))
             self.assertIn("    source('../shared')\n", gradle)
-            self.assertIn("TranspilePythonTask).configureEach {\n    javaClassPath.from(cn1JavaImports)", gradle)
+            self.assertIn("TranspilePythonTask).configureEach {\n    javaClassPath.from(cn1JavaImports.flatMap { it.destinationDirectory })", gradle)
             self.write(os.path.join(tmp, "server"), '[project]\nname = "demo-server"\n[tool.codenameone]\n'
                                                     'kind = "server"\njava = ["../shared"]\n')
             gradle = project.Project(os.path.join(tmp, "server"))._build_gradle()
