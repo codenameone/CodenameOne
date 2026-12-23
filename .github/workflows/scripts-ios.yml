@@ -241,7 +241,9 @@ jobs:
           IOS_DEPENDENCY_ARGS: '-Dcodename1.arg.ios.themeGeneration=27'
         id: build-metal
         run: ./scripts/build-ios-app.sh -q -DskipTests
-        timeout-minutes: 30
+        # 21-22 minutes on green runs; the same build timed out at 30 in packaging when
+        # a runner translated slowly (see ios-packaging.yml).
+        timeout-minutes: 45
 
       # Every framework the port's natives need must be one the project DECLARES.
       # A framework that only reaches the link through an autolink hint -- a Swift
