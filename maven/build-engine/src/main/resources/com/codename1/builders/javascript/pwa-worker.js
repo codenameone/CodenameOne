@@ -242,11 +242,17 @@
         if (url.searchParams.has('v')) {
             var plain = new URL(url.href);
             plain.search = '';
-            if (!assets.has(plain.href)) return;
             var requested = url.searchParams.get('v');
             var path = plain.href.substring(scopeHref.length);
             var files = self.cn1Pwa.files || {};
-            if (requested !== self.cn1Pwa.bundle && requested !== files[path]) {
+            var current = requested === self.cn1Pwa.bundle || requested === files[path];
+            // An older version may have had a file that this one has not. Nothing else that is
+            // unknown here is touched, an API with a "v" parameter of its own included.
+            if (!assets.has(plain.href) &&
+                    (current || plain.href.indexOf(scopeHref) !== 0 || !/^[0-9a-f]{12}$/.test(requested))) {
+                return;
+            }
+            if (!current) {
                 event.respondWith(olderFile(plain.href, requested).catch(function () {
                     return null;    // a cache that cannot be read must not cost the page the file
                 }).then(function (response) {

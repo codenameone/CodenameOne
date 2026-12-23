@@ -188,7 +188,8 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
     const {createHash, webcrypto} = await import('node:crypto');
     const hash = text => createHash('sha256').update(text).digest('hex').substring(0, 12);
     const stores = new Map([[prefix+'old', new Map([
-        [scope+'index.html', '<html data-cn1-app-version="a0a0a0a0a0a0">'], [scope+'assets/theme.res', 'old theme']])]]);
+        [scope+'index.html', '<html data-cn1-app-version="a0a0a0a0a0a0">'], [scope+'assets/theme.res', 'old theme'],
+        [scope+'assets/dropped.res', 'dropped']])]]);
     const removed = [];
     context.crypto = webcrypto;
     context.self.cn1Pwa = {version:'new', bundle:'b1b1b1b1b1b1', startUrl:'./index.html',
@@ -224,6 +225,11 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
     assert.equal(await (await cached(scope+'assets/theme.res?v='+hash('old theme'))).text(), 'old theme', 'by the older file\'s hash');
     assert.equal(await (await cached(scope+'assets/theme.res?v=b1b1b1b1b1b1')).text(), 'new theme');
     assert.equal(await cached(scope+'assets/theme.res?v=0e0e0e0e0e0e'), 'network '+scope+'assets/theme.res?v=0e0e0e0e0e0e');
+    assert.equal(await (await cached(scope+'assets/dropped.res?v=a0a0a0a0a0a0')).text(), 'dropped', 'a file the new version no longer has');
+    assert.equal(await (await cached(scope+'assets/dropped.res?v='+hash('dropped'))).text(), 'dropped');
+    assert.equal(await cached(scope+'assets/dropped.res?v=b1b1b1b1b1b1'), null, 'this version never had it');
+    assert.equal(await cached(scope+'api/list?v=2'), null, 'a version of the application\'s own');
+    assert.equal(await cached('https://api.example.com/list?v=a0a0a0a0a0a0'), null, 'another place');
     const keys = context.caches.keys;
     context.caches.keys = async () => { throw new Error('cannot be read'); };
     assert.equal(await cached(scope+'assets/theme.res?v=a0a0a0a0a0a0'), 'network '+scope+'assets/theme.res?v=a0a0a0a0a0a0', 'a cache that fails does not cost the page the file');
