@@ -22313,16 +22313,15 @@ public class JavaSEPort extends CodenameOneImplementation {
     }
 
     private File getDatabaseFile(String databaseName) {
+        if (databaseName.startsWith("file:/")) {
+            // A custom database path is a file URL (Database#isCustomPathSupported), with the file
+            // system exposed or not. An exposed one used to take it as a path, and the File was a
+            // relative one whose first directory was named "file:".
+            return new File(toNativePath(databaseName));
+        }
         File f = new File(getStorageDir() + File.separator+ "database" + File.separator + databaseName);
-        if (exposeFilesystem) {
-            if (databaseName.contains("/") || databaseName.contains("\\")) {
-                f = new File(databaseName);
-            }
-        } else {
-            if (databaseName.startsWith("file://")) {
-                f = new File(FileSystemStorage.getInstance().toNativePath(databaseName));
-            }
-            
+        if (exposeFilesystem && (databaseName.contains("/") || databaseName.contains("\\"))) {
+            f = new File(databaseName);
         }
         return f;
     }
