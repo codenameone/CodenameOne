@@ -13,6 +13,8 @@
 #  6. Every cn1 line of the guide's python-getting-started.sh parses with
 #     cn1's own argument parser, and its server and command-line blocks run:
 #     each is created, run on the JVM, built native and run again.
+#  7. `cn1 new --template` makes a full-stack edition as two pip projects,
+#     and both build; the server starts under `cn1 run` and answers.
 #
 # Needs the reactor installed (mvn install) -- see inc/gradle.sh for
 # MAVEN_REPO_LOCAL -- and python3 with venv.
@@ -177,22 +179,82 @@ set +e; ./dist/greet > /dev/null 2>&1; status=$?; set -e
 
 # A complete app with its server, written in Python: the Python edition the
 # Initializr offers, made by the Initializr's own generator (the agent kit's
-# cn1-create.jar and the template's jar, from CN1_AGENT_SITE or codenameone.com).
+# cn1-create.jar and the template's jar). The kit is this tree's
+# (scripts/website/build_agent_kit.py) unless CN1_AGENT_SITE names one, so the
+# generator under test is the one this change ships; the published site's is
+# whatever was last deployed. Each edition is two pip projects, the app and its
+# server in server/, sharing the Java REST contract in shared/: both are built,
+# and the server is started the way its README says, with a plain `cn1 run`.
+# CN1_PIP_TEMPLATES names the editions; "all" is every one --list-templates shows.
 "$CN1" new --list-templates | grep -q '^ledge ' || fail "cn1 new --list-templates does not list ledge"
-# The generator and the template come from the agent kit, so the check needs a kit that
-# knows the Python editions: build one (scripts/website/build_agent_kit.py) and point
-# CN1_AGENT_SITE and CN1_MAVEN_REPO at it. The released site does not have them yet.
-if [ -n "${CN1_AGENT_SITE:-}" ]; then
-  cd "$WORKDIR"
-  "$CN1" new pip-ledge --template ledge --package com.acme.pipledge > "$WORKDIR/new-ledge.log" 2>&1 \
-    || { cat "$WORKDIR/new-ledge.log"; fail "cn1 new --template ledge"; }
-  for f in pom.xml common/src/main/python/main.py python-backend/pyproject.toml shared/pom.xml backend/pom.xml run.sh; do
-    [ -e "$WORKDIR/pip-ledge/$f" ] || fail "the ledge project is missing $f"
-  done
-  grep -q "transpile-python" "$WORKDIR/pip-ledge/common/pom.xml" || fail "the ledge pom does not transpile Python"
-  [ ! -e "$WORKDIR/pip-ledge/pyproject.toml" ] || fail "a full-stack project is a Maven one, not a pyproject.toml one"
-else
-  echo "(skipped cn1 new --template: CN1_AGENT_SITE is not set)"
+if [ -z "${CN1_AGENT_SITE:-}" ]; then
+  echo "== agent kit"
+  # javac --release 8: a JDK 9 or newer, the one inc/gradle.sh found.
+  PATH="$GRADLE_JDK/bin:$PATH" python3 "$SCRIPTPATH/../../scripts/website/build_agent_kit.py" "$WORKDIR/site/agents" \
+    > "$WORKDIR/agent-kit.log" 2>&1 || { cat "$WORKDIR/agent-kit.log"; fail "build_agent_kit.py"; }
+  export CN1_AGENT_SITE="file://$WORKDIR/site/agents"
 fi
+TEMPLATES="${CN1_PIP_TEMPLATES:-bastion ledge}"
+if [ "$TEMPLATES" = all ]; then
+  TEMPLATES=$("$CN1" new --list-templates | awk '{print $1}')
+fi
+port=18600
+for t in $TEMPLATES; do
+  port=$((port + 1))
+  echo "== $t, a pip full-stack project"
+  cd "$WORKDIR"
+  "$CN1" new "pip-$t" --template "$t" --package "com.acme.pip$t" > "$WORKDIR/new-$t.log" 2>&1 \
+    || { cat "$WORKDIR/new-$t.log"; fail "cn1 new --template $t"; }
+  P="$WORKDIR/pip-$t"
+  for f in pyproject.toml src/main.py shared server/pyproject.toml server/src/main.py; do
+    [ -e "$P/$f" ] || fail "the $t project is missing $f"
+  done
+  for f in pom.xml common backend python-backend run.sh; do
+    [ ! -e "$P/$f" ] || fail "the $t project is a pip one, and has $f"
+  done
+  # Pinned to the build under test, as pip-demo is: the cn1 under test is stamped
+  # with its version only at release.
+  for f in "$P/pyproject.toml" "$P/server/pyproject.toml"; do
+    python3 - "$f" "$CN1_VERSION" <<'PY'
+import sys
+path, version = sys.argv[1:]
+with open(path, encoding="utf-8") as f:
+    text = f.read()
+if "[tool.codenameone]\n" not in text:
+    sys.exit(path + " has no [tool.codenameone] table")
+with open(path, "w", encoding="utf-8") as f:
+    f.write(text.replace("[tool.codenameone]\n", '[tool.codenameone]\nversion = "%s"\n' % version, 1))
+PY
+  done
+  (cd "$P" && "$CN1" gradle classes) > "$WORKDIR/build-$t.log" 2>&1 \
+    || { tail -80 "$WORKDIR/build-$t.log"; fail "cn1 gradle classes ($t, the app)"; }
+  # The app reaches its server through the contract's @RestClient interfaces,
+  # whose implementations the annotation processor generates from shared/.
+  [ -n "$(find "$P/.cn1" -name 'RestClientBootstrap*.class' | head -1)" ] \
+    || fail "the $t app has no generated REST clients"
+  (cd "$P/server" && "$CN1" gradle classes) > "$WORKDIR/build-$t-server.log" 2>&1 \
+    || { tail -80 "$WORKDIR/build-$t-server.log"; fail "cn1 gradle classes ($t, the server)"; }
+  log="$WORKDIR/run-$t-server.log"
+  (cd "$P/server" && exec env -u CN1_PROFILE CN1_SERVER_PORT=$port "$CN1" run) > "$log" 2>&1 &
+  pid=$!
+  up=""
+  for i in $(seq 1 300); do
+    if grep -aq "serving on port $port" "$log"; then up=1; break; fi
+    kill -0 $pid 2>/dev/null || break
+    sleep 1
+  done
+  code=000
+  if [ -n "$up" ]; then
+    code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/" || true)
+    # What the first request ran (a template's scheduled jobs run before one) reaches the log.
+    sleep 2
+  fi
+  # The server is the Gradle daemon's child, not cn1's: it goes by its class path.
+  pkill -P $pid 2>/dev/null || true; kill $pid 2>/dev/null || true; pkill -f "pip-$t/server/.cn1" 2>/dev/null || true
+  wait $pid 2>/dev/null || true
+  [ -n "$up" ] || { tail -80 "$log"; fail "the $t server did not start under cn1 run"; }
+  [ "$code" != 000 ] || { tail -80 "$log"; fail "the $t server did not answer"; }
+  if grep -aq "Traceback" "$log"; then tail -80 "$log"; fail "the $t server raised"; fi
+done
 
 echo "python-pip-cli-test: OK"
