@@ -511,6 +511,26 @@ class LaunchpadPublisherTest {
         }
     }
 
+    /// The launch page looks for a PNG or a JPEG in the bundle, so a WebP is not the poster.
+    @Test
+    void aWebpIsNotThePoster(@TempDir Path dir) throws Exception {
+        Path shots = Files.createDirectories(dir.resolve("launchpad/prototypes/orbit/shots"));
+        Files.write(shots.resolve("a.webp"), new byte[] {'R', 'I', 'F', 'F'});
+        File bundle = dir.resolve("bundle.zip").toFile();
+        try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(bundle.toPath()))) {
+            out.putNextEntry(new ZipEntry("index.html"));
+        }
+        LaunchpadPrototype prototypes = new LaunchpadPrototype(new SystemStreamLog());
+        try (ZipFile zip = new ZipFile(prototypes.keep(bundle, dir.toFile(), "orbit"))) {
+            assertEquals(1, zip.size());
+        }
+        ImageIO.write(new BufferedImage(10, 20, BufferedImage.TYPE_INT_RGB), "png", shots.resolve("b.png").toFile());
+        try (ZipFile zip = new ZipFile(prototypes.keep(bundle, dir.toFile(), "orbit"))) {
+            assertEquals(2, zip.size());
+            assertTrue(zip.getEntry("lp-poster.png") != null);
+        }
+    }
+
     @Test
     void aPrototypesNameComesFromTheDesignsFile() throws Exception {
         assertEquals("orbit", LaunchpadPrototype.name("orbit", "designs/x.fig"));

@@ -122,6 +122,27 @@ public class AnnotationBuildHintMergeTest {
         assertTrue(target.isEmpty());
     }
 
+    /**
+     * A launch page's prototype starts a class of its own and is still built from
+     * the application, whose main class has the annotations.
+     */
+    @Test
+    public void aPrototypesBuildGetsTheApplicationsHints() throws Exception {
+        File classes = manifest("cn1.buildHints.mainClass=com.example.MyApp\n"
+                + "cn1.buildHints.sourceDigest=" + digestOf("@Ios(teamId = \"ABCDE12345\")")
+                + "\ncodename1.arg.ios.teamId=ABCDE12345\n");
+        writeAnnotatedClass(classes);
+        Properties settings = new Properties();
+        settings.setProperty("codename1.packageName", "com.example");
+        LaunchpadPrototype.configure(settings, "week", "MyApp");
+        Properties target = new Properties();
+
+        new AnnotationBuildHints(MavenLog.of(new org.apache.maven.plugin.logging.SystemStreamLog()), settings, new Properties(), null)
+                .merge(target, withAnnotations(Collections.singletonList(classes.getAbsolutePath())));
+
+        assertEquals("ABCDE12345", target.getProperty("codename1.arg.ios.teamId"));
+    }
+
     /** A manifest stamped for another project is somebody else's configuration. */
     @Test
     public void aManifestStampedForAnotherMainClassIsIgnored() throws Exception {

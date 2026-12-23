@@ -129,8 +129,8 @@ final class PrototypeLinks {
         final List<Link> links = new ArrayList<Link>();
         /// Components the links file says must not be linked.
         private final Set<String> unlinked = new HashSet<String>();
-        /// Whether a link of the whole frame was given to a component.
-        private boolean frameLinked;
+        /// A link of the whole frame, for the main button; its `tap` is unused.
+        private Link frameLink;
 
         Screen(String name, String className) {
             this.name = name;
@@ -236,11 +236,12 @@ final class PrototypeLinks {
             for (int f = 0; f < s.frames.size(); f++) {
                 fromDesign(s, s.frames.get(f), f);
             }
+            fromFrame(s);
             fromNames(s);
         }
         for (Screen s : screens) {
             if (!s.leadsOn() && screens.size() > 1) {
-                Element e = mainButton(s);
+                Element e = mainButton(s, false);
                 if (e == null) {
                     problems.add("\"" + s.name + "\" has nothing to tap, so the prototype cannot go on from it.");
                 } else {
@@ -401,14 +402,14 @@ final class PrototypeLinks {
             boolean back = BACK.equals(target);
             Screen to = back ? null : screenOf(target);
             if (back || to != null && to != s) { // NOPMD CompareObjectsWithEquals - identity
-                // A link on the frame itself (tap anywhere, or go on after a delay) is given
-                // to the main button: a form has no component that is all of it. Once, since a
-                // phone's frame and a tablet's are one form and the second would take the next best.
-                boolean whole = s.frames.get(variant) == n; // NOPMD CompareObjectsWithEquals - identity
-                Element e = !whole ? elementFor(s, n, variant) : s.frameLinked ? null : mainButton(s);
-                if (e != null) {
-                    s.add(e.tap(), to, Source.DESIGN);
-                    s.frameLinked |= whole;
+                if (s.frames.get(variant) == n) { // NOPMD CompareObjectsWithEquals - identity
+                    // A phone's frame and a tablet's are one form, so one link for the two.
+                    s.frameLink = s.frameLink == null ? new Link(null, to, Source.DESIGN) : s.frameLink;
+                } else {
+                    Element e = elementFor(s, n, variant);
+                    if (e != null) {
+                        s.add(e.tap(), to, Source.DESIGN);
+                    }
                 }
             } else if (to == null) {
                 String line = "\"" + TreeBuilder.label(n) + "\" on \"" + s.name + "\" opens something that is not one of the screens.";
@@ -422,6 +423,21 @@ final class PrototypeLinks {
             for (ArtNode c : ch) {
                 fromDesign(s, c, variant);
             }
+        }
+    }
+
+    /// A link on the frame itself (tap anywhere, or go on after a delay) is given to the main
+    /// button: a form has no component that is all of it. After the links of the frame's own
+    /// layers, since the one drawn on the button is the button's.
+    private void fromFrame(Screen s) {
+        Element e = s.frameLink == null ? null : mainButton(s, true);
+        if (e == null || s.add(e.tap(), s.frameLink.to, Source.DESIGN)) {
+            return;
+        }
+        Link own = s.link(e.tap());
+        if (own != null && own.source == Source.DESIGN && own.to != s.frameLink.to) { // NOPMD CompareObjectsWithEquals - identity
+            problems.add("\"" + s.name + "\" also goes " + (s.frameLink.to == null ? "back" : "to \"" + s.frameLink.to.name + "\"")
+                    + " as a whole. That was left out: its main button has a link of its own.");
         }
     }
 
@@ -624,12 +640,14 @@ final class PrototypeLinks {
     // ---- the guess ----
 
     /// What a person would tap to go on: the largest filled button, else any button, else the
-    /// first card or row, else whatever is largest. Null when the screen has nothing.
-    private static Element mainButton(Screen s) {
+    /// first card or row, else whatever is largest. Null when the screen has nothing. One that
+    /// has a link is passed over unless `linked`.
+    private static Element mainButton(Screen s, boolean linked) {
         Element best = null;
         double bestRank = 0;
         for (Element e : s.elements) {
-            if (e.input() || !s.primary(e) || e.tap() == null || s.unlinked.contains(e.tap()) || s.link(e.tap()) != null) {
+            if (e.input() || !s.primary(e) || e.tap() == null || s.unlinked.contains(e.tap())
+                    || !linked && s.link(e.tap()) != null) {
                 continue;
             }
             double size = e.area() / Math.max(1, s.width(e) * s.height(e));

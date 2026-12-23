@@ -464,9 +464,21 @@ class PrototypeTest {
     }
 
     /// The phone's frame and the tablet's both go on to Home by themselves. That is the main
-    /// button's link once, and not also the next button's.
+    /// button's link once, and not also the next button's; and a main button with a link of its
+    /// own keeps it.
     @Test
     void aLinkOfTheWholeFrameIsOneLink(@TempDir Path tmp) throws Exception {
+        String[] whole = wholeFrame(new File(tmp.toFile(), "plain"), "");
+        assertEquals("[Welcome getStartedButton Home design, Welcome signInButton Sign in name]", whole[0]);
+        assertFalse(whole[1].contains("left out"), whole[1]);
+        String[] own = wholeFrame(new File(tmp.toFile(), "own"), goes("{\"type\":\"NODE\",\"destinationId\":\"4:1\"}"));
+        assertEquals("[Welcome getStartedButton Sign in design, Welcome signInButton Sign in name]", own[0]);
+        assertTrue(own[1].contains("\"Welcome\" also goes to \"Home\" as a whole. That was left out"), own[1]);
+    }
+
+    /// Welcome's links and what the import said, when `more` is on its main button.
+    private static String[] wholeFrame(File dir, String more) throws Exception {
+        assertTrue(dir.mkdir());
         String blue = fill("\"r\":0.1,\"g\":0.3,\"b\":0.9");
         String goesOn = ",\"interactions\":[{\"trigger\":{\"type\":\"AFTER_TIMEOUT\"},\"actions\":[{\"type\":\"NODE\","
                 + "\"destinationId\":\"3:1\",\"navigation\":\"NAVIGATE\"}]}]";
@@ -476,7 +488,7 @@ class PrototypeTest {
             double w = i == 1 ? 390 : 834;
             frames.add(node(i + ":1", "FRAME", i == 1 ? "Welcome / Phone" : "Welcome / Tablet", x, 0, w, i == 1 ? 844 : 1112,
                     fill("\"r\":1,\"g\":1,\"b\":1") + goesOn + ",\"children\":[" + words(i + ":2", "Hello", x + 24, 100, 60, "") + ","
-                    + node(i + ":3", "FRAME", "Get started button", x + 24, 500, w - 48, 60, blue + ",\"children\":["
+                    + node(i + ":3", "FRAME", "Get started button", x + 24, 500, w - 48, 60, blue + more + ",\"children\":["
                             + words(i + ":4", "Get started", x + 150, 520, 90, "") + "]") + ","
                     + node(i + ":5", "FRAME", "Sign in button", x + 24, 600, w - 48, 48, blue + ",\"children\":["
                             + words(i + ":6", "Sign in", x + 160, 614, 60, "") + "]") + "]"));
@@ -485,12 +497,12 @@ class PrototypeTest {
         frames.add(frame("4:1", "Sign in", 900, "", words("4:2", "Your address", 24, 100, 100, "")));
         String json = "{\"name\":\"Whole\",\"document\":{\"id\":\"0:0\",\"type\":\"DOCUMENT\",\"name\":\"d\",\"children\":[{\"id\":\"0:1\","
                 + "\"type\":\"CANVAS\",\"name\":\"Page 1\",\"children\":[" + String.join(",", frames) + "]}]}}";
-        File out = new File(tmp.toFile(), "out");
-        String[] r = run("whole", project(tmp), write(new File(tmp.toFile(), "whole.fig"), json), out);
+        File out = new File(dir, "out");
+        String[] r = run("whole", project(dir.toPath()), write(new File(dir, "whole.fig"), json), out);
         assertEquals("0", r[0], r[1]);
         List<String> l = links(out);
-        assertTrue(l.contains("Welcome getStartedButton Home design"), l + "\n" + r[1]);
-        assertTrue(l.contains("Welcome signInButton Sign in name"), l + "\n" + r[1]);
+        l.removeIf(line -> !line.startsWith("Welcome "));
+        return new String[]{l.toString(), r[1]};
     }
 
     private static String tablet(String id, double x, String content) {

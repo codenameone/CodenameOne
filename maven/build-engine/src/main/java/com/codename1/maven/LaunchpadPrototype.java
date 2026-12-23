@@ -143,8 +143,14 @@ public final class LaunchpadPrototype {
     }
 
     /// The build settings that make the application's browser build produce the prototype.
-    public static void configure(java.util.Map<Object, Object> settings, String name) {
+    ///
+    /// @param appMain the application's own `codename1.mainName`, whose class still carries the
+    ///   build hint annotations, or null when the settings name none
+    public static void configure(java.util.Map<Object, Object> settings, String name, String appMain) {
         settings.put("codename1.mainName", mainName(name));
+        if (appMain != null && !appMain.trim().isEmpty()) {
+            settings.put(AnnotationBuildHints.HINTS_MAIN_NAME, appMain.trim());
+        }
         // The page seals the prototype off from every network, so there is nothing to proxy.
         settings.put("codename1.arg.javascript.inject_proxy", "false");
     }
@@ -191,8 +197,8 @@ public final class LaunchpadPrototype {
         }
         log.info("The prototype is " + app + " (" + (app.length() + 1023) / 1024 + " KB).");
         if (poster == null) {
-            log.warn("It has no picture for the page to show before a visitor taps it. Put a phone screenshot in "
-                    + new File(dir, "shots") + " and run this again.");
+            log.warn("It has no picture for the page to show before a visitor taps it. Put a phone screenshot, a PNG"
+                    + " or a JPEG, in " + new File(dir, "shots") + " and run this again.");
         }
         return app;
     }
@@ -251,7 +257,8 @@ public final class LaunchpadPrototype {
         return out;
     }
 
-    /// The start screen's picture, else the first one, else null.
+    /// The start screen's picture, else the first one, else null. A PNG or a JPEG: those are the
+    /// two the launch page looks for in a bundle.
     private static File poster(File dir) {
         File manifest = new File(dir, "prototype.json");
         if (manifest.isFile()) {
@@ -275,7 +282,11 @@ public final class LaunchpadPrototype {
     }
 
     private static File first(File dir) {
-        List<File> shots = shots(dir);
-        return shots.isEmpty() ? null : shots.get(0);
+        for (File shot : shots(dir)) {
+            if (!LaunchpadPublisher.asciiLower(shot.getName()).endsWith(".webp")) {
+                return shot;
+            }
+        }
+        return null;
     }
 }

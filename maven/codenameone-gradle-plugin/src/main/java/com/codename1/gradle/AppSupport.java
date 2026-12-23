@@ -681,11 +681,13 @@ final class AppSupport {
                     .map(f -> new File(f).isAbsolute() ? new File(f) : new File(layout.projectDir(), f)));
             t.getOutputs().upToDateWhen(x -> false);
         });
+        final String appMain = AppSettings.read(layout.settingsFile()).getProperty("codename1.mainName");
         registerBuild(project, PROTOTYPE_BUILD_TASK, "javascript", "local-javascript",
                 "Builds the prototype of cn1LaunchpadPrototype for the browser",
                 layout, main, javase, framework, ext, userProperties.zip(name, (given, n) -> {
                     Map<Object, Object> out = new java.util.LinkedHashMap<Object, Object>(given);
-                    com.codename1.maven.LaunchpadPrototype.configure(out, n);
+                    com.codename1.maven.LaunchpadPrototype.configure(out, n,
+                            given.getOrDefault("codename1.mainName", appMain));
                     Map<String, String> settings = new java.util.LinkedHashMap<String, String>();
                     for (Map.Entry<Object, Object> e : out.entrySet()) {
                         settings.put(String.valueOf(e.getKey()), String.valueOf(e.getValue()));

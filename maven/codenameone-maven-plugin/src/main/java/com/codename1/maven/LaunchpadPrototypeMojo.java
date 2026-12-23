@@ -91,7 +91,7 @@ public class LaunchpadPrototypeMojo extends AbstractDesignImportMojo {
             }
             LaunchpadPrototype.requireApp(common, name, pkg);
             Properties settings = new Properties();
-            LaunchpadPrototype.configure(settings, name);
+            LaunchpadPrototype.configure(settings, name, properties.getProperty("codename1.mainName"));
             getLog().info("Building the prototype \"" + name + "\" for the browser; this takes about a minute");
             File bundle = BrowserBuild.run(getLog(), session, localRepository, root, settings, "");
             prototypes.keep(bundle, common, name);

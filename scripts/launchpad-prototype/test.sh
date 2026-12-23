@@ -41,6 +41,16 @@ if [ -e "$WORK" ]; then
 fi
 mkdir -p "$WORK"
 cp -R "$HERE/../javascript/composited-app" "$WORK/app"
+# Build hints on the application's main class, where cn1:migrate-build-hints writes them. The
+# prototype has a main class of its own, and once such an application could not build one.
+MAIN="$WORK/app/common/src/main/java/com/codename1/jsfixture/CompositedApp.java"
+sed 's/^public class CompositedApp /@com.codename1.annotations.buildhints.Ios(teamId = "ABCDE12345")\
+&/' "$MAIN" > "$WORK/annotated"
+if cmp -s "$MAIN" "$WORK/annotated"; then
+  echo "FAIL: found no main class to annotate in $MAIN" >&2
+  exit 1
+fi
+cat "$WORK/annotated" > "$MAIN"
 MVN=(mvn -B -ntp)
 if [ -n "${MAVEN_REPO_LOCAL:-}" ]; then
   MVN+=("-Dmaven.repo.local=$MAVEN_REPO_LOCAL")

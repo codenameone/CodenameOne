@@ -60,6 +60,35 @@ public final class AnnotationBuildHints {
     private final Properties userProperties;
     private final Sources sources;
 
+    /**
+     * Names the class that carries the build hint annotations when it is not the
+     * one the build starts. A launch page's prototype is built from the
+     * application with a main class of its own, and the hints stay where the
+     * developer wrote them, on the application's.
+     */
+    static final String HINTS_MAIN_NAME = "codename1.buildHintsMainName";
+
+    /**
+     * The binary name of the class whose build hint annotations a build reads, or
+     * null when the settings name no main class. The step that writes the
+     * manifest and the one that reads it both ask here: when they disagree, the
+     * hints are dropped or the build is refused.
+     */
+    public static String hintsClass(Properties settings) {
+        if (settings == null) {
+            return null;
+        }
+        String main = settings.getProperty(HINTS_MAIN_NAME, "").trim();
+        if (main.isEmpty()) {
+            main = settings.getProperty("codename1.mainName", "").trim();
+        }
+        if (main.isEmpty()) {
+            return null;
+        }
+        String pkg = settings.getProperty("codename1.packageName", "").trim();
+        return pkg.isEmpty() ? main : pkg + "." + main;
+    }
+
     /// @param settings the project's `codenameone_settings.properties`, for the
     ///        main class the hints must be stamped with; may be null
     /// @param userProperties the command-line properties, which win over an
@@ -95,15 +124,7 @@ public final class AnnotationBuildHints {
         if (target == null || classpathElements == null) {
             return;
         }
-        String expectedMain = null;
-        if (settings != null) {
-            String main = settings.getProperty("codename1.mainName");
-            String pkg = settings.getProperty("codename1.packageName");
-            if (main != null && main.trim().length() > 0) {
-                expectedMain = (pkg == null || pkg.trim().length() == 0)
-                        ? main.trim() : pkg.trim() + "." + main.trim();
-            }
-        }
+        String expectedMain = hintsClass(settings);
         // The manifest's presence, not its contents, is what proves the processor
         // ran. An annotation with every member left at its default -- @Ios() after
         // the last attribute was deleted -- is legal Java, and the processor emits

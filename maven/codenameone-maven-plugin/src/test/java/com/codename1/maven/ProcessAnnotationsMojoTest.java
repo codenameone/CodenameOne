@@ -215,6 +215,20 @@ public class ProcessAnnotationsMojoTest {
         assertEquals("com.example.OverriddenApp", mojo.mainClassBinaryName());
     }
 
+    /// A prototype is built from the application with a main class of its own, and the hints
+    /// stay on the application's: naming the prototype here refused every such build.
+    @Test
+    public void aPrototypesBuildReadsTheApplicationsHints() throws Exception {
+        ProcessAnnotationsMojo mojo = new ProcessAnnotationsMojo();
+        mojo.setLog(new SystemStreamLog());
+        mojo.properties = new java.util.Properties();
+        mojo.properties.setProperty("codename1.packageName", "com.example");
+        LaunchpadPrototype.configure(mojo.properties, "week", "MyApp");
+
+        assertEquals("PrototypeWeek", mojo.properties.getProperty("codename1.mainName"));
+        assertEquals("com.example.MyApp", mojo.mainClassBinaryName());
+    }
+
     /// With nothing overridden the file is still the answer.
     @Test
     public void withoutAnOverrideTheFileDecidesTheOwner() throws Exception {
