@@ -26,6 +26,7 @@ package com.codename1.impl.backend;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -51,6 +52,24 @@ class JsonCodecTest {
                 Double.valueOf(2.5), ROOT, "n", -1, 0, 10));
         assertThrows(IllegalArgumentException.class, () -> JsonCodec.readLong(
                 Long.valueOf(11), ROOT, "n", -1, 0, 10));
+    }
+
+    @Test
+    @DisplayName("base64 broken into lines, as released applications send it, is read")
+    void bytesWithLineBreaks() {
+        for (int size : new int[] {0, 1, 56, 57, 58, 5000}) {
+            byte[] data = new byte[size];
+            for (int i = 0 ; i < size ; i++) {
+                data[i] = (byte) (i * 31);
+            }
+            String mime = java.util.Base64.getMimeEncoder(76, new byte[] {'\n'}).encodeToString(data);
+            assertArrayEquals(data, JsonCodec.readBytes(mime, ROOT, "b", -1));
+            assertArrayEquals(data, JsonCodec.readBytes(mime.replace("\n", "\r\n") + "\n", ROOT, "b", -1));
+        }
+        for (String bad : new String[] {"AQ I=", "AQI", "A*I="}) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> JsonCodec.readBytes(bad, ROOT, "b", -1), bad);
+        }
     }
 
     @Test
