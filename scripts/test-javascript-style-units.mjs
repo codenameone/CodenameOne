@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 //
-// Regression gate for ensureJavaByteArray4 in port.js, which every
-// Style.setMarginUnit / setPaddingUnit call of the JavaScript port goes through.
+// Regression gate for what port.js does to a style: its units, and its fonts' height.
 //
+// ensureJavaByteArray4 is what every Style.setMarginUnit / setPaddingUnit call goes through.
 // Both methods take varargs: setMarginUnit(Style.UNIT_TYPE_DIPS) arrives as a
 // byte[1], and Style gives that one unit to all four sides. The port padded the
 // array with zeros instead, and zero is UNIT_TYPE_PIXELS, so the bottom, left
@@ -52,6 +52,17 @@ const own = javaArray(0, 1, 2, 3);
 if (four(own) !== own) {
   failures++;
   console.log('  FAIL an array of four was copied');
+}
+
+// port.js loads before the application's classes, which define a function only where the name is
+// free. A binding of determineFontHeight therefore replaces it, and one did: every font was as tall
+// as its size, not 1.2 times that, and the bottom of a "g" was cut off.
+const bound = source.split('\n').filter((line) => /["'][^"']*_determineFont(Height|Leading)_/.test(line));
+if (bound.length > 0) {
+  failures++;
+  console.log('  FAIL port.js replaces how a font is measured: ' + bound[0].trim());
+} else {
+  console.log('  ok   a font\'s height is the one HTML5Implementation works out');
 }
 
 if (failures > 0) {

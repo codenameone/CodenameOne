@@ -3957,43 +3957,10 @@ bindCiFallback("HTML5Graphics.colorWithAlphaDirect", [
   return jvm.createStringLiteral("rgba(" + r + "," + g + "," + b + "," + a + ")");
 });
 
-const determineFontHeightMethodId = "cn1_com_codename1_impl_html5_HTML5Implementation_determineFontHeight_java_lang_String_R_double";
-const determineFontHeightImplMethodId = "cn1_com_codename1_impl_html5_HTML5Implementation_determineFontHeight_java_lang_String_R_double__impl";
-const determineFontHeightOriginal = typeof global[determineFontHeightImplMethodId] === "function"
-  ? global[determineFontHeightImplMethodId]
-  : (typeof global[determineFontHeightMethodId] === "function" ? global[determineFontHeightMethodId] : null);
-
-bindCiFallback("HTML5Implementation.determineFontHeightCoerce", [
-  determineFontHeightImplMethodId,
-  determineFontHeightMethodId
-], function*(fontStyle) {
-  if (typeof determineFontHeightOriginal === "function") {
-    try {
-      return yield* cn1_ivAdapt(determineFontHeightOriginal(fontStyle));
-    } catch (err) {
-      const message = String(err && err.message ? err.message : err || "");
-      if (message.indexOf("indexOf is not a function") < 0) {
-        throw err;
-      }
-    }
-  }
-  let css = "";
-  if (fontStyle && fontStyle.__class === "java_lang_String") {
-    css = jvm.toNativeString(fontStyle);
-  } else if (typeof fontStyle === "string") {
-    css = fontStyle;
-  } else if (fontStyle != null) {
-    css = String(fontStyle);
-  }
-  const match = /([0-9]+(?:\.[0-9]+)?)\s*(px|pt)/i.exec(css);
-  if (match) {
-    const value = parseFloat(match[1]);
-    if (!isNaN(value) && value > 0) {
-      return value;
-    }
-  }
-  return 16.0;
-});
+// HTML5Implementation.determineFontHeight has no binding here, and must not get one. This file
+// loads before the application's classes, and a translated function is defined only where the name
+// is still free: a binding that meant to wrap it found nothing to wrap, and the bare font size it
+// answered instead of 1.2 times that cut the descenders off every line without padding.
 
 // HashMap.computeHashCode used to carry a null-key fallback here, three ways (a
 // bindCiFallback and two direct replacements). The compact HashMap never passes it
