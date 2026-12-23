@@ -238,7 +238,7 @@ public final class CommandBar extends Container {
     // a phone has no room beside the page, which beside the panel reflowed to a word a
     // line: the panel rises from the bottom over the page instead, and a tap above it or
     // the close button puts it away
-    private void toggleSheet(boolean show) {
+    void toggleSheet(boolean show) {
         Form f = getComponentForm();
         Container layer = f.getLayeredPane(CommandBar.class, true);
         if (show) {
@@ -246,6 +246,8 @@ public final class CommandBar extends Container {
             Button scrim = new Button("", "SheetScrim");
             scrim.setFocusable(false);
             scrim.setAccessibilityText("Close");
+            // the sheet's own close button says the same: a screen reader read "Close" twice
+            scrim.getSemantics().setGrouping(com.codename1.ui.accessibility.AccessibilityGrouping.EXCLUDE_SUBTREE);
             scrim.addActionListener(e -> togglePanel());
             panel.setUIID("BottomSheet");
             panel.setPreferredH(com.codename1.ui.CN.getDisplayHeight() * 3 / 5);
@@ -255,6 +257,11 @@ public final class CommandBar extends Container {
         } else {
             layer.removeAll();
         }
+        // A tap on the page above the sheet only puts it away, so nothing it covers can be
+        // reached while it shows: a screen reader reads the sheet alone, as a phone's own
+        // bottom sheet is read, not the page and the bars under it. Off once it is put away,
+        // or the empty layer would be all there is to read.
+        layer.getSemantics().setModal(show);
         Shell.setOn(panelToggle, show);
         f.revalidate();
     }

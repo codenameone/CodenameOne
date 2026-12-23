@@ -101,8 +101,12 @@ final class AndroidAccessibilityProvider extends AccessibilityNodeProvider {
         customActionKeys.clear();
     }
 
+    // Any accessibility service reads the tree, not only a screen reader: Switch Access and Voice
+    // Access walk the same nodes to find what can be pressed, with touch exploration off. Counting
+    // touch exploration alone handed them the tree as it stood when the screen reader last turned
+    // off, the screens long since left included, or no tree at all.
     private void accessibilityConsumerChanged() {
-        boolean active = implementation.isScreenReaderEnabled();
+        boolean active = nativeAccessibilityManager != null && nativeAccessibilityManager.isEnabled();
         implementation.setAccessibilityTreeUpdateRequired(active);
         if (active) {
             AccessibilityManager.getInstance().invalidateAll();
@@ -142,14 +146,28 @@ final class AndroidAccessibilityProvider extends AccessibilityNodeProvider {
         return node == null ? null : createVirtualNode(tree, node, virtualViewId);
     }
 
+    // Whether a node is the field the native editor shows over, while it does. That editor is a
+    // view of its own, the one a screen reader reads, types into and echoes what is typed in, so
+    // the field's node beside it was the same field read twice, as two edit boxes.
+    private static boolean isCovered(AccessibilityTreeSnapshot tree, Long id, com.codename1.ui.Component edited) {
+        if (edited == null) {
+            return false;
+        }
+        AccessibilityNodeSnapshot node = tree.getNode(id.longValue());
+        return node != null && node.getComponent() == edited;
+    }
+
     private AccessibilityNodeInfo createHostNode(AccessibilityTreeSnapshot tree) {
         AccessibilityNodeInfo info = AccessibilityNodeInfo.obtain(host);
         host.onInitializeAccessibilityNodeInfo(info);
         info.setClassName("com.codename1.ui.Form");
         info.setPackageName(host.getContext().getPackageName());
         info.setScrollable(false);
+        com.codename1.ui.Component edited = InPlaceEditView.nativelyEditedComponent();
         for (Long rootId : tree.getRootIds()) {
-            info.addChild(host, virtualIdFor(rootId.longValue()));
+            if (!isCovered(tree, rootId, edited)) {
+                info.addChild(host, virtualIdFor(rootId.longValue()));
+            }
         }
         return info;
     }
@@ -162,7 +180,12 @@ final class AndroidAccessibilityProvider extends AccessibilityNodeProvider {
         info.setSource(host, virtualViewId);
         if (node.getParentId() < 0) info.setParent(host);
         else info.setParent(host, virtualIdFor(node.getParentId()));
-        for (Long childId : node.getChildIds()) info.addChild(host, virtualIdFor(childId.longValue()));
+        com.codename1.ui.Component edited = InPlaceEditView.nativelyEditedComponent();
+        for (Long childId : node.getChildIds()) {
+            if (!isCovered(tree, childId, edited)) {
+                info.addChild(host, virtualIdFor(childId.longValue()));
+            }
+        }
 
         String label = node.getLabel();
         String value = node.getValue();
@@ -372,8 +395,12 @@ final class AndroidAccessibilityProvider extends AccessibilityNodeProvider {
             return node == null ? null : createVirtualNode(tree, node, accessibilityFocusedId);
         }
         if (focus == AccessibilityNodeInfo.FOCUS_INPUT) {
+            com.codename1.ui.Component edited = InPlaceEditView.nativelyEditedComponent();
             for (AccessibilityNodeSnapshot node : tree.getNodes().values()) {
-                if (node.isFocused()) return createVirtualNode(tree, node, virtualIdFor(node.getId()));
+                // the native editor over a field holds the input focus itself
+                if (node.isFocused() && (edited == null || node.getComponent() != edited)) {
+                    return createVirtualNode(tree, node, virtualIdFor(node.getId()));
+                }
             }
         }
         return null;

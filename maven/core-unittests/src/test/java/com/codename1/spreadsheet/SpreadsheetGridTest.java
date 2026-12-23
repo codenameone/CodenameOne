@@ -28,6 +28,7 @@ import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Display;
 import com.codename1.ui.Form;
+import com.codename1.ui.TextInputClient;
 import com.codename1.ui.events.DataChangedListener;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.table.DataGrid;
@@ -112,6 +113,52 @@ class SpreadsheetGridTest extends UITestBase {
         // typed before the editor's backend is up: what is typed is what is entered
         editor().getEditing().setText(text);
         grid.commitEdit();
+    }
+
+    // A word typed into a selected cell at a keyboard's pace, on a device. The first key opens
+    // the editor, and the editor binds its text input session on the next EDT cycle; every key
+    // the platform had queued for the key pipeline before that then reached an editor that
+    // takes text from its session alone, and was dropped: "Revenue" became "R".
+    @FormTest
+    void aWordTypedIntoASelectedCellArrivesWholeOnceTheEditorBindsASession() {
+        implementation.setTextInputSessions(true);
+        implementation.setHardwareGameKeysSupported(false);
+        try {
+            open();
+            grid.setSelectedCell(0, 0);
+            grid.requestFocus();
+            grid.keyPressed('R');
+            grid.keyReleased('R');
+            assertTrue(grid.isEditing(), "a letter opens the cell");
+            for (int i = 0; i < 4; i++) {
+                flushSerialCalls();
+            }
+            FormulaEditing.CellEditor field = editor();
+            assertNotNull(field);
+            TextInputClient session = implementation.getTextInputClient();
+            assertNotNull(session, "the editor bound a session");
+            Form form = Display.getInstance().getCurrent();
+            for (char c : "eve".toCharArray()) {
+                form.keyPressed(c);
+                form.keyReleased(c);
+            }
+            // Android hands the release of a key whose press it queued to the session instead,
+            // once one is bound: the press alone is all the editor sees of it
+            form.keyPressed('n');
+            assertEquals("Reven", field.currentText(), "every key queued before the session");
+            assertEquals("Reven", implementation.getTextInputState().getText(),
+                    "and the platform is told, so the input method's copy agrees");
+            // what the session delivers from then on is typed once, not twice
+            session.commitText("u");
+            form.keyReleased('n');
+            session.commitText("e");
+            assertEquals("Revenue", field.currentText());
+            grid.commitEdit();
+            assertEquals("Revenue", sheet.getValueAt(0, 0));
+        } finally {
+            implementation.setTextInputSessions(false);
+            implementation.setHardwareGameKeysSupported(true);
+        }
     }
 
     @FormTest

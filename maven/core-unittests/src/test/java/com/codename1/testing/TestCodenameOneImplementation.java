@@ -197,6 +197,11 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
     private final Map<PeerComponent, String> browserUrls = new HashMap<PeerComponent, String>();
     private boolean editorNativePeerSupported = false;
     private boolean textInputSupported = true;
+    // off unless a test asks: a bound session makes an editor ignore keys that reach it
+    // through the key pipeline, as it does on a device
+    private boolean textInputSessions;
+    private com.codename1.ui.TextInputClient textInputClient;
+    private com.codename1.ui.TextInputState textInputState;
     private String lastEditorType;
     private PeerComponent lastEditorPeer;
     private final List<String> editorCommands = new ArrayList<String>();
@@ -1451,6 +1456,50 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         textInputSupported = supported;
     }
 
+    /// Binds a text input session to an editor that asks for one, as a device does: keys then
+    /// reach the editor through the session, and the editor ignores the ones that come through
+    /// the key pipeline instead.
+    public void setTextInputSessions(boolean sessions) {
+        textInputSessions = sessions;
+        if (!sessions) {
+            textInputClient = null;
+            textInputState = null;
+        }
+    }
+
+    /// The editor a session is bound to, or null.
+    public com.codename1.ui.TextInputClient getTextInputClient() {
+        return textInputClient;
+    }
+
+    @Override
+    public Object startTextInput(com.codename1.ui.TextInputClient client, com.codename1.ui.TextInputConfig config) {
+        if (!textInputSessions || client == null) {
+            return null;
+        }
+        textInputClient = client;
+        return client;
+    }
+
+    /// What the bound editor last told the platform it holds, as an input method mirrors it.
+    public com.codename1.ui.TextInputState getTextInputState() {
+        return textInputState;
+    }
+
+    @Override
+    public void updateTextInputState(Object handle, com.codename1.ui.TextInputState state) {
+        if (handle != null && handle == textInputClient) {
+            textInputState = state;
+        }
+    }
+
+    @Override
+    public void stopTextInput(Object handle) {
+        if (handle != null && handle == textInputClient) {
+            textInputClient = null;
+        }
+    }
+
     public String getLastEditorType() {
         return lastEditorType;
     }
@@ -1736,6 +1785,9 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         browserUrls.clear();
         editorNativePeerSupported = false;
         textInputSupported = true;
+        textInputSessions = false;
+        textInputClient = null;
+        textInputState = null;
         lastEditorType = null;
         lastEditorPeer = null;
         editorCommands.clear();

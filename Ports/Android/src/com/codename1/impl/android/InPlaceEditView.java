@@ -72,6 +72,7 @@ import com.codename1.io.Util;
 import com.codename1.ui.Accessor;
 
 import com.codename1.ui.Component;
+import com.codename1.ui.accessibility.AccessibilityManager;
 import com.codename1.ui.Container;
 import com.codename1.ui.Display;
 import com.codename1.ui.Font;
@@ -1226,6 +1227,8 @@ public class InPlaceEditView extends FrameLayout{
             cursorTimer.schedule(cursorTimerTask, 100, 500);
         }
         */
+        // the field under this editor leaves the screen reader's tree while it shows
+        impl.accessibilityTreeChanged(AccessibilityManager.CHANGE_STRUCTURE);
     }
 
     /**
@@ -1329,6 +1332,8 @@ public class InPlaceEditView extends FrameLayout{
         Component editingComponent = mEditText.mTextArea;
         mEditText.removeTextChangedListener(mEditText.mTextWatcher);
         mEditText = null;
+        // and comes back to it once the editor is gone
+        impl.accessibilityTreeChanged(AccessibilityManager.CHANGE_STRUCTURE);
 
         if (impl.isAsyncEditMode()) {
             Runnable onComplete = (Runnable)editingComponent.getClientProperty("android.onAsyncEditingComplete");
@@ -1582,6 +1587,21 @@ public class InPlaceEditView extends FrameLayout{
     /**
      * Returns true if an edit is currently in progress, false otherwise
      */
+    /**
+     * The field the editor shows over, or null when none shows. Called by the accessibility
+     * provider on the Android UI thread, which owns the editor: while it shows, the editor
+     * stands for the field in the screen reader's tree.
+     */
+    static Component nativelyEditedComponent() {
+        // Read once. See isActiveTextEditorHidden for why.
+        InPlaceEditView instance = sInstance;
+        if (instance == null || !mIsEditing || instance.isTextEditorHidden()) {
+            return null;
+        }
+        EditView edit = instance.mEditText;
+        return edit == null ? null : edit.mTextArea;
+    }
+
     public static boolean isEditing() {
         // Read once. See isActiveTextEditorHidden for why.
         InPlaceEditView instance = sInstance;

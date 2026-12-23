@@ -1631,6 +1631,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         }
         inputHandle = null;
         inputActive = false;
+        lateKey = 0;
     }
 
     private void pushInputState() {
@@ -2024,8 +2025,34 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         repaint();
     }
 
+    // The last key typed by isLateKey, whose release is then not typed again.
+    private int lateKey;
+
+    // A key that reaches the view through the key pipeline while a session is bound. Every port
+    // hands a typed key to the session once one is bound and to the pipeline only before that,
+    // deciding as the key arrives; the session is bound on an EDT cycle after the focus arrives,
+    // so the keys typed just before -- the rest of a word whose first letter opened this editor
+    // in a grid cell -- were queued for the pipeline and are delivered here with the session
+    // already up. Ignoring them lost them ("Revenue" became "R"), and they cannot come through
+    // the session as well, so they are typed here. On the press: Android hands the release of
+    // such a key to the session instead.
+    private boolean isLateKey(int keyCode) {
+        if (!inputActive || !editable || keyCode < 32 || keyCode == 127 || keyCode >= 0xFFFF
+                || isPrimaryModifierDown() || Display.getInstance().isAltKeyDown()) {
+            return false;
+        }
+        int action = Display.getInstance().getGameAction(keyCode);
+        return action != Display.GAME_UP && action != Display.GAME_DOWN && action != Display.GAME_LEFT
+                && action != Display.GAME_RIGHT && action != Display.GAME_FIRE;
+    }
+
     @Override
     public void keyPressed(int keyCode) {
+        if (isLateKey(keyCode)) {
+            lateKey = keyCode;
+            insertText(String.valueOf((char) keyCode));
+            return;
+        }
         if (!inputActive && editable) {
             if (handleShortcut(keyCode)) {
                 return;
@@ -2047,6 +2074,10 @@ public class EditorView extends Component implements TextInputClient, TextInputC
 
     @Override
     public void keyReleased(int keyCode) {
+        if (lateKey != 0 && keyCode == lateKey) {
+            lateKey = 0;
+            return;
+        }
         if (!inputActive && editable) {
             if (isPrimaryModifierDown() || Display.getInstance().isAltKeyDown()) {
                 // modifier combos are handled in keyPressed; never type the raw character
