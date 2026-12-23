@@ -227,6 +227,10 @@ public final class TimeChecks {
         Bulk.check("Time.momentsAndZonesAreTheJdks", TimeChecks::momentsAndZonesAreTheJdks);
         Bulk.cn1Only("Time.instantUntilMillisAndMicrosAsJava17", TimeChecks::instantUntilMillisAndMicrosAsJava17);
         Bulk.check("Time.gapsAndOverlapsAreTheJdks", TimeChecks::gapsAndOverlapsAreTheJdks);
+        // Each conversion switched the process's zone six times under a lock: 500 took
+        // over a second (issue 6524). Two zones and three years, so that a table of
+        // one entry fails too; the bound is far above a loaded runner's worst.
+        Bulk.cn1Only("Time.zoneConversionsAreLookups", TimeChecks::zoneConversionsAreLookups);
         Bulk.check("Time.durationsAreTheJdks", TimeChecks::durationsAreTheJdks);
         Bulk.check("Time.periodsAreTheJdks", TimeChecks::periodsAreTheJdks);
         Bulk.check("Time.offsetsZonesAndClocksAreTheJdks", TimeChecks::offsetsZonesAndClocksAreTheJdks);
@@ -510,6 +514,19 @@ public final class TimeChecks {
                 same("pmi " + z + n, () -> z.plusMinutes(n * 30));
             }
         }
+    }
+
+    private static void zoneConversionsAreLookups() {
+        ZoneId[] zones = {ZoneId.of("America/New_York"), ZoneId.of("Europe/Berlin")};
+        long[] starts = {1704067200L, 1735689600L, 1767225600L};
+        long hours = 0;
+        long began = System.nanoTime();
+        for (int i = 0; i < 20000; i++) {
+            hours += Instant.ofEpochSecond(starts[i % 3] + i * 600L).atZone(zones[i & 1]).getHour();
+        }
+        long millis = (System.nanoTime() - began) / 1000000L;
+        Bulk.expect(hours > 0, "the conversions ran");
+        Bulk.expect(millis < 5000, "20000 zone conversions took " + millis + " ms");
     }
 
     private static void durationsAreTheJdks() {
