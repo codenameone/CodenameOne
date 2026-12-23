@@ -216,6 +216,10 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
     assert.equal(await (await cached(scope+'assets/theme.res?v='+hash('old theme'))).text(), 'old theme', 'by the older file\'s hash');
     assert.equal(await (await cached(scope+'assets/theme.res?v=b1b1b1b1b1b1')).text(), 'new theme');
     assert.equal(await cached(scope+'assets/theme.res?v=0e0e0e0e0e0e'), 'network '+scope+'assets/theme.res?v=0e0e0e0e0e0e');
+    const keys = context.caches.keys;
+    context.caches.keys = async () => { throw new Error('cannot be read'); };
+    assert.equal(await cached(scope+'assets/theme.res?v=a0a0a0a0a0a0'), 'network '+scope+'assets/theme.res?v=a0a0a0a0a0a0', 'a cache that fails does not cost the page the file');
+    context.caches.keys = keys;
     const navigate = async () => {
         handlers.get('fetch')({request:{url:scope, mode:'navigate', method:'GET'}, waitUntil:promise => { pending = promise; }, respondWith:() => {}});
         await pending;

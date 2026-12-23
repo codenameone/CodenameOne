@@ -207,7 +207,9 @@
             var path = plain.href.substring(scopeHref.length);
             var files = self.cn1Pwa.files || {};
             if (requested !== self.cn1Pwa.bundle && requested !== files[path]) {
-                event.respondWith(olderFile(plain.href, requested).then(function (response) {
+                event.respondWith(olderFile(plain.href, requested).catch(function () {
+                    return null;    // a cache that cannot be read must not cost the page the file
+                }).then(function (response) {
                     return response ? unredirected(response) : fetch(event.request);
                 }));
                 return;
