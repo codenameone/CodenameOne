@@ -80,7 +80,7 @@ class UnsupportedTest {
                 Map<String, String> sources = new TreeMap<String, String>();
                 sources.put("main.py", c[0]);
                 PythonSyntaxError e = assertThrows(PythonSyntaxError.class,
-                        () -> PythonTranspiler.transpile(sources, "main"));
+                        () -> PythonTranspiler.transpile(sources, "main", com.codename1.python.transpiler.jvm.JvmClassSource.of(java.util.Collections.<java.io.File>emptyList())));
                 assertEquals("main.py", e.file);
                 assertEquals(Integer.parseInt(c[1]), e.line);
                 assertTrue(e.reason.contains(c[2]), e.getMessage());
@@ -101,7 +101,7 @@ class UnsupportedTest {
             tests.add(DynamicTest.dynamicTest(p.substring(0, p.indexOf('\n')), () -> {
                 Map<String, String> sources = new TreeMap<String, String>();
                 sources.put("main.py", p);
-                assertTrue(!PythonTranspiler.transpile(sources, "main").isEmpty());
+                assertTrue(!PythonTranspiler.transpile(sources, "main", com.codename1.python.transpiler.jvm.JvmClassSource.of(java.util.Collections.<java.io.File>emptyList())).isEmpty());
             }));
         }
         return tests;

@@ -173,12 +173,13 @@ public final class SiteCloneLowering {
                 m.pkg = slash < 0 ? "" : n.substring(0, slash).replace('/', '.');
             }
             m.name = n.replace('/', '.');
+            String src = e.getValue();
             try {
-                m.tree = Parser.parse(e.getValue(), path);
+                m.tree = Parser.parse(src, path);
             } catch (RuntimeException ex) {
                 return false;
             }
-            m.lines = e.getValue().split("\n", -1);
+            m.lines = src.split("\n", -1);
             byName.put(m.name, m);
             for (Stmt s : m.tree.body) {
                 if (s instanceof ClassDef) {

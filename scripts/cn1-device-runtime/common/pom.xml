@@ -65,6 +65,25 @@
             <scope>provided</scope>
         </dependency>
 
+        <!-- Python: the runtime transpiled programs run against ships in the
+             app. The transpiler's device jar (no command line, no file
+             system; BigInteger and regex on the framework's classes) is
+             provided and unpacked (unpack-bundle-writer), its classes only:
+             its resources are packed into one file by BuildPythonPack, since
+             a device's resources are flat. -->
+        <dependency>
+            <groupId>com.codenameone</groupId>
+            <artifactId>codenameone-python-runtime</artifactId>
+            <version>${cn1.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.codenameone</groupId>
+            <artifactId>codenameone-python-transpiler</artifactId>
+            <version>${cn1.version}</version>
+            <classifier>device</classifier>
+            <scope>provided</scope>
+        </dependency>
+
         <!-- INJECT DEPENDENCIES -->
     </dependencies>
 
@@ -560,6 +579,14 @@
                                     <includes>com/codename1/tools/javac/**</includes>
                                     <excludes>com/codename1/tools/javac/Main*.class,com/codename1/tools/javac/BuildStubLibrary*.class</excludes>
                                 </artifactItem>
+                                <artifactItem>
+                                    <groupId>com.codenameone</groupId>
+                                    <artifactId>codenameone-python-transpiler</artifactId>
+                                    <version>${cn1.version}</version>
+                                    <classifier>device</classifier>
+                                    <type>jar</type>
+                                    <includes>**/*.class</includes>
+                                </artifactItem>
                             </artifactItems>
                             <outputDirectory>${project.build.outputDirectory}</outputDirectory>
                         </configuration>
@@ -610,7 +637,7 @@
                                 <classpath/>
                                 <argument>com.codenameone.devruntime.tools.GenerateInterpShims</argument>
                                 <argument>${project.build.directory}/generated-sources/shims</argument>
-                                <argument>${com.codenameone:codenameone-core:jar}</argument>
+                                <argument>${com.codenameone:codenameone-core:jar}${path.separator}${com.codenameone:codenameone-python-runtime:jar}</argument>
                                 <argument>--java-runtime</argument>
                                 <argument>${com.codenameone:java-runtime:jar}</argument>
                                 <argument>--exclude</argument>
@@ -665,6 +692,28 @@
                                 <argument>com/codename1/tools/</argument>
                                 <argument>${project.build.directory}/parparvm-bundle/parparvm-java-api.jar</argument>
                                 <argument>${com.codenameone:codenameone-core:jar}</argument>
+                                <argument>${com.codenameone:codenameone-python-runtime:jar}</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                    <!--
+                      The on-device Python transpiler's data: its resources
+                      and the runtime's constant-pool names, one gzipped file.
+                    -->
+                    <execution>
+                        <id>build-python-pack</id>
+                        <phase>process-classes</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <executable>${java.home}/bin/java</executable>
+                            <classpathScope>compile</classpathScope>
+                            <arguments>
+                                <argument>-cp</argument>
+                                <classpath/>
+                                <argument>com.codenameone.devruntime.tools.BuildPythonPack</argument>
+                                <argument>${project.build.outputDirectory}/cn1-python-transpiler.pack</argument>
+                                <argument>${com.codenameone:codenameone-python-transpiler:jar:device}</argument>
+                                <argument>${com.codenameone:codenameone-python-runtime:jar}</argument>
                             </arguments>
                         </configuration>
                     </execution>

@@ -5603,7 +5603,10 @@ final class JavascriptMethodGenerator {
         if (value instanceof String) {
             String literal = "_L(\"" + JavascriptNameUtil.escapeJs((String) value) + "\")";
             java.util.Set<Instruction> loopSites = currentLoopNewSites;
-            if (loopSites != null && loopSites.contains(instruction)) {
+            // Not in an incremental translation: _Lc is one array for the whole VM and this
+            // translator numbers its slots from 0, as the one that built the host did, so
+            // the loop would read the host's text or leave its own for the host to read.
+            if (loopSites != null && loopSites.contains(instruction) && !JavascriptIncremental.isActive()) {
                 // A literal read in a loop keeps its String in a slot of its own. _L looks
                 // the text up in the literal table on every read -- a dictionary lookup
                 // over every literal in the program (4,675 in the transpiled gallery),
@@ -12121,7 +12124,12 @@ private static void appendJsBodyMethod(StringBuilder out, ByteCodeClass cls, Byt
     }
 
     private static boolean allocationFunctionEligible(String typeName) {
-        if ("1".equals(System.getProperty("parparvm.js.manglefields"))
+        // An incremental translation (the browser IDE preview, the Playground) is loaded
+        // on its own into a running VM and has no bundle tail: appendAllocationFunctions
+        // is the bundle writer's alone, so a function named here would be defined nowhere
+        // and the loop would fail with "not defined" (JavascriptIncrementalLoopTest).
+        if (JavascriptIncremental.isActive()
+                || "1".equals(System.getProperty("parparvm.js.manglefields"))
                 || System.getProperty("parparvm.js.allocfn.off") != null) {
             return false;
         }

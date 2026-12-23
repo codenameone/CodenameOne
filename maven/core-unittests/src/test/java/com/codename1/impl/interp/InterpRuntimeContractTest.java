@@ -776,7 +776,11 @@ class InterpRuntimeContractTest {
                 + "   catch (StackOverflowError e) { return f(n + 1); } }"
                 + " public static void main(String[] a) { f(0); } }");
         final AtomicReference<Throwable> outcome = new AtomicReference<Throwable>();
-        Thread runner = new Thread(new Runnable() {
+        // A small stack on purpose: the interpreter's own Java stack then
+        // overflows before the interpreted depth cap, as it did on CI runners
+        // (whose default is smaller than a desktop's), and the cancellation
+        // has to survive a real StackOverflowError raised while it is built.
+        Thread runner = new Thread(null, new Runnable() {
             public void run() {
                 try {
                     rt.runMain(new String[0]);
@@ -784,7 +788,7 @@ class InterpRuntimeContractTest {
                     outcome.set(t);
                 }
             }
-        });
+        }, "swallow", 256 * 1024);
         runner.start();
         Thread.sleep(300);
         rt.requestCancel();
