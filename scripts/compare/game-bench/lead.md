@@ -102,5 +102,6 @@ A `-DCN1_GC_CONFORM` build of the Codename One arm in the same container charges
 - Uncapped, 20 s at 1k and at 20k: 1 collection each, with 5 ms and 2 ms of mutator stall in total.
 - Their slowest steps were still 39 ms at 1k and 98 ms at 20k.
 
-So Codename One's tail is not its collector, and libGDX's slow frames did not line up with its collections. Godot C# records only a
+So Codename One's tail is not its collector. Neither is libGDX's: 2 of its 10734 frames over 16.7 ms followed a collection,
+and the rest did not. Godot C# records only a
 count of collections, not when they ran, so this says nothing either way about its tail.

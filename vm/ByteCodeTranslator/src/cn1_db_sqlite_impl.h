@@ -451,6 +451,14 @@ static int cn1DbFileRemove(const char* utf8) {
  * function does that reaches stringToUTF8 rewrites this thread's buffer -- or frees it for a
  * larger one -- under the statements sqlite3_exec has not reached yet. The source buffer is used
  * only if the copy cannot be made.
+ *
+ * The free after sqlite3_exec is not unwind-protected, and does not need to be: no Java exception
+ * may unwind out of a SQL function. A throw is a longjmp to the nearest Java handler, which here
+ * is above sqlite3_exec, so it would skip SQLite's own frames and leave the statement half run and
+ * the connection's mutex held -- a broken connection, beside which the copy is the least of what
+ * leaks. SqlFunctionBridge.call is what guarantees it: it turns every failure, a throwing
+ * getMessage included, into an error result before returning. Registering the copy for cleanup
+ * on unwind would only hide a violation of that rule.
  */
 static int cn1DbExecScript(CODENAME_ONE_THREAD_STATE, sqlite3* db, JAVA_OBJECT sql, char** err) {
     const char* utf8 = stringToUTF8(threadStateData, sql);

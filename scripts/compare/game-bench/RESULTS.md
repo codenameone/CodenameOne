@@ -102,7 +102,8 @@ A `-DCN1_GC_CONFORM` build of the Codename One arm in the same container charges
 - Uncapped, 20 s at 1k and at 20k: 1 collection each, with 5 ms and 2 ms of mutator stall in total.
 - Their slowest steps were still 39 ms at 1k and 98 ms at 20k.
 
-So Codename One's tail is not its collector, and libGDX's slow frames did not line up with its collections. Godot C# records only a
+So Codename One's tail is not its collector. Neither is libGDX's: 2 of its 10734 frames over 16.7 ms followed a collection,
+and the rest did not. Godot C# records only a
 count of collections, not when they ran, so this says nothing either way about its tail.
 # Game benchmark: Codename One vs libGDX vs Godot (C#) vs Bevy
 
@@ -300,8 +301,8 @@ This series did not record exit statuses, so a run that crashed at exit is not s
 - **A thread that never idles gets a long tail on this host, runtime or not.** `tail-probes/step-control.c` is the step's
   shape (a float loop over 20,000 entities, about 1.3 ms), then busy "paint", then a sleep to the end of the frame. There is no
   runtime, no collector and no allocation.
-  - `run.sh control 30 26 0` stands in for the uncapped 20k arm: 26 ms of paint and no sleep. That is more paint than the arm
-    had, whose median frame was 12.4 ms. `run.sh control 30 12 17` is the arm at its default pacing.
+  - `./tail-probes/run.sh control 30 26 0` stands in for the uncapped 20k arm: 26 ms of paint and no sleep. That is more paint than the arm
+    had, whose median frame was 12.4 ms. `./tail-probes/run.sh control 30 12 17` is the arm at its default pacing.
   - So the control shows the host makes a tail of this kind by itself. It does not measure how much of Codename One's tail
     comes from the host.
   - Two interleaved pairs of 30 s runs gave these step tails:

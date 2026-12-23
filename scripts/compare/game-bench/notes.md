@@ -79,8 +79,8 @@
 - **A thread that never idles gets a long tail on this host, runtime or not.** `tail-probes/step-control.c` is the step's
   shape (a float loop over 20,000 entities, about 1.3 ms), then busy "paint", then a sleep to the end of the frame. There is no
   runtime, no collector and no allocation.
-  - `run.sh control 30 26 0` stands in for the uncapped 20k arm: 26 ms of paint and no sleep. That is more paint than the arm
-    had, whose median frame was 12.4 ms. `run.sh control 30 12 17` is the arm at its default pacing.
+  - `./tail-probes/run.sh control 30 26 0` stands in for the uncapped 20k arm: 26 ms of paint and no sleep. That is more paint than the arm
+    had, whose median frame was 12.4 ms. `./tail-probes/run.sh control 30 12 17` is the arm at its default pacing.
   - So the control shows the host makes a tail of this kind by itself. It does not measure how much of Codename One's tail
     comes from the host.
   - Two interleaved pairs of 30 s runs gave these step tails:

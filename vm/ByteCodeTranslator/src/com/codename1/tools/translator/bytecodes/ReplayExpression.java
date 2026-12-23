@@ -40,12 +40,20 @@ import java.util.List;
 /// `a[i] = a[i] + v` in C, where the compiler merges the repeated address arithmetic.
 ///
 /// The replay sits immediately after the originals (the instructions are adjacent, so no
-/// branch target separates them) and before the right-hand side runs. A field it reads is
-/// final and written by nothing but its constructors ([ByteCodeField#isFixedAfterConstruction]),
-/// so no later part of the statement and no other thread can make the second read differ.
-/// A mutable field could: another thread storing a new array between the reads would have
-/// the statement load from one array and store into the other, `b[i] = a[i] + v`, which no
-/// execution of the Java statement can do (it reads the field once). Such a field keeps the
+/// branch target separates them) and before the right-hand side runs.
+///
+/// A field read is the hard case, because the C then names the getter twice and each is a
+/// read of memory. A mutable field can change between them: another thread storing a new
+/// array would have the statement load from one array and store into the other, `b[i] =
+/// a[i] + v`, which no execution of the Java statement can do (it reads the field once).
+/// Being final is not enough either. A final field changes once, from its default to its
+/// value, and a thread that reaches the object before its constructor finishes can see
+/// both -- `cnt[idx]++` loading `cnt[0]` and storing `cnt[5]`, or loading from the array
+/// and then storing into null after the right-hand side has run. So a field read is
+/// replayed only where the C reads it ONCE however often it is named: a final field of
+/// `this` that [com.codename1.tools.translator.ThisFieldHoist] caches in a local at the top
+/// of the method, which rewrites both occurrences to that local. The caller decides that
+/// and makes the hoist happen (see `BytecodeMethod`); every other field read keeps the
 /// `DUP2` and its single read.
 public class ReplayExpression extends Instruction implements AssignableExpression {
     private final Instruction original;
@@ -84,11 +92,15 @@ public class ReplayExpression extends Instruction implements AssignableExpressio
 
     /// True when evaluating `e` a second time, immediately after the first, is
     /// indistinguishable from duplicating its value: the C text names only locals,
-    /// arguments, `this`, integer constants, arithmetic and reads of fields that are fixed
-    /// once their object is constructed. Any other call -- which could allocate, throw or
-    /// have a side effect -- fails it, and so does a read of a mutable field, volatile or
-    /// not, which another thread may change between the two.
-    public static boolean isPure(Instruction e) {
+    /// arguments, `this`, integer constants, arithmetic and reads of `this`'s fields that
+    /// are fixed once their object is constructed. Any other call -- which could allocate,
+    /// throw or have a side effect -- fails it, and so does a read of a mutable field,
+    /// volatile or not, which another thread may change between the two.
+    ///
+    /// Each field read it accepts is added to `thisFieldReads` as its `<cls>_<field>`
+    /// member, and is only sound if the caller then makes the C read that field once (see
+    /// the class comment). With `thisFieldReads` null no field read is accepted.
+    public static boolean isPure(Instruction e, List<String> thisFieldReads) {
         if (!(e instanceof AssignableExpression)) {
             return false;
         }
@@ -118,9 +130,13 @@ public class ReplayExpression extends Instruction implements AssignableExpressio
                 }
                 boolean call = k < n && s.charAt(k) == '(';
                 if (call) {
-                    if (!id.startsWith("get_field_") || mayChange(id)) {
+                    // Only `get_field_<member>(__cn1ThisObject)`, spelled exactly as the hoist
+                    // rewrites it; any other receiver is a read the hoist cannot cache.
+                    if (thisFieldReads == null || !id.startsWith("get_field_") || mayChange(id)
+                            || !s.startsWith(THIS_RECEIVER, k)) {
                         return false;
                     }
+                    thisFieldReads.add(id.substring("get_field_".length()));
                 } else if (!isLocalName(id)) {
                     return false;
                 }
@@ -140,6 +156,8 @@ public class ReplayExpression extends Instruction implements AssignableExpressio
         }
         return true;
     }
+
+    private static final String THIS_RECEIVER = "(__cn1ThisObject)";
 
     private static boolean isLocalName(String id) {
         if ("__cn1ThisObject".equals(id)) {

@@ -89,23 +89,31 @@ class CleanTargetLinuxIntegrationTest {
                 CleanTargetIntegrationTest.annotationBootstrapLines(
                         CleanTargetIntegrationTest.helloCommonClasses()) +
                 "        com.codename1.ui.plaf.UIManager.initFirstTheme(\"/theme\");\n" +
-                "        TestReporting.setInstance(new Cn1ssDeviceRunnerReporter());\n" +
-                "        Cn1ssDeviceRunner.addTest(new com.codenameone.examples.hellocodenameone.tests.KotlinUiTest());\n" +
-                // runSuite blocks polling each test off the EDT; the main thread owns
-                // the GTK pump (runMainEventLoop) so the EDT is woken to lay out, paint
-                // and emit each screenshot over the cn1ss WebSocket.
-                // Once the suite returns, the process ends the way an application that quits
-                // ends: System.exit from the event dispatch thread, while this main thread
-                // is still pumping GTK. The harness requires status 0. Nothing else in CI
-                // exits a Linux application that way, and a race between exit's teardown
-                // and the pump crashed every such app after its last frame, unseen.
-                "        new Thread(new Runnable() {\n" +
-                "            public void run() {\n" +
-                "                new Cn1ssDeviceRunner().runSuite();\n" +
-                "                com.codename1.ui.CN.callSerially(new Runnable() {\n" +
-                "                    public void run() { System.exit(0); }\n" +
-                "                });\n" +
+                // When the suite is done the process ends the way an application that quits
+                // ends: System.exit from the event dispatch thread, while this main thread is
+                // still pumping GTK. The harness requires status 0. Nothing else in CI exits a
+                // Linux application that way, and a race between exit's teardown and the pump
+                // crashed every such app after its last frame, unseen. The exit is queued from
+                // testExecutionFinished, which finishSuite calls once the last test has
+                // completed: runSuite only schedules the first test and returns, and the suite
+                // advances through EDT callbacks and timers, so an exit queued when runSuite
+                // returned would end the process with the tests still running.
+                "        TestReporting.setInstance(new Cn1ssDeviceRunnerReporter() {\n" +
+                "            public void testExecutionFinished(String suiteName) {\n" +
+                "                try {\n" +
+                "                    super.testExecutionFinished(suiteName);\n" +
+                "                } finally {\n" +
+                "                    com.codename1.ui.CN.callSerially(new Runnable() {\n" +
+                "                        public void run() { System.exit(0); }\n" +
+                "                    });\n" +
+                "                }\n" +
                 "            }\n" +
+                "        });\n" +
+                "        Cn1ssDeviceRunner.addTest(new com.codenameone.examples.hellocodenameone.tests.KotlinUiTest());\n" +
+                // The main thread owns the GTK pump (runMainEventLoop), which wakes the EDT to
+                // lay out, paint and emit each screenshot over the cn1ss WebSocket.
+                "        new Thread(new Runnable() {\n" +
+                "            public void run() { new Cn1ssDeviceRunner().runSuite(); }\n" +
                 "        }, \"CN1SS-Runner\").start();\n" +
                 "        com.codename1.impl.linux.LinuxImplementation.runMainEventLoop();\n" +
                 "    }\n" +

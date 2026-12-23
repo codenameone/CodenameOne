@@ -46,7 +46,7 @@
 #include <sys/time.h>  // gettimeofday: the deadline of cn1GcWaitUnblockedSlow's timed wait
 #endif
 #if defined(__APPLE__) || defined(__linux__)
-#include <poll.h>      // poll: cn1GcWriteStderrNoWait never waits on a full stderr
+#include <fcntl.h>     // O_NONBLOCK: cn1GcWriteStderrNoWait's private pipe never waits
 #endif
 #if defined(__APPLE__)
 #include <mach/mach.h>
@@ -17390,19 +17390,125 @@ static int cn1GcRtSignalReportDropped = 0;
 
 // One diagnostic line to stderr that never waits for the reader: the collector writes
 // it, and a collector blocked on a pipe nobody drains holds every thread waiting on it.
-// A line that does not fit is dropped and 0 returned. poll answers writable only with
-// at least PIPE_BUF free on a pipe (512 bytes on Apple, a page on Linux), and the line
-// is shorter, so the write cannot wait unless another writer fills the pipe in between.
+//
+// Not a write to fd 2. Nothing makes that one nonblocking: a poll for POLLOUT reserves no
+// space, so another writer can fill the pipe between the poll and the write; and O_NONBLOCK
+// cannot be set on fd 2, because the flag belongs to the open file description, which the
+// parent shell and every other process on that terminal or pipe share. So the line goes into
+// a pipe of the collector's own, whose write end alone is O_NONBLOCK, and a plain C thread
+// copies it to stderr. A write of fewer than PIPE_BUF bytes to a nonblocking pipe is all or
+// nothing, so a full pipe drops the line whole and 0 is returned; the caller reports again.
+//
+// Both are made on first use, which in a healthy process is never: the only caller is the
+// real-time report below, which should never fire.
+#if defined(__APPLE__) || defined(__linux__)
+static int cn1GcDiagFd[2] = {-1, -1};
+static pthread_once_t cn1GcDiagOnce = PTHREAD_ONCE_INIT;
+// Bytes handed to the pipe, and bytes the copier has written out: the exit flush waits for
+// the second to catch up with the first.
+static long cn1GcDiagQueued = 0;
+static long cn1GcDiagCopied = 0;
+
+// The copier never runs Java and never registers with the VM, so it is no thread the
+// collector waits for, and blocking here is what it is for.
+static void* cn1GcDiagCopy(void* unused) {
+    char buf[512];
+    (void)unused;
+    for(;;) {
+        ssize_t n = read(cn1GcDiagFd[0], buf, sizeof(buf)); // cn1-blocking: a C thread that never runs Java
+        if(n < 0 && errno == EINTR) {
+            continue;
+        }
+        if(n <= 0) {
+            return NULL;
+        }
+        ssize_t off = 0;
+        while(off < n) {
+            ssize_t w = write(2, buf + off, (size_t)(n - off)); // cn1-blocking: a C thread that never runs Java
+            if(w < 0 && errno == EINTR) {
+                continue;
+            }
+            if(w <= 0) {
+                break;
+            }
+            off += w;
+        }
+        __atomic_add_fetch(&cn1GcDiagCopied, (long)n, __ATOMIC_RELEASE);
+    }
+}
+
+// A line queued just before the process ends must still reach stderr: embedded-linux.yml's
+// RtCheck step reads it there, and a line lost at exit would make that gate blind. So exit
+// gives the copier up to 200ms to catch up -- and waits not at all when it already has.
+static void cn1GcDiagFlushAtExit(void) {
+    int i;
+    for(i = 0; i < 200; i++) {
+        if(__atomic_load_n(&cn1GcDiagCopied, __ATOMIC_ACQUIRE)
+                >= __atomic_load_n(&cn1GcDiagQueued, __ATOMIC_ACQUIRE)) {
+            return;
+        }
+        struct timespec tick;
+        tick.tv_sec = 0;
+        tick.tv_nsec = 1000000;
+        nanosleep(&tick, NULL); // cn1-blocking: atexit, bounded at 200ms, and only while a diagnostic line is undelivered
+    }
+}
+
+static void cn1GcDiagStart(void) {
+    int fds[2];
+    pthread_attr_t attr;
+    pthread_t copier;
+    if(pipe(fds) != 0) {
+        return;
+    }
+    if(fcntl(fds[0], F_SETFD, FD_CLOEXEC) != 0 || fcntl(fds[1], F_SETFD, FD_CLOEXEC) != 0
+            || fcntl(fds[1], F_SETFL, fcntl(fds[1], F_GETFL) | O_NONBLOCK) != 0) {
+        close(fds[0]);
+        close(fds[1]);
+        return;
+    }
+    // Published before the copier starts, which reads the read end; the collector's own
+    // reads follow pthread_once, which orders them after this.
+    cn1GcDiagFd[0] = fds[0];
+    if(pthread_attr_init(&attr) != 0) {
+        cn1GcDiagFd[0] = -1;
+        close(fds[0]);
+        close(fds[1]);
+        return;
+    }
+    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    if(pthread_create(&copier, &attr, cn1GcDiagCopy, NULL) != 0) {
+        pthread_attr_destroy(&attr);
+        cn1GcDiagFd[0] = -1;
+        close(fds[0]);
+        close(fds[1]);
+        return;
+    }
+    pthread_attr_destroy(&attr);
+    atexit(cn1GcDiagFlushAtExit);
+    cn1GcDiagFd[1] = fds[1];
+}
+#endif
+
 static int cn1GcWriteStderrNoWait(const char* line, int len) {
 #if defined(__APPLE__) || defined(__linux__)
-    struct pollfd p;
-    p.fd = 2;
-    p.events = POLLOUT;
-    p.revents = 0;
-    if(poll(&p, 1, 0) != 1 || (p.revents & POLLOUT) == 0) {
+    // Starting the copier allocates (pthread_create), and a thread still signal-frozen may
+    // own the allocator's lock. The caller releases its own freeze first; this covers any
+    // other. The line is dropped and reported at the next stop instead.
+    if(cn1GcDiagFd[1] < 0 && atomic_load_explicit(&cn1GcFreezeHeld, memory_order_relaxed) != 0) {
         return 0;
     }
-    return write(2, line, (size_t)len) == (ssize_t)len ? 1 : 0;
+    pthread_once(&cn1GcDiagOnce, cn1GcDiagStart);
+    if(cn1GcDiagFd[1] < 0) {
+        return 0;
+    }
+    // Counted before the write, so the exit flush can never miss a line already in the pipe.
+    __atomic_add_fetch(&cn1GcDiagQueued, (long)len, __ATOMIC_RELEASE);
+    if(write(cn1GcDiagFd[1], line, (size_t)len) != (ssize_t)len) {
+        __atomic_sub_fetch(&cn1GcDiagQueued, (long)len, __ATOMIC_RELEASE);
+        return 0;
+    }
+    return 1;
 #else
     fputs(line, stderr);
     return 1;

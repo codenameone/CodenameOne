@@ -1933,6 +1933,44 @@ public class BytecodeMethod implements SignatureSet {
         }
     }
 
+    /// The fields of `this` that replaying `arr` and `idx` in place of the `DUP2` of
+    /// `a[i] op= v` reads a second time (empty for none), or null when the DUP2 must stay. A
+    /// field is accepted only if ThisFieldHoist will cache it, which turns both occurrences
+    /// into one read; appendMethodC then asks for exactly that hoist. hoistThis is set
+    /// before optimize() runs, and the hoist's own field test is the one applied here, so a
+    /// field accepted here is one it caches.
+    private List<String> replayReads(Instruction arr, Instruction idx) {
+        List<String> reads = new ArrayList<String>(2);
+        if (!ReplayExpression.isPure(arr, reads) || !ReplayExpression.isPure(idx, reads)) {
+            return null;
+        }
+        if (reads.isEmpty()) {
+            return reads;
+        }
+        if (!hoistThis || !ThisFieldHoist.writesRecorded()) {
+            return null;
+        }
+        ByteCodeClass self = Parser.getClassObject(clsName);
+        for (String member : reads) {
+            if (ThisFieldHoist.hoistable(member, self) == null) {
+                return null;
+            }
+        }
+        return reads;
+    }
+
+    /// Every field of `this` a ReplayExpression of this method reads twice, or null for none.
+    /// Recorded when optimize() makes the replay and never cleared: the rewrite is permanent
+    /// in `instructions`, so a second emission runs optimize() over a list with no DUP2 left to
+    /// replay and must still ask for the same hoist. Not read back off `instructions` because
+    /// a replay rarely stays a top-level instruction -- the store that consumes it fuses it
+    /// into its own operands.
+    private Set<String> replayThisFields;
+
+    private Set<String> replayedThisFields() {
+        return replayThisFields;
+    }
+
     private boolean storesTo(int slot) {
         for (Instruction ins : instructions) {
             if (ins instanceof VarOp && ins.getOpcode() == Opcodes.ASTORE && ((VarOp) ins).getIndex() == slot) {
@@ -1946,8 +1984,14 @@ public class BytecodeMethod implements SignatureSet {
         iteratorFactoryBodyStart = -1;
         hoistBodyStart = -1;
         appendMethodCBody(b);
+        Set<String> replayed = replayedThisFields();
+        if (replayed != null && hoistBodyStart < 0) {
+            throw new IllegalStateException(clsName + "." + methodName + " replays fields of this ("
+                    + replayed + ") but its C was not offered to ThisFieldHoist, so each is read twice");
+        }
         if (hoistBodyStart >= 0) {
-            ThisFieldHoist.apply(b, hoistBodyStart, hoistThis ? clsName : null, hoistArgSlots, hoistArgArrays);
+            ThisFieldHoist.apply(b, hoistBodyStart, hoistThis ? clsName : null, hoistArgSlots, hoistArgArrays,
+                    replayed);
         }
         if (iteratorFactoryBodyStart < 0) {
             return;
@@ -7521,11 +7565,17 @@ public class BytecodeMethod implements SignatureSet {
                     // a[i] op= v: <a>; <i>; DUP2; xALOAD. Replay the two pure operands in
                     // place of the DUP2 so the load (and then the store) can fold; see
                     // ReplayExpression.
-                    if (iter >= 3 && instructions.get(iter - 1).getOpcode() == Opcodes.DUP2
-                            && ReplayExpression.isPure(instructions.get(iter - 3))
-                            && ReplayExpression.isPure(instructions.get(iter - 2))) {
+                    List<String> replayReads = iter >= 3 && instructions.get(iter - 1).getOpcode() == Opcodes.DUP2
+                            ? replayReads(instructions.get(iter - 3), instructions.get(iter - 2)) : null;
+                    if (replayReads != null) {
                         Instruction arr = instructions.get(iter - 3);
                         Instruction idx = instructions.get(iter - 2);
+                        if (!replayReads.isEmpty()) {
+                            if (replayThisFields == null) {
+                                replayThisFields = new HashSet<String>();
+                            }
+                            replayThisFields.addAll(replayReads);
+                        }
                         instructions.set(iter - 1, new ReplayExpression(arr));
                         instructions.add(iter, new ReplayExpression(idx));
                         iter++;

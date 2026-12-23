@@ -34,6 +34,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -49,12 +50,35 @@ class CompoundArrayAssignTest {
         Parser.cleanup();
     }
 
-    /// `cnt[i + 1] += cnt[i]` over a final field: no operand-stack DUP2 left.
+    /// `cnt[i + 1] += cnt[i]` over a final field: no operand-stack DUP2 left, and the field
+    /// read ONCE although the replay names it twice. The method has no loop, so this is the
+    /// hoist the replay asks for rather than the one every loop gets: without it the load
+    /// and the store each read `cnt`, and a thread that reaches the object while its
+    /// constructor runs can see null for one and the array for the other.
     @Test
     void pureOperandsAreReplayed() throws Exception {
         String body = cFunctionBody(translate(), "_prefix___int(");
         assertFalse(body.contains("BC_DUP2"), "a[i+1] += a[i] must fold, was:\n" + body);
         assertTrue(body.contains("CN1_ARRAY_DATA"), "the store must be a direct element write, was:\n" + body);
+        assertEquals(1, occurrences(body, "get_field_com_example_CaHost_cnt(__cn1ThisObject)"),
+                "the replayed field must be read once, was:\n" + body);
+    }
+
+    /// The final field of ANOTHER object: nothing caches `h.cnt` for the method, so a
+    /// replay would read it twice, and `h` may still be under construction on another
+    /// thread. The duplicated value stays one read.
+    @Test
+    void finalFieldOfAnotherObjectIsNotReplayed() throws Exception {
+        String body = cFunctionBody(translate(), "_bumpOther___com_example_CaHost_int(");
+        assertTrue(body.contains("BC_DUP2"), "another object's final field must not be read twice, was:\n" + body);
+    }
+
+    /// Inside a constructor the final field is still being written, so even `this.cnt`
+    /// is not read twice.
+    @Test
+    void finalFieldInItsConstructorIsNotReplayed() throws Exception {
+        String body = cFunctionBody(translate(), "___INIT_____int(");
+        assertTrue(body.contains("BC_DUP2"), "a constructor must not read its own final field twice, was:\n" + body);
     }
 
     /// A mutable array field can be replaced between the two reads by another thread, and
@@ -101,6 +125,14 @@ class CompoundArrayAssignTest {
         // As Parser does before any C is generated; without it no field counts as fixed.
         ThisFieldHoist.recordFieldWrites(classes);
         return host.generateCCode(classes);
+    }
+
+    private static int occurrences(String s, String what) {
+        int n = 0;
+        for (int p = s.indexOf(what); p >= 0; p = s.indexOf(what, p + 1)) {
+            n++;
+        }
+        return n;
     }
 
     private String cFunctionBody(String code, String marker) {
@@ -156,6 +188,39 @@ class CompoundArrayAssignTest {
             mv2.visitVarInsn(Opcodes.ILOAD, 1);
             mv2.visitInsn(Opcodes.IALOAD);
         });
+        // static void bumpOther(CaHost h, int i) { h.cnt[i]++; }
+        mv = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "bumpOther", "(L" + HOST + ";I)V", null, null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitFieldInsn(Opcodes.GETFIELD, HOST, "cnt", "[I");
+        mv.visitVarInsn(Opcodes.ILOAD, 1);
+        mv.visitInsn(Opcodes.DUP2);
+        mv.visitInsn(Opcodes.IALOAD);
+        mv.visitInsn(Opcodes.ICONST_1);
+        mv.visitInsn(Opcodes.IADD);
+        mv.visitInsn(Opcodes.IASTORE);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        // CaHost(int i) { cnt = new int[4]; cnt[i]++; }
+        mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(I)V", null, null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitInsn(Opcodes.ICONST_4);
+        mv.visitIntInsn(Opcodes.NEWARRAY, Opcodes.T_INT);
+        mv.visitFieldInsn(Opcodes.PUTFIELD, HOST, "cnt", "[I");
+        field(mv, "cnt");
+        mv.visitVarInsn(Opcodes.ILOAD, 1);
+        mv.visitInsn(Opcodes.DUP2);
+        mv.visitInsn(Opcodes.IALOAD);
+        mv.visitInsn(Opcodes.ICONST_1);
+        mv.visitInsn(Opcodes.IADD);
+        mv.visitInsn(Opcodes.IASTORE);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
         // void bumpDiv(int i) { cnt[i / 3]++; }
         bump(cw, "bumpDiv", mv2 -> {
             field(mv2, "cnt");

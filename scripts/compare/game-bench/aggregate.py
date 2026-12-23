@@ -12,7 +12,14 @@ for l in open(sys.argv[1]):
     if 'sizes' in d: meta = d
     elif 'round_load' in d: meta.setdefault('loads', []).append(d)
     else: rows.append(d)
-fws = [f for f in ('codenameone', 'libgdx', 'godot-csharp', 'bevy') if any(r['framework'] == f and 'error' not in r for r in rows)]
+ALL_FWS = ('codenameone', 'libgdx', 'godot-csharp', 'bevy')
+fws = [f for f in ALL_FWS if any(r['framework'] == f and 'error' not in r for r in rows)]
+# The entity counts this series ran (bench.py records BENCH_NS); a series from before it recorded them ran these three.
+NS = tuple(meta.get('ns', (1000, 5000, 20000)))
+# bench.py makes the first size of each arm in a round its cold run, so every run at NS[0] is a cold one and the warm
+# start comes from the next size: N=5000 in the full series.
+COLD_N = NS[0]
+WARM_N = NS[1] if len(NS) > 1 else NS[0]
 # A cold start counts only after a drop known to have completed. Rows from before bench.py recorded it carry no
 # cache_drop and are taken as they were reported -- but then nothing confirmed them, and the tables say so: that
 # harness acknowledged a drop whether or not it succeeded and waited at most 4 s for it.
@@ -31,8 +38,12 @@ unconfirmed = [r for r in rows if r['cold'] and r.get('cache_drop', 'done') != '
 pacing = meta.get('pacing', 'not recorded')
 # The full series: every arm, every size, the Codename One arm uncapped. Anything else is a diagnostic run, and the
 # hand-written lead and notes, which describe the full series, are not put in front of it.
-full = (pacing == 'uncapped' and not meta.get('skipped') and tuple(meta.get('ns', (1000, 5000, 20000))) == (1000, 5000, 20000)
-        and meta.get('dur', 60) == 60)
+# It also needs every arm it set out to run, at every size, to have produced its rows: an arm that failed at one size
+# leaves a hole in the tables that the lead and notes would describe as if it were there.
+covered = all(any(r['framework'] == f and r['n'] == n and 'error' not in r for r in rows)
+              for f in meta.get('arms', ALL_FWS) for n in NS)
+full = (pacing == 'uncapped' and not meta.get('skipped') and NS == (1000, 5000, 20000)
+        and meta.get('dur', 60) == 60 and covered and not any('error' in r for r in rows))
 # Runs that did not end with status 0: a crash at exit leaves the RESULT line intact, so nothing else shows it.
 bad_exit = [r for r in rows if r.get('exit', 0) != 0]
 out = {'frameworks': fws, 'sizes': meta.get('sizes', {}), 'skipped': meta.get('skipped', []), 'median': {},
@@ -42,11 +53,11 @@ out = {'frameworks': fws, 'sizes': meta.get('sizes', {}), 'skipped': meta.get('s
        else 'not recorded'}
 KEYS = ['f_p50', 'f_p99', 'f_max', 'f_over', 's_p50', 's_p99', 's_max', 's_over', 'frames', 'pss_kb', 'rss_kb', 'gc_count', 'gc_ms', 'gc_over', 'start_ms']
 for f in fws:
-    for n in (1000, 5000, 20000):
+    for n in NS:
         for k in KEYS:
             m = med(f, n, k)
             if m: out['median'].setdefault(f, {}).setdefault(str(n), {})[k] = {'median': m[0], 'min': m[1], 'max': m[2], 'runs': m[3]}
-    c = med(f, 1000, 'start_ms', True); w = med(f, 5000, 'start_ms', False)
+    c = med(f, COLD_N, 'start_ms', True); w = med(f, WARM_N, 'start_ms', False)
     out['median'].setdefault(f, {})['cold_start_ms'] = c[0] if c else None
     out['median'].setdefault(f, {})['warm_start_ms'] = w[0] if w else None
 json.dump(out, open(sys.argv[2], 'w'), indent=1)
@@ -60,7 +71,7 @@ def ratio(r):
 def table(title, k, d=2, scale=1.0):
     s = ['### ' + title, '', '| N | ' + ' | '.join(fws) + ' | ' + ' | '.join(f + ' / CN1' for f in fws[1:]) + ' |',
          '|---|' + '---|' * (len(fws) * 2 - 1)]
-    for n in (1000, 5000, 20000):
+    for n in NS:
         base = g('codenameone', n, k)
         ratios = ['-' if g(f, n, k) is None or not base else ratio(g(f, n, k) / base) for f in fws[1:]]
         s.append('| %d | %s | %s |' % (n, ' | '.join(cell(f, n, k, d, scale) for f in fws), ' | '.join(ratios)))
@@ -79,13 +90,13 @@ for t, k, d, sc in [('Frame interval p99 (ms)', 'f_p99', 2, 1), ('Frame interval
 md.append('### Start, size, code\n\n| | ' + ' | '.join(fws) + ' |\n|---|' + '---|' * len(fws))
 def ms(v):
     return '-' if v is None else fmt(v, 0)
-md.append('| First run of round, N=1000, after a %s page cache drop (ms) | ' % ('confirmed' if drops_recorded else 'requested (not confirmed)') + ' | '.join(ms(out['median'][f].get('cold_start_ms')) for f in fws) + ' |')
-md.append('| Warm start to first frame (ms, N=5000 runs) | ' + ' | '.join(ms(out['median'][f].get('warm_start_ms')) for f in fws) + ' |')
+md.append('| First run of round, N=%d, after a %s page cache drop (ms) | ' % (COLD_N, 'confirmed' if drops_recorded else 'requested (not confirmed)') + ' | '.join(ms(out['median'][f].get('cold_start_ms')) for f in fws) + ' |')
+md.append('| Warm start to first frame (ms, N=%d runs) | ' % WARM_N + ' | '.join(ms(out['median'][f].get('warm_start_ms')) for f in fws) + ' |')
 md.append('| Distributable (MB, unpacked) | ' + ' | '.join(fmt(out['sizes'][f]['unpacked_bytes'] / 1048576.0, 1) for f in fws) + ' |')
 md.append('| App code (non-blank lines) | ' + ' | '.join(str(out['sizes'][f]['loc']) for f in fws) + ' |')
 if 'libgdx' in fws:
     md.append('\n### libGDX JVM GC (median per run)\n\n| N | collections | GC ms | frames over 16.7 ms with a collection since the previous frame |\n|---|---|---|---|')
-    for n in (1000, 5000, 20000):
+    for n in NS:
         md.append('| %d | %s | %s | %s |' % (n, cell('libgdx', n, 'gc_count', 0), cell('libgdx', n, 'gc_ms', 0), cell('libgdx', n, 'gc_over', 0)))
 md.append('\nErrors: %d runs.' % len(out['errors']))
 if bad_exit:

@@ -1593,8 +1593,18 @@ def verify_exemptions(texts, helpers=frozenset(), java_macros=frozenset(), wrapp
     def exempt(t, tree):
         return bool(t) and any(x[3] for x in holders(t, tree))
 
-    def nonblocking(t, tree):
-        return any(x[8] for x in holders(t, tree))
+    def nonblocking(t, tree, path):
+        """Whether a holder in `path` may count its socket and TLS calls as non-blocking.
+
+        The evidence is a file's: a claim on one of its holders, in a file that sets the
+        mode. It covers the holders in that file and no other -- a holder elsewhere that
+        takes the same lock calls recv() on a descriptor nothing here says anything about.
+        Per file rather than per holder because the mode evidence is per file anyway
+        (NONBLOCKING_MODE is searched in the file's text, not traced to a descriptor), and
+        the holders of one lock in one file serve that file's connections:
+        cn1_backend_tls.c takes one lock in four functions around one non-blocking
+        connection, and a claim on each line would repeat the same evidence four times."""
+        return any(x[8] for x in holders(t, tree) if x[1] == path)
 
     verdict = {}
 
@@ -1605,9 +1615,8 @@ def verify_exemptions(texts, helpers=frozenset(), java_macros=frozenset(), wrapp
                 return False
             if (tree, t) not in verdict:
                 verdict[(tree, t)] = True  # assume clean while deciding (lock cycles)
-                nb = nonblocking(t, tree)
                 verdict[(tree, t)] = not any(
-                    _hazard(x[4], t, pats, x[5], set(), 0, lock_ok_in(x[7]), x[6], nb)
+                    _hazard(x[4], t, pats, x[5], set(), 0, lock_ok_in(x[7]), x[6], nonblocking(t, tree, x[1]))
                     for x in holders(t, tree))
             return verdict[(tree, t)]
         return lock_ok
@@ -1615,7 +1624,7 @@ def verify_exemptions(texts, helpers=frozenset(), java_macros=frozenset(), wrapp
     for t, path, ln, ex, text, idx, sync, tree, _nb in sections:
         if not exempt(t, tree):
             continue
-        h = _hazard(text, t, pats, idx, set(), 0, lock_ok_in(tree), sync, nonblocking(t, tree))
+        h = _hazard(text, t, pats, idx, set(), 0, lock_ok_in(tree), sync, nonblocking(t, tree, path))
         if h:
             findings.append((path, ln, 5, 'lock `%s` is excused as "holders never wait", but this holder %s'
                              ' while holding it; a Java thread contending for the lock waits unparked and'
@@ -1908,6 +1917,11 @@ def self_test():
         ('rule 5: a non-blocking descriptor does not excuse file I/O', 5, {
             'a.c': 'void f(void) {\n fcntl(fd, F_SETFL, O_NONBLOCK);\n pthread_mutex_lock(&m); %s\n'
                    ' fwrite(b, 1, n, fp);\n pthread_mutex_unlock(&m);\n}\n' % nb}),
+        ('rule 5: a non-blocking claim does not excuse a holder in another file', 5, {
+            'a.c': 'void f(void) {\n fcntl(fd, F_SETFL, O_NONBLOCK);\n pthread_mutex_lock(&m); %s\n'
+                   ' SSL_read(ssl, b, n);\n pthread_mutex_unlock(&m);\n}\n' % nb,
+            'b.c': 'void h(void) {\n CN1_YIELD_THREAD;\n pthread_mutex_lock(&m);\n recv(s2, b, n, 0);\n'
+                   ' pthread_mutex_unlock(&m);\n CN1_RESUME_THREAD;\n}\n'}),
         ('rule 5: a non-blocking claim in a file that never sets the mode', 5, {
             'a.c': 'void f(void) {\n pthread_mutex_lock(&m); %s\n SSL_read(ssl, b, n);\n'
                    ' pthread_mutex_unlock(&m);\n}\n' % nb}),

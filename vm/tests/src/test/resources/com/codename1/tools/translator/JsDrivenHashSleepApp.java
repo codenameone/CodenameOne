@@ -38,8 +38,11 @@
  *   4  another thread could lock that key afterwards
  *   8  map.put on the synchronized-block key failed with the driver's message
  *  16  another thread could lock that key afterwards
+ *  32  another thread could lock the key whose synchronized block kept catching
+ *      the driver's error and sleeping again -- more often than the driver throws
+ *      it, so the frame is abandoned with its catch-any handler never run
  *
- * result == 31 means all held.
+ * result == 63 means all held.
  */
 public class JsDrivenHashSleepApp {
     public static volatile int result;
@@ -80,6 +83,30 @@ public class JsDrivenHashSleepApp {
     }
 
     static volatile boolean blockLocked;
+
+    /// A body that swallows the driver's error and blocks again, twenty times, inside a
+    /// synchronized BLOCK. The driver gives up on it before it gets out, so the
+    /// catch-any handler that would release the monitor never runs.
+    static final class CatchingKey {
+        public int hashCode() {
+            synchronized (this) {
+                for (int i = 0; i < 20; i++) {
+                    try {
+                        Thread.sleep(1);
+                    } catch (Throwable t) {
+                        // Swallowed: the frame keeps trying to block.
+                    }
+                }
+                return 44;
+            }
+        }
+
+        public boolean equals(Object o) {
+            return o == this;
+        }
+    }
+
+    static volatile boolean catchingLocked;
 
     public static void main(String[] args) throws Exception {
         final Key key = new Key();
@@ -132,6 +159,27 @@ public class JsDrivenHashSleepApp {
         }
         if (blockLocked) {
             result |= 16;
+        }
+        final CatchingKey catchingKey = new CatchingKey();
+        try {
+            map.put(catchingKey, "v");
+        } catch (Throwable t) {
+            // Expected: the driver's error.
+        }
+        Thread catchingOther = new Thread() {
+            public void run() {
+                synchronized (catchingKey) {
+                    catchingLocked = true;
+                }
+            }
+        };
+        catchingOther.setDaemon(true);
+        catchingOther.start();
+        for (int i = 0; i < 500 && !catchingLocked; i++) {
+            Thread.sleep(2);
+        }
+        if (catchingLocked) {
+            result |= 32;
         }
     }
 }

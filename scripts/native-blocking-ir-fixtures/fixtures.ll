@@ -1,4 +1,4 @@
-; fixtures.m sha256: 038addc5f9cb5dc314f1fae1784503ee28d46771f3d81ea887b8fba7ed95816e ir sha256: c78ae0d120461db2691a15bc2edd594f99de6f0fd5f285fc10f42157c6ae4b2d
+; fixtures.m sha256: 1d79e8799dd97a7fc9b3aeec0ca1a9c1a999dff4d8a4485a8a310ca75125b4ac ir sha256: 6d465470af425148f6a571bef140a65443964697d39de9fe4873e9d9521bfdac
 ; ModuleID = 'fixtures.m'
 source_filename = "fixtures.m"
 target datalayout = "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32"
@@ -79,6 +79,9 @@ target triple = "arm64-apple-ios15.0.0"
 @deepMutex = internal global %struct._opaque_pthread_mutex_t { i64 850045863, [56 x i8] zeroinitializer }, align 8
 @.str.12 = private unnamed_addr constant [3 x i8] c"/x\00", section "__TEXT,__cstring,cstring_literals", align 1
 @_unnamed_cfstring_.13 = private global %struct.__NSConstantString_tag { ptr @__CFConstantStringClassReference, i32 1992, ptr @.str.12, i64 2 }, section "__DATA,__cfstring", align 8 #0
+@mainHeldMutex = internal global %struct._opaque_pthread_mutex_t { i64 850045863, [56 x i8] zeroinitializer }, align 8
+@resumeHeldMutex = internal global %struct._opaque_pthread_mutex_t { i64 850045863, [56 x i8] zeroinitializer }, align 8
+@resumeAfterMutex = internal global %struct._opaque_pthread_mutex_t { i64 850045863, [56 x i8] zeroinitializer }, align 8
 @_dispatch_main_q = external global %struct.dispatch_queue_s, align 1
 @recMutex = internal global %struct._opaque_pthread_mutex_t zeroinitializer, align 8
 @recWaitMutex = internal global %struct._opaque_pthread_mutex_t { i64 850045863, [56 x i8] zeroinitializer }, align 8
@@ -1129,6 +1132,108 @@ declare ptr @"objc_msgSend$fileExistsAtPath:"(ptr, ptr, ...)
 declare ptr @"objc_msgSend$fileExistsAtPath:isDirectory:"(ptr, ptr, ...)
 
 ; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_mainOnlyHolder__() #1 {
+  call void @mainOnlyHolder()
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define internal void @mainOnlyHolder() #1 {
+  %1 = load ptr, ptr @"OBJC_CLASSLIST_REFERENCES_$_.1", align 8
+  %2 = call zeroext i1 @"objc_msgSend$isMainThread"(ptr noundef %1, ptr noundef undef)
+  br i1 %2, label %3, label %8
+
+3:                                                ; preds = %0
+  %4 = call i32 @pthread_mutex_lock(ptr noundef @mainHeldMutex)
+  %5 = load ptr, ptr @sem, align 8
+  %6 = call i64 @dispatch_semaphore_wait(ptr noundef %5, i64 noundef -1) #10
+  %7 = call i32 @pthread_mutex_unlock(ptr noundef @mainHeldMutex)
+  br label %8
+
+8:                                                ; preds = %3, %0
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_mainHeldContender__() #1 {
+  %1 = call i32 @pthread_mutex_lock(ptr noundef @mainHeldMutex)
+  %2 = call i32 @pthread_mutex_unlock(ptr noundef @mainHeldMutex)
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_resumeUnderLock__() #1 {
+  %1 = alloca ptr, align 8
+  %2 = alloca i32, align 4
+  %3 = call ptr @getThreadLocalData()
+  store ptr %3, ptr %1, align 8
+  %4 = load ptr, ptr %1, align 8
+  %5 = getelementptr inbounds nuw %struct.ThreadLocalData, ptr %4, i32 0, i32 2
+  store i32 0, ptr %2, align 4
+  %6 = load i32, ptr %2, align 4
+  store atomic i32 %6, ptr %5 release, align 4
+  %7 = call i32 @pthread_mutex_lock(ptr noundef @resumeHeldMutex)
+  br label %8
+
+8:                                                ; preds = %13, %0
+  %9 = load ptr, ptr %1, align 8
+  %10 = call i32 @cn1GcTryResumeActive(ptr noundef %9)
+  %11 = icmp ne i32 %10, 0
+  %12 = xor i1 %11, true
+  br i1 %12, label %13, label %14
+
+13:                                               ; preds = %8
+  br label %8, !llvm.loop !25
+
+14:                                               ; preds = %8
+  %15 = call i32 @pthread_mutex_unlock(ptr noundef @resumeHeldMutex)
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_resumeHeldContender__() #1 {
+  %1 = call i32 @pthread_mutex_lock(ptr noundef @resumeHeldMutex)
+  %2 = call i32 @pthread_mutex_unlock(ptr noundef @resumeHeldMutex)
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_resumeAfterUnlock__() #1 {
+  %1 = alloca ptr, align 8
+  %2 = alloca i32, align 4
+  %3 = call ptr @getThreadLocalData()
+  store ptr %3, ptr %1, align 8
+  %4 = load ptr, ptr %1, align 8
+  %5 = getelementptr inbounds nuw %struct.ThreadLocalData, ptr %4, i32 0, i32 2
+  store i32 0, ptr %2, align 4
+  %6 = load i32, ptr %2, align 4
+  store atomic i32 %6, ptr %5 release, align 4
+  %7 = call i32 @pthread_mutex_lock(ptr noundef @resumeAfterMutex)
+  %8 = call i32 @pthread_mutex_unlock(ptr noundef @resumeAfterMutex)
+  br label %9
+
+9:                                                ; preds = %14, %0
+  %10 = load ptr, ptr %1, align 8
+  %11 = call i32 @cn1GcTryResumeActive(ptr noundef %10)
+  %12 = icmp ne i32 %11, 0
+  %13 = xor i1 %12, true
+  br i1 %13, label %14, label %15
+
+14:                                               ; preds = %9
+  br label %9, !llvm.loop !26
+
+15:                                               ; preds = %9
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
+define void @com_codename1_Fix_resumeAfterContender__() #1 {
+  %1 = call i32 @pthread_mutex_lock(ptr noundef @resumeAfterMutex)
+  %2 = call i32 @pthread_mutex_unlock(ptr noundef @resumeAfterMutex)
+  ret void
+}
+
+; Function Attrs: noinline optnone ssp uwtable(sync)
 define internal ptr @fixMakeResult(ptr noundef %0) #1 {
   %2 = alloca ptr, align 8
   store ptr %0, ptr %2, align 8
@@ -1416,6 +1521,8 @@ attributes #11 = { nounwind willreturn memory(read) }
 !19 = distinct !{!19, !13}
 !20 = distinct !{!20, !13}
 !21 = distinct !{!21, !13}
-!22 = !{i64 2151983916}
+!22 = !{i64 2151985908}
 !23 = distinct !{!23, !13}
 !24 = distinct !{!24, !13}
+!25 = distinct !{!25, !13}
+!26 = distinct !{!26, !13}

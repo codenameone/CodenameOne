@@ -177,9 +177,18 @@ BLOCKING_FUNCS = {
     # Asks the Wi-Fi daemon over IPC.
     "CNCopyCurrentNetworkInfo",
     # SQLite reads the file and, behind a busy handler, sleeps for another
-    # connection's lock; the column/bind accessors are in-memory (prefix below).
+    # connection's lock.
     "sqlite3_step", "sqlite3_exec", "sqlite3_open", "sqlite3_open_v2", "sqlite3_close",
     "sqlite3_close_v2", "sqlite3_prepare_v2", "sqlite3_prepare", "sqlite3_key", "sqlite3_rekey",
+    # In memory, but each takes the connection's mutex (connections are opened
+    # SQLITE_OPEN_FULLMUTEX), which another thread holds for the whole of a step -- and
+    # a step can be inside a SQL function written in Java that has gone active again.
+    "sqlite3_bind_null", "sqlite3_bind_text", "sqlite3_bind_blob", "sqlite3_bind_int64",
+    "sqlite3_bind_double", "sqlite3_bind_int", "sqlite3_column_blob", "sqlite3_column_bytes",
+    "sqlite3_column_double", "sqlite3_column_int64", "sqlite3_column_int",
+    "sqlite3_column_text", "sqlite3_column_type", "sqlite3_column_name", "sqlite3_errmsg",
+    "sqlite3_reset", "sqlite3_finalize", "sqlite3_create_function_v2",
+    "sqlite3_create_function",
 }
 # Called with this second argument, fcntl waits for another process's lock.
 F_SETLKW = "9"
@@ -197,10 +206,13 @@ KNOWN_EXTERNAL_PREFIXES = (
     "inflate", "deflate", "crc32", "adler32", "arc4random", "mach_absolute_time",
     "CFString", "CFArray", "CFDictionary", "CFData", "CFNumber", "CFBoolean", "CFUUID",
     "CFAttributedString", "CFCharacterSet", "CFSet", "CFBag",
-    "sqlite3_column_", "sqlite3_bind_", "sqlite3_errmsg", "sqlite3_changes", "sqlite3_reset",
-    "sqlite3_finalize", "sqlite3_last_insert_rowid", "sqlite3_free", "sqlite3_data_count",
-    "sqlite3_result_", "sqlite3_value_", "sqlite3_create_function", "sqlite3_db_handle",
-    "sqlite3_errstr", "sqlite3_get_autocommit",
+    # SQLite calls that read a field and take no connection mutex. sqlite3_value_* and
+    # sqlite3_result_* only assert the mutex: a SQL function calls them on the thread
+    # already holding it. sqlite3_free takes the allocator's leaf mutex, whose holders
+    # never wait. Every other sqlite3_ call is in BLOCKING_FUNCS or unknown.
+    "sqlite3_column_count", "sqlite3_bind_parameter_count", "sqlite3_changes",
+    "sqlite3_last_insert_rowid", "sqlite3_free", "sqlite3_data_count", "sqlite3_result_",
+    "sqlite3_value_", "sqlite3_db_handle", "sqlite3_errstr", "sqlite3_get_autocommit",
     # Core Media / Core Video buffer and time arithmetic: in-memory.
     "CMBlockBuffer", "CMSampleBuffer", "CMTime", "CMAudioFormatDescription", "CVPixelBuffer",
     # Accessibility settings reads: a cached flag.
@@ -515,7 +527,7 @@ EXEMPT_CALLERS = {
     'cn1GcGenBlockDeferFree': ('cn1RefBlockFree',),
     'cn1GcHandshakeBackoff': ('cn1BuilderLock', 'cn1CreateThreadLocalData', 'cn1InitStringTwin', 'cn1PacingPark', 'codenameOneGCMark'),
     'cn1GcHandshakeSleep': ('cn1GcHandshakeBackoff',),
-    'cn1LoopResumeSlow': ('SignalHandler', 'cn1ThrowNullPointerHere', 'cn1ThrowNullPointerOrDie', 'cn1ThrowNullPointer_R_boolean', 'cn1ThrowNullPointer_R_int', 'cn1_array_access_validate', 'codenameOneGcMalloc', 'java_io_NSLogOutputStream_write___byte_1ARRAY_int_int', 'java_lang_StringBuilder_append___char_1ARRAY_int_int_R_java_lang_StringBuilder', 'java_lang_StringBuilder_append___char_R_java_lang_StringBuilder', 'java_lang_StringBuilder_append___int_R_java_lang_StringBuilder', 'java_lang_StringBuilder_append___java_lang_String_R_java_lang_StringBuilder', 'java_lang_StringBuilder_append___long_R_java_lang_StringBuilder', 'java_lang_StringBuilder_charAt___int_R_char', 'java_lang_StringBuilder_getChars___int_int_char_1ARRAY_int', 'java_lang_StringBuilder_move___int_int_int', 'java_lang_StringBuilder_put___int_char', 'java_lang_StringBuilder_resizeBufferImpl___int_boolean_R_boolean', 'java_lang_StringBuilder_toString___R_java_lang_String', 'java_lang_StringBuilder_tryAppendRange___java_lang_CharSequence_int_int_R_boolean', 'java_lang_StringBuilder_unit___int_R_char', 'java_lang_StringBuilder_zero___int_int', 'java_lang_System_arraycopy___java_lang_Object_int_java_lang_Object_int_int', 'throwArrayIndexOutOfBoundsException', 'throwException'),
+    'cn1LoopResumeSlow': ('SignalHandler', 'cn1ThrowNullPointerHere', 'cn1ThrowNullPointerOrDie', 'cn1ThrowNullPointer_R_boolean', 'cn1ThrowNullPointer_R_int', 'codenameOneGcMalloc', 'java_io_NSLogOutputStream_write___byte_1ARRAY_int_int', 'java_lang_StringBuilder_append___char_1ARRAY_int_int_R_java_lang_StringBuilder', 'java_lang_StringBuilder_append___char_R_java_lang_StringBuilder', 'java_lang_StringBuilder_append___int_R_java_lang_StringBuilder', 'java_lang_StringBuilder_append___java_lang_String_R_java_lang_StringBuilder', 'java_lang_StringBuilder_append___long_R_java_lang_StringBuilder', 'java_lang_StringBuilder_charAt___int_R_char', 'java_lang_StringBuilder_getChars___int_int_char_1ARRAY_int', 'java_lang_StringBuilder_move___int_int_int', 'java_lang_StringBuilder_put___int_char', 'java_lang_StringBuilder_resizeBufferImpl___int_boolean_R_boolean', 'java_lang_StringBuilder_toString___R_java_lang_String', 'java_lang_StringBuilder_tryAppendRange___java_lang_CharSequence_int_int_R_boolean', 'java_lang_StringBuilder_unit___int_R_char', 'java_lang_StringBuilder_zero___int_int', 'java_lang_System_arraycopy___java_lang_Object_int_java_lang_Object_int_int', 'throwArrayIndexOutOfBoundsException', 'throwException'),
     'cn1ReadNetworkType': ('com_codename1_impl_ios_IOSNative_wifiNetworkType___R_int',),
     'cn1_crypto_ec_generate': ('com_codename1_impl_ios_IOSNative_ecGenerate___byte_1ARRAY',),
     'cn1_crypto_ecdh': ('com_codename1_impl_ios_IOSNative_ecdh___byte_1ARRAY_byte_1ARRAY_byte_1ARRAY',),
@@ -683,8 +695,15 @@ def main_only_blocks(succs, guards):
 
 
 def end_function(cur, succs, guards, block):
+    """Drops the main-only events from `events`, the list the entry walk reads.
+
+    `all_events` keeps them, for the lock-holder analysis: a Java thread contending
+    for a lock waits on whichever thread holds it, the main thread included, so a
+    holder that takes the lock and waits only on the main thread is still a holder
+    whose wait an active contender inherits."""
     while len(cur["evb"]) < len(cur["events"]):
         cur["evb"].append(block)
+    cur["all_events"] = cur["events"]
     if guards:
         main = main_only_blocks(succs, guards)
         kept = [e for e, b in zip(cur["events"], cur["evb"]) if b not in main]
@@ -1113,7 +1132,7 @@ class Analysis:
                 return None
             seen.add((name, top))
             held = 0
-            for ev in self.fns[name]["events"]:
+            for ev in self.fns[name]["all_events"]:
                 if top:
                     if ev[0] == "lock" and ev[1] == key:
                         held += 1
@@ -1126,6 +1145,12 @@ class Analysis:
                 p = self.primitive(ev)
                 if p:
                     return ([name], "waits in " + p)
+                if ev[0] == "resume":
+                    # Going active again waits out a collection in progress, and the
+                    # collector is waiting for the active contender, which is waiting
+                    # for this lock. A resume after the unlock is outside the region
+                    # and never read here.
+                    return ([name], "resumes under it, which waits for the collector")
                 j = self.java(ev)
                 if j:
                     return ([name], "enters Java " + j)
@@ -1142,7 +1167,7 @@ class Analysis:
         return run_calls(visit(fn, True))
 
     def holders(self, key):
-        return [n for n, f in self.fns.items() if any(e[0] == "lock" and e[1] == key for e in f["events"])]
+        return [n for n, f in self.fns.items() if any(e[0] == "lock" and e[1] == key for e in f["all_events"])]
 
     def lock_hazard(self, key):
         if key not in self._holder_hazard:
@@ -1338,6 +1363,8 @@ SELF_TEST_EXPECT = {
     ("B", "fixRecursiveLock"),
     ("B", "fixRecursiveHolderWaits"),                # its own zero arm waits, reached under the lock
     ("A", "com_codename1_Fix_fileExists__"),         # fileExistsAtPath: is a file-system wait
+    ("B", "com_codename1_Fix_mainHeldContender__"),  # its holder waits on the main thread only
+    ("B", "com_codename1_Fix_resumeHeldContender__"),  # its holder resumes under the lock
 }
 
 
@@ -1361,13 +1388,16 @@ def threadactive_index(fns):
 
 
 def mark_yields(fns):
-    """Turn the release store of 0 into threadActive into a yield; drop other field stores."""
+    """Turn the release store of 0 into threadActive into a yield; drop other field stores.
+
+    Both lists are rewritten: `events` and `all_events` (see end_function)."""
     idx = threadactive_index(fns)
-    for f in fns.values():
-        f["events"] = [("yield",) if (e[0] == "tldstore" and e[1] == idx and e[2] == "0" and e[3] == "release")
-                       else e for e in f["events"] if e[0] != "tldstore" or e[1] == idx]
+
+    def rewrite(events):
+        events = [("yield",) if (e[0] == "tldstore" and e[1] == idx and e[2] == "0" and e[3] == "release")
+                  else e for e in events if e[0] != "tldstore" or e[1] == idx]
         out, yielded = [], False
-        for e in f["events"]:
+        for e in events:
             if e[0] == "tldstore":
                 continue
             yielded = yielded or e[0] == "yield"
@@ -1376,7 +1406,11 @@ def mark_yields(fns):
                     continue
                 e = ("call", "usleep", [])
             out.append(e)
-        f["events"] = out
+        return out
+
+    for f in fns.values():
+        full = f.get("all_events", f["events"])
+        f["events"], f["all_events"] = rewrite(f["events"]), rewrite(full)
     return idx
 
 

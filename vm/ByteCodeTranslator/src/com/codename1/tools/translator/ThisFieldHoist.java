@@ -30,6 +30,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /// Reads loop-invariant object references once, at the top of a method with a loop, instead
 /// of at every use: the final fields of `this`, and the object arguments the method never
@@ -149,16 +150,31 @@ final class ThisFieldHoist {
     /// `argSlots` (frame slots the bytecode never stores to; `argArrays` says which are
     /// declared arrays). Does nothing unless the body has a loop: without one each read runs
     /// once anyway.
-    static void apply(StringBuilder b, int start, String thisClass, int[] argSlots, boolean[] argArrays) {
+    /// `required` names the fields of `this` the method's compound array assignments replay
+    /// (`ReplayExpression`), or is null: those are cached whether or not the method loops,
+    /// because the replay names each one twice and only the cache makes that one read.
+    static void apply(StringBuilder b, int start, String thisClass, int[] argSlots, boolean[] argArrays,
+                      Set<String> required) {
         String body = b.substring(start);
-        if (!hasBackwardJump(body)) {
+        boolean loop = hasBackwardJump(body);
+        if (!loop && required == null) {
             return;
         }
         StringBuilder decl = new StringBuilder();
         if (thisClass != null && writesRecorded) {
-            body = hoistThisFields(body, decl, Parser.getClassObject(thisClass));
+            body = hoistThisFields(body, decl, Parser.getClassObject(thisClass), loop ? null : required);
         }
-        if (argSlots != null) {
+        if (required != null) {
+            for (String member : required) {
+                if (body.indexOf(GETTER + member + THIS_ARG) >= 0) {
+                    // BytecodeMethod.replayable accepted this replay because the hoist takes
+                    // the field; if it did not, the C reads the field twice in one statement.
+                    throw new IllegalStateException("ThisFieldHoist did not cache " + member
+                            + ", which a compound array assignment in " + thisClass + " replays");
+                }
+            }
+        }
+        if (loop && argSlots != null) {
             for (int i = 0; i < argSlots.length; i++) {
                 body = hoistArgument(body, decl, argSlots[i], argArrays[i]);
             }
@@ -230,10 +246,12 @@ final class ThisFieldHoist {
         return rewritten;
     }
 
-    private static String hoistThisFields(String body, StringBuilder decl, ByteCodeClass self) {
+    /// Caches every hoistable field of `this` the body reads, or only those in `only` when it
+    /// is not null.
+    private static String hoistThisFields(String body, StringBuilder decl, ByteCodeClass self, Set<String> only) {
         // The eligibility test saw no ASTORE 0 in the raw bytecode; this also covers any
         // later pass that reassigns the receiver slot.
-        if (self == null || body.indexOf("__cn1ThisObject =") >= 0 || body.indexOf("__cn1ThisObject=") >= 0) {
+        if (self == null || assignsReceiver(body)) {
             return body;
         }
         Map<String, ByteCodeField> hoisted = new LinkedHashMap<String, ByteCodeField>();
@@ -249,7 +267,7 @@ final class ThisFieldHoist {
                 continue;
             }
             String member = body.substring(p + GETTER.length(), e);
-            if (hoisted.containsKey(member)) {
+            if (hoisted.containsKey(member) || (only != null && !only.contains(member))) {
                 continue;
             }
             ByteCodeField bf = hoistable(member, self);
@@ -284,7 +302,7 @@ final class ThisFieldHoist {
     /// too, reading past the end of a smaller object and then through whatever it found
     /// there. A field of `self` or a superclass sits at the same offset in every object
     /// `this` can be, so reading it early reads the very value the loop would.
-    private static ByteCodeField hoistable(String member, ByteCodeClass self) {
+    static ByteCodeField hoistable(String member, ByteCodeClass self) {
         ByteCodeField found = null;
         for (int u = member.indexOf('_'); u > 0; u = member.indexOf('_', u + 1)) {
             String owner = member.substring(0, u);
@@ -311,6 +329,26 @@ final class ThisFieldHoist {
             return null;
         }
         return found;
+    }
+
+    /// Whether the body assigns `__cn1ThisObject` (VarOp's ASTORE 0). A comparison,
+    /// `__cn1ThisObject == x`, is not an assignment: matching the text `__cn1ThisObject =`
+    /// took every method that compares `this` out of the hoist.
+    private static boolean assignsReceiver(String body) {
+        String name = "__cn1ThisObject";
+        for (int p = body.indexOf(name); p >= 0; p = body.indexOf(name, p + 1)) {
+            if (p > 0 && isIdentChar(body.charAt(p - 1))) {
+                continue;
+            }
+            int e = p + name.length();
+            while (e < body.length() && body.charAt(e) == ' ') {
+                e++;
+            }
+            if (e < body.length() && body.charAt(e) == '=' && (e + 1 >= body.length() || body.charAt(e + 1) != '=')) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean declaredBySelfOrSuper(ByteCodeField f, ByteCodeClass self) {
