@@ -100,13 +100,18 @@ public class ThisFieldHoistIntegrationTest {
         compound = compound.substring(0, compound.indexOf("\n}"));
         assertTrue(!compound.contains("BC_DUP2"), "the compound operands were not replayed:\n" + compound);
         assertTrue(compound.contains("/* LALOAD */"), "the replayed load folded, so the stack path is untested:\n" + compound);
-        // replay(): both right-hand sides change the index after the element is read (an
-        // IINC, then a call that writes the field the index comes from). The arrays are
-        // fields, so the operands are pure and the DUP2 is replayed; the run checks that the
-        // load and the store still use the index from before the change.
+        // replay() and bumpQ(): both right-hand sides change the index after the element is
+        // read (an IINC, then a call that writes the field the index comes from); the run
+        // checks that the load and the store still use the index from before the change.
+        // replay()'s array is a final field and its index a local, so its DUP2 is replayed.
+        // bumpQ()'s index is a mutable field, which a replay would read twice, so it keeps
+        // the DUP2 and its one read.
         String replay = generated.substring(generated.indexOf("HoistApp_replay___R_java_lang_String(CODENAME_ONE_THREAD_STATE"));
         replay = replay.substring(0, replay.indexOf("\n}"));
         assertTrue(!replay.contains("BC_DUP2"), "the replay() operands were not replayed:\n" + replay);
+        String bumpQ = generated.substring(generated.indexOf("HoistApp_bumpQ__(CODENAME_ONE_THREAD_STATE"));
+        bumpQ = bumpQ.substring(0, bumpQ.indexOf("\n}"));
+        assertTrue(bumpQ.contains("BC_DUP2"), "a mutable index field was replayed:\n" + bumpQ);
 
         Path cmakeLists = distDir.resolve("CMakeLists.txt");
         CleanTargetIntegrationTest.replaceLibraryWithExecutableTarget(cmakeLists, "HoistApp-src");
@@ -167,10 +172,11 @@ public class ThisFieldHoistIntegrationTest {
                 + "    int bump() { idx = 2; return 5; }\n"
                 + "    final int[] r = {1, 2, 3, 4};\n"
                 + "    final int[] q = {5, 6, 9};\n"
+                + "    void bumpQ() { q[idx] += bump(); }\n"
                 + "    String replay() {\n"
                 + "        int i = 1;\n"
                 + "        r[i] += i++;\n"
-                + "        q[idx] += bump();\n"
+                + "        bumpQ();\n"
                 + "        return r[1] + \" \" + r[2] + \" \" + i + \" \" + q[1] + \" \" + q[2] + \" \" + idx;\n"
                 + "    }\n"
                 + "    long compound(Integer v, int k) {\n"

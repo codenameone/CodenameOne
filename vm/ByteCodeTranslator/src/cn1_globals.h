@@ -4216,7 +4216,16 @@ static inline CN1_CLINIT_ATTR JAVA_BOOLEAN cn1_array_access_validate(CODENAME_ON
  * that call may return, so clang had to assume it clobbers memory and reloaded the
  * field holding the array and its header on every iteration of a loop reading it --
  * 18% of a 20,000-entity neighbour scan (scripts/compare/game-bench). The exception
- * thrown is the same one, and it is what the statement-form loads already did. */
+ * thrown is the same one, and it is what the statement-form loads already did.
+ *
+ * Where CN1_IMPLICIT_NULL_CHECKS is on, a null array faults on the length load and the
+ * fault handler throws through cn1ImplicitNpeStub with getThreadLocalData(), not the
+ * threadStateData passed here. Those are one state: getThreadLocalData() answers the
+ * running virtual thread's own state when one is mounted (nativeMethods.m) and the
+ * pthread's otherwise, which is the state every generated method on that thread was
+ * handed. A caller holding another thread's state would already be broken everywhere
+ * else it allocates or throws. Both throws, that stub's and cn1ThrowArrayIndexOrDie's,
+ * resume a translator-parked loop (CN1_LOOP_PARK) before they allocate. */
 /* Except this one, deliberately. With a noreturn guard clang pairs a[i] and a[i+1] into
  * one 8-byte ldp, and in a prefix sum (a[i+1] += a[i]) that load straddles the 4-byte
  * store of the previous iteration: a store-forwarding stall every element on Apple cores,

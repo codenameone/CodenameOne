@@ -204,6 +204,16 @@ public class ByteCodeField {
     public boolean isWrittenOutsideConstructor() {
         return writtenOutsideConstructor;
     }
+
+    /// Whether a read of this field may be repeated in place of its value once the object
+    /// is constructed: a final, non-volatile instance field that no method but a constructor
+    /// of its own class writes. False until ThisFieldHoist.recordFieldWrites has read the
+    /// bodies, because before that every final field looks unwritten. See ThisFieldHoist for
+    /// why such a read cannot change, and the memory model's word on it (JLS 17.5.3).
+    public boolean isFixedAfterConstruction() {
+        return ThisFieldHoist.writesRecorded() && finalField && !volatileField && !staticField
+                && !writtenOutsideConstructor;
+    }
     
     public boolean shouldRemoveFromHeapCollection() {
         if(finalField && isObjectType()) {

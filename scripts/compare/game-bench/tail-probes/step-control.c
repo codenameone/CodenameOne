@@ -100,7 +100,10 @@ int main(int argc, char** argv) {
         while (clockMs(CLOCK_MONOTONIC) - p0 < paintMs) sink += 1;
         double rest = frameMs - (clockMs(CLOCK_MONOTONIC) - f0);
         if (rest > 0) {
-            struct timespec ts = {0, (long) (rest * 1e6)};
+            // tv_nsec must stay below one second or nanosleep fails with EINVAL; a frame
+            // budget of a second or more (the third argument) would otherwise not sleep.
+            long long ns = (long long) (rest * 1e6);
+            struct timespec ts = {(time_t) (ns / 1000000000LL), (long) (ns % 1000000000LL)};
             nanosleep(&ts, 0);
         }
     }

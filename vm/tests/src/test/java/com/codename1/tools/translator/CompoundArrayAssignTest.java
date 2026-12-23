@@ -49,12 +49,21 @@ class CompoundArrayAssignTest {
         Parser.cleanup();
     }
 
-    /// `cnt[i + 1] += cnt[i]` over a plain field: no operand-stack DUP2 left.
+    /// `cnt[i + 1] += cnt[i]` over a final field: no operand-stack DUP2 left.
     @Test
     void pureOperandsAreReplayed() throws Exception {
         String body = cFunctionBody(translate(), "_prefix___int(");
         assertFalse(body.contains("BC_DUP2"), "a[i+1] += a[i] must fold, was:\n" + body);
         assertTrue(body.contains("CN1_ARRAY_DATA"), "the store must be a direct element write, was:\n" + body);
+    }
+
+    /// A mutable array field can be replaced between the two reads by another thread, and
+    /// the statement would then load from one array and store into the other. Not volatile
+    /// is not enough: the duplicated value must stay one read.
+    @Test
+    void mutableFieldIsNotReplayed() throws Exception {
+        String body = cFunctionBody(translate(), "_bumpMutable___int(");
+        assertTrue(body.contains("BC_DUP2"), "a non-final array field must not be read twice, was:\n" + body);
     }
 
     /// A volatile array field can be replaced between the two reads by another thread,
@@ -66,7 +75,7 @@ class CompoundArrayAssignTest {
     }
 
     /// An index that is itself an array element is not replayed: the scan only accepts
-    /// locals, constants, arithmetic without division and non-volatile field reads.
+    /// locals, constants, arithmetic without division and reads of final fields.
     @Test
     void indexThatReadsAnArrayIsNotReplayed() throws Exception {
         String body = cFunctionBody(translate(), "_bumpIndirect___int(");
@@ -89,6 +98,8 @@ class CompoundArrayAssignTest {
         host.setBaseInterfacesObject(Collections.<ByteCodeClass>emptyList());
         host.updateAllDependencies();
         List<ByteCodeClass> classes = Arrays.asList(objectClass, host);
+        // As Parser does before any C is generated; without it no field counts as fixed.
+        ThisFieldHoist.recordFieldWrites(classes);
         return host.generateCCode(classes);
     }
 
@@ -101,13 +112,14 @@ class CompoundArrayAssignTest {
         return code.substring(start, end);
     }
 
-    /// {@code class CaHost { int[] cnt; volatile int[] vol; int[] idx; ... }}
+    /// {@code class CaHost { final int[] cnt; volatile int[] vol; final int[] idx; int[] mut; ... }}
     private Path writeHost() throws Exception {
         ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         cw.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER, HOST, null, "java/lang/Object", null);
-        cw.visitField(Opcodes.ACC_PUBLIC, "cnt", "[I", null, null).visitEnd();
+        cw.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, "cnt", "[I", null, null).visitEnd();
         cw.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_VOLATILE, "vol", "[I", null, null).visitEnd();
-        cw.visitField(Opcodes.ACC_PUBLIC, "idx", "[I", null, null).visitEnd();
+        cw.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, "idx", "[I", null, null).visitEnd();
+        cw.visitField(Opcodes.ACC_PUBLIC, "mut", "[I", null, null).visitEnd();
 
         // void prefix(int i) { cnt[i + 1] += cnt[i]; }
         MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "prefix", "(I)V", null, null);
@@ -127,6 +139,11 @@ class CompoundArrayAssignTest {
         mv.visitMaxs(0, 0);
         mv.visitEnd();
 
+        // void bumpMutable(int i) { mut[i]++; }
+        bump(cw, "bumpMutable", mv2 -> {
+            field(mv2, "mut");
+            mv2.visitVarInsn(Opcodes.ILOAD, 1);
+        });
         // void bumpVolatile(int i) { vol[i]++; }
         bump(cw, "bumpVolatile", mv2 -> {
             field(mv2, "vol");

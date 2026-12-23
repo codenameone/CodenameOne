@@ -13,11 +13,22 @@ for l in open(sys.argv[1]):
     elif 'round_load' in d: meta.setdefault('loads', []).append(d)
     else: rows.append(d)
 fws = [f for f in ('codenameone', 'libgdx', 'godot-csharp', 'bevy') if any(r['framework'] == f and 'error' not in r for r in rows)]
+# A cold start counts only after a drop known to have completed. Rows from before bench.py recorded it carry no
+# cache_drop and are taken as they were reported.
+def confirmed_cold(r):
+    return r['cold'] and r.get('cache_drop', 'done') == 'done'
 def med(f, n, k, only_cold=None):
-    v = [r[k] for r in rows if r['framework'] == f and r['n'] == n and k in r and (only_cold is None or r['cold'] == only_cold)]
+    v = [r[k] for r in rows if r['framework'] == f and r['n'] == n and k in r
+         and (only_cold is None or (confirmed_cold(r) if only_cold else not r['cold']))]
     return (statistics.median(v), min(v), max(v), len(v)) if v else None
+unconfirmed = [r for r in rows if r['cold'] and r.get('cache_drop', 'done') != 'done']
+pacing = meta.get('pacing', 'uncapped')
+# The full series: every arm, every size, the Codename One arm uncapped. Anything else is a diagnostic run, and the
+# hand-written lead and notes, which describe the full series, are not put in front of it.
+full = pacing == 'uncapped' and not meta.get('skipped') and tuple(meta.get('ns', (1000, 5000, 20000))) == (1000, 5000, 20000)
 out = {'frameworks': fws, 'sizes': meta.get('sizes', {}), 'skipped': meta.get('skipped', []), 'median': {},
-       'errors': [r for r in rows if 'error' in r], 'loads': meta.get('loads', [])}
+       'errors': [r for r in rows if 'error' in r], 'loads': meta.get('loads', []), 'pacing': pacing,
+       'full_series': full, 'unconfirmed_cache_drops': len(unconfirmed)}
 KEYS = ['f_p50', 'f_p99', 'f_max', 'f_over', 's_p50', 's_p99', 's_max', 's_over', 'frames', 'pss_kb', 'rss_kb', 'gc_count', 'gc_ms', 'gc_over', 'start_ms']
 for f in fws:
     for n in (1000, 5000, 20000):
@@ -44,6 +55,8 @@ def table(title, k, d=2, scale=1.0):
         s.append('| %d | %s | %s |' % (n, ' | '.join(cell(f, n, k, d, scale) for f in fws), ' | '.join(ratios)))
     return '\n'.join(s) + '\n'
 md = ['# Game benchmark: Codename One vs libGDX vs Godot (C#) vs Bevy', '',
+      'Codename One pacing: %s (%s).' % (pacing, 'Display.setNoSleep(true)' if pacing == 'uncapped' else
+                                          "Display's default frame-rate lock, BENCH_CAPPED=1"), '',
       'Median over interleaved rounds. Ratio columns are arm / Codename One: above 1x the arm has the larger value, which is the',
       'worse one in every table except frames rendered.', '']
 for t, k, d, sc in [('Frame interval p99 (ms)', 'f_p99', 2, 1), ('Frame interval max (ms)', 'f_max', 2, 1), ('Frame interval p50 (ms)', 'f_p50', 2, 1),
@@ -55,7 +68,7 @@ for t, k, d, sc in [('Frame interval p99 (ms)', 'f_p99', 2, 1), ('Frame interval
 md.append('### Start, size, code\n\n| | ' + ' | '.join(fws) + ' |\n|---|' + '---|' * len(fws))
 def ms(v):
     return '-' if v is None else fmt(v, 0)
-md.append('| First run of round, N=1000, after a page cache drop (ms) | ' + ' | '.join(ms(out['median'][f].get('cold_start_ms')) for f in fws) + ' |')
+md.append('| First run of round, N=1000, after a confirmed page cache drop (ms) | ' + ' | '.join(ms(out['median'][f].get('cold_start_ms')) for f in fws) + ' |')
 md.append('| Warm start to first frame (ms, N=5000 runs) | ' + ' | '.join(ms(out['median'][f].get('warm_start_ms')) for f in fws) + ' |')
 md.append('| Distributable (MB, unpacked) | ' + ' | '.join(fmt(out['sizes'][f]['unpacked_bytes'] / 1048576.0, 1) for f in fws) + ' |')
 md.append('| App code (non-blank lines) | ' + ' | '.join(str(out['sizes'][f]['loc']) for f in fws) + ' |')
@@ -64,7 +77,14 @@ if 'libgdx' in fws:
     for n in (1000, 5000, 20000):
         md.append('| %d | %s | %s | %s |' % (n, cell('libgdx', n, 'gc_count', 0), cell('libgdx', n, 'gc_ms', 0), cell('libgdx', n, 'gc_over', 0)))
 md.append('\nErrors: %d runs.' % len(out['errors']))
+if unconfirmed:
+    md.append('Cold runs whose page cache drop was not confirmed, left out of the cold start: %d.' % len(unconfirmed))
 import os
 d = os.path.dirname(os.path.abspath(sys.argv[3]))
 def part(n): return open(os.path.join(d, n)).read() if os.path.exists(os.path.join(d, n)) else ''
-open(sys.argv[3], 'w').write(part('lead.md') + '\n'.join(md) + '\n' + part('notes.md'))
+if full:
+    open(sys.argv[3], 'w').write(part('lead.md') + '\n'.join(md) + '\n' + part('notes.md'))
+else:
+    open(sys.argv[3], 'w').write('**Diagnostic run** (pacing %s, arms %s, sizes %s): not the published series.\n\n'
+                                 % (pacing, ', '.join(meta.get('arms', fws)), ', '.join(str(n) for n in meta.get('ns', ())))
+                                 + '\n'.join(md) + '\n')

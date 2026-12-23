@@ -40,8 +40,13 @@ import java.util.List;
 /// `a[i] = a[i] + v` in C, where the compiler merges the repeated address arithmetic.
 ///
 /// The replay sits immediately after the originals (the instructions are adjacent, so no
-/// branch target separates them) and before the right-hand side runs, so even a field whose
-/// value a later part of the statement would change is read at the same point twice.
+/// branch target separates them) and before the right-hand side runs. A field it reads is
+/// final and written by nothing but its constructors ([ByteCodeField#isFixedAfterConstruction]),
+/// so no later part of the statement and no other thread can make the second read differ.
+/// A mutable field could: another thread storing a new array between the reads would have
+/// the statement load from one array and store into the other, `b[i] = a[i] + v`, which no
+/// execution of the Java statement can do (it reads the field once). Such a field keeps the
+/// `DUP2` and its single read.
 public class ReplayExpression extends Instruction implements AssignableExpression {
     private final Instruction original;
 
@@ -79,9 +84,10 @@ public class ReplayExpression extends Instruction implements AssignableExpressio
 
     /// True when evaluating `e` a second time, immediately after the first, is
     /// indistinguishable from duplicating its value: the C text names only locals,
-    /// arguments, `this`, integer constants, arithmetic and reads of NON-volatile fields.
-    /// Any other call -- which could allocate, throw or have a side effect -- fails it, and
-    /// so does a volatile read, which another thread may change between the two.
+    /// arguments, `this`, integer constants, arithmetic and reads of fields that are fixed
+    /// once their object is constructed. Any other call -- which could allocate, throw or
+    /// have a side effect -- fails it, and so does a read of a mutable field, volatile or
+    /// not, which another thread may change between the two.
     public static boolean isPure(Instruction e) {
         if (!(e instanceof AssignableExpression)) {
             return false;
@@ -112,7 +118,7 @@ public class ReplayExpression extends Instruction implements AssignableExpressio
                 }
                 boolean call = k < n && s.charAt(k) == '(';
                 if (call) {
-                    if (!id.startsWith("get_field_") || isVolatileGetter(id)) {
+                    if (!id.startsWith("get_field_") || mayChange(id)) {
                         return false;
                     }
                 } else if (!isLocalName(id)) {
@@ -177,8 +183,8 @@ public class ReplayExpression extends Instruction implements AssignableExpressio
     }
 
     /// `get_field_<cls>_<f>`: finds the class by trying each split point and walks its
-    /// superclasses for the field. Unknown answers "volatile", i.e. not replayable.
-    private static boolean isVolatileGetter(String id) {
+    /// superclasses for the field. Unknown answers "may change", i.e. not replayable.
+    private static boolean mayChange(String id) {
         String rest = id.substring("get_field_".length());
         for (int p = rest.indexOf('_'); p > 0; p = rest.indexOf('_', p + 1)) {
             ByteCodeClass cls = Parser.getClassObject(rest.substring(0, p));
@@ -189,7 +195,7 @@ public class ReplayExpression extends Instruction implements AssignableExpressio
             for (ByteCodeClass c = cls; c != null; c = c.getBaseClassObject()) {
                 for (ByteCodeField bf : c.getFields()) {
                     if (!bf.isStaticField() && bf.getFieldName().equals(f)) {
-                        return bf.isVolatile();
+                        return !bf.isFixedAfterConstruction();
                     }
                 }
             }

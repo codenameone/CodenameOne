@@ -51,6 +51,18 @@ import java.util.Map;
 /// method writes (older class files, other compilers); a constructor of THIS object cannot
 /// be running beneath one of its methods except on an object leaked mid-construction to
 /// another thread, where the memory model already allows a read to see either value.
+///
+/// That holds even when the leaking thread hands over through a volatile, as in a worker
+/// that spins on `ready` and only then reads `arr`, set by a constructor that published
+/// `this` first and wrote `ready` last. Happens-before would order a NON-final field there,
+/// and caching it across the volatile read would be wrong. A final field is the case the
+/// memory model carves out: JLS 17.5 promises a final field's value only to a thread that
+/// first sees the object after its constructor finishes, and JLS 17.5.3 lets a compiler
+/// "keep the value of a final field cached in a register and not reload it from memory in
+/// situations where a non-final field would have to be reloaded". So reading `arr` at the
+/// top of the worker's method, before the volatile, is a behaviour the JLS allows. It is
+/// not something to fix by refusing every method that reads a volatile or calls out: any
+/// call can read one, so that would refuse nearly every loop.
 /// Natives write final fields only into objects they have just allocated (`String`'s
 /// `count`), never into one Java code already holds. Why an argument cannot: the caller
 /// ([BytecodeMethod]) offers only slots the raw bytecode never ASTOREs, and [#writesSlot]
@@ -74,6 +86,12 @@ final class ThisFieldHoist {
     private static boolean writesRecorded;
 
     private ThisFieldHoist() {
+    }
+
+    /// Whether [#recordFieldWrites] ran, i.e. whether [ByteCodeField#isWrittenOutsideConstructor]
+    /// means anything yet.
+    static boolean writesRecorded() {
+        return writesRecorded;
     }
 
     static void reset() {
