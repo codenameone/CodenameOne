@@ -218,8 +218,10 @@ public final class Mailers {
             }
             if (f == null) {
                 throw new IOException("cn1.mail.url \"" + scheme + ":...\" names a transport "
-                        + "this application was not built with; set cn1.mail.url in "
-                        + "application.properties so the build includes it");
+                        + "this application was not built with. The build includes the transport "
+                        + "cn1.mail.url names in application.properties; when the URL there is "
+                        + "for development and the deployment sets another, name the transports "
+                        + "to include there as well: cn1.mail.transports=" + scheme);
             }
             transport = f.open(url, config);
         }

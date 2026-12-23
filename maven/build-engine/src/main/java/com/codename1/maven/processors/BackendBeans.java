@@ -2110,6 +2110,13 @@ final class BackendBeans {
         return out;
     }
 
+    /// The transport that serves `scheme`: `smtps` is the TLS form of `smtp`, in
+    /// `cn1.mail.transports` as in a URL.
+    private static String mailScheme(String scheme) {
+        return !MAIL_TRANSPORTS.containsKey(scheme) && scheme.endsWith("s")
+                ? scheme.substring(0, scheme.length() - 1) : scheme;
+    }
+
     /// The mail transports the module's configuration names, as the factory
     /// classes the wiring registers, by the rules of [#messagingTransports]:
     /// the scheme of `cn1.mail.url`, SMTP for Spring Boot's `spring.mail.host`,
@@ -2125,7 +2132,7 @@ final class BackendBeans {
                 int end = comma < 0 ? list.length() : comma;
                 String name = list.substring(from, end).trim();
                 if (name.length() > 0) {
-                    schemes.add(name);
+                    schemes.add(mailScheme(name));
                 }
                 from = end + 1;
             }
@@ -2138,11 +2145,7 @@ final class BackendBeans {
                 continue;
             }
             int colon = url.indexOf(':');
-            String scheme = colon < 0 ? url : url.substring(0, colon);
-            if (!MAIL_TRANSPORTS.containsKey(scheme) && scheme.endsWith("s")) {
-                scheme = scheme.substring(0, scheme.length() - 1);
-            }
-            schemes.add(scheme);
+            schemes.add(mailScheme(colon < 0 ? url : url.substring(0, colon)));
         }
         if (RestControllerAnnotationProcessor.applicationPropertyKnown(ctx, "spring.mail.host")) {
             schemes.add("smtp");
