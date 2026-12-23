@@ -2222,7 +2222,9 @@ public class GeneratorModel {
     /// package on demand, one that names it. Of these, one that does not name it is spared
     /// when it brings the name in with an import of its own, which shadows the package's
     /// class. `content` is the template's, read before the rename, so the check holds for
-    /// every template with no list of names to keep.
+    /// every template with no list of names to keep. It is the main class's own name it
+    /// checks: a class whose name only contains it (Ledge's `LedgeView`) is renamed with it,
+    /// and is not checked.
     ///
     /// A clash in the main class's own file is reported last: the file of the template's that
     /// declares the name, when there is one, is what to read ("Wayline already has a Prefs").

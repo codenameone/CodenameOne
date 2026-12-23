@@ -198,6 +198,9 @@ public final class ProjectNames {
             int i = from;
             // 0 in code, 1 in an import, 2 in the package declaration, until ';' or a line end.
             int statement = 0;
+            // No token yet since ';' or a line end. Only there do `import` and `package` open a
+            // declaration: Kotlin's `import` is a soft keyword, and `repo.import(x)` a call.
+            boolean first = true;
             while (i < to) {
                 char c = source.charAt(i);
                 if (c == '/' && i + 1 < to && source.charAt(i + 1) == '/') {
@@ -210,10 +213,13 @@ public final class ProjectNames {
                     if (found) {
                         return true;
                     }
+                    first = false;
                 } else if (c == '\'') {
                     i = quotedEnd(source, i);
+                    first = false;
                 } else if (c == '\n') {
                     statement = 0;
+                    first = true;
                     i++;
                 } else if (isIdentifierPart(c)) {
                     int start = i;
@@ -221,9 +227,11 @@ public final class ProjectNames {
                         i++;
                     }
                     int length = i - start;
-                    if (length == 6 && source.startsWith("import", start)) {
+                    boolean opens = first;
+                    first = false;
+                    if (opens && length == 6 && source.startsWith("import", start)) {
                         statement = 1;
-                    } else if (length == 7 && source.startsWith("package", start)) {
+                    } else if (opens && length == 7 && source.startsWith("package", start)) {
                         statement = 2;
                     } else if (length == name.length() && source.startsWith(name, start)) {
                         if (statement == 1 ? endsImport(source, i)
@@ -238,6 +246,9 @@ public final class ProjectNames {
                 } else {
                     if (c == ';') {
                         statement = 0;
+                        first = true;
+                    } else if (!Character.isWhitespace(c)) {
+                        first = false;
                     }
                     if (!kotlin && !Character.isWhitespace(c)) {
                         symbol(c, i);

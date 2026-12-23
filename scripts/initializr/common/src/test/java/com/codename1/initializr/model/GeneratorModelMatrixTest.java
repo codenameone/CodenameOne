@@ -820,6 +820,15 @@ public class GeneratorModelMatrixTest extends AbstractTest {
                 "an alias brings in its own name");
         assertFalse(ProjectNames.importsName("import a.b.*;\nclass X { Log l; }", "Log"), "a use is not an import");
         assertFalse(ProjectNames.importsName("val s = \"$Log\"", "Log", true), "nor is a template");
+        // Kotlin's import is a soft keyword: only a statement's first word opens an import.
+        assertTrue(ProjectNames.usesName("fun f() { val x = repo.import(Log)\n}", "Log", true),
+                "a Kotlin call named import");
+        assertFalse(ProjectNames.importsName("val y = repo.import(x) ?: Log\n", "Log", true),
+                "a Kotlin call named import imports nothing");
+        assertTrue(ProjectNames.importsName("/* x */ import a.b.Log\nval x = Log()", "Log", true),
+                "an import after a comment on its line");
+        assertTrue(ProjectNames.importsName("package p; import a.b.Log;\nclass X { Log l; }", "Log"),
+                "an import after a package declaration on its line");
     }
 
     private void assertRefused(GeneratorModel model, String expectedReason, String message) {
