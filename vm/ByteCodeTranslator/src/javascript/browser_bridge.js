@@ -2157,6 +2157,46 @@
     }, true);
   }
 
+  // A NUMERIC field takes digits after an optional sign, and is an input of type "text" (see
+  // applyTextInputConstraints). Anything else is refused here, on the main thread, because by
+  // the time the worker hears of it the text is already there and more was typed.
+  function installNumericFields() {
+    var doc = global.document;
+    if (!doc || doc.__cn1NumericFields) return;
+    doc.__cn1NumericFields = true;
+    var refused = null;
+    doc.addEventListener('beforeinput', function(event) {
+      var el = event.target;
+      refused = null;
+      if (!el || !el.getAttribute || el.getAttribute('data-cn1-numeric') !== 'true') return;
+      var typed = event.data;
+      if (typed == null && event.dataTransfer) typed = event.dataTransfer.getData('text/plain');
+      if (!typed) return;
+      var text = typed.trim(), allowed = /^-?[0-9]*$/;
+      if (event.cancelable) {
+        if (el.selectionStart > 0) allowed = /^[0-9]*$/;
+        else if (el.value.charAt(el.selectionEnd) === '-') allowed = /^$/;
+      }
+      var accepted = allowed.test(text);
+      if (accepted && text === typed) return;
+      if (event.cancelable) {
+        event.preventDefault();
+        // A copied number often comes with white space around it.
+        if (accepted && text) doc.execCommand('insertText', false, text);
+      } else {
+        // An input method cannot be refused, only undone.
+        refused = { el: el, value: el.value, start: el.selectionStart, end: el.selectionEnd };
+      }
+    }, true);
+    doc.addEventListener('input', function(event) {
+      if (refused && refused.el === event.target) {
+        refused.el.value = refused.value;
+        refused.el.setSelectionRange(refused.start, refused.end);
+      }
+      refused = null;
+    }, true);
+  }
+
   function nativeTextOwnsKey(event, nativeText) {
     var code = event.keyCode || event.which || 0;
     var key = event.key || '';
@@ -8048,6 +8088,7 @@
 
   function installWorkerMode() {
     installNativeTextInteractions();
+    installNumericFields();
     log('worker-mode');
     diag('BOOT', 'bridgeMode', 'worker');
     // The build stamps a hash of the whole bundle on <html data-cn1-app-version>, and

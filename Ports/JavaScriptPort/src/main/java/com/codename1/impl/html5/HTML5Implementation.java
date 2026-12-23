@@ -1489,7 +1489,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             String name = ta.getName() == null ? "" : ta.getName();
             if (lastConstraint != ta.getConstraint() || (override == null ? lastAutocomplete != null : !override.equals(lastAutocomplete))
                     || !name.equals(lastName)) {
-                applyTextInputConstraints(el, ta, singleLine, true);
+                applyTextInputConstraints(el, ta, singleLine);
                 lastConstraint = ta.getConstraint();
                 lastAutocomplete = override;
                 lastName = name;
@@ -1497,8 +1497,8 @@ public class HTML5Implementation extends CodenameOneImplementation {
         }
 
         private boolean acceptsInput(String value) {
-            // A text input preserves arbitrary programmatic NUMERIC values, unlike
-            // type=number. Validate both DOM edits and canvas initiating characters.
+            // The browser refuses what a NUMERIC field does not take, except from an input
+            // method. Validate those edits and canvas initiating characters.
             if ((ta.getConstraint() & 0xffff) == TextArea.NUMERIC && !value.equals(ta.getText())) {
                 for (int i = 0; i < value.length(); i++) {
                     char ch = value.charAt(i);
@@ -7781,10 +7781,6 @@ public class HTML5Implementation extends CodenameOneImplementation {
      * @return the resolved input type, "text" for anything without one of its own
      */
     static String applyTextInputConstraints(HTMLElement inputEl, TextArea ta, boolean singleLine) {
-        return applyTextInputConstraints(inputEl, ta, singleLine, false);
-    }
-
-    private static String applyTextInputConstraints(HTMLElement inputEl, TextArea ta, boolean singleLine, boolean persistent) {
         int constraint = ta.getConstraint();
         int base = constraint & 0xffff;
         boolean password = (constraint & TextArea.PASSWORD) != 0;
@@ -7796,10 +7792,6 @@ public class HTML5Implementation extends CodenameOneImplementation {
             resolvedType = "password";
         } else if (base == TextArea.EMAILADDR) {
             resolvedType = "email";
-        } else if (base == TextArea.NUMERIC && !persistent) {
-            // Persistent controls also render the model while unfocused. Constraints
-            // are enforced on user input; type=number would erase nonnumeric model text.
-            resolvedType = "number";
         } else if (base == TextArea.PHONENUMBER) {
             resolvedType = "tel";
         } else if (base == TextArea.URL) {
@@ -7810,6 +7802,14 @@ public class HTML5Implementation extends CodenameOneImplementation {
         } else {
             // A textarea has no type attribute, and callers treat "text" as the plain case.
             resolvedType = "text";
+        }
+        // Not type=number: the mouse wheel changes the value of a focused one, and it erases
+        // text of the application that is not a number. browser_bridge.js refuses letters in
+        // a field with this attribute, and inputmode below asks for the numeric keypad.
+        if (singleLine && !password && base == TextArea.NUMERIC) {
+            inputEl.setAttribute(ATTRIBUTE_NUMERIC, "true");
+        } else {
+            inputEl.removeAttribute(ATTRIBUTE_NUMERIC);
         }
 
         String inputMode = null;
@@ -7867,6 +7867,20 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 password || sensitive || base == TextArea.EMAILADDR || base == TextArea.URL
                         ? "false" : "true");
         return resolvedType;
+    }
+
+    private static final String ATTRIBUTE_NUMERIC = "data-cn1-numeric";
+
+    /**
+     * The text a field was given by typing. A sign without digits is not a number yet, so an
+     * application that parses the text of a NUMERIC field gets an empty string for it.
+     *
+     * @param el the native field
+     * @param value the text the native field shows
+     * @return the text for the component
+     */
+    static String typedText(HTMLElement el, String value) {
+        return "-".equals(value) && el.getAttribute(ATTRIBUTE_NUMERIC) != null ? "" : value;
     }
 
     private static boolean isEditingInitiatingCharacter(int keycode) {
@@ -8238,7 +8252,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     // same click; the callback is queued, and a button whose action reads the
                     // field (a sign-in form's "Sign in") could fire first and read the model
                     // as it was before anything was typed.
-                    String value = focusedInputEl.getValue();
+                    String value = typedText(focusedInputEl, focusedInputEl.getValue());
                     if (value != null && !value.equals(ta.getText())) {
                         ta.setText(value);
                     }
@@ -8255,7 +8269,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 @Override
                 public void dataChanged(int i, int i1) {
                     String val = ta.getText();
-                    if (val != null && !val.equals(el.getValue())) {
+                    if (val != null && !val.equals(typedText(el, el.getValue()))) {
                         //lastCN1InputTime = System.currentTimeMillis();
                         el.setValue(val);
                         finishTextEditing();
@@ -8425,7 +8439,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                         // A delayed completion belongs to this session, even if a new
                         // editor has already replaced the shared inputEl reference.
                         if (inputEl != finalInputEl) {
-                            String completedText = finalInputEl.getValue();
+                            String completedText = typedText(finalInputEl, finalInputEl.getValue());
                             ta.setText(completedText);
                             finalInputEl.getStyle().setProperty("display", "none");
                             Display.getInstance().onEditingComplete(ta, completedText);
@@ -8445,7 +8459,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                         }
 
                         //if (lastHTMLInputTime > lastCN1InputTime) {
-                            text = finalInputEl.getValue();
+                            text = typedText(finalInputEl, finalInputEl.getValue());
                         //} else {
                         //    text = ta.getText();
                         //}
@@ -8569,9 +8583,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
                         // The CN1 text field should have focus.
                         ta.requestFocus();
                     }
-                    String val = el.getValue();
+                    String val = typedText(el, el.getValue());
                     if (val != null && !val.equals(ta.getText())) {
-                        ta.setText(el.getValue());
+                        ta.setText(val);
                     }
                 }
             });
