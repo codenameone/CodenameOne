@@ -74,6 +74,17 @@ class ThisFieldHoistTest {
         assertFalse(body.contains("__cn1f_"), "a final field written by reset() must not be cached, was:\n" + body);
     }
 
+    /// A constructor writes the final fields this caches: `arr = new int[n]; for (...) arr[i] = i;`
+    /// read at the top of the constructor would cache the field before its store, i.e. null, and
+    /// every element store in the loop would go through the cached header of nothing.
+    @Test
+    void constructorIsLeftAlone() throws Exception {
+        String body = cFunctionBody(translate(true), "HfHost___INIT_____int(");
+        assertTrue(body.contains("get_field_com_example_HfHost_arr(__cn1ThisObject)"),
+                "the constructor must read the field it just stored through this, was:\n" + body);
+        assertFalse(body.contains("__cn1f_"), "a constructor must not cache a field it writes, was:\n" + body);
+    }
+
     /// Without a loop every read happens once anyway.
     @Test
     void methodWithoutLoopIsLeftAlone() throws Exception {
@@ -169,6 +180,37 @@ class ThisFieldHoistTest {
         init.visitInsn(Opcodes.RETURN);
         init.visitMaxs(0, 0);
         init.visitEnd();
+
+        // `HfHost(int n) { arr = ...; plain = ...; reassigned = ...; for (int i = 0; i < n; i++) arr[i] = i; }`
+        MethodVisitor sized = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(I)V", null, null);
+        sized.visitCode();
+        sized.visitVarInsn(Opcodes.ALOAD, 0);
+        sized.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        for (String f : new String[] {"arr", "plain", "reassigned"}) {
+            sized.visitVarInsn(Opcodes.ALOAD, 0);
+            sized.visitVarInsn(Opcodes.ILOAD, 1);
+            sized.visitIntInsn(Opcodes.NEWARRAY, Opcodes.T_INT);
+            sized.visitFieldInsn(Opcodes.PUTFIELD, HOST, f, "[I");
+        }
+        Label sizedTop = new Label();
+        Label sizedEnd = new Label();
+        sized.visitInsn(Opcodes.ICONST_0);
+        sized.visitVarInsn(Opcodes.ISTORE, 2);
+        sized.visitLabel(sizedTop);
+        sized.visitVarInsn(Opcodes.ILOAD, 2);
+        sized.visitVarInsn(Opcodes.ILOAD, 1);
+        sized.visitJumpInsn(Opcodes.IF_ICMPGE, sizedEnd);
+        sized.visitVarInsn(Opcodes.ALOAD, 0);
+        sized.visitFieldInsn(Opcodes.GETFIELD, HOST, "arr", "[I");
+        sized.visitVarInsn(Opcodes.ILOAD, 2);
+        sized.visitVarInsn(Opcodes.ILOAD, 2);
+        sized.visitInsn(Opcodes.IASTORE);
+        sized.visitIincInsn(2, 1);
+        sized.visitJumpInsn(Opcodes.GOTO, sizedTop);
+        sized.visitLabel(sizedEnd);
+        sized.visitInsn(Opcodes.RETURN);
+        sized.visitMaxs(0, 0);
+        sized.visitEnd();
 
         MethodVisitor reset = cw.visitMethod(Opcodes.ACC_PUBLIC, "reset", "()V", null, null);
         reset.visitCode();

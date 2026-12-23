@@ -2069,6 +2069,22 @@ def _jumps_out(code, lo, pos, kw):
     return True
 
 
+def _runs_after(code, lo, pos):
+    """True when the statement at pos runs on every path that falls out of the statement ending at
+    lo: no block opened in [lo, pos) is still open at pos, and it is not the body of an unbraced if,
+    else or loop. Return paths aside, which leave with the region already over."""
+    if re.search(r'\b(?:if|while|for|switch)\s*\(|\belse\b|\bdo\b', _statement_head(code, lo, pos)):
+        return False
+    depth = low = 0
+    for c in code[lo:pos]:
+        if c == '{':
+            depth += 1
+        elif c == '}':
+            depth -= 1
+            low = min(low, depth)
+    return depth == low
+
+
 def _alias_groups(code, lo, hi):
     """Names in [lo, hi) joined by `x = (cast)y;`: each maps to every name holding the same object."""
     group = {}
@@ -2367,7 +2383,18 @@ def _keep_alive_findings(code, path, fns, spans, parked):
                 after = _derived(code, where, e, held, messages)
                 last = max([hi] + [hi + u.end() for h in after
                                    for u in re.finditer(r'\b%s\b' % re.escape(h), code[hi:e])])
-                if any(keeps(k) for k in KEPT_ALIVE.finditer(code, last, e)):
+                # On every path out of the region. A keep-alive in a branch is a use on that path only:
+                # where the condition is known before the region the compiler may copy the region into
+                # each path (loop unswitching does, for a condition the loop never changes), and the
+                # copy that skips the keep-alive holds nothing through its region.
+                kept = [k for k in KEPT_ALIVE.finditer(code, last, e) if keeps(k)]
+                if any(_runs_after(code, hi, k.start()) for k in kept):
+                    continue
+                if kept:
+                    out.append((path, line_of(code, where), 8,
+                                'CN1_KEEP_ALIVE(%s) at line %d is in a branch or loop body, so not every path'
+                                ' out of the parked region at line %d runs it; put it where every one does'
+                                % (obj, line_of(code, kept[-1].start()), line_of(code, lo))))
                     continue
                 early = [k for k in KEPT_ALIVE.finditer(code, hi, last) if keeps(k)]
                 if early:
@@ -2395,10 +2422,11 @@ def explicit_files(paths):
     return [(p, p.startswith(RUNTIME_DIR) and p not in MACRO_BINDINGS) for p in paths]
 
 
-def floor_errors(stats):
-    """Rule 8's per-file floors (SQLITE_FLOORS) against what a run counted."""
+def floor_errors(stats, paths=SQLITE_PARKED_FILES):
+    """Rule 8's per-file floors (SQLITE_FLOORS) against what a run counted, for the bindings in
+    `paths`."""
     out = []
-    for p in SQLITE_PARKED_FILES:
+    for p in paths:
         got = list(stats.get('rule8', {}).get(p, [])) + [0, 0, 0]
         want = SQLITE_FLOORS[p]
         if any(g < w for g, w in zip(got, want)):
@@ -3055,6 +3083,14 @@ def self_test():
         ('rule 8: String storage taken by a helper, kept alive', False, False,
          'static void fill(JAVA_OBJECT v, slot* s) { s->p = cn1StrChars(v); }\n'
          'void f(JAVA_OBJECT v) { slot s; fill(v, &s); CN1_PARKED(g(&s)); CN1_KEEP_ALIVE(v); }\n'),
+        ('rule 8: a keep-alive in a branch after the region, braced or not', [2, 7], False,
+         'void f(JAVA_OBJECT a, int n) {\n void* p = CN1_ARRAY_DATA(a);\n CN1_PARKED(g(p, n));\n'
+         ' if (n) { CN1_KEEP_ALIVE(a); }\n}\n'
+         'void h(JAVA_OBJECT a, int n) {\n void* p = CN1_ARRAY_DATA(a);\n CN1_PARKED(g(p, n));\n'
+         ' if (n) CN1_KEEP_ALIVE(a);\n}\n'),
+        ('rule 8: kept alive after the block the region is in, past another block', False, False,
+         'void f(JAVA_OBJECT a, int n) {\n void* p = CN1_ARRAY_DATA(a);\n if (n) {\n  CN1_PARKED(g(p, n));\n }\n'
+         ' if (n > 1) { k(); }\n CN1_KEEP_ALIVE(a);\n}\n'),
         ('rule 8: a keep-alive before the region keeps nothing through it', [2], False,
          'void f(JAVA_OBJECT a, int n) {\n void* p = CN1_ARRAY_DATA(a);\n CN1_KEEP_ALIVE(a);\n'
          ' CN1_PARKED(g(p, n));\n}\n'),
@@ -3159,7 +3195,9 @@ def self_test():
     full = {'rule8': {p: list(SQLITE_FLOORS[p]) for p in SQLITE_PARKED_FILES}}
     short = {'rule8': {p: list(SQLITE_FLOORS[p]) for p in SQLITE_PARKED_FILES}}
     short['rule8'][h][2] -= 1
-    if floor_errors(full) or len(floor_errors(short)) != 1 or len(floor_errors({})) != len(SQLITE_PARKED_FILES):
+    others = [p for p in SQLITE_PARKED_FILES if p != h]
+    if (floor_errors(full) or len(floor_errors(short)) != 1 or len(floor_errors({})) != len(SQLITE_PARKED_FILES)
+            or len(floor_errors(short, [h])) != 1 or floor_errors(short, others) or floor_errors({}, [])):
         print('self-test FAILED: floor_errors')
         ok = False
     # Braces matched per #if arm: both arms are code, and a function ends at its own brace.
@@ -3248,8 +3286,12 @@ def main(argv):
               ' the parser or the scope is broken'
               % (len(files), stats['blocking'], stats['locks'], MIN_FILES, MIN_BLOCKING, MIN_LOCKS))
         return 2
-    if not explicit and floor_errors(stats):
-        for e in floor_errors(stats):
+    # Rule 8's floors are per file, so unlike the tree-wide ones above they hold for a run over named
+    # files too, for each binding it named: a parser change that matches no SQLite call must not read
+    # clean because the run was `check-native-blocking-calls.py vm/.../cn1_db_sqlite_impl.h`.
+    floored = [p for p in SQLITE_PARKED_FILES if not explicit or p in explicit]
+    if floor_errors(stats, floored):
+        for e in floor_errors(stats, floored):
             print('ERROR: ' + e)
         return 2
     for path, ln, rule, msg in findings:

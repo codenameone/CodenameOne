@@ -14137,6 +14137,9 @@ static JAVA_LONG cn1SqlOpen(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT path, JAVA_OB
     int rc;
     CN1_PARKED_TS(threadStateData, rc = sqlite3_open_v2(nativePath, &db,
             SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, NULL));
+    // nativePath is the String's cached NSString's bytes: `path` holds them through the open on
+    // every path, not only the failing one.
+    CN1_KEEP_ALIVE(path);
     if (rc != SQLITE_OK) {
         // Copy the message out and close before raising. throwException longjmps, so nothing
         // after it runs, and SQLite hands back a usable handle even from a failed open -- which
@@ -14146,7 +14149,6 @@ static JAVA_LONG cn1SqlOpen(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT path, JAVA_OB
         NSString* failure = [NSString stringWithFormat:@"Failed to open the database: %s", detail];
         if (db != NULL) {
             CN1_PARKED_TS(threadStateData, sqlite3_close_v2(db));
-            CN1_KEEP_ALIVE(path);
         }
         cn1ThrowSqlMessage(CN1_THREAD_STATE_PASS_ARG [failure UTF8String]);
         POOL_END();

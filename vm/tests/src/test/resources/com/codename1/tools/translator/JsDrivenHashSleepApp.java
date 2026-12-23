@@ -102,6 +102,10 @@ public class JsDrivenHashSleepApp {
                         // Swallowed: the frame keeps trying to block.
                     }
                 }
+                // Never reached while the driver gives up first (20 blocks against its bound,
+                // cn1_ivsUnwind's 16): if it is, the monitor was released by this body's own
+                // monitorexit, and bit 32 no longer says anything about cn1_ivsRelease.
+                catchingFinished = true;
                 return 44;
             }
         }
@@ -112,6 +116,7 @@ public class JsDrivenHashSleepApp {
     }
 
     static volatile boolean catchingLocked;
+    static volatile boolean catchingFinished;
 
     /// Waits on a monitor the code calling hashCode() already holds.
     static final class WaitKey {
@@ -209,7 +214,7 @@ public class JsDrivenHashSleepApp {
         for (int i = 0; i < 500 && !catchingLocked; i++) {
             Thread.sleep(2);
         }
-        if (catchingLocked) {
+        if (catchingLocked && !catchingFinished) {
             result |= 32;
         }
         final Object outer = new Object();
