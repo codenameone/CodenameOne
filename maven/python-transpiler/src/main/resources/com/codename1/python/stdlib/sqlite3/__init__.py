@@ -631,12 +631,18 @@ class Cursor:
         if done is self:
             return self
         if done is not None:
+            self._clear()
             raise _engine_error(done) from None
-        self._check()
+        # CPython reads its arguments first, then refuses a closed cursor or
+        # connection, which counts no rows.
         if not isinstance(sql, str):
             raise TypeError("execute() argument 1 must be str, not " + type(sql).__name__)
+        if self._closed or self.connection._closed:
+            self.rowcount = -1
+        self._check()
         stmt, names, rest, trig = _scan(sql)
         if not _is_blank(rest):
+            self._clear()
             raise ProgrammingError("You can only execute one statement at a time.")
         self._run(stmt, names, parameters, False)
         if names.count(None) == len(names):
@@ -646,44 +652,69 @@ class Cursor:
         return self
 
     def executemany(self, sql, seq_of_parameters):
-        self._check()
-        # CPython takes the parameters' iterator before it reads the statement.
-        rows = iter(seq_of_parameters)
-        stmt, names, rest, trig = _scan(sql)
-        if not _is_blank(rest):
-            raise ProgrammingError("You can only execute one statement at a time.")
-        # CPython prepares the statement before this test, so SQL that does not
-        # parse raises its syntax error first. Nothing here prepares without
-        # running, and such a statement is judged by its words.
-        if _readonly(stmt):
-            raise ProgrammingError("executemany() can only execute DML statements.")
-        total = 0
-        for params in rows:
-            self._run(stmt, names, params, True)
-            if self.rowcount > 0:
-                total += self.rowcount
+        if not isinstance(sql, str):
+            raise TypeError("executemany() argument 1 must be str, not " + type(sql).__name__)
+        # In CPython's order: the parameters' iterator, then the statement, then
+        # the implicit BEGIN, before the first row -- so a batch with no rows
+        # still opens the transaction a DML statement opens.
+        try:
+            self._check()
+            rows = iter(seq_of_parameters)
+            self.description = None
+            self._rows = _NO_ROWS
+            self._pos = 0
+            stmt, names, rest, trig = _scan(sql)
+            if not _is_blank(rest):
+                raise ProgrammingError("You can only execute one statement at a time.")
+            # CPython prepares the statement before this test, so SQL that does not
+            # parse raises its syntax error first. Nothing here prepares without
+            # running, and such a statement is judged by its words.
+            if _readonly(stmt):
+                raise ProgrammingError("executemany() can only execute DML statements.")
+            dml = _kind(stmt)[2]
+            conn = self.connection
+            if dml and conn._autocommit == LEGACY_TRANSACTION_CONTROL \
+                    and conn._isolation_level is not None and not conn.in_transaction:
+                conn._begin()
+            total = 0
+            for params in rows:
+                self._run(stmt, names, params, True)
+                if self.rowcount > 0:
+                    total += self.rowcount
+        except Exception:
+            # A call that fails counts no rows and leaves none to fetch.
+            self.rowcount = -1
+            self._rows = _NO_ROWS
+            self._pos = 0
+            raise
         # The rows a DML statement changed, and -1 for any other, as CPython counts.
-        self.rowcount = total if _kind(stmt)[2] else -1
+        self.rowcount = total if dml else -1
         self.description = None
         self._rows = _NO_ROWS
         self._pos = 0
         return self
 
     def executescript(self, sql_script):
-        self._check()
         if not isinstance(sql_script, str):
-            raise ValueError("script argument must be unicode.")
+            raise TypeError("executescript() argument must be str, not " + type(sql_script).__name__)
+        self._check()
         conn = self.connection
         if conn._autocommit == LEGACY_TRANSACTION_CONTROL and conn.in_transaction:
             conn.commit()
-        rest = sql_script
-        while not _is_blank(rest):
-            stmt, names, rest, trig = _scan(rest)
-            if _is_blank(stmt):
-                continue
-            self._run(stmt, [], (), False, script=True)
-        self.description = None
-        self._rows = _NO_ROWS
+        # CPython runs a script beside the cursor's own statement, so what the
+        # last execute() left -- rowcount, description, the rows still to fetch,
+        # lastrowid -- is all still there afterwards, whether the script ran or
+        # failed.
+        kept = (self.description, self.rowcount, self._rows, self._pos)
+        try:
+            rest = sql_script
+            while not _is_blank(rest):
+                stmt, names, rest, trig = _scan(rest)
+                if _is_blank(stmt):
+                    continue
+                self._run(stmt, [], (), False, script=True)
+        finally:
+            self.description, self.rowcount, self._rows, self._pos = kept
         return self
 
     def _bind(self, names, parameters):
@@ -770,8 +801,22 @@ class Cursor:
         raise ProgrammingError("Error binding parameter %d: type '%s' is not supported"
                                % (0, type(v).__name__))
 
+    def _clear(self):
+        # What a failed execute leaves in CPython: no description, no rows to
+        # fetch and a rowcount of -1. lastrowid stays as it was.
+        self.description = None
+        self.rowcount = -1
+        self._rows = _NO_ROWS
+        self._pos = 0
+
     def _run(self, stmt, names, parameters, many, script=False):
         conn = self.connection
+        # Cleared before anything can fail, binding included, so a failure
+        # leaves what _clear does (written out: this runs for every row).
+        self.description = None
+        self.rowcount = -1
+        self._rows = _NO_ROWS
+        self._pos = 0
         values = self._bind(names, parameters)
         bound = None
         if _plain_free():
@@ -788,8 +833,6 @@ class Cursor:
                                            % (i + 1, type(v).__name__)) from None
             bound = tuple(bound)
         query, control, dml, ddl, inserts, query_word = _kind(stmt)
-        self._rows = _NO_ROWS
-        self._pos = 0
         if control:
             if control == 1:
                 # A BEGIN's mode (DEFERRED, IMMEDIATE, EXCLUSIVE) is not passed on:
@@ -826,7 +869,13 @@ class Cursor:
         else:
             self.description = None
             self.rowcount = changes if dml else -1
-        if inserts:
+        # Only execute() sets it: executemany() and executescript() leave it as it
+        # was, as CPython's do. CPython's execute() copies the connection's last
+        # insert id after every statement, so after a SELECT a cursor can show
+        # another cursor's insert; this keeps the documented contract instead
+        # (set by an INSERT or REPLACE), which needs no call into the engine for
+        # every other statement.
+        if inserts and not many and not script:
             self.lastrowid = rowid
 
     def _colname(self, name):

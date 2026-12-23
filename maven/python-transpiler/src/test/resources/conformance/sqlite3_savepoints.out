@@ -62,4 +62,22 @@ ddl rowcount -1
 with rowcount -1
 no rows 0
 updated 3
-[0, 1, 2, 10, 30, 40, 50, 72, 90, 91, 92, 93]
+empty batch True 0
+executemany keeps lastrowid True 2
+executescript keeps lastrowid True
+failed batch -1 True
+refused batch -1 None None
+executemany() argument 1 must be str, not int
+two statements ProgrammingError -1 None None True
+unsupported value ProgrammingError -1 None None True
+wrong count ProgrammingError -1 None None True
+duplicate IntegrityError -1 None None True
+duplicate again IntegrityError -1 None None True
+syntax OperationalError -1 None None True
+script keeps rowcount 1 None True
+script keeps rows -1 (('x', None, None, None, None, None, None),) (1,)
+failed script -1 (('x', None, None, None, None, None, None),) (2,)
+executescript() argument must be str, not int
+execute() argument 1 must be str, not int
+closed cursor -1
+[0, 1, 2, 10, 30, 40, 50, 72, 90, 91, 92, 93, 500, 600, 601, 700, 801, 802]

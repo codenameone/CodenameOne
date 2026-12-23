@@ -170,4 +170,76 @@ print("no rows", cur.rowcount)
 cur.executemany("UPDATE t SET x = x WHERE x > ?", [(91,), (92,)])
 print("updated", cur.rowcount)
 con.commit()
+# A batch with no rows still opens the implicit transaction; neither
+# executemany() nor executescript() moves lastrowid; a batch that fails counts
+# no rows; and one that is refused leaves no rows of the last query behind.
+cur = con.cursor()
+cur.executemany("INSERT INTO t VALUES (?)", [])
+print("empty batch", con.in_transaction, cur.rowcount)
+con.rollback()
+cur.execute("INSERT INTO t VALUES (500)")
+last = cur.lastrowid
+cur.executemany("INSERT INTO t VALUES (?)", [(600,), (601,)])
+print("executemany keeps lastrowid", cur.lastrowid == last, cur.rowcount)
+cur.executescript("INSERT INTO t VALUES (700);")
+print("executescript keeps lastrowid", cur.lastrowid == last)
+con.execute("CREATE TABLE k(id INTEGER PRIMARY KEY)")
+try:
+    cur.executemany("INSERT INTO k VALUES (?)", [(1,), (1,)])
+except sqlite3.IntegrityError:
+    print("failed batch", cur.rowcount, cur.lastrowid == last)
+con.rollback()
+cur.execute("SELECT 1 AS x")
+try:
+    cur.executemany("SELECT 2", [()])
+except sqlite3.ProgrammingError:
+    print("refused batch", cur.rowcount, cur.description, cur.fetchone())
+try:
+    cur.executemany(5, [])
+except TypeError as e:
+    print(e)
+# A failed execute() leaves no description, no rows and a rowcount of -1, and
+# lastrowid as it was -- the second duplicate goes through the cached plan.
+cur.execute("INSERT INTO k VALUES (5)")
+last = cur.lastrowid
+con.commit()
+def failed(label, sql, params=()):
+    cur.execute("SELECT 1 AS x")
+    try:
+        cur.execute(sql, params)
+        print(label, "ran")
+    except sqlite3.Error as e:
+        print(label, type(e).__name__, cur.rowcount, cur.description, cur.fetchone(), cur.lastrowid == last)
+failed("two statements", "SELECT 1; SELECT 2")
+failed("unsupported value", "INSERT INTO k VALUES (?)", (object(),))
+failed("wrong count", "INSERT INTO k VALUES (?)", (1, 2))
+failed("duplicate", "INSERT INTO k VALUES (?)", (5,))
+failed("duplicate again", "INSERT INTO k VALUES (?)", (5,))
+failed("syntax", "SELEKT 1")
+con.rollback()
+# executescript() leaves the cursor as the last execute() left it, rows to
+# fetch included, and so does a script that fails.
+cur.execute("INSERT INTO t VALUES (800)")
+mark = cur.lastrowid
+cur.executescript("INSERT INTO t VALUES (801); DELETE FROM t WHERE x = 800;")
+print("script keeps rowcount", cur.rowcount, cur.description, cur.lastrowid == mark)
+cur.execute("SELECT 1 AS x UNION ALL SELECT 2")
+cur.executescript("INSERT INTO t VALUES (802);")
+print("script keeps rows", cur.rowcount, cur.description, cur.fetchone())
+try:
+    cur.executescript("INSERT INTO nope VALUES (1);")
+except sqlite3.OperationalError:
+    print("failed script", cur.rowcount, cur.description, cur.fetchone())
+for bad in (lambda: cur.executescript(5), lambda: cur.execute(5)):
+    try:
+        bad()
+    except TypeError as e:
+        print(e)
+gone = con.cursor()
+gone.execute("UPDATE t SET x = x WHERE x = 801")
+gone.close()
+try:
+    gone.execute("SELECT 1")
+except sqlite3.ProgrammingError:
+    print("closed cursor", gone.rowcount)
 print(sorted(r[0] for r in con.execute("SELECT x FROM t")))
