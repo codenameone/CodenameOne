@@ -149,6 +149,7 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         validateBazaarGate();
         validateCommandLineProject();
         validatePythonProject();
+        validatePipEditions();
         for (Template template : Template.values()) {
             if (template.isPython()) {
                 continue; // no Maven or Gradle build: validatePythonProject
@@ -917,6 +918,275 @@ public class GeneratorModelMatrixTest extends AbstractTest {
 
     /// The full multi-module layout. Tests that read a platform module's pom ask for
     /// it, so they hold on both sides of the version gate.
+    /// A Python edition as a pip project (GeneratorModel.usesPipLayout()): the version
+    /// floor on both sides, `--build maven` unchanged past it, the layout, both
+    /// pyprojects, and the proof that the settings `cn1` writes from pyproject.toml are
+    /// the Maven edition's but for the keys it derives itself.
+    private void validatePipEditions() throws Exception {
+        assertTrue(GeneratorModel.layoutError(Template.BASTION_PYTHON, "pip") == null, "pip makes a Python edition");
+        assertTrue(GeneratorModel.layoutError(Template.PYTHON, "PIP") == null, "pip makes the empty Python app");
+        assertTrue(GeneratorModel.layoutError(Template.BASTION_PYTHON, "maven") == null, "maven makes a Python edition");
+        assertTrue(GeneratorModel.layoutError(Template.BAREBONES, "pip") != null, "pip is refused for a Java app");
+        assertTrue(GeneratorModel.layoutError(Template.BASTION, "pip") != null, "pip is refused for a Java edition");
+        assertTrue(GeneratorModel.layoutError(Template.BASTION_PYTHON, "ant") != null, "an unknown build is refused");
+        assertRefused(GeneratorModel.create(IDE.INTELLIJ, Template.BAREBONES, "NoPip", "com.acme.nopip")
+                .withLayout(GeneratorModel.LAYOUT_PIP), "pip project is a Python app", "a Java app is no pip project");
+        assertTrue(GeneratorModel.create(IDE.INTELLIJ, Template.PYTHON, "SnakeApp", "com.acme.snake")
+                .withLayout(GeneratorModel.LAYOUT_PIP).collectProjectEntries().containsKey("pyproject.toml"),
+                "--build pip makes the empty Python app");
+
+        String floor = GeneratorModel.PIP_EDITIONS_SINCE;
+        byte[] icon = {(byte) 0x89, 'P', 'N', 'G', 1, 2, 3};
+        String[] stale = {"common/src/main/python", "run-server", "python-backend", "mvnw", "pom.xml"};
+        for (Template t : Template.values()) {
+            if (!t.isPythonEdition()) {
+                continue;
+            }
+            String label = "pip " + t + ": ";
+            ProjectOptions full = ProjectOptions.defaults().forFullStack();
+            String below = GeneratorModel.templateSince(t);
+            assertFalse(GeneratorModel.isVersionAtLeast(below, floor), label + "the edition predates the floor");
+            assertFalse(GeneratorModel.createForPluginVersion(IDE.VS_CODE, t, "MyBank", "com.acme.bank", full, below)
+                    .usesPipLayout(), label + "below the floor the page generates Maven");
+            assertTrue(GeneratorModel.createForPluginVersion(IDE.VS_CODE, t, "MyBank", "com.acme.bank", full, floor)
+                    .usesPipLayout(), label + "from the floor the page generates pip");
+            assertTrue(GeneratorModel.createForPluginVersion(IDE.VS_CODE, t, "MyBank", "com.acme.bank", full,
+                    "1.0-SNAPSHOT").usesPipLayout(), label + "a snapshot is newer than any release");
+            assertFalse(GeneratorModel.createForPluginVersion(IDE.VS_CODE, t, "MyBank", "com.acme.bank", full, floor)
+                    .withLayout(GeneratorModel.LAYOUT_MAVEN).usesPipLayout(), label + "--build maven stays Maven");
+
+            // --build maven is the project the page made before the floor, byte for byte.
+            byte[] today = zipOf(GeneratorModel.createForPluginVersion(IDE.INTELLIJ, t, "MyBank", "com.acme.bank",
+                    full, below));
+            byte[] asked = zipOf(GeneratorModel.createForPluginVersion(IDE.INTELLIJ, t, "MyBank", "com.acme.bank",
+                    full, below).withLayout(GeneratorModel.LAYOUT_MAVEN));
+            assertTrue(sameEntries(today, asked), label + "--build maven is the Maven edition");
+
+            ProjectOptions styled = full.withScheme(0x2a9d8f, false).withIcon(icon);
+            Map<String, byte[]> pip = readZipEntries(zipOf(GeneratorModel.createForPluginVersion(IDE.VS_CODE, t,
+                    "MyBank", "com.acme.bank", styled, floor)));
+            Map<String, byte[]> maven = readZipEntries(zipOf(GeneratorModel.createForPluginVersion(IDE.VS_CODE, t,
+                    "MyBank", "com.acme.bank", styled, floor).withLayout(GeneratorModel.LAYOUT_MAVEN)));
+            assertTrue(maven.containsKey("pom.xml") && maven.containsKey("backend/pom.xml")
+                    && maven.containsKey("common/src/main/python/main.py"), label + "Maven past the floor is Maven");
+            String[] present = {"pyproject.toml", "README.md", ".gitignore", "src/main.py", "css/theme.css",
+                    "icon.png", "server/pyproject.toml", "server/src/main.py"};
+            for (String path : present) {
+                assertTrue(pip.containsKey(path), label + path + " is in");
+            }
+            boolean restClient = false;
+            boolean backendKit = false;
+            for (Map.Entry<String, byte[]> e : pip.entrySet()) {
+                String path = e.getKey();
+                String top = path.indexOf('/') < 0 ? path : path.substring(0, path.indexOf('/') + 1);
+                assertTrue("pyproject.toml".equals(top) || "README.md".equals(top) || ".gitignore".equals(top)
+                        || "icon.png".equals(top) || "src/".equals(top) || "shared/".equals(top)
+                        || "css/".equals(top) || "l10n/".equals(top) || "assets/".equals(top)
+                        || "server/".equals(top), label + path + " has no place in a pip project");
+                assertFalse(path.startsWith("server/") && !path.startsWith("server/src/")
+                        && !"server/pyproject.toml".equals(path), label + path + ": the server is its pyproject and src/");
+                assertFalse(path.endsWith(".java") && !path.startsWith("shared/"),
+                        label + path + ": the only Java is the shared contract");
+                assertFalse(path.endsWith("pom.xml") || path.endsWith(".sh") || path.endsWith(".bat"),
+                        label + path + " is Maven's");
+                String text = path.endsWith(".java") || path.endsWith(".py") ? StringUtil.newString(e.getValue()) : "";
+                if (path.startsWith("shared/com/acme/bank/") && text.indexOf("@RestClient") >= 0) {
+                    assertContains(text, "package com.acme.bank", label + path + " is in the project's package");
+                    restClient = true;
+                }
+                backendKit |= path.startsWith("server/src/") && text.indexOf("java.com.codename1.appkit") >= 0;
+            }
+            assertTrue(restClient, label + "shared/ holds the @RestClient interfaces, package dirs directly under it");
+            assertEqual(getText(maven, "common/src/main/css/theme.css"), getText(pip, "css/theme.css"),
+                    label + "the colour scheme reaches css/");
+            assertTrue(java.util.Arrays.equals(icon, pip.get("icon.png")), label + "the chosen icon is icon.png");
+
+            Map<String, Map<String, Object>> app = parseToml(getText(pip, "pyproject.toml"), label);
+            Map<String, Object> tool = app.get("tool.codenameone");
+            assertEqual("com.acme.bank", tool.get("package"), label + "the app's package");
+            assertEqual("MyBank", tool.get("main-class"), label + "the app's main class");
+            assertEqual("MyBank", tool.get("display-name"), label + "the app's name");
+            assertEqual("main", tool.get("main"), label + "the main module");
+            assertEqual(java.util.Arrays.asList("shared"), tool.get("java"), label + "the app builds shared/");
+            boolean appKit = getText(maven, "common/pom.xml").indexOf("<artifactId>cn1-app-kit-lib</artifactId>") >= 0;
+            assertEqual(appKit ? java.util.Arrays.asList("com.codenameone:cn1-app-kit-lib") : null,
+                    tool.get("libraries"), label + "the app kit, as common/pom.xml has it");
+            Map<String, Map<String, Object>> server = parseToml(getText(pip, "server/pyproject.toml"), label);
+            Map<String, Object> serverTool = server.get("tool.codenameone");
+            assertEqual("server", serverTool.get("kind"), label + "server/ is a server");
+            assertEqual("com.acme.bank", serverTool.get("package"), label + "the server's package");
+            assertEqual("main", serverTool.get("main"), label + "the server's main module");
+            assertEqual(java.util.Arrays.asList("../shared"), serverTool.get("java"), label + "the server builds shared/");
+            assertEqual(backendKit ? java.util.Arrays.asList("com.codenameone:cn1-app-kit-backend") : null,
+                    serverTool.get("libraries"), label + "the backend kit, as the server's imports need it");
+            assertTrue(server.get("tool.pytest.ini_options") == null, label + "no pytest table without the tests");
+
+            // The proof: what cn1 writes from pyproject.toml is the Maven edition's settings.
+            com.codename1.io.Properties mavenSettings = new com.codename1.io.Properties();
+            mavenSettings.load(new ByteArrayInputStream(maven.get("common/codenameone_settings.properties")));
+            java.util.Set<String> derived = new java.util.HashSet<String>();
+            Map<String, String> cli = cliSettings(app, pip.containsKey("css/theme.css"), derived);
+            java.util.Set<String> keys = new java.util.HashSet<String>(mavenSettings.keySet());
+            keys.addAll(cli.keySet());
+            for (String key : keys) {
+                String m = mavenSettings.getProperty(key);
+                String c = cli.get(key);
+                if (m == null ? c != null : !m.equals(c)) {
+                    assertTrue(derived.contains(key), label + key + " is " + m + " in the Maven edition and " + c
+                            + " from pyproject.toml, and cn1 does not derive it");
+                }
+            }
+
+            String readme = getText(pip, "README.md");
+            GeneratorModel.NextSteps steps = GeneratorModel.createForPluginVersion(IDE.VS_CODE, t, "MyBank",
+                    "com.acme.bank", full, floor).nextSteps();
+            String said = readme + steps.unixCommands + steps.windowsCommands;
+            for (String step : steps.steps) {
+                said += step;
+            }
+            assertContains(said, "cd server", label + "the steps start the server in server/");
+            for (String word : stale) {
+                assertFalse(said.indexOf(word) >= 0, label + "the README and steps never say " + word);
+            }
+        }
+    }
+
+    private static byte[] zipOf(GeneratorModel model) throws IOException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        model.writeProjectZip(output);
+        return output.toByteArray();
+    }
+
+    /// The settings project.py's settings_properties() writes for a pyproject.toml,
+    /// copied from it on purpose rather than read from GeneratorModel; `derived` gets
+    /// the keys it fills in itself.
+    private static Map<String, String> cliSettings(Map<String, Map<String, Object>> toml, boolean css,
+                                                   java.util.Set<String> derived) {
+        Map<String, Object> project = toml.get("project");
+        Map<String, Object> tool = toml.get("tool.codenameone");
+        String pkg = (String) tool.get("package");
+        Map<String, String> p = new HashMap<String, String>();
+        p.put("codename1.packageName", pkg);
+        p.put("codename1.mainName", (String) tool.get("main-class"));
+        p.put("codename1.displayName", tool.get("display-name") == null ? (String) project.get("name")
+                : (String) tool.get("display-name"));
+        p.put("codename1.vendor", tool.get("vendor") == null ? "CodenameOne" : (String) tool.get("vendor"));
+        p.put("codename1.version", project.get("version") == null ? "1.0" : (String) project.get("version"));
+        p.put("codename1.icon", "icon.png");
+        p.put("codename1.languageLevel", "5");
+        p.put("codename1.kotlin", "false");
+        p.put("codename1.cssTheme", css ? "true" : "false");
+        p.put("codename1.ios.appid", "Q5GHSKAL2F." + pkg);
+        p.put("codename1.python.mainModule", tool.get("main") == null ? "main" : (String) tool.get("main"));
+        p.put("codename1.arg.java.version", "17");
+        p.put("codename1.arg.ios.newStorageLocation", "true");
+        p.put("codename1.arg.nativeTheme", "modern");
+        p.put("codename1.arg.ios.themeMode", "modern");
+        p.put("codename1.arg.and.themeMode", "modern");
+        p.put("codename1.arg.desktop.titleBar", "native");
+        derived.addAll(p.keySet());
+        Map<String, Object> settings = toml.get("tool.codenameone.settings");
+        if (settings != null) {
+            for (Map.Entry<String, Object> e : settings.entrySet()) {
+                p.put(e.getKey(), (String) e.getValue());
+            }
+        }
+        Map<String, Object> hints = toml.get("tool.codenameone.hints");
+        if (hints != null) {
+            for (Map.Entry<String, Object> e : hints.entrySet()) {
+                p.put("codename1.arg." + e.getKey(), (String) e.getValue());
+            }
+        }
+        return p;
+    }
+
+    /// A reader for the TOML a pip project holds: tables, bare or quoted keys, basic
+    /// strings and arrays of them (on one line or several), other values as text. A
+    /// table declared twice, or a bare dotted key -- which TOML reads as a nested table
+    /// -- fails the test.
+    private Map<String, Map<String, Object>> parseToml(String toml, String label) {
+        Map<String, Map<String, Object>> out = new java.util.LinkedHashMap<String, Map<String, Object>>();
+        Map<String, Object> table = new java.util.LinkedHashMap<String, Object>();
+        out.put("", table);
+        String pending = null;
+        for (String raw : StringUtil.tokenize(toml, '\n')) {
+            String line = raw.trim();
+            if (pending != null) {
+                pending += " " + line;
+                if (!line.endsWith("]")) {
+                    continue;
+                }
+                line = pending;
+                pending = null;
+            } else if (line.length() == 0 || line.startsWith("#")) {
+                continue;
+            } else if (line.startsWith("[")) {
+                String name = line.substring(1, line.length() - 1).trim();
+                assertFalse(out.containsKey(name), label + "[" + name + "] is declared once");
+                table = new java.util.LinkedHashMap<String, Object>();
+                out.put(name, table);
+                continue;
+            }
+            int[] end = new int[1];
+            String key;
+            if (line.startsWith("\"")) {
+                key = tomlString(line, 0, end);
+                end[0] = line.indexOf('=', end[0]);
+            } else {
+                end[0] = line.indexOf('=');
+                key = line.substring(0, end[0]).trim();
+                assertFalse(key.indexOf('.') >= 0, label + "bare key " + key + " would be a nested table");
+            }
+            String value = line.substring(end[0] + 1).trim();
+            if (value.startsWith("[") && !value.endsWith("]")) {
+                pending = line;
+                continue;
+            }
+            if (value.startsWith("\"")) {
+                table.put(key, tomlString(value, 0, end));
+            } else if (value.startsWith("[")) {
+                java.util.List<String> items = new java.util.ArrayList<String>();
+                int at = value.indexOf('"');
+                while (at >= 0) {
+                    items.add(tomlString(value, at, end));
+                    at = value.indexOf('"', end[0]);
+                }
+                table.put(key, items);
+            } else {
+                table.put(key, value);
+            }
+        }
+        return out;
+    }
+
+    /// The basic string starting at `at`, unescaped; `end[0]` is set past its closing quote.
+    private static String tomlString(String text, int at, int[] end) {
+        StringBuilder out = new StringBuilder();
+        int i = at + 1;
+        while (text.charAt(i) != '"') {
+            char c = text.charAt(i++);
+            if (c == '\\') {
+                char e = text.charAt(i++);
+                if (e == 'n') {
+                    out.append('\n');
+                } else if (e == 't') {
+                    out.append('\t');
+                } else if (e == 'r') {
+                    out.append('\r');
+                } else if (e == 'u') {
+                    out.append((char) Integer.parseInt(text.substring(i, i + 4), 16));
+                    i += 4;
+                } else {
+                    out.append(e);
+                }
+            } else {
+                out.append(c);
+            }
+        }
+        end[0] = i + 1;
+        return out.toString();
+    }
+
     private static ProjectOptions fullMaven(ProjectOptions options) {
         return options.withBuild(ProjectOptions.BuildTool.MAVEN, ProjectOptions.ProjectType.APP_WITH_BACKEND)
                 .withPlatformModules(true);
@@ -930,8 +1200,10 @@ public class GeneratorModelMatrixTest extends AbstractTest {
     private static byte[] mavenZip(String pluginVersion, Template template, IDE ide, String appName,
                                    String packageName, ProjectOptions options) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
+        // Maven by name: from GeneratorModel.PIP_EDITIONS_SINCE the page's own choice for
+        // a Python edition is pip, which validatePipEditions covers.
         GeneratorModel.createForPluginVersion(ide, template, appName, packageName, options, pluginVersion)
-                .writeProjectZip(output);
+                .withLayout(GeneratorModel.LAYOUT_MAVEN).writeProjectZip(output);
         return output.toByteArray();
     }
 

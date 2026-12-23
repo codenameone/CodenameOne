@@ -473,9 +473,20 @@ public class Initializr extends Lifecycle {
 
     /// What the build step says instead of the choices a starting point settles itself.
     static String buildNote(Template template) {
+        return buildNote(template, GeneratorModel.isPipEditionOffered());
+    }
+
+    /// [#buildNote(Template)] for a page whose Python editions are pip projects, or not
+    /// (GeneratorModel.usesPipLayout()).
+    static String buildNote(Template template, boolean pipEditions) {
         if (template.isPython()) {
             return "A Python project, built and run with the cn1 command: pip install codenameone, then "
                     + "cn1 run in its folder.";
+        }
+        if (template.isPythonEdition() && pipEditions) {
+            return "A Python project, the app and its server, built and run with the cn1 command: "
+                    + "pip install codenameone, then cn1 run in server/ for the server and cn1 run in the "
+                    + "folder for the app. shared/ holds the Java REST contract both of them build.";
         }
         if (template.isPythonEdition()) {
             return "A Maven project on Java 17, set up for VS Code. The app is Python, in "
@@ -492,8 +503,17 @@ public class Initializr extends Lifecycle {
 
     /// The download in one line, for the generate bar.
     static String summaryLine(Template template, IDE ide, ProjectOptions options) {
+        return summaryLine(template, ide, options, GeneratorModel.isPipEditionOffered());
+    }
+
+    /// [#summaryLine(Template, IDE, ProjectOptions)] for a page whose Python editions are
+    /// pip projects, or not.
+    static String summaryLine(Template template, IDE ide, ProjectOptions options, boolean pipEditions) {
         if (template.isPython()) {
             return "empty Python app, built with cn1";
+        }
+        if (template.isPythonEdition() && pipEditions) {
+            return templateTitle(template) + " app and server, Python, built with cn1";
         }
         if (template.isPythonEdition()) {
             // No IDE: a Python edition has no Build step to choose one in (ideFor).

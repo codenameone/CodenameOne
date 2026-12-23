@@ -128,10 +128,24 @@ public class LanguageJourneyTest extends AbstractTest {
                 assertTrue(Initializr.summaryLine(t, com.codename1.initializr.model.IDE.INTELLIJ,
                         com.codename1.initializr.model.ProjectOptions.defaults().forFullStack())
                         .indexOf(Initializr.templateTitle(t)) >= 0, t + " is named in the summary");
-                assertTrue(Initializr.buildNote(t).indexOf("run-server") >= 0, t + " says how to run it");
+                assertTrue(Initializr.buildNote(t, false).indexOf("run-server") >= 0, t + " says how to run it");
             }
             if (t.isPythonEdition()) {
-                assertTrue(Initializr.buildNote(t).indexOf("python-backend") >= 0, t + " names its Python server");
+                assertTrue(Initializr.buildNote(t, false).indexOf("python-backend") >= 0, t + " names its Python server");
+                // From GeneratorModel.PIP_EDITIONS_SINCE the edition is a pip project, run with cn1.
+                String pipNote = Initializr.buildNote(t, true);
+                assertTrue(pipNote.indexOf("pip install codenameone") >= 0 && pipNote.indexOf("cn1 run in server/") >= 0,
+                        t + "'s pip note says how to run the app and the server: " + pipNote);
+                assertTrue(pipNote.indexOf("python-backend") < 0 && pipNote.indexOf("run-server") < 0
+                        && pipNote.indexOf("common/src") < 0 && pipNote.indexOf("Maven") < 0,
+                        t + "'s pip note names nothing of the Maven layout: " + pipNote);
+                String pipSummary = Initializr.summaryLine(t, com.codename1.initializr.model.IDE.ECLIPSE,
+                        com.codename1.initializr.model.ProjectOptions.defaults().forFullStack(), true);
+                assertTrue(pipSummary.indexOf("cn1") >= 0 && pipSummary.indexOf("Maven") < 0,
+                        t + "'s pip summary: " + pipSummary);
+                assertTrue(Initializr.summaryLine(t, com.codename1.initializr.model.IDE.ECLIPSE,
+                        com.codename1.initializr.model.ProjectOptions.defaults().forFullStack(), false)
+                        .indexOf("Maven") >= 0, t + "'s Maven summary names Maven");
                 // No Build step to pick an IDE in, so a stale Java-mode choice must not leak in.
                 assertEqual(com.codename1.initializr.model.IDE.VS_CODE,
                         Initializr.ideFor(t, com.codename1.initializr.model.IDE.ECLIPSE), t + " is set up for VS Code");

@@ -48,7 +48,7 @@ import java.util.zip.ZipInputStream;
 /// ```
 /// java -cp <cp> com.codename1.initializr.model.CreateProject --list
 /// java -cp <cp> com.codename1.initializr.model.CreateProject --name HabitTracker
-///     --package com.acme.habits [--template BAREBONES] [--build maven|gradle]
+///     --package com.acme.habits [--template BAREBONES] [--build maven|gradle|pip]
 ///     [--type app|app-with-backend] [--theme light|dark] [--brand 1f5eff]
 ///     [--icon icon.png] [--dir HabitTracker | --zip out.zip]
 /// ```
@@ -211,16 +211,17 @@ public final class CreateProject {
                 usage("--theme is light or dark");
                 System.exit(2);
             }
-            ProjectOptions.BuildTool tool;
-            if ("maven".equals(build)) {
-                tool = ProjectOptions.BuildTool.MAVEN;
-            } else if ("gradle".equals(build)) {
-                tool = ProjectOptions.BuildTool.GRADLE;
-            } else {
-                usage("--build is maven or gradle");
+            String buildError = GeneratorModel.layoutError(t, build);
+            if (buildError != null) {
+                usage(buildError);
                 System.exit(2);
                 return;
             }
+            // A Python edition is a pip project only when asked for: the published cn1
+            // command's `cn1 create` asks for --build maven and must keep getting Maven.
+            boolean pip = GeneratorModel.LAYOUT_PIP.equalsIgnoreCase(build);
+            ProjectOptions.BuildTool tool = GeneratorModel.LAYOUT_GRADLE.equalsIgnoreCase(build)
+                    ? ProjectOptions.BuildTool.GRADLE : ProjectOptions.BuildTool.MAVEN;
             ProjectOptions.ProjectType projectType = ProjectOptions.ProjectType.APP;
             if ("app-with-backend".equals(type)) {
                 projectType = ProjectOptions.ProjectType.APP_WITH_BACKEND;
@@ -242,7 +243,8 @@ public final class CreateProject {
             if (icon != null) {
                 options = options.withIcon(Files.readAllBytes(Paths.get(icon)));
             }
-            GeneratorModel model = GeneratorModel.create(IDE.INTELLIJ, t, name, pkg, options);
+            GeneratorModel model = GeneratorModel.create(IDE.INTELLIJ, t, name, pkg, options)
+                    .withLayout(pip ? GeneratorModel.LAYOUT_PIP : GeneratorModel.LAYOUT_MAVEN);
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             model.writeProjectZip(bytes);
             if (zip != null) {
@@ -257,7 +259,8 @@ public final class CreateProject {
                 }
                 extract(new ByteArrayInputStream(bytes.toByteArray()), target);
                 System.out.println("Created " + t.name() + " project " + name + " in " + target);
-                System.out.println("Next: read AGENTS.md in that directory.");
+                boolean pipProject = t.isPython() || model.usesPipLayout();
+                System.out.println("Next: read " + (pipProject ? "README.md" : "AGENTS.md") + " in that directory.");
             }
             System.exit(0);
         } catch (IOException | RuntimeException e) {
@@ -317,7 +320,7 @@ public final class CreateProject {
         }
         System.err.println("usage: CreateProject --list");
         System.err.println("       CreateProject --name AppName --package com.example.app [--template BAREBONES]");
-        System.err.println("           [--build maven|gradle] [--type app|app-with-backend] [--theme light|dark]");
+        System.err.println("           [--build maven|gradle|pip] [--type app|app-with-backend] [--theme light|dark]");
         System.err.println("           [--brand RRGGBB] [--icon icon.png] [--dir path | --zip file.zip]");
     }
 }

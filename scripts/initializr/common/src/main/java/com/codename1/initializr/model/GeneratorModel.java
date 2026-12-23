@@ -151,6 +151,49 @@ public class GeneratorModel {
     /// the template is neither offered nor generated.
     static final String PLAZA_SINCE = BAZAAR_SINCE;
 
+    /// The first release whose `cn1` command builds a Python edition laid out as a
+    /// pip project ([#usesPipLayout()]): the published 7.0.291 CLI cannot build the
+    /// pip demos, since it has no lifecycle callbacks for the main module, no Java
+    /// libraries and no shared Java contract. Below this the page generates the
+    /// Maven edition, which that CLI's `cn1 create` also asks for by name.
+    static final String PIP_EDITIONS_SINCE = "7.0.292";
+
+    /// The layout a model was asked for outright, by [#withLayout(String)]: the build
+    /// tool's own (Maven or Gradle, as the options say), or a pip project.
+    public static final String LAYOUT_MAVEN = "maven";
+    public static final String LAYOUT_PIP = "pip";
+    public static final String LAYOUT_GRADLE = "gradle";
+
+    /// Whether the page's Python editions are pip projects at [CN1_PLUGIN_VERSION].
+    public static boolean isPipEditionOffered() {
+        return isPipEditionVersion(CN1_PLUGIN_VERSION);
+    }
+
+    /// Whether a project pinned to `version` gets a Python edition as a pip project:
+    /// [PIP_EDITIONS_SINCE] or newer, and any -SNAPSHOT, which is newer than every
+    /// release (the CLI built from the same tree).
+    static boolean isPipEditionVersion(String version) {
+        String snapshot = "-SNAPSHOT";
+        if (version != null && version.length() >= snapshot.length()
+                && version.regionMatches(true, version.length() - snapshot.length(), snapshot, 0, snapshot.length())) {
+            return true;
+        }
+        return isVersionAtLeast(version, PIP_EDITIONS_SINCE);
+    }
+
+    /// Why `build` (CreateProject's `--build`) cannot make `template`, or null when it
+    /// can: maven, gradle or pip, and pip only for a Python template.
+    public static String layoutError(Template template, String build) {
+        boolean pip = LAYOUT_PIP.equalsIgnoreCase(build);
+        if (!pip && !LAYOUT_MAVEN.equalsIgnoreCase(build) && !LAYOUT_GRADLE.equalsIgnoreCase(build)) {
+            return "--build is maven, gradle or pip";
+        }
+        if (pip && !template.isPython() && !template.isPythonEdition()) {
+            return "--build pip is for a Python template: PYTHON, or a Python edition such as BASTION_PYTHON";
+        }
+        return null;
+    }
+
     /// The first release a template can be generated against. A Python edition ships
     /// with its Java template.
     static String templateSince(Template edition) {
@@ -391,19 +434,44 @@ public class GeneratorModel {
     private final String packageName;
     private final ProjectOptions options;
     private final String pluginVersion;
+    /// [LAYOUT_MAVEN] or [LAYOUT_PIP] when asked for outright, null for the page's
+    /// choice by version ([#usesPipLayout()]).
+    private final String layout;
 
     GeneratorModel(IDE ide, Template template, String appName, String packageName, ProjectOptions options) {
-        this(ide, template, appName, packageName, options, CN1_PLUGIN_VERSION);
+        this(ide, template, appName, packageName, options, CN1_PLUGIN_VERSION, null);
     }
 
     private GeneratorModel(IDE ide, Template template, String appName, String packageName, ProjectOptions options,
-                           String pluginVersion) {
+                           String pluginVersion, String layout) {
         this.ide = ide;
         this.template = template;
         this.appName = appName;
         this.packageName = packageName;
         this.options = options == null ? ProjectOptions.defaults() : options;
         this.pluginVersion = pluginVersion;
+        this.layout = layout;
+    }
+
+    /// This model with its layout asked for outright: [LAYOUT_PIP], or [LAYOUT_MAVEN] /
+    /// [LAYOUT_GRADLE] for the build tool's own. CreateProject always names one, so a
+    /// caller that asks for Maven (the published CLI's `cn1 create`) keeps getting
+    /// Maven whatever release the generator is pinned to.
+    public GeneratorModel withLayout(String layout) {
+        return new GeneratorModel(ide, template, appName, packageName, options, pluginVersion, layout);
+    }
+
+    /// Whether this Python edition is generated as a pip project (pyproject.toml at
+    /// the root, the server in server/) rather than as Maven modules: when asked for,
+    /// or, on the page, from [PIP_EDITIONS_SINCE].
+    public boolean usesPipLayout() {
+        if (!template.isPythonEdition()) {
+            return false;
+        }
+        if (layout != null) {
+            return LAYOUT_PIP.equalsIgnoreCase(layout);
+        }
+        return !options.isGradle() && isPipEditionVersion(pluginVersion);
     }
 
     /// A model that generates against `pluginVersion` rather than [CN1_PLUGIN_VERSION]:
@@ -411,7 +479,7 @@ public class GeneratorModel {
     /// release the initializr is on.
     static GeneratorModel createForPluginVersion(IDE ide, Template template, String appName, String packageName,
                                                  ProjectOptions options, String pluginVersion) {
-        return new GeneratorModel(ide, template, appName, packageName, options, pluginVersion);
+        return new GeneratorModel(ide, template, appName, packageName, options, pluginVersion, null);
     }
 
     /// Whether this Maven download gets the layouts of [MAVEN_LAYOUTS_SINCE].
@@ -811,6 +879,13 @@ public class GeneratorModel {
                             + "the first run downloads a JDK), then run the app in the simulator:"},
                     "pip install codenameone\ncn1 run", "pip install codenameone\ncn1 run", false);
         }
+        if (usesPipLayout()) {
+            return new NextSteps(new String[] {extract,
+                    "Install the cn1 command (Python 3.9 or newer; the first run downloads a JDK), start the server "
+                            + "from a terminal in server/, then the app from a second terminal in the folder:"},
+                    "pip install codenameone\ncd server && cn1 run\ncn1 run",
+                    "pip install codenameone\ncd server\ncn1 run\ncn1 run", false);
+        }
         String open = openInIdeStep(gradle);
         if (template.isFullStack() && !gradle && !backendOnly) {
             // A complete app is run the way its README's Getting Started says: the
@@ -911,6 +986,12 @@ public class GeneratorModel {
     private Map<String, byte[]> collectEntries() throws IOException {
         if (template.isPython()) {
             return collectPythonProjectEntries();
+        }
+        if (layout != null && LAYOUT_PIP.equalsIgnoreCase(layout) && !template.isPythonEdition()) {
+            throw new IOException("A pip project is a Python app; this template is built with Maven or Gradle.");
+        }
+        if (usesPipLayout()) {
+            return collectPipEditionEntries();
         }
         validateOptions();
         if (options.isGradle()) {
@@ -1243,6 +1324,327 @@ public class GeneratorModel {
     /// directory, here the main class in lower case.
     private String pythonProjectName() {
         return toLowerCaseInvariant(appName);
+    }
+
+    /// The codenameone_settings.properties keys `cn1` writes from pyproject.toml's own
+    /// fields (`settings_properties()` in tools/python-cli/codenameone/project.py), so
+    /// a pip project's `[tool.codenameone.settings]` leaves them out.
+    static final String[] PIP_DERIVED_SETTINGS = {"codename1.packageName", "codename1.mainName",
+            "codename1.displayName", "codename1.vendor", "codename1.version", "codename1.icon",
+            "codename1.languageLevel", "codename1.kotlin", "codename1.cssTheme", "codename1.ios.appid",
+            "codename1.python.mainModule"};
+
+    /// A Python edition as a pip project, the layout `cn1` builds: the app's
+    /// pyproject.toml at the root with its Python in src/, the Java contract the app
+    /// and the server share in shared/, the theme, bundles, resources and icon beside
+    /// them, and the Python server in server/. The files are the Maven edition's,
+    /// moved: that pass renames the package and main class, applies the colour scheme
+    /// and the icon and merges the settings, so the two layouts cannot drift. There is
+    /// no pom, Java server, launcher, wrapper or IDE file.
+    private Map<String, byte[]> collectPipEditionEntries() throws IOException {
+        Map<String, byte[]> maven = new GeneratorModel(ide, template, appName, packageName,
+                options.forFullStack(), pluginVersion, LAYOUT_MAVEN).collectProjectEntries();
+        boolean serverTests = serverTestsRunStandalone(maven);
+        Map<String, byte[]> files = new LinkedHashMap<String, byte[]>();
+        for (Map.Entry<String, byte[]> e : maven.entrySet()) {
+            String target = pipPath(e.getKey(), serverTests);
+            if (target != null) {
+                files.put(target, e.getValue());
+            }
+        }
+        byte[] settingsData = maven.get("common/codenameone_settings.properties");
+        byte[] serverPyproject = maven.get("python-backend/pyproject.toml");
+        if (settingsData == null || serverPyproject == null) {
+            throw new IOException("The " + template.name() + " template has no Python server or no settings");
+        }
+        com.codename1.io.Properties settings = new com.codename1.io.Properties();
+        settings.load(new java.io.ByteArrayInputStream(settingsData));
+        boolean appKit = textOf(maven, "common/pom.xml").indexOf("<artifactId>cn1-app-kit-lib</artifactId>") >= 0;
+
+        Map<String, byte[]> out = new LinkedHashMap<String, byte[]>();
+        out.put("pyproject.toml", pipAppPyproject(settings, appKit).getBytes("UTF-8"));
+        out.put("README.md", pipReadme(files).getBytes("UTF-8"));
+        String gitignore = StringUtil.newString(readZipResource(Template.PYTHON.SOURCE_ZIP).get("gitignore.txt"));
+        out.put(".gitignore", (gitignore + "server/python-packages/*\n!server/python-packages/python.lock\n")
+                .getBytes("UTF-8"));
+        out.put("server/pyproject.toml", pipServerPyproject(StringUtil.newString(serverPyproject), serverTests,
+                usesAppKitBackend(files)).getBytes("UTF-8"));
+        out.putAll(files);
+        return out;
+    }
+
+    private static String textOf(Map<String, byte[]> entries, String path) {
+        byte[] data = entries.get(path);
+        return data == null ? "" : StringUtil.newString(data);
+    }
+
+    /// Where a Maven edition's file goes in the pip layout, or null when it has none.
+    private static String pipPath(String path, boolean serverTests) {
+        String[][] moves = {
+                {"common/src/main/python/", "src/"},
+                {"shared/src/main/java/", "shared/"},
+                {"common/src/main/css/", "css/"},
+                {"common/src/main/l10n/", "l10n/"},
+                {"common/src/main/resources/", "assets/"},
+                {"python-backend/src/", "server/src/"},
+        };
+        for (String[] move : moves) {
+            if (path.startsWith(move[0])) {
+                return move[1] + path.substring(move[0].length());
+            }
+        }
+        if ("common/icon.png".equals(path)) {
+            return "icon.png";
+        }
+        if (serverTests && path.startsWith("python-backend/tests/")) {
+            return "server/" + path.substring("python-backend/".length());
+        }
+        return null;
+    }
+
+    /// Whether the Python server's tests run from the download alone. The editions'
+    /// tests start the shared Java in a JVM through scripts/python-backend/javabridge.py,
+    /// which only the Codename One repository has, so a download leaves those out.
+    private static boolean serverTestsRunStandalone(Map<String, byte[]> maven) {
+        boolean any = false;
+        for (Map.Entry<String, byte[]> e : maven.entrySet()) {
+            if (e.getKey().startsWith("python-backend/tests/")) {
+                any = true;
+                if (StringUtil.newString(e.getValue()).indexOf("javabridge") >= 0) {
+                    return false;
+                }
+            }
+        }
+        return any;
+    }
+
+    /// Whether the server needs the app kit's backend library: its Python imports
+    /// `java.com.codename1.appkit`, or the shared Java it compiles names the package.
+    private static boolean usesAppKitBackend(Map<String, byte[]> files) {
+        for (Map.Entry<String, byte[]> e : files.entrySet()) {
+            String path = e.getKey();
+            boolean server = path.startsWith("server/src/") && path.endsWith(".py");
+            boolean shared = path.startsWith("shared/") && path.endsWith(".java");
+            if ((server || shared) && StringUtil.newString(e.getValue()).indexOf("com.codename1.appkit") >= 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// The app's pyproject.toml. Every setting the Maven edition has reaches the build
+    /// `cn1` generates: a `codename1.arg.X` hint as X under `[tool.codenameone.hints]`,
+    /// any other key `cn1` does not write itself under `[tool.codenameone.settings]`.
+    private String pipAppPyproject(com.codename1.io.Properties settings, boolean appKit) {
+        StringBuilder t = new StringBuilder();
+        t.append("[project]\n");
+        t.append("name = ").append(tomlString(pythonProjectName())).append('\n');
+        t.append("version = ").append(tomlString(settingOr(settings, "codename1.version", "1.0"))).append('\n');
+        t.append("requires-python = \">=3.9\"\n");
+        t.append("# PyPI packages the app uses; `cn1 install` (or the next build) downloads them.\n");
+        t.append("dependencies = []\n\n");
+        t.append("[tool.codenameone]\n");
+        t.append("package = ").append(tomlString(packageName)).append('\n');
+        t.append("display-name = ").append(tomlString(settingOr(settings, "codename1.displayName", appName)))
+                .append('\n');
+        t.append("# The Java class the build generates to start the app.\n");
+        t.append("main-class = ").append(tomlString(appName)).append('\n');
+        t.append("# The module run when the app starts, in src/.\n");
+        t.append("main = ").append(tomlString(settingOr(settings, "codename1.python.mainModule", "main")))
+                .append('\n');
+        String vendor = settings.getProperty("codename1.vendor");
+        if (vendor != null && vendor.length() > 0 && !"CodenameOne".equals(vendor)) {
+            t.append("vendor = ").append(tomlString(vendor)).append('\n');
+        }
+        t.append("# Java sources built with the app: the REST contract it shares with server/.\n");
+        t.append("java = [").append(tomlString("shared")).append("]\n");
+        if (appKit) {
+            t.append("# Java libraries, as Maven coordinates; the version is the cn1 command's own.\n");
+            t.append("libraries = [").append(tomlString("com.codenameone:cn1-app-kit-lib")).append("]\n");
+        }
+        String[] keys = sortedKeys(settings);
+        t.append("\n# Build hints, without the codename1.arg. prefix:\n");
+        t.append("# https://www.codenameone.com/developer-guide/\n");
+        t.append("[tool.codenameone.hints]\n");
+        String arg = "codename1.arg.";
+        for (String key : keys) {
+            if (key.startsWith(arg)) {
+                t.append(tomlString(key.substring(arg.length()))).append(" = ")
+                        .append(tomlString(settings.getProperty(key))).append('\n');
+            }
+        }
+        StringBuilder other = new StringBuilder();
+        for (String key : keys) {
+            if (key.startsWith("codename1.") && !key.startsWith(arg) && !isPipDerivedSetting(key)) {
+                other.append(tomlString(key)).append(" = ").append(tomlString(settings.getProperty(key))).append('\n');
+            }
+        }
+        if (other.length() > 0) {
+            t.append("\n# Other codenameone_settings.properties entries, by their full names.\n");
+            t.append("[tool.codenameone.settings]\n").append(other);
+        }
+        return t.toString();
+    }
+
+    static boolean isPipDerivedSetting(String key) {
+        for (String derived : PIP_DERIVED_SETTINGS) {
+            if (derived.equals(key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String settingOr(com.codename1.io.Properties settings, String key, String fallback) {
+        String value = settings.getProperty(key);
+        return value == null || value.length() == 0 ? fallback : value;
+    }
+
+    private static String[] sortedKeys(com.codename1.io.Properties settings) {
+        String[] keys = settings.keySet().toArray(new String[0]);
+        for (int i = 1; i < keys.length; i++) {
+            String key = keys[i];
+            int j = i - 1;
+            while (j >= 0 && keys[j].compareTo(key) > 0) {
+                keys[j + 1] = keys[j];
+                j--;
+            }
+            keys[j + 1] = key;
+        }
+        return keys;
+    }
+
+    /// The server's pyproject.toml: the edition's own, with the Java it compiles
+    /// (`../shared`, and the app kit's backend library when it uses it) added to its
+    /// `[tool.codenameone]` table. Without its tests, their dependencies and pytest's
+    /// table go too.
+    static String pipServerPyproject(String pyproject, boolean serverTests, boolean appKit) {
+        String t = pyproject;
+        if (!serverTests) {
+            t = removeTomlTable(t, "[tool.pytest.ini_options]", null);
+            t = removeTomlTable(t, "[project.optional-dependencies]", "test");
+        }
+        String add = "# Java sources built with the server: the REST contract it shares with the app.\n"
+                + "java = [" + tomlString("../shared") + "]\n";
+        if (appKit) {
+            add += "libraries = [" + tomlString("com.codenameone:cn1-app-kit-backend") + "]\n";
+        }
+        int header = indexOfLine(t, "[tool.codenameone]");
+        if (header < 0) {
+            return trimTrailingNewlines(t) + "\n\n[tool.codenameone]\n" + add;
+        }
+        int next = t.indexOf("\n[", header);
+        int end = next < 0 ? t.length() : next + 1;
+        String rest = t.substring(end);
+        return t.substring(0, header) + trimTrailingNewlines(t.substring(header, end)) + "\n" + add
+                + (rest.length() > 0 ? "\n" + rest : "");
+    }
+
+    /// `toml` without the table that starts at the line `header`, up to the next
+    /// table. With `onlyKey`, only when that is the table's one key.
+    static String removeTomlTable(String toml, String header, String onlyKey) {
+        int start = indexOfLine(toml, header);
+        if (start < 0) {
+            return toml;
+        }
+        int next = toml.indexOf("\n[", start);
+        int end = next < 0 ? toml.length() : next + 1;
+        if (onlyKey != null) {
+            String body = toml.substring(start + header.length(), end);
+            int at = 0;
+            while (at < body.length()) {
+                int nl = body.indexOf('\n', at);
+                String line = (nl < 0 ? body.substring(at) : body.substring(at, nl)).trim();
+                at = nl < 0 ? body.length() : nl + 1;
+                if (line.length() > 0 && !line.startsWith("#") && !(line.startsWith(onlyKey)
+                        && line.substring(onlyKey.length()).trim().startsWith("="))) {
+                    return toml;
+                }
+            }
+        }
+        String before = trimTrailingNewlines(toml.substring(0, start));
+        String after = toml.substring(end);
+        if (before.length() == 0) {
+            return after;
+        }
+        return after.length() == 0 ? before + "\n" : before + "\n\n" + after;
+    }
+
+    private static int indexOfLine(String text, String line) {
+        if (text.startsWith(line + "\n")) {
+            return 0;
+        }
+        int at = text.indexOf("\n" + line + "\n");
+        return at < 0 ? -1 : at + 1;
+    }
+
+    private static String trimTrailingNewlines(String text) {
+        int end = text.length();
+        while (end > 0 && (text.charAt(end - 1) == '\n' || text.charAt(end - 1) == '\r')) {
+            end--;
+        }
+        return text.substring(0, end);
+    }
+
+    /// `value` as a TOML basic string: quoted, with quotes, backslashes and control
+    /// characters escaped.
+    static String tomlString(String value) {
+        String hex = "0123456789abcdef";
+        StringBuilder out = new StringBuilder(value.length() + 2);
+        out.append('"');
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c == '"' || c == '\\') {
+                out.append('\\').append(c);
+            } else if (c == '\n') {
+                out.append('\\').append('n');
+            } else if (c == '\r') {
+                out.append('\\').append('r');
+            } else if (c == '\t') {
+                out.append('\\').append('t');
+            } else if (c < 0x20 || c == 0x7f) {
+                out.append('\\').append('u').append("00").append(hex.charAt((c >> 4) & 0xf)).append(hex.charAt(c & 0xf));
+            } else {
+                out.append(c);
+            }
+        }
+        return out.append('"').toString();
+    }
+
+    /// The pip project's README: what is where, and the two `cn1 run`s.
+    private String pipReadme(Map<String, byte[]> files) {
+        boolean l10n = false;
+        boolean assets = false;
+        for (String path : files.keySet()) {
+            l10n |= path.startsWith("l10n/");
+            assets |= path.startsWith("assets/");
+        }
+        StringBuilder t = new StringBuilder();
+        t.append("# ").append(appName).append("\n\n");
+        t.append(appName).append(" is a Codename One app written in Python, with its server in Python too. ")
+                .append("Both are built and run by the `cn1` command.\n\n");
+        t.append("## Run it\n\n");
+        t.append("Install the command (Python 3.9 or newer; the first run downloads a JDK):\n\n");
+        t.append("    pip install codenameone\n\n");
+        t.append("Start the server from a terminal in `server/`:\n\n");
+        t.append("    cd server\n    cn1 run\n\n");
+        t.append("Then start the app in the simulator from a second terminal, in this folder:\n\n");
+        t.append("    cn1 run\n\n");
+        t.append("## What is where\n\n");
+        t.append("- `pyproject.toml`: the app, with its package, main class, build hints and settings.\n");
+        t.append("- `src/`: the app's Python; `main.py` is the module run at start.\n");
+        t.append("- `shared/`: the Java REST contract the app and the server both build, the `@RestClient` ")
+                .append("interfaces and the types they carry.\n");
+        t.append("- `css/theme.css`: the theme.\n");
+        if (l10n) {
+            t.append("- `l10n/`: the translations.\n");
+        }
+        if (assets) {
+            t.append("- `assets/`: images and other files the app reads.\n");
+        }
+        t.append("- `icon.png`: the app icon.\n");
+        t.append("- `server/`: the server, in Python, with a `pyproject.toml` of its own.\n");
+        return t.toString();
     }
 
     private Map<String, byte[]> readZipResource(String zipResource) throws IOException {
