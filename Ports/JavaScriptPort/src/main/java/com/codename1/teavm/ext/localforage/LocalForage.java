@@ -381,14 +381,8 @@ public class LocalForage {
         throw new IOException("Failed to open stream.  Unknown object type.");
     }
     
-    public OutputStream openOutputStream(String key, ItemSavedListener onComplete) throws IOException {
-        ItemOutputStream out = new ItemOutputStream(this, key);
-        out.setOnComplete(onComplete);
-        return out;
-    }
-    
     public OutputStream openOutputStream(String key) throws IOException {
-        return openOutputStream(key, null);
+        return new ItemOutputStream(this, key);
     }
     
     
@@ -514,58 +508,16 @@ public class LocalForage {
     private static native boolean instanceOf(JSObject o, String type);
     
     
-    public static interface ItemSavedListener {
-        public void onSave(ItemSavedEvent evt);
-    }
-    
-    public static class ItemSavedEvent {
-        private String key;
-        private long size;
-
-        /**
-         * @return the key
-         */
-        public String getKey() {
-            return key;
-        }
-
-        /**
-         * @param key the key to set
-         */
-        public void setKey(String key) {
-            this.key = key;
-        }
-
-        /**
-         * @return the size
-         */
-        public long getSize() {
-            return size;
-        }
-
-        /**
-         * @param size the size to set
-         */
-        public void setSize(long size) {
-            this.size = size;
-        }
-    }
-    
     private static class ItemOutputStream extends ByteArrayOutputStream {
 
         private String key;
         private LocalForage inst;
-        private ItemSavedListener onComplete;
 
         ItemOutputStream(LocalForage inst, String key) {
             this.inst = inst;
             this.key = key;
         }
         
-        public void setOnComplete(ItemSavedListener r){
-            this.onComplete = r;
-        }
-
         @Override
         public void flush() throws IOException {
             super.flush();
@@ -574,17 +526,10 @@ public class LocalForage {
 
         private void save() throws IOException {
             byte[] bytes = this.toByteArray();
-            int len = bytes.length;
             // Bulk-copy the Java byte[] into a Uint8Array in one JS
             // call instead of paying a JSO virtual dispatch per byte.
             Uint8Array arr = BlobUtil.byteArrayToUint8Array(bytes);
             inst.setItem(key, arr);
-            if (onComplete != null) {
-                ItemSavedEvent evt = new ItemSavedEvent();
-                evt.setKey(key);
-                evt.setSize(len);
-                onComplete.onSave(evt);
-            }
         }
 
         @Override

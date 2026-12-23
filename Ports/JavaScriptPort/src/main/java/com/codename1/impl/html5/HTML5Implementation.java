@@ -64,8 +64,8 @@ import com.codename1.messaging.Message;
 import com.codename1.printing.PrintResult;
 import com.codename1.printing.PrintResultListener;
 import com.codename1.push.PushCallback;
+import com.codename1.teavm.ext.localforage.FileStore;
 import com.codename1.teavm.ext.localforage.LocalForage;
-import com.codename1.teavm.ext.localforage.LocalForage.ItemSavedListener;
 import com.codename1.teavm.ext.usermedia.PhotoCapture;
 import com.codename1.teavm.geom.JSAffineTransform;
 import com.codename1.teavm.geom.JSMatrix4;
@@ -7014,15 +7014,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
         FileSystemStorage fs = FileSystemStorage.getInstance();
         String imagePath = generateUniqueImagePath(fs, "photo", "png");
         try {
-
-            OutputStream fos = fs.openOutputStream(imagePath);
-            Blob blob = BlobUtil.canvasToBlob(photo, "image/png", 100);
-
-            InputStream blobInput = BlobUtil.openInputStream(blob);
-            Util.copy(blobInput, fos);
-            Util.cleanup(blobInput);
-            Util.cleanup(fos);
-
+            BlobUtil.copyToFile(BlobUtil.canvasToBlob(photo, "image/png", 100), imagePath);
         } catch (IOException ex){
             //Log.e(ex);
             consoleLog("Error in capturePhoto");
@@ -10337,7 +10329,8 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     try {
                         fos = FileSystemStorage.getInstance().openOutputStream(fileName);
                         imageIO.save(cn1Im, fos, ImageIO.FORMAT_PNG, 1f);
-                        
+                        // The file is stored here; a failure must not end in onSuccess.
+                        fos.close();
                     } catch (final IOException ex) {
                         Display.getInstance().callSerially(new Runnable() {
                             public void run() {
@@ -11779,21 +11772,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
         if (isDirectory(file)) {
             throw new IOException("Failed to open output stream for "+file+" because it is a directory.");
         }
-        return LocalForage.getInstance().openOutputStream(wrapFile(file), new ItemSavedListener(){
-
-            @Override
-            public void onSave(LocalForage.ItemSavedEvent evt) {
-                FileInfo finfo = createFileInfo(evt.getSize(), System.currentTimeMillis());
-                try {
-                    LocalForage.getInstance().setItem(evt.getKey()+".cn1fileinfo", finfo);
-                } catch (IOException ex) {
-                    //Log.e(ex);
-                    consoleLog("Error onSave in localForage");
-                    consoleLog(ex.getMessage());
-                }
-            }
-            
-        });
+        return FileStore.getInstance().openOutputStream(wrapFile(file));
     }
     
 
@@ -12012,9 +11991,8 @@ public class HTML5Implementation extends CodenameOneImplementation {
         String wrapped = stripTrailingSlash(wrapFile(directory))+"/";
         try {
             List<String> out = new ArrayList<>();
-            String[] keys = getLocalForage().keys();
-            for (String key : keys){
-                if (!key.startsWith(wrapped) || key.endsWith(".cn1fileinfo")) {
+            for (String key : FileStore.getInstance().keys()) {
+                if (!key.startsWith(wrapped)) {
                     continue;
                 }
                 String fileName = key;
@@ -12055,7 +12033,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
         String wrapped = stripTrailingSlash(wrapFile(directory))+".cn1dir";
         if (!this.exists(directory)) {
             try {
-                LocalForage.getInstance().setItem(wrapped, "");
+                FileStore.getInstance().markDirectory(wrapped);
             } catch (IOException ex) {
                 //Log.e(ex);
                 consoleLog("error in mkdir");
@@ -12093,7 +12071,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             }
             try {
                 consoleLog("Attempting to delete directory "+file+" - wrapped=>" + wrapped);
-                LocalForage.getInstance().removeItem(wrapped+".cn1dir"); // actually delete the entry
+                FileStore.getInstance().remove(wrapped+".cn1dir"); // actually delete the entry
             } catch (IOException ex) {
                 consoleLog("Error in deleteFile");
                 consoleLog(ex.getMessage());
@@ -12102,10 +12080,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
         }
         
         try {
-            LocalForage lf = LocalForage.getInstance();
-            
-           lf.removeItem(wrapped);
-           lf.removeItem(wrapped+".cn1fileinfo");
+            FileStore.getInstance().remove(wrapped);
         } catch (IOException ex) {
             consoleLog("Error in deleteFile");
             consoleLog(ex.getMessage());
@@ -12123,29 +12098,6 @@ public class HTML5Implementation extends CodenameOneImplementation {
         
     }
 
-    /**
-     * Schema for info object that stores info about a file in the file system.
-     * These are stored as javascript objects under the name <filename>.cn1fileinfo
-     * in the same directory as <filename>.
-     */
-    private static interface FileInfo extends JSObject {
-        @JSProperty
-        public double getFileLength();
-        
-        @JSProperty
-        public double getLastModified();
-        
-        @JSProperty
-        public void setFileLength(double len);
-        
-        @JSProperty
-        public void setLastModified(double timestamp);
-    }
-    
-    
-    @JSBody(params={"fileLength", "lastModified"}, script="return {fileLength: fileLength, lastModified: lastModified}")
-    private static native FileInfo createFileInfo(double len, double modified);
-    
     @JSBody(params={"blob"}, script="window.cn1TmpFiles = window.cn1TmpFiles || []; return window.cn1TmpFiles.push(blob)-1;")
     private native static int createTempFile_(Blob blob);
     
@@ -12192,36 +12144,32 @@ public class HTML5Implementation extends CodenameOneImplementation {
         deleteTempFile_(index);
     }
     
-    /**
-     * Gets the FileInfo object for a given file.  Returns a file info object
-     * with -1 length and -1 mod time if there was an error retrieving the info.
-     * @param file The full path tot he file to get the info for.
-     * @return 
-     */
-    private FileInfo getFileInfo(String file) {
-        if (isTempFile(file)) {
-            Blob b = getTempFile(file);
-            if (b == null) {
-                return createFileInfo(-1,-1);
-            }
-            return createFileInfo(b.getSize(), -1);
-        }
-        if (isDirectory(file)) {
-            return getFileInfo(stripTrailingSlash(file)+".cn1dir");
-        }
-        String wrapped = stripTrailingSlash(wrapFile(file));
-        try {
-            return (FileInfo) LocalForage.getInstance().getItem(wrapped+".cn1fileinfo");
-        } catch (IOException ex) {
-             //Log.e(ex);
-             return createFileInfo(-1, -1);
-        }
-    }
-    
+    // Like java.io.File on the other ports, 0 for a file that is not there.
     @Override
     public long getFileLength(String file) {
-        return (long) getFileInfo(file).getFileLength();
-        
+        if (isTempFile(file)) {
+            Blob b = getTempFile(file);
+            return b == null ? 0 : b.getSize();
+        }
+        try {
+            return FileStore.getInstance().length(stripTrailingSlash(wrapFile(file)));
+        } catch (IOException ex) {
+            Log.e(ex);
+            return 0;
+        }
+    }
+
+    @Override
+    public long getFileLastModified(String file) {
+        if (isTempFile(file)) {
+            return 0;
+        }
+        try {
+            return FileStore.getInstance().lastModified(stripTrailingSlash(wrapFile(file)));
+        } catch (IOException ex) {
+            Log.e(ex);
+            return 0;
+        }
     }
 
     @Override
@@ -12233,61 +12181,28 @@ public class HTML5Implementation extends CodenameOneImplementation {
             }
             return BlobUtil.openInputStream(b);
         }
-        String wrapped = stripTrailingSlash(wrapFile(file));
-        if (!exists(file)) {
-            throw new IOException("Failed to open input stream for file "+file+" because it does not exist.");
+        return BlobUtil.openInputStream(readFile(file), "application/octet-stream");
+    }
+
+    private Uint8Array readFile(String file) throws IOException {
+        Uint8Array data = isDirectory(file) ? null
+                : FileStore.getInstance().read(stripTrailingSlash(wrapFile(file)));
+        if (data == null) {
+            throw new IOException("Failed to open input stream for file "+file+" because it "
+                    + (isDirectory(file) ? "is a directory." : "does not exist."));
         }
-        
-        if (isDirectory(file)) {
-            throw new IOException("Failed to open input stream for file "+file+" because it is a directory.");
-        }
-        
-        return LocalForage.getInstance().openInputStream(wrapped);
+        return data;
     }
     
-    // Runs in a Web Worker where `window` is a partial shim without built-in
-    // constructors (Blob/Uint8Array); `window[type]` was undefined and the
-    // instanceof threw. Resolve off the real worker global and guard it.
-    @JSBody(params={"o", "type"}, script="var t=(typeof globalThis!=='undefined'?globalThis:self)[type]; return (typeof t==='function')?(o instanceof t):false;")
-    private static native boolean instanceOf(JSObject o, String type);
-    
-    
     private Blob openFileAsBlob(String file) throws IOException {
-        
-        if (!exists(file)) {
-            throw new IOException("Failed to open input stream for file "+file+" because it does not exist.");
-        }
-        
-        if (isDirectory(file)) {
-            throw new IOException("Failed to open input stream for file "+file+" because it is a directory.");
-        }
-        
-        JSObject obj = null;
         if (isTempFile(file)) {
-            obj = getTempFile(file);
-        } else {
-            String wrapped = stripTrailingSlash(wrapFile(file));
-            obj = LocalForage.getInstance().getItem(wrapped);
-        }
-        if (instanceOf(obj, "Blob")) {
-            return (Blob)obj;
-        } else if (instanceOf(obj, "Uint8Array")) {
-            return BlobUtil.createBlob((Uint8Array)obj, "application/octet-stream");
-        } else {
-            // Files written via openOutputStream are stored in LocalForage's
-            // serialized byte form (e.g. a "b:<base64>" string), not as a live
-            // Blob/Uint8Array. Recover the bytes through the input-stream path
-            // (the same one openFileInputStream uses) and wrap them so e.g.
-            // Image.createImage(capturedPhotoPath) works.
-            InputStream in = null;
-            try {
-                in = openFileInputStream(file);
-                byte[] data = com.codename1.io.Util.readInputStream(in);
-                return BlobUtil.createBlob(data, "application/octet-stream");
-            } finally {
-                com.codename1.io.Util.cleanup(in);
+            Blob b = getTempFile(file);
+            if (b == null) {
+                throw new IOException("Failed to find temp file "+file);
             }
+            return b;
         }
+        return BlobUtil.createBlob(readFile(file), "application/octet-stream");
     }
 
     private static String stripTrailingSlash(String path) {
@@ -12304,7 +12219,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
         try {
             String wrapped = stripTrailingSlash(wrapFile(file));
             
-            return LocalForage.getInstance().getItem(wrapped+".cn1dir") != null;
+            return FileStore.getInstance().exists(wrapped+".cn1dir");
         } catch (IOException ex) {
             //Log.e(ex);
             return false;
@@ -12321,8 +12236,8 @@ public class HTML5Implementation extends CodenameOneImplementation {
         }
         try {
             String wrapped = stripTrailingSlash(wrapFile(file));
-            return LocalForage.getInstance().getItem(wrapped) != null
-                    || LocalForage.getInstance().getItem(wrapped + ".cn1dir") != null;
+            return FileStore.getInstance().exists(wrapped)
+                    || FileStore.getInstance().exists(wrapped + ".cn1dir");
         } catch (IOException ex) {
             return false;
         }
@@ -12387,28 +12302,17 @@ public class HTML5Implementation extends CodenameOneImplementation {
         
         
         
-        FileInfo finfo = getFileInfo(file);
-        LocalForage forage = LocalForage.getInstance();
         try {
             
             if (isDirectory) {
                 // We need to rename all of the children of directories explicitly
-                // because the localforage database stores each file in its own row with full path.
+                // because the file store keeps each file in its own row with full path.
                 for (String child : listFiles(file)) {
                     rename(file + "/" + child, newName + "/" + child, false);
                 }
             }
             
-            JSObject contents = forage.getItem(wrappedInput);
-            forage.setItem(wrappedOutput, contents);
-            if (!isDirectory) {
-                forage.setItem(wrappedOutput+".cn1fileinfo", finfo);
-            }
-            forage.removeItem(wrappedInput);
-            if (!isDirectory) {
-                forage.removeItem(wrappedInput+".cn1fileinfo");
-            }
-            
+            FileStore.getInstance().rename(wrappedInput, wrappedOutput);
         } catch (IOException ex) {
             //Log.e(ex);
             consoleLog("Error in rename");
@@ -15522,10 +15426,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             public void run() {
                 String b64;
                 try {
-                    // Read the document bytes through the file system input stream,
-                    // which recovers binary data even when LocalForage round-trips
-                    // it as an array-like (the host<->worker bridge drops the
-                    // Uint8Array type). The bytes are base64'd and handed to the
+                    // The bytes are base64'd and handed to the
                     // main thread, which builds the Blob + object URL + print
                     // iframe there -- a worker-created blob: URL would be invalid
                     // in the main-thread iframe.

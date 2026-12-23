@@ -37,6 +37,7 @@ import com.codename1.html5.js.browser.Window;
 import com.codename1.html5.js.dom.HTMLVideoElement;
 import com.codename1.impl.CameraImpl;
 import com.codename1.io.FileSystemStorage;
+import com.codename1.io.Util;
 import com.codename1.io.Log;
 import com.codename1.ui.PeerComponent;
 import com.codename1.ui.geom.Dimension;
@@ -376,10 +377,10 @@ public class HTML5CameraImpl extends CameraImpl {
         try {
             os = FileSystemStorage.getInstance().openOutputStream(path);
             os.write(data);
+            // The file is stored here, so a failure has to reach the caller.
+            os.close();
         } finally {
-            if (os != null) {
-                try { os.close(); } catch (IOException ignored) { }
-            }
+            Util.cleanup(os);
         }
     }
 

@@ -22,6 +22,7 @@
  */
 package com.codenameone.examples.hellocodenameone.tests;
 
+import com.codename1.io.FileSystemStorage;
 import com.codename1.io.Storage;
 import com.codename1.ui.Display;
 import com.codename1.ui.Image;
@@ -139,7 +140,17 @@ public class BridgeBulkTransferGuardTest extends BaseTest {
             }
         }
 
-        // 3. Pixel buffer extraction: decoding the launcher icon and pulling
+        // 3. A file larger than the browser's localStorage holds has to come
+        // back as it was written, and its bytes have to cross in one piece.
+        before = totalBridgeCalls();
+        if (!checkLargeFile()) {
+            return;
+        }
+        if (!checkBudget("6MB file write, rename and read-back", before, 500)) {
+            return;
+        }
+
+        // 4. Pixel buffer extraction: decoding the launcher icon and pulling
         // its ARGB data must be a constant number of bridge calls (one
         // decode + one getImageData-style bulk grab), never per-pixel.
         before = totalBridgeCalls();
@@ -158,6 +169,40 @@ public class BridgeBulkTransferGuardTest extends BaseTest {
         }
 
         done();
+    }
+
+    private boolean checkLargeFile() throws Exception {
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        String home = fs.getAppHomePath();
+        String path = home + "bridge-bulk-guard-renamed.bin";
+        fs.delete(path);
+        byte[] payload = new byte[6 * 1024 * 1024];
+        for (int i = 0; i < payload.length; i++) {
+            payload[i] = (byte) (i + (i >>> 11));
+        }
+        OutputStream os = fs.openOutputStream(home + "bridge-bulk-guard.bin");
+        os.write(payload);
+        os.close();
+        fs.rename(home + "bridge-bulk-guard.bin", "bridge-bulk-guard-renamed.bin");
+        long length = fs.getLength(path);
+        int same = 0;
+        byte[] chunk = new byte[64 * 1024];
+        InputStream in = fs.openInputStream(path);
+        for (int n = in.read(chunk); n > 0; n = in.read(chunk)) {
+            for (int i = 0; i < n; i++) {
+                if (same < payload.length && chunk[i] == payload[same]) {
+                    same++;
+                }
+            }
+        }
+        in.close();
+        fs.delete(path);
+        if (length != payload.length || same != payload.length || fs.exists(path)) {
+            fail("large file: length " + length + ", " + same + " bytes the same of " + payload.length
+                    + ", exists after delete " + fs.exists(path));
+            return false;
+        }
+        return true;
     }
 
     /// Returns the combined jso+host bridge-call count, or -1 when the

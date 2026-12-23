@@ -2695,6 +2695,15 @@
         }
       }
     }
+    // A member that answers later marks its promise (the file store in
+    // js/localforage-shim.js); the worker's thread stays parked until it settles.
+    // Any other promise is an object the caller asked for and is handed over.
+    if (value && value.cn1Await === true) {
+      return value.then(function(settled) {
+        // Fresh bytes: posting them copies them once, hostResult would again.
+        return ArrayBuffer.isView(settled) ? settled : hostResult(settled);
+      });
+    }
     if (kind === 'getter' && member === 'data' && value && typeof value.length === 'number') {
       if (value.slice) {
         return value.slice(0);
@@ -5485,34 +5494,34 @@
   // into a hidden iframe and invoke the browser print dialog. Resolves {ok,
   // error} once afterprint fires or the 1s fallback elapses; the worker then
   // invokes the Java PrintFrameCallback with the outcome.
-  // FileChooser: read the file the user picked in the <input type=file>. The
-  // input host-ref is resolved here; the worker only ever sees the bytes.
+  // FileChooser: the files the user picked in the <input type=file>. The input
+  // host-ref is resolved here, and a file goes from the page straight to the
+  // file store; the worker names it and hears whether it was stored.
+  function pickedFile(request) {
+    var el = resolveHostRef(request && request.el);
+    return (el && el.files) ? el.files[request.index | 0] : null;
+  }
+
   hostBridge.register('__cn1_input_file_count__', function(request) {
     var el = resolveHostRef(request && request.el);
     return (el && el.files) ? el.files.length : 0;
   });
 
-  hostBridge.register('__cn1_read_input_file__', function(request) {
-    var el = resolveHostRef(request && request.el);
-    var index = (request && request.index) | 0;
-    var f = (el && el.files) ? el.files[index] : null;
+  hostBridge.register('__cn1_input_file_name__', function(request) {
+    var f = pickedFile(request);
+    return f ? (f.name || '') : null;
+  });
+
+  // Answers null when the file is stored, or the reason why it is not.
+  hostBridge.register('__cn1_store_input_file__', function(request) {
+    var f = pickedFile(request);
     if (!f) {
-      return null;
+      return 'the browser does not have the file any more';
     }
-    return new Promise(function(resolve) {
-      try {
-        var fr = new FileReader();
-        fr.onload = function() {
-          var res = String(fr.result || '');
-          var comma = res.indexOf(',');
-          var b64 = comma >= 0 ? res.substring(comma + 1) : res;
-          resolve((f.name || '') + '\n' + b64);
-        };
-        fr.onerror = function() { resolve(null); };
-        fr.readAsDataURL(f);
-      } catch (e) {
-        resolve(null);
-      }
+    return global.cn1FileStore.storePickedFile(String(request.key), f).then(function() {
+      return null;
+    }, function(err) {
+      return String(err);
     });
   });
 
