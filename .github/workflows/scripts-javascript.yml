@@ -239,6 +239,13 @@ jobs:
       - name: App in a sandboxed frame
         run: node scripts/test-javascript-sandboxed-frame.mjs
 
+      # cn1:launchpad-prototype from a design to an app somebody taps through in that frame.
+      - name: A design becomes a playable prototype
+        run: |
+          export JAVA_HOME="${JAVA_HOME_17_X64}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          scripts/launchpad-prototype/test.sh "${RUNNER_TEMP}/launchpad-prototype"
+
       - name: Collect screenshots that have no golden
         uses: ./.github/actions/cn1ss-capture
 

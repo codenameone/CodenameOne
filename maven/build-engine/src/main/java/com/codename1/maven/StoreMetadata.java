@@ -450,6 +450,26 @@ public final class StoreMetadata {
         }
     }
 
+    /// Posts a file as the request's whole body.
+    HttpResult httpUpload(String url, String jwt, byte[] data) throws BuildException {
+        try {
+            HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
+            con.setRequestMethod("POST");
+            con.setConnectTimeout(20000);
+            con.setReadTimeout(300000);
+            con.setDoOutput(true);
+            con.setFixedLengthStreamingMode(data.length);
+            con.setRequestProperty("Authorization", "Bearer " + jwt);
+            con.setRequestProperty("Content-Type", "application/octet-stream");
+            try (OutputStream os = con.getOutputStream()) {
+                os.write(data);
+            }
+            return read(con);
+        } catch (IOException e) {
+            throw new BuildException("Upload to " + url + " failed: " + e.getMessage(), e);
+        }
+    }
+
     private HttpResult httpMultipart(String url, String jwt, File file) throws BuildException {
         String boundary = "----cn1meta" + Long.toHexString(System.nanoTime());
         String lower = asciiLower(file.getName());

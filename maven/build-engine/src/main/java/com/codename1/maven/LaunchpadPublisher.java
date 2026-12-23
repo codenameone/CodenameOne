@@ -31,6 +31,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -48,6 +50,9 @@ import org.json.JSONObject;
 /// changes only when the push is asked to publish too, since its content would be
 /// replaced in public at once. The Maven goal is
 /// `cn1:launchpad-publish`, the Gradle task `cn1LaunchpadPublish`.
+///
+/// The prototypes and screenshots the page shows are files in the project, named in `spec`; the
+/// push uploads them ([LaunchpadUploads]). [LaunchpadPrototype] makes the prototypes.
 public final class LaunchpadPublisher {
     /// The site file, relative to the Codename One project folder.
     public static final String SITE_FILE = "launchpad" + File.separator + "site.json";
@@ -57,6 +62,10 @@ public final class LaunchpadPublisher {
     /// `cn1:metadata-push` does. It offers what a publish needs: list, create, edit, publish.
     private static final String API = "/appsec/7.0/launchpad";
 
+    /// What the build cloud allows on one page.
+    private static final int MAX_VARIANTS = 4;
+    private static final int MAX_SHOTS = 10;
+
     private final Log log;
     private final StoreMetadata http;
 
@@ -65,7 +74,9 @@ public final class LaunchpadPublisher {
         this.http = new StoreMetadata(log);
     }
 
-    /// Writes a starter `site.json` for an app; never overwrites one.
+    /// Writes a starter `site.json` for an app; never overwrites one. A prototype that is built
+    /// already is on the page, with its screens as the screenshots, and a second one becomes the
+    /// version the page is compared with.
     ///
     /// @return true when this run should stop and let the developer edit the file: it wrote the
     ///     starter, or another run wrote one between the check and the write
@@ -79,6 +90,7 @@ public final class LaunchpadPublisher {
         spec.put("theme", "light");
         spec.put("leaderboard", true);
         spec.put("suggestions", true);
+        prototypes(file, spec);
         JSONArray blocks = new JSONArray();
         blocks.put(block("hero", title, "Be the first to try it.", "Join the waitlist"));
         blocks.put(block("waitlist", "Get early access", null, "Save my spot"));
@@ -110,6 +122,33 @@ public final class LaunchpadPublisher {
         return true;
     }
 
+    private static void prototypes(File site, JSONObject spec) {
+        File project = site.getAbsoluteFile().getParentFile().getParentFile();
+        List<String> names = project == null ? new ArrayList<String>() : LaunchpadPrototype.built(project);
+        JSONArray variants = new JSONArray();
+        for (int i = 0; i < names.size() && i <= MAX_VARIANTS; i++) {
+            JSONObject page = spec;
+            if (i > 0) {
+                page = new JSONObject();
+                page.put("key", String.valueOf((char) ('a' + i)));
+                variants.put(page);
+            }
+            page.put("prototype", names.get(i));
+            JSONArray shots = new JSONArray();
+            for (File shot : LaunchpadPrototype.shots(LaunchpadPrototype.dir(project, names.get(i)))) {
+                if (shots.length() < MAX_SHOTS) {
+                    shots.put(new JSONObject().put("image", "prototypes/" + names.get(i) + "/shots/" + shot.getName()));
+                }
+            }
+            if (shots.length() > 0) {
+                page.put("screenshots", shots);
+            }
+        }
+        if (variants.length() > 0) {
+            spec.put("variants", variants);
+        }
+    }
+
     private static JSONObject block(String kind, String heading, String body, String cta) {
         JSONObject b = new JSONObject();
         b.put("kind", kind);
@@ -123,7 +162,8 @@ public final class LaunchpadPublisher {
         return b;
     }
 
-    /// Reads and checks the site file offline, before anyone is asked to sign in.
+    /// Reads and checks the site file, and that the files it names are there, offline: before
+    /// anyone is asked to sign in.
     public static JSONObject read(File file) throws BuildException {
         if (!file.isFile()) {
             throw new BuildException("No launch site file at " + file);
@@ -138,6 +178,7 @@ public final class LaunchpadPublisher {
         if (!(slug instanceof String) || ((String) slug).trim().isEmpty() || site.optJSONObject("spec") == null) {
             throw new BuildException(file + " needs a \"slug\" and a \"spec\" object.");
         }
+        LaunchpadUploads.check(file, site.getJSONObject("spec"));
         return site;
     }
 
@@ -183,12 +224,14 @@ public final class LaunchpadPublisher {
                         : "only slug, spec and betaProgramId are, and page fields go inside \"spec\"."));
             }
         }
-        String base = baseUrl(baseUrl);
+        final String base = baseUrl(baseUrl);
         // The server stores the slug folded to lower case; matching it as typed would miss the site
         // a mixed-case slug created, and every later run would try to create it again.
         String slug = asciiLower(site.getString("slug").trim());
         JSONObject body = new JSONObject();
-        body.put("spec", site.getJSONObject("spec"));
+        JSONObject spec = site.getJSONObject("spec");
+        boolean uploads = LaunchpadUploads.check(file, spec);
+        body.put("spec", spec);
         if (pkg != null && !pkg.trim().isEmpty()) {
             body.put("packageName", pkg.trim());
         }
@@ -201,10 +244,14 @@ public final class LaunchpadPublisher {
         JSONObject found = find(base, token, slug);
         String id = found == null ? null : idOf(found, base);
         refuseLiveEdit(found, live, slug);
-        StoreMetadata.HttpResult r;
+        StoreMetadata.HttpResult r = null;
+        boolean created = false;
         if (id == null) {
             JSONObject create = new JSONObject(body.toString());
             create.put("slug", slug);
+            if (uploads) {
+                create.put("spec", LaunchpadUploads.without(spec));
+            }
             r = http.httpJson("POST", base + API + "/sites", token, create.toString());
             if (r.code == 409) {
                 // Two runs at once (the IDE and a terminal) both listed no site and both created it:
@@ -214,19 +261,24 @@ public final class LaunchpadPublisher {
                 if (raced != null) {
                     refuseLiveEdit(raced, live, slug);
                     id = idOf(raced, base);
-                    r = http.httpJson("PUT", base + API + "/sites/" + enc(id), token, body.toString());
+                    r = null;
                 }
             }
-        } else {
+            if (r != null) {
+                id = savedId(answer(r, "create the site"), r, base);
+                created = true;
+                r = uploads ? null : r;
+            }
+        }
+        if (r == null) {
+            if (uploads) {
+                body.put("spec", upload(base, token, id, file, spec));
+            }
             r = http.httpJson("PUT", base + API + "/sites/" + enc(id), token, body.toString());
         }
-        JSONObject saved = answer(r, id == null ? "create the site" : "update the site");
-        id = saved.optString("id", "");
-        if (id.isEmpty()) {
-            throw new BuildException("The build cloud saved the site but did not say which one it is"
-                    + " (HTTP " + r.code + "); check that " + base + " is the Codename One build cloud.");
-        }
-        log.info((r.code == 201 ? "Created " : "Updated ") + "/launch/" + slug
+        JSONObject saved = answer(r, "update the site");
+        id = savedId(saved, r, base);
+        log.info((created ? "Created " : "Updated ") + "/launch/" + slug
                 + ("LIVE".equals(saved.optString("status")) ? ": the site is live, so the change is public now." : "."));
         if (live && !"LIVE".equals(saved.optString("status"))) {
             if ("DRAFT".equals(saved.optString("status")) && !saved.optString("previewUrl").isEmpty()) {
@@ -297,10 +349,48 @@ public final class LaunchpadPublisher {
         }
     }
 
+    /// Sends the files the page names and answers the page with their ids. Sending a file the site
+    /// already has costs the transfer and nothing else: the build cloud answers with the one it has.
+    private JSONObject upload(final String base, final String token, String id, File file, JSONObject spec)
+            throws BuildException {
+        final String to = base + API + "/sites/" + enc(id) + "/media";
+        return LaunchpadUploads.send(file, spec, new LaunchpadUploads.Sender() {
+            @Override
+            public String send(String kind, File f) throws BuildException {
+                byte[] data;
+                String name = f.getName();
+                if ("prototype".equals(kind)) {
+                    try {
+                        data = Files.readAllBytes(f.toPath());
+                    } catch (IOException e) {
+                        throw new BuildException("Couldn't read " + f + ": " + e.getMessage(), e);
+                    }
+                    // Named by its folder; every one is an app.zip.
+                    name = LaunchpadPrototype.APP.equals(name) ? f.getParentFile().getName() : name;
+                } else {
+                    data = LaunchpadPicture.read(f).bytes();
+                }
+                log.info("Uploading " + f + " (" + (data.length + 1023) / 1024 + " KB)");
+                JSONObject saved = answer(http.httpUpload(to + "?kind=" + kind + "&name=" + enc(name), token, data),
+                        "upload " + f);
+                return idOf(saved, base);
+            }
+        });
+    }
+
+    private static String savedId(JSONObject saved, StoreMetadata.HttpResult r, String base) throws BuildException {
+        String id = saved.optString("id", "");
+        if (id.isEmpty()) {
+            throw new BuildException("The build cloud saved the site but did not say which one it is"
+                    + " (HTTP " + r.code + "); check that " + base + " is the Codename One build cloud.");
+        }
+        return id;
+    }
+
     private static String idOf(JSONObject site, String base) throws BuildException {
         String id = site.optString("id", "");
         if (id.isEmpty()) {
-            throw new BuildException("A launch site in the listing has no id; check that " + base
+            throw new BuildException("A launch site or upload in the answer has no id; check that " + base
                     + " is the Codename One build cloud.");
         }
         return id;

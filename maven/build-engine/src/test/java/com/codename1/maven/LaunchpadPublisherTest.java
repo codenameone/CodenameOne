@@ -22,8 +22,10 @@
  */
 package com.codename1.maven;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -31,6 +33,7 @@ import com.codename1.build.SystemStreamLog;
 import com.codename1.builders.BuildException;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
@@ -42,6 +45,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
+import javax.imageio.ImageIO;
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,6 +66,8 @@ class LaunchpadPublisherTest {
     private boolean refusePublish;
     private boolean createRaced;
     private String racedStatus = "DRAFT";
+    private int uploaded;
+    private boolean refuseUpload;
 
     @BeforeEach
     void start() throws IOException {
@@ -66,6 +75,15 @@ class LaunchpadPublisherTest {
         server.createContext("/appsec/7.0/launchpad/sites", ex -> {
             String body = body(ex);
             String path = ex.getRequestURI().getPath();
+            if (path.endsWith("/media")) {
+                // The files are bytes: only what was sent about them is recorded.
+                requests.add("UPLOAD " + path + "?" + ex.getRequestURI().getQuery());
+                auth.add(ex.getRequestHeaders().getFirst("Authorization"));
+                String id = String.format("%032x", ++uploaded);
+                reply(ex, refuseUpload ? 400 : 201, refuseUpload ? "{\"message\":\"A prototype needs an index.html.\"}"
+                        : "{\"id\":\"" + id + "\",\"kind\":\"image\"}");
+                return;
+            }
             requests.add(ex.getRequestMethod() + " " + path + " " + body);
             auth.add(ex.getRequestHeaders().getFirst("Authorization"));
             if (htmlAnswer != null) {
@@ -365,5 +383,160 @@ class LaunchpadPublisherTest {
         // The 41st character is a space: cut at 40, the slug would end on the dash it became.
         String atTheCut = LaunchpadPublisher.slugOf("Thirty nine characters exactly here abc d");
         assertEquals("thirty-nine-characters-exactly-here-abc", atTheCut);
+    }
+
+    /// A project whose launch page shows one prototype, compares it with another and has two shots.
+    private static File siteWithFiles(Path dir) throws Exception {
+        prototype(dir, "orbit");
+        prototype(dir, "calm");
+        File site = dir.resolve("launchpad/site.json").toFile();
+        Files.write(site.toPath(), ("{\"slug\":\"orbit\",\"spec\":{\"title\":\"Orbit\",\"prototype\":\"orbit\","
+                + "\"screenshots\":[{\"image\":\"prototypes/orbit/shots/01-home.png\",\"caption\":\"Your week\"},"
+                + "{\"image\":\"ffffffffffffffffffffffffffffffff\"}],"
+                + "\"variants\":[{\"key\":\"b\",\"prototype\":\"calm\",\"screenshots\":[]},"
+                + "{\"key\":\"c\",\"prototype\":\"\",\"screenshots\":"
+                + "[{\"image\":\"prototypes/orbit/shots/01-home.png\"}]}]}}").getBytes(StandardCharsets.UTF_8));
+        return site;
+    }
+
+    private static void prototype(Path dir, String name) throws Exception {
+        Path at = dir.resolve("launchpad/prototypes/" + name);
+        Files.createDirectories(at.resolve("shots"));
+        ImageIO.write(new BufferedImage(1170, 2532, BufferedImage.TYPE_INT_ARGB), "png",
+                at.resolve("shots/01-home.png").toFile());
+        Files.write(at.resolve("app.zip"), new byte[] {1, 2, 3});
+    }
+
+    @Test
+    void theFilesAPageNamesAreSentOnceAndNamedByTheirIds(@TempDir Path dir) throws Exception {
+        File site = siteWithFiles(dir);
+        new LaunchpadPublisher(new SystemStreamLog()).publish(base, "tok", site, "com.acme", false);
+        // The site has to exist before a file can go to it, so it is made without any.
+        JSONObject made = new JSONObject(requests.get(1).substring(requests.get(1).indexOf('{'))).getJSONObject("spec");
+        assertEquals("{\"title\":\"Orbit\"}", made.toString());
+        assertEquals("UPLOAD /appsec/7.0/launchpad/sites/s1/media?kind=prototype&name=orbit", requests.get(2));
+        assertEquals("UPLOAD /appsec/7.0/launchpad/sites/s1/media?kind=image&name=01-home.png", requests.get(3));
+        assertEquals("UPLOAD /appsec/7.0/launchpad/sites/s1/media?kind=prototype&name=calm", requests.get(4));
+        assertEquals(6, requests.size());
+        JSONObject spec = new JSONObject(requests.get(5).substring(requests.get(5).indexOf('{'))).getJSONObject("spec");
+        String app = "00000000000000000000000000000001";
+        String shot = "00000000000000000000000000000002";
+        assertEquals(app, spec.getString("prototype"));
+        assertEquals(shot, spec.getJSONArray("screenshots").getJSONObject(0).getString("image"));
+        assertEquals("Your week", spec.getJSONArray("screenshots").getJSONObject(0).getString("caption"));
+        assertEquals("ffffffffffffffffffffffffffffffff",
+                spec.getJSONArray("screenshots").getJSONObject(1).getString("image"));
+        assertEquals("00000000000000000000000000000003",
+                spec.getJSONArray("variants").getJSONObject(0).getString("prototype"));
+        assertEquals("", spec.getJSONArray("variants").getJSONObject(1).getString("prototype"));
+        assertEquals(shot, spec.getJSONArray("variants").getJSONObject(1).getJSONArray("screenshots")
+                .getJSONObject(0).getString("image"));
+        for (String a : auth) {
+            assertEquals("Bearer tok", a);
+        }
+    }
+
+    @Test
+    void aFileThatIsNotThereFailsBeforeAnythingIsSent(@TempDir Path dir) throws Exception {
+        File site = siteWithFiles(dir);
+        Files.delete(dir.resolve("launchpad/prototypes/calm/app.zip"));
+        BuildException e = assertThrows(BuildException.class, () -> LaunchpadPublisher.read(site));
+        assertTrue(e.getMessage().contains("cn1:launchpad-prototype -Dcn1.prototype=calm"), e.getMessage());
+        assertThrows(BuildException.class,
+                () -> new LaunchpadPublisher(new SystemStreamLog()).publish(base, "tok", site, null, false));
+        assertTrue(requests.isEmpty());
+    }
+
+    @Test
+    void aRefusedUploadLeavesThePageAsItWas(@TempDir Path dir) throws Exception {
+        File site = siteWithFiles(dir);
+        existing = "{\"id\":\"s1\",\"slug\":\"orbit\",\"status\":\"DRAFT\"}";
+        refuseUpload = true;
+        BuildException e = assertThrows(BuildException.class,
+                () -> new LaunchpadPublisher(new SystemStreamLog()).publish(base, "tok", site, null, false));
+        assertTrue(e.getMessage().contains("A prototype needs an index.html."), e.getMessage());
+        assertEquals(2, requests.size());
+    }
+
+    @Test
+    void aStarterPageShowsTheBuiltPrototypeAndComparesTheSecond(@TempDir Path dir) throws Exception {
+        prototype(dir, "calm");
+        prototype(dir, "orbit");
+        File site = dir.resolve("launchpad/site.json").toFile();
+        assertTrue(new LaunchpadPublisher(new SystemStreamLog()).scaffold(site, "orbit", "Orbit"));
+        JSONObject spec = LaunchpadPublisher.read(site).getJSONObject("spec");
+        assertEquals("calm", spec.getString("prototype"));
+        assertEquals("prototypes/calm/shots/01-home.png",
+                spec.getJSONArray("screenshots").getJSONObject(0).getString("image"));
+        JSONObject b = spec.getJSONArray("variants").getJSONObject(0);
+        assertEquals("b", b.getString("key"));
+        assertEquals("orbit", b.getString("prototype"));
+        assertEquals("a", LaunchpadUploads.shows(spec, "calm"));
+        assertEquals("b", LaunchpadUploads.shows(spec, "orbit"));
+        assertNull(LaunchpadUploads.shows(spec, "other"));
+    }
+
+    @Test
+    void aBuiltPrototypeCarriesItsStartScreenAndIsTheSameFileTwice(@TempDir Path dir) throws Exception {
+        prototype(dir, "orbit");
+        Path at = dir.resolve("launchpad/prototypes/orbit");
+        BufferedImage start = new BufferedImage(1170, 2532, BufferedImage.TYPE_INT_RGB);
+        start.setRGB(0, 0, 0xff0000);
+        ImageIO.write(start, "png", at.resolve("shots/02-week.png").toFile());
+        Files.write(at.resolve("prototype.json"), ("{\"start\":\"Week\",\"screens\":["
+                + "{\"name\":\"Home\",\"shot\":\"shots/01-home.png\"},{\"name\":\"Week\",\"shot\":\"shots/02-week.png\"}]}")
+                .getBytes(StandardCharsets.UTF_8));
+        byte[] first = null;
+        for (int i = 0; i < 2; i++) {
+            File bundle = dir.resolve("bundle" + i + ".zip").toFile();
+            try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(bundle.toPath()))) {
+                ZipEntry e = new ZipEntry("index.html");
+                e.setTime(1000000000000L + i * 86400000L);
+                out.putNextEntry(e);
+                out.write("<html>".getBytes(StandardCharsets.UTF_8));
+            }
+            byte[] kept = Files.readAllBytes(new LaunchpadPrototype(new SystemStreamLog())
+                    .keep(bundle, dir.toFile(), "orbit").toPath());
+            if (first != null) {
+                assertArrayEquals(first, kept);
+            }
+            first = kept;
+        }
+        try (ZipFile zip = new ZipFile(at.resolve("app.zip").toFile())) {
+            BufferedImage poster = ImageIO.read(zip.getInputStream(zip.getEntry("lp-poster.png")));
+            assertEquals(1560, poster.getHeight());
+            assertEquals(721, poster.getWidth());
+            // The start screen's picture, which is opaque; the first shot is transparent.
+            assertEquals(0xff, poster.getRGB(300, 300) >>> 24);
+        }
+    }
+
+    @Test
+    void aPrototypesNameComesFromTheDesignsFile() throws Exception {
+        assertEquals("orbit", LaunchpadPrototype.name("orbit", "designs/x.fig"));
+        assertEquals("orbitappv2", LaunchpadPrototype.name(null, "designs/Orbit App v2.fig"));
+        assertEquals("main", LaunchpadPrototype.name(" ", "https://www.figma.com/design/AbC/Orbit"));
+        assertEquals("PrototypeOrbit", LaunchpadPrototype.mainName("orbit"));
+        for (String bad : new String[] {"Orbit", "2go", "a-b", "averyveryverylongname"}) {
+            assertThrows(BuildException.class, () -> LaunchpadPrototype.name(bad, null));
+        }
+    }
+
+    @Test
+    void aPhotographIsSentAsAJpegAndAFlatScreenshotStaysPng(@TempDir Path dir) throws Exception {
+        BufferedImage photo = new BufferedImage(600, 900, BufferedImage.TYPE_INT_ARGB);
+        java.util.Random r = new java.util.Random(1);
+        for (int y = 0; y < 900; y++) {
+            for (int x = 0; x < 600; x++) {
+                photo.setRGB(x, y, 0xff000000 | 0x404040 + (r.nextInt(24) * 0x010101));
+            }
+        }
+        File f = dir.resolve("photo.png").toFile();
+        ImageIO.write(photo, "png", f);
+        assertEquals("jpg", LaunchpadPicture.read(f).extension());
+        ImageIO.write(new BufferedImage(600, 900, BufferedImage.TYPE_INT_ARGB), "png", f);
+        assertEquals("png", LaunchpadPicture.read(f).extension());
+        Files.write(f.toPath(), new byte[] {1, 2, 3});
+        assertThrows(BuildException.class, () -> LaunchpadPicture.read(f));
     }
 }

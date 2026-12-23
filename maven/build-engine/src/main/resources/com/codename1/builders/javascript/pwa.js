@@ -21,7 +21,8 @@
  * need additional information or have any questions.
  */
 // Register independently of push subscription and Java application startup.
-if ('serviceWorker' in navigator) {
+// A sandboxed frame has no origin to register one for, and there reading the property throws.
+if (self.origin !== 'null' && 'serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js', {scope: './', updateViaCache: 'none'})
         .catch(function(error) { console.warn('PWA offline setup failed', error); });
 }

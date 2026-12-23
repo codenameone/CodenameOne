@@ -30,14 +30,8 @@
 // end::launchpad-tutorial-json-002[]
 
 // tag::launchpad-tutorial-json-003[]
-"mockUrl": "https://example.com/orbit/",
-"launchDate": "Spring 2027",
-"blocks": [
-  ...
-  {"kind": "mock", "heading": "Try it now",
-   "body": "This is the real app, running in your browser.", "frame": "phone"},
-  ...
-]
+"prototype": "week",
+"launchDate": "Spring 2027"
 // end::launchpad-tutorial-json-003[]
 
 // tag::launchpad-tutorial-json-004[]
@@ -60,7 +54,26 @@
 
 // tag::launchpad-tutorial-json-005[]
 "variants": [{"key": "b", "weight": 1, "title": "Orbit: stop planning, start doing",
+              "prototype": "focus",
               "blocks": [{"kind": "hero", "heading": "Stop planning. Start doing.",
                           "body": "Orbit turns a messy week into a plan in one tap.",
                           "ctaLabel": "Try it first"}, ...]}]
 // end::launchpad-tutorial-json-005[]
+
+// tag::launchpad-tutorial-json-006[]
+{
+  "start": "Home",
+  "links": [
+    {"from": "Home", "tap": "avatar", "to": "Profile"},
+    {"from": "Profile", "tap": "closeButton", "to": "back"}
+  ]
+}
+// end::launchpad-tutorial-json-006[]
+
+// tag::launchpad-tutorial-json-007[]
+"screenshots": [
+  {"image": "prototypes/week/shots/01-home.png", "caption": "Your week at a glance"},
+  {"image": "prototypes/week/shots/02-add.png", "caption": "Say it in your own words"},
+  {"image": "../marketing/promo-3.png"}
+]
+// end::launchpad-tutorial-json-007[]

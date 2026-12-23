@@ -24,12 +24,13 @@
 // A JavaScript-port app inside a sandboxed frame with an opaque origin, which is how a page shows
 // an app it does not trust: <iframe sandbox="allow-scripts">.
 //
-//   node scripts/test-javascript-sandboxed-frame.mjs [bundle-dir]
+//   node scripts/test-javascript-sandboxed-frame.mjs [bundle-dir [x,y ...]]
 //
 // With no argument it runs the port's real browser_bridge.js over a fixture worker.js that loads a
 // script, a file and a versioned address the way the VM does, and reports what it saw. With a built
-// bundle it starts that app and waits for its canvas to be painted. In both cases the frame must
-// be unable to read the embedding site's cookies or storage.
+// bundle it starts that app and waits for its canvas to be painted, then taps each x,y given and
+// expects every tap to change the picture. In both cases the frame must be unable to read the
+// embedding site's cookies or storage.
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -44,6 +45,7 @@ try {
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const bundle = process.argv[2] ? path.resolve(process.argv[2]) : null;
+const taps = process.argv.slice(3).map((at) => at.split(',').map(Number));
 const port = fs.readFileSync(path.join(repo, 'Ports/JavaScriptPort/src/main/webapp/port.js'), 'utf8');
 const bundleUrl = /function cn1BundleUrl\(path\) \{[\s\S]*?\n\}\n/.exec(port);
 if (!bundleUrl) {
@@ -81,7 +83,7 @@ const server = http.createServer((req, res) => {
   const at = req.url.split('?')[0];
   if (at === '/') {
     res.writeHead(200, { 'Content-Type': 'text/html', 'Set-Cookie': 'signin=secret' });
-    res.end('<!doctype html><body><iframe sandbox="allow-scripts" src="/app/index.html" width="390" height="700"></iframe></body>');
+    res.end('<!doctype html><body><iframe sandbox="allow-scripts" src="/app/index.html" width="390" height="844"></iframe></body>');
     return;
   }
   // What a host has to send with a bundle it frames this way.
@@ -124,6 +126,35 @@ try {
       const d = c.getContext('2d').getImageData(0, 0, c.width, Math.min(c.height, 200)).data;
       return d.some((v) => v !== 0 && v !== 255);
     }, null, { timeout: 45000 }).catch((e) => failures.push('the app painted nothing: ' + e.message));
+    const picture = () => frame.evaluate(() => document.getElementById('codenameone-canvas').toDataURL());
+    // A screen's transition is over when two pictures in a row are the same.
+    const settled = async () => {
+      let last = await picture();
+      for (let i = 0; i < 60; i++) {
+        await page.waitForTimeout(250);
+        const now = await picture();
+        if (now === last) {
+          return now;
+        }
+        last = now;
+      }
+      return last;
+    };
+    const box = await page.locator('iframe').boundingBox();
+    let shown = taps.length && !failures.length ? await settled() : null;
+    for (const [x, y] of failures.length ? [] : taps) {
+      await page.mouse.click(box.x + x, box.y + y);
+      let now = shown;
+      for (let i = 0; i < 40 && now === shown; i++) {
+        await page.waitForTimeout(250);
+        now = await picture();
+      }
+      if (now === shown) {
+        failures.push(`a tap at ${x},${y} changed nothing`);
+        break;
+      }
+      shown = await settled();
+    }
   } else {
     const got = await Promise.race([seen, limit]);
     const want = { part: true, bundleUrl: address + '/app/assets/a.txt?v=abc', fetched: 'asset', requested: 'asset' };
@@ -161,4 +192,4 @@ if (failures.length) {
   console.error('FAILED\n  ' + failures.join('\n  '));
   process.exit(1);
 }
-console.log(bundle ? 'OK: the app starts in a sandboxed frame' : 'OK: the worker starts in a sandboxed frame');
+console.log(bundle ? `OK: the app starts in a sandboxed frame${taps.length ? ` and answers ${taps.length} taps` : ''}` : 'OK: the worker starts in a sandboxed frame');

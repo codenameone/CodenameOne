@@ -264,6 +264,7 @@
         "scripts/test-javascript-vault-bridge.mjs",
         "scripts/test-javascript-browser-extension.mjs",
         "scripts/test-javascript-sandboxed-frame.mjs",
+        "scripts/launchpad-prototype/**",
         "scripts/browser-extension-app/**",
         "maven/build-engine/src/main/resources/com/codename1/builders/javascript/extension/**",
         "maven/build-engine/src/main/java/com/codename1/builders/JavaScriptExtension.java",
