@@ -1,10 +1,14 @@
 # The exception class CPython picks from SQLite's result code, which the module
 # reads from the engine's message.
+import os
 import sqlite3
 
-with open("notdb.sqlite", "w") as f:
+# By its absolute path: a bare name opens in the platform's database
+# directory on a device, which is not where open() puts a file.
+notdb = os.path.abspath("notdb.sqlite")
+with open(notdb, "w") as f:
     f.write("not a database, but long enough to be read as a header. " * 4)
-c = sqlite3.connect("notdb.sqlite")
+c = sqlite3.connect(notdb)
 print("connected")
 try:
     c.execute("SELECT * FROM sqlite_master")

@@ -199,6 +199,10 @@ def _engine_error(e, sql=None):
         sep = msg.find(": ")
         if sep > 0:
             msg = msg[sep + 2:]
+    elif msg.startswith("SQL error: "):
+        # What the native ports' script runner (sqlDbExecScript on Linux and
+        # Windows, executeUpdate on iOS) writes before SQLite's message.
+        msg = msg[len("SQL error: "):]
     low = msg.lower()
     if "constraint failed" in low or "constraint violation" in low or "not unique" in low:
         return IntegrityError(msg)
