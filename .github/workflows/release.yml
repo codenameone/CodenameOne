@@ -518,9 +518,8 @@ jobs:
       # core pass above never builds them. Without this pass a project that
       # declares one at a released version cannot resolve it: every Python
       # project's pom does (the archetype's python profile and the Initializr's
-      # Python editions), and the Python runtime was left out of this pass until
-      # the Initializr's Python editions found it missing on R2. The transpilers
-      # themselves build on JDK 8 and ship with the core.
+      # Python editions). The transpilers themselves build on JDK 8 and ship
+      # with the core.
       # This runs on JDK 17, so the profile IS active and -pl finds all three modules:
       # "Set up JDK 17 for the editors" above switched the job's JAVA_HOME under the
       # same condition as this step, and nothing switches back to 8 in between.

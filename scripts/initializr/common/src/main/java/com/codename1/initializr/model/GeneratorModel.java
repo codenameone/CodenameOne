@@ -151,23 +151,9 @@ public class GeneratorModel {
     /// the template is neither offered nor generated.
     static final String PLAZA_SINCE = BAZAAR_SINCE;
 
-    /// The first release a Python project builds against, the empty app as much as the
-    /// editions: one that publishes `codenameone-python-runtime`, which every Python
-    /// project compiles against (the editions' poms name it, and the Gradle plugin that
-    /// `cn1` drives adds it to any project with Python sources). It compiles at release 17
-    /// and was missing from the release workflow's JDK 17 runtime pass, so no release up to
-    /// 7.0.291 published it and a Python project fails its first build there. The pass
-    /// publishes it from the release after 7.0.291, and the version bump that follows each
-    /// release (`initializr-cn1-version-pr.yml`) turns the Python templates on;
-    /// `e2e-shipped.sh` fails that bump if the runtime is not on the repository at the
-    /// pinned version.
-    static final String PYTHON_SINCE = "7.0.292";
-
-    /// The first release a template can be generated against.
+    /// The first release a template can be generated against. A Python edition ships
+    /// with its Java template.
     static String templateSince(Template edition) {
-        if (edition.isPython() || edition.isPythonEdition()) {
-            return PYTHON_SINCE;
-        }
         Template template = edition.base();
         return template == Template.BASTION ? BASTION_SINCE
                 : template == Template.REEL ? REEL_SINCE
@@ -279,13 +265,7 @@ public class GeneratorModel {
     /// Whether `template` can be generated at [CN1_PLUGIN_VERSION]: the UI offers
     /// only the templates this answers true for.
     public static boolean isTemplateOffered(Template template) {
-        boolean gated = template.isFullStack() || template.isPython();
-        return !gated || isVersionAtLeast(CN1_PLUGIN_VERSION, templateSince(template));
-    }
-
-    /// Whether the pinned release can build a Python project at all.
-    public static boolean isPythonOffered() {
-        return isVersionAtLeast(CN1_PLUGIN_VERSION, PYTHON_SINCE);
+        return !template.isFullStack() || isVersionAtLeast(CN1_PLUGIN_VERSION, templateSince(template));
     }
 
     /// The plugin version a download is generated against.

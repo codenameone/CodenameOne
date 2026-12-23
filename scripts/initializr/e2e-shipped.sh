@@ -133,22 +133,6 @@ if [ "$latest" != "$PINNED" ]; then
   fi
   log "note: the newest release is $latest; the Initializr generates $PINNED"
 fi
-# Every Python project builds against codenameone-python-runtime at the pinned
-# release: the editions' poms name it, and the Gradle plugin that cn1 drives adds
-# it to the empty app. The Initializr offers the Python templates from
-# PYTHON_SINCE, which is the release expected to be the first one the release
-# workflow's Python pass publishes. This holds that expectation: a bump that turns
-# Python on over a release without the runtime fails here, not in a developer's
-# first build. None of the templates this builds is Python, so it is checked
-# whatever TEMPLATE was asked for.
-PYTHON_SINCE="$(since PYTHON_SINCE)"
-[ -n "$PYTHON_SINCE" ] || fail "could not read PYTHON_SINCE from $GENERATOR"
-if at_least "$PINNED" "$PYTHON_SINCE"; then
-  code="$(curl -s -o /dev/null -w '%{http_code}' \
-      "$REPO/com/codenameone/codenameone-python-runtime/$PINNED/codenameone-python-runtime-$PINNED.pom?cb=$cb")"
-  [ "$code" = 200 ] || fail "the Initializr offers Python projects at $PINNED, but codenameone-python-runtime $PINNED is not on $REPO (HTTP $code)"
-  log "codenameone-python-runtime $PINNED is published"
-fi
 
 rm -rf "$WORK"
 mkdir -p "$WORK"

@@ -881,20 +881,17 @@ public class GeneratorModelMatrixTest extends AbstractTest {
                 "The page offers Tells from its gate on");
     }
 
-    /// A Python edition ships from the first release that publishes the Python runtime: below
-    /// it the edition is refused, and the page lists it only from there on.
+    /// A Python edition ships with its Java template: offered and generated from the same
+    /// release, and the empty Python app at every release.
     private void validatePythonEditionGate() throws Exception {
-        assertRefused(GeneratorModel.createForPluginVersion(IDE.INTELLIJ, Template.LEDGE_PYTHON, "OldPython",
-                "com.acme.oldpython", ProjectOptions.defaults().forFullStack(), GeneratorModel.LEDGE_SINCE),
-                GeneratorModel.PYTHON_SINCE, "A Python edition is not generated before the Python runtime");
-        assertEqual(Boolean.valueOf(GeneratorModel.isVersionAtLeast(GeneratorModel.cn1PluginVersion(),
-                GeneratorModel.PYTHON_SINCE)), Boolean.valueOf(GeneratorModel.isTemplateOffered(Template.LEDGE_PYTHON)),
-                "The page offers the Python editions from their gate on");
-        assertEqual(Boolean.valueOf(GeneratorModel.isVersionAtLeast(GeneratorModel.cn1PluginVersion(),
-                GeneratorModel.PYTHON_SINCE)), Boolean.valueOf(GeneratorModel.isTemplateOffered(Template.PYTHON)),
-                "The page offers the empty Python app from the same gate: cn1 builds it against the runtime too");
+        assertTrue(GeneratorModel.isTemplateOffered(Template.PYTHON), "The page offers the empty Python app");
         for (Template template : Template.values()) {
             if (template.isPythonEdition()) {
+                assertEqual(GeneratorModel.templateSince(template.base()), GeneratorModel.templateSince(template),
+                        template + " ships from the release its Java template ships from");
+                assertEqual(Boolean.valueOf(GeneratorModel.isTemplateOffered(template.base())),
+                        Boolean.valueOf(GeneratorModel.isTemplateOffered(template)),
+                        template + " is offered with " + template.base());
                 assertTrue(template.base().isFullStack() && template.BASE.MODULES_ZIP.equals(template.MODULES_ZIP),
                         template + " is the Python edition of a full-stack template");
             }

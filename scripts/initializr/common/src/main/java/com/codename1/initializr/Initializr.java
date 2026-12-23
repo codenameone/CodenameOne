@@ -242,14 +242,9 @@ public class Initializr extends Lifecycle {
 
                 String appName = appNameField.getText() == null ? "" : appNameField.getText().trim();
                 // The name the download is saved under (GeneratorModel lower-cases it).
-                boolean offered = GeneratorModel.isTemplateOffered(template);
-                bundleInfo.setText(!offered ? PYTHON_NOT_YET_BAR
-                        : toLowerCaseAscii(appName.length() == 0 ? "App" : appName) + ".zip: "
+                bundleInfo.setText(toLowerCaseAscii(appName.length() == 0 ? "App" : appName) + ".zip: "
                         + summaryLine(template, selectedIde[0], options));
-                if (Initializr.this.generateButton != null) {
-                    Initializr.this.generateButton.setEnabled(offered);
-                }
-                show(bundleInfo, wide || !offered);
+                show(bundleInfo, wide);
                 updateValidationErrorLabels(appNameField, packageField, appNameError, packageError);
                 form.revalidate();
             }
@@ -314,12 +309,6 @@ public class Initializr extends Lifecycle {
         generateButton.putClientProperty(MATERIAL_ICON, Character.valueOf(FontImage.MATERIAL_DOWNLOAD));
         this.generateButton = generateButton;
         generateButton.addActionListener(e -> {
-            if (!GeneratorModel.isTemplateOffered(selected)) {
-                // Only a Python template can be selected and not offered, and the
-                // button is disabled then; a key press must not get past it either.
-                ToastBar.showErrorMessage(PYTHON_NOT_YET);
-                return;
-            }
             if (!validateInputs(appNameField, packageField)) {
                 submitAttempted = true;
                 updateValidationErrorLabels(appNameField, packageField, appNameError, packageError);
@@ -397,7 +386,7 @@ public class Initializr extends Lifecycle {
                 generateBar.add(BorderLayout.NORTH, bundleInfo);
                 generateBar.add(BorderLayout.CENTER, actions);
             }
-            show(bundleInfo, wide || !GeneratorModel.isTemplateOffered(selected));
+            show(bundleInfo, wide);
             rebuildStartingPoints();
         };
         arrange.run();
@@ -548,16 +537,6 @@ public class Initializr extends Lifecycle {
         return null;
     }
 
-    /// Why nothing can be created in Python yet: said above the Python cards and by
-    /// Generate itself while the pinned release has no Python runtime.
-    static final String PYTHON_NOT_YET = "Python projects build against the Codename One Python runtime, "
-            + "which no release has published yet. These templates turn on with the first release "
-            + "that does; until then you can look through them here.";
-
-    /// The same, short enough for the generate bar: the bar never scrolls, and on a
-    /// phone in landscape the full text took half of what the page could show.
-    static final String PYTHON_NOT_YET_BAR = "Python templates turn on once a release ships the Python runtime.";
-
     /// The complete apps, in the order they are listed. Games are listed apart.
     private static final Template[] APPS = {Template.WAYLINE, Template.SAVOR, Template.BAZAAR, Template.PARLEY,
         Template.BASTION, Template.REEL, Template.PULSE, Template.SLATE, Template.FIELDLINE, Template.LINGO,
@@ -566,8 +545,7 @@ public class Initializr extends Lifecycle {
         Template.LEDGE, Template.TELLS};
 
     /// Rebuilds the starting points the current language offers: the empty app,
-    /// then the complete apps and the games. A Python edition the release cannot
-    /// build yet is shown greyed out, so the choice is visible before it exists.
+    /// then the complete apps and the games.
     void rebuildStartingPoints() {
         if (startingPoints == null) {
             return;
@@ -587,11 +565,6 @@ public class Initializr extends Lifecycle {
         }
         Template empty = language == KOTLIN ? Template.KOTLIN : language == PYTHON ? Template.PYTHON
                 : Template.BAREBONES;
-        if (language == PYTHON && !GeneratorModel.isPythonOffered()) {
-            // The cards are shown so the choice is visible before it exists; the
-            // reason is said once, above all of them.
-            startingPoints.add(tip(PYTHON_NOT_YET));
-        }
         startingPoints.add(templateCard(empty, "Empty app", emptyDescription(language),
                 GeneratorModel.isTemplateOffered(empty)));
         if (language != KOTLIN) {
@@ -627,9 +600,8 @@ public class Initializr extends Lifecycle {
         for (Template base : bases) {
             if (language == PYTHON) {
                 Template edition = pythonEdition(base);
-                if (edition != null) {
-                    shown.add(templateCard(edition, templateTitle(edition), templateDescription(edition),
-                            GeneratorModel.isTemplateOffered(edition)));
+                if (edition != null && GeneratorModel.isTemplateOffered(edition)) {
+                    shown.add(templateCard(edition, templateTitle(edition), templateDescription(edition), true));
                 }
             } else if (GeneratorModel.isTemplateOffered(base)) {
                 shown.add(templateCard(base, templateTitle(base), templateDescription(base), true));

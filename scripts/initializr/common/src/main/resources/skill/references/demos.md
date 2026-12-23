@@ -22,7 +22,7 @@ pattern.** Copy the shape, not the domain.
   server in Python too (`scripts/<demo>/python-backend`, Flask, under FastAPI where it has live sockets).
   `shared` and the Java `backend` are the Java template's own. The Initializr shows them
   once Python is the chosen language, and both it and `cn1 new --template <demo>`
-  create them from the release that publishes the Python runtime. `scripts/python-template.py <demo> <dir>` assembles the same project from the source.
+  create them. `scripts/python-template.py <demo> <dir>` assembles the same project from the source.
 - Each demo has an implementor's guide in the developer guide
   (`docs/developer-guide/<Demo>-Implementors-Guide.asciidoc` in the same repository).
   It explains *why* the code is laid out the way it is -- read it before making a

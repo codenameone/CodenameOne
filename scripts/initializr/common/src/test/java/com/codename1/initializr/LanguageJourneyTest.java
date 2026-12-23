@@ -70,24 +70,26 @@ public class LanguageJourneyTest extends AbstractTest {
 
         app.chooseLanguage(Initializr.PYTHON);
         assertEqual(Template.PYTHON, app.selectedTemplate(), "Python starts from its empty app");
-        // Every Python project builds against the Python runtime, so the empty app is
-        // gated with the editions: Generate is refused until the pinned release has it.
-        assertEqual(Boolean.valueOf(GeneratorModel.isPythonOffered()), Boolean.valueOf(app.canGenerate()),
-                "Generate follows whether the pinned release can build Python");
-        assertEqual(Boolean.valueOf(GeneratorModel.isPythonOffered()),
-                Boolean.valueOf(GeneratorModel.isTemplateOffered(Template.PYTHON)),
-                "the empty Python app is offered with the editions");
+        assertTrue(app.canGenerate(), "Python's empty app can be generated");
+        // The Python editions ship with their Java templates: in Python every demo the
+        // Java page lists is there, and none is greyed out.
+        for (Template template : Template.values()) {
+            if (template.isPythonEdition() && GeneratorModel.isTemplateOffered(template.base())) {
+                assertTrue(GeneratorModel.isTemplateOffered(template), template + " is offered with " + template.base());
+                Container card = app.cardOf(template);
+                assertTrue(card != null && card.isEnabled(), template + " has a card that can be chosen");
+            }
+        }
 
         app.chooseLanguage(Initializr.JAVA);
         assertTrue(app.canGenerate(), "back in Java, Generate is enabled again");
         app.selectTemplate(Template.BASTION);
         app.chooseLanguage(Initializr.PYTHON);
         Template edition = Initializr.pythonEdition(Template.BASTION);
-        assertEqual(GeneratorModel.isTemplateOffered(edition) ? edition : Template.PYTHON, app.selectedTemplate(),
-                "Python keeps the banking app when the release can build its Python edition");
+        assertEqual(edition, app.selectedTemplate(), "Python keeps the banking app, in its Python edition");
+        assertTrue(app.canGenerate(), "the banking app's Python edition can be generated");
         app.chooseLanguage(Initializr.JAVA);
-        assertEqual(GeneratorModel.isTemplateOffered(edition) ? Template.BASTION : Template.BAREBONES,
-                app.selectedTemplate(), "and Java maps the edition back to the Java app");
+        assertEqual(Template.BASTION, app.selectedTemplate(), "and Java maps the edition back to the Java app");
 
         // Selected directly, as its card does: the mapping back to Java runs whatever
         // release the page is pinned to.
