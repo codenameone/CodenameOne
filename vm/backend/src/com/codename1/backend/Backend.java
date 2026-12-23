@@ -1354,11 +1354,29 @@ public final class Backend {
             return page;
         }
 
+        /// Whether the route `router` would pick for the error path names that
+        /// path literally. One with a variable or a wildcard only happens to match
+        /// it: an application's `/{name}` answered every refused request with its
+        /// own 404 for a page called "error" (issue 6524). Spring maps its error
+        /// controller to the exact path, which wins over any pattern there. Asked
+        /// before the route runs, not from what it answered, so the wrong
+        /// controller method is never called.
+        private static boolean declaresErrorRoute(HttpServer.Handler router, HttpServer.Request request) {
+            if (!(router instanceof com.codename1.backend.web.RouteMatcher)) {
+                return true;
+            }
+            String template = ((com.codename1.backend.web.RouteMatcher) router).matchRoute(request);
+            return template != null && template.indexOf('{') < 0 && template.indexOf('*') < 0;
+        }
+
         private HttpServer.Response errorRoute(HttpServer.Request request, boolean controllersOnly)
                 throws Exception {
             for (HttpServer.Handler handler : chain) {
-                if (!(handler instanceof StaticFiles) && (!controllersOnly
-                        || handler instanceof com.codename1.backend.web.ControllerHooks.Invocation)) {
+                boolean router = handler instanceof com.codename1.backend.web.ControllerHooks.Invocation;
+                if (router && !declaresErrorRoute(handler, request)) {
+                    continue;
+                }
+                if (!(handler instanceof StaticFiles) && (!controllersOnly || router)) {
                     HttpServer.Response page = handler.handle(request);
                     if (page != null) {
                         return page;
