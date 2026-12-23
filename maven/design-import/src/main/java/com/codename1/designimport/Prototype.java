@@ -177,6 +177,10 @@ final class Prototype {
         String prefix = Text.pascal(name);
         String appClass = "Prototype" + prefix;
         File app = new File(project, "src/main/java/" + pkg.replace('.', '/') + "/" + appClass + ".java");
+        File kotlin = new File(project, "src/main/kotlin/" + pkg.replace('.', '/') + "/" + appClass + ".kt");
+        if (kotlin.exists()) {
+            app = kotlin;
+        }
         if (app.exists() && !read(app).contains(PrototypeEmitter.MARK)) {
             out.println("Design Import failed: " + app + " was not made by this tool; use another prototype name.");
             return false;

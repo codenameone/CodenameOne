@@ -468,16 +468,31 @@ class PrototypeTest {
     /// own keeps it.
     @Test
     void aLinkOfTheWholeFrameIsOneLink(@TempDir Path tmp) throws Exception {
-        String[] whole = wholeFrame(new File(tmp.toFile(), "plain"), "");
+        String[] whole = wholeFrame(new File(tmp.toFile(), "plain"), "", "Sign in");
         assertEquals("[Welcome getStartedButton Home design, Welcome signInButton Sign in name]", whole[0]);
         assertFalse(whole[1].contains("left out"), whole[1]);
-        String[] own = wholeFrame(new File(tmp.toFile(), "own"), goes("{\"type\":\"NODE\",\"destinationId\":\"4:1\"}"));
+        String[] own = wholeFrame(new File(tmp.toFile(), "own"), goes("{\"type\":\"NODE\",\"destinationId\":\"4:1\"}"), "Sign in");
         assertEquals("[Welcome getStartedButton Sign in design, Welcome signInButton Sign in name]", own[0]);
         assertTrue(own[1].contains("\"Welcome\" also goes to \"Home\" as a whole. That was left out"), own[1]);
+        // A main button that only goes back: the design still says where the screen goes on to.
+        String[] back = wholeFrame(new File(tmp.toFile(), "back"), goes("{\"type\":\"BACK\"}"), "Learn more");
+        assertEquals("[Welcome getStartedButton back design, Welcome learnMoreButton Home design]", back[0]);
+        assertFalse(back[1].contains("left out"), back[1]);
     }
 
-    /// Welcome's links and what the import said, when `more` is on its main button.
-    private static String[] wholeFrame(File dir, String more) throws Exception {
+    @Test
+    void aPrototypeWrittenInKotlinIsNotDefinedTwice(@TempDir Path tmp) throws Exception {
+        File project = project(tmp);
+        write(new File(project, "src/main/kotlin/com/example/shop/PrototypeOrbit.kt"), "class PrototypeOrbit");
+        File out = new File(tmp.toFile(), "out");
+        String[] r = run("orbit", project, new File(tmp.toFile(), "none.fig"), out);
+        assertEquals("1", r[0], r[1]);
+        assertTrue(r[1].contains("PrototypeOrbit.kt was not made by this tool"), r[1]);
+    }
+
+    /// Welcome's links and what the import said, when `more` is on its main button and the other
+    /// says `other`. The screens after it are Sign in and then Home.
+    private static String[] wholeFrame(File dir, String more, String other) throws Exception {
         assertTrue(dir.mkdir());
         String blue = fill("\"r\":0.1,\"g\":0.3,\"b\":0.9");
         String goesOn = ",\"interactions\":[{\"trigger\":{\"type\":\"AFTER_TIMEOUT\"},\"actions\":[{\"type\":\"NODE\","
@@ -490,11 +505,11 @@ class PrototypeTest {
                     fill("\"r\":1,\"g\":1,\"b\":1") + goesOn + ",\"children\":[" + words(i + ":2", "Hello", x + 24, 100, 60, "") + ","
                     + node(i + ":3", "FRAME", "Get started button", x + 24, 500, w - 48, 60, blue + more + ",\"children\":["
                             + words(i + ":4", "Get started", x + 150, 520, 90, "") + "]") + ","
-                    + node(i + ":5", "FRAME", "Sign in button", x + 24, 600, w - 48, 48, blue + ",\"children\":["
-                            + words(i + ":6", "Sign in", x + 160, 614, 60, "") + "]") + "]"));
+                    + node(i + ":5", "FRAME", other + " button", x + 24, 600, w - 48, 48, blue + ",\"children\":["
+                            + words(i + ":6", other, x + 160, 614, 60, "") + "]") + "]"));
         }
-        frames.add(frame("3:1", "Home", 450, "", words("3:2", "Your week", 24, 100, 100, "")));
-        frames.add(frame("4:1", "Sign in", 900, "", words("4:2", "Your address", 24, 100, 100, "")));
+        frames.add(frame("3:1", "Home", 900, "", words("3:2", "Your week", 24, 100, 100, "")));
+        frames.add(frame("4:1", "Sign in", 450, "", words("4:2", "Your address", 24, 100, 100, "")));
         String json = "{\"name\":\"Whole\",\"document\":{\"id\":\"0:0\",\"type\":\"DOCUMENT\",\"name\":\"d\",\"children\":[{\"id\":\"0:1\","
                 + "\"type\":\"CANVAS\",\"name\":\"Page 1\",\"children\":[" + String.join(",", frames) + "]}]}}";
         File out = new File(dir, "out");

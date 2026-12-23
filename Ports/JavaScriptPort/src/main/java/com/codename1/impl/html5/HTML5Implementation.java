@@ -1836,7 +1836,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     Font f = ta.getSelectedStyle().getFont();
                     if (f != null) {
                         NativeFont nf = (NativeFont)f.getNativeFont();
-                        inputEl.getStyle().setProperty("font",nf.getScaledCSS());
+                        setEditorFont(inputEl, nf, ta);
                     }
                     inputEl.setValue(ta.getText());
                     
@@ -1886,7 +1886,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                             Font f = ta.getSelectedStyle().getFont();
                             if (f != null) {
                                 NativeFont nf = (NativeFont)f.getNativeFont();
-                                inputEl.getStyle().setProperty("font",nf.getScaledCSS());
+                                setEditorFont(inputEl, nf, ta);
                             }
                             inputEl.setValue(ta.getText());
                             if (!ta.hasFocus()) {
@@ -8090,7 +8090,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             inputEl.getStyle().setProperty("display", "block");
             
             inputEl.setAttribute("maxlength", maxSize+"");
-            inputEl.getStyle().setProperty("font", resolveNativeFont(cmp.getStyle().getFont().getNativeFont()).getScaledCSS());
+            setEditorFont(inputEl, resolveNativeFont(cmp.getStyle().getFont().getNativeFont()), ta);
             inputEl.getStyle().setProperty("color", HTML5Graphics.color(cmp.getStyle().getFgColor()));
 
             final Style taStyle = ta.getStyle();
@@ -11413,6 +11413,15 @@ public class HTML5Implementation extends CodenameOneImplementation {
     // Font.getDefaultFont() initially wraps null. Null is the platform's default
     // font, including during native-theme initialization before a theme sets one.
     // Android's ComboBox material icon measures it during startup (#5943).
+    /// Gives the element that edits a text area the font and the rows of the text under it. The
+    /// font shorthand has a line height of its own, so the row's is written after it.
+    private static void setEditorFont(HTMLElement el, NativeFont font, TextArea ta) {
+        el.getStyle().setProperty("font", font.getScaledCSS());
+        if (!ta.isSingleLineTextArea()) {
+            el.getStyle().setProperty("line-height", scaleCoord((double) (font.fontHeight() + ta.getRowsGap())) + "px");
+        }
+    }
+
     private NativeFont resolveNativeFont(Object nativeFont) {
         return nativeFont == null ? defaultFont : (NativeFont) nativeFont;
     }

@@ -85,7 +85,8 @@ public final class LaunchpadPrototype {
             }
             return n;
         }
-        String file = design == null || design.contains("://") || design.startsWith("figma.com") ? ""
+        String file = design == null || design.contains("://")
+                || design.matches("(www\\.)?figma\\.com/.*") ? ""
                 : new File(design).getName();
         int dot = file.indexOf('.');
         StringBuilder sb = new StringBuilder();
@@ -151,6 +152,9 @@ public final class LaunchpadPrototype {
         if (appMain != null && !appMain.trim().isEmpty()) {
             settings.put(AnnotationBuildHints.HINTS_MAIN_NAME, appMain.trim());
         }
+        // Hardening runs on the build servers alone, and a local build of a hardened application is
+        // refused. A prototype is there to be looked at, and the application keeps its setting.
+        settings.put("codename1.arg.harden.level", "off");
         // The page seals the prototype off from every network, so there is nothing to proxy.
         settings.put("codename1.arg.javascript.inject_proxy", "false");
     }
@@ -211,6 +215,12 @@ public final class LaunchpadPrototype {
 
     /// Says what to do with a prototype that was just built.
     public void next(File project, String name) {
+        if (unstyled(project, name)) {
+            log.warn("The prototype has no styles: they are in " + new File(project, "src/main/css") + ", which this"
+                    + " project does not compile. Set codename1.cssTheme=true in codenameone_settings.properties and run"
+                    + " this again. If the application's look is a Designer theme.res, that would replace it, so make the"
+                    + " prototype in a new project instead.");
+        }
         File site = new File(project, LaunchpadPublisher.SITE_FILE);
         String goal = "cn1:launchpad-publish (cn1LaunchpadPublish for Gradle)";
         if (!site.isFile()) {
@@ -255,6 +265,21 @@ public final class LaunchpadPrototype {
         }
         java.util.Collections.sort(out);
         return out;
+    }
+
+    /// Whether an imported prototype's stylesheets are left out of the build.
+    private static boolean unstyled(File project, String name) {
+        java.util.Properties settings = new java.util.Properties();
+        File file = new File(project, "codenameone_settings.properties");
+        if (!file.isFile() || !new File(dir(project, name), "prototype.json").isFile()) {
+            return false;
+        }
+        try (InputStream in = Files.newInputStream(file.toPath())) {
+            settings.load(in);
+        } catch (IOException e) {
+            return false;
+        }
+        return settings.getProperty("codename1.cssTheme") == null;
     }
 
     /// The start screen's picture, else the first one, else null. A PNG or a JPEG: those are the

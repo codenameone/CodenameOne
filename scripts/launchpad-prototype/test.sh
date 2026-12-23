@@ -51,6 +51,8 @@ if cmp -s "$MAIN" "$WORK/annotated"; then
   exit 1
 fi
 cat "$WORK/annotated" > "$MAIN"
+# Hardening runs on the build servers alone, and a local build that asks for it is refused.
+echo "codename1.arg.harden.level=standard" >> "$WORK/app/common/codenameone_settings.properties"
 MVN=(mvn -B -ntp)
 if [ -n "${MAVEN_REPO_LOCAL:-}" ]; then
   MVN+=("-Dmaven.repo.local=$MAVEN_REPO_LOCAL")

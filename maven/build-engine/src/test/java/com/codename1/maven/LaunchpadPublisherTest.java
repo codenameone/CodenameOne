@@ -536,6 +536,7 @@ class LaunchpadPublisherTest {
         assertEquals("orbit", LaunchpadPrototype.name("orbit", "designs/x.fig"));
         assertEquals("orbitappv2", LaunchpadPrototype.name(null, "designs/Orbit App v2.fig"));
         assertEquals("main", LaunchpadPrototype.name(" ", "https://www.figma.com/design/AbC/Orbit"));
+        assertEquals("main", LaunchpadPrototype.name(null, "www.figma.com/design/AbC/Orbit?node-id=1-2"));
         assertEquals("PrototypeOrbit", LaunchpadPrototype.mainName("orbit"));
         for (String bad : new String[] {"Orbit", "2go", "a-b", "averyveryverylongname"}) {
             assertThrows(BuildException.class, () -> LaunchpadPrototype.name(bad, null));

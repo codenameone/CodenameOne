@@ -245,9 +245,13 @@ final class PrototypeLinks {
                 if (e == null) {
                     problems.add("\"" + s.name + "\" has nothing to tap, so the prototype cannot go on from it.");
                 } else {
-                    s.add(e.tap(), screens.get((screens.indexOf(s) + 1) % screens.size()), Source.GUESS);
+                    // Where the frame goes, when its main button only goes back, before a guess.
+                    boolean drawn = s.frameLink != null && s.frameLink.to != null;
+                    s.add(e.tap(), drawn ? s.frameLink.to : screens.get((screens.indexOf(s) + 1) % screens.size()),
+                            drawn ? Source.DESIGN : Source.GUESS);
                 }
             }
+            sayFrameLeftOut(s);
         }
     }
 
@@ -429,16 +433,25 @@ final class PrototypeLinks {
     /// A link on the frame itself (tap anywhere, or go on after a delay) is given to the main
     /// button: a form has no component that is all of it. After the links of the frame's own
     /// layers, since the one drawn on the button is the button's.
-    private void fromFrame(Screen s) {
+    private static void fromFrame(Screen s) {
         Element e = s.frameLink == null ? null : mainButton(s, true);
-        if (e == null || s.add(e.tap(), s.frameLink.to, Source.DESIGN)) {
+        if (e != null) {
+            s.add(e.tap(), s.frameLink.to, Source.DESIGN);
+        }
+    }
+
+    /// Says so when nothing on the screen goes where its frame does.
+    private void sayFrameLeftOut(Screen s) {
+        if (s.frameLink == null) {
             return;
         }
-        Link own = s.link(e.tap());
-        if (own != null && own.source == Source.DESIGN && own.to != s.frameLink.to) { // NOPMD CompareObjectsWithEquals - identity
-            problems.add("\"" + s.name + "\" also goes " + (s.frameLink.to == null ? "back" : "to \"" + s.frameLink.to.name + "\"")
-                    + " as a whole. That was left out: its main button has a link of its own.");
+        for (Link l : s.links) {
+            if (l.to == s.frameLink.to || l.source == Source.FILE) { // NOPMD CompareObjectsWithEquals - identity
+                return;
+            }
         }
+        problems.add("\"" + s.name + "\" also goes " + (s.frameLink.to == null ? "back" : "to \"" + s.frameLink.to.name + "\"")
+                + " as a whole. That was left out: what is on it has links of its own.");
     }
 
     /// The component a layer became. The stages merge, split and drop layers (a hotspot that
