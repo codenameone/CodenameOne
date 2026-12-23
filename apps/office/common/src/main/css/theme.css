@@ -1016,6 +1016,16 @@ RenameProblem {
     margin: 0;
 }
 
+/* why a sign-in or a new account was refused, between the fields and the button */
+AccountProblem {
+    color: #c62828;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 7.6pt;
+    padding: 1.5mm 0.5mm 1mm 0.5mm;
+    margin: 0;
+}
+
 SaveStatus {
     color: #656b78;
     background-color: transparent;
@@ -3394,6 +3404,10 @@ SearchResultTitle.pressed {
 
     FieldLabel {
         color: #a0a7b4;
+    }
+
+    AccountProblem {
+        color: #ff8a80;
     }
 
     CardTitle {

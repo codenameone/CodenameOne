@@ -108,7 +108,9 @@ public final class ServerStorageProvider implements StorageProvider {
     // outbox entries being sent right now; a save meanwhile updates the entry, sent after
     private final Set<String> uploading = new HashSet<String>();
     private int outboxCount;
-    private Runnable keysReady;
+    // everything waiting for the keys: the file list and the sign-in page both wait, and a
+    // single slot let the second silently drop the first
+    private final List<Runnable> keysReady = new ArrayList<Runnable>();
     private final Set<String> sealed = new HashSet<String>();
     /// The documents the signed-in user owns, as the server's list and saves said.
     private final Set<String> owned = new HashSet<String>();
@@ -220,7 +222,7 @@ public final class ServerStorageProvider implements StorageProvider {
             r.run();
             return;
         }
-        keysReady = r;
+        keysReady.add(r);
     }
 
     private static boolean isOutboxId(String id) {
@@ -342,9 +344,9 @@ public final class ServerStorageProvider implements StorageProvider {
                 uploading.remove(entry);
             }
         }
-        Runnable r = keysReady;
-        keysReady = null;
-        if (r != null) {
+        Runnable[] waiting = keysReady.toArray(new Runnable[keysReady.size()]);
+        keysReady.clear();
+        for (Runnable r : waiting) {
             r.run();
         }
     }

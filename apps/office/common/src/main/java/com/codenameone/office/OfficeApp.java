@@ -521,95 +521,33 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
     }
 
     // `after` runs once signed in, in place of opening the server's files: a sign-in that ended
-    // under an open document carries on where it was
+    // under an open document carries on where it was. Sign-in and account creation are pages
+    // of their own (SignInForm), the same on every platform.
     private void signInToServer(final Runnable after) {
-        com.codename1.ui.TextField email = new com.codename1.ui.TextField("", "E-mail");
-        com.codename1.ui.TextField password = new com.codename1.ui.TextField("", "Password",
-                20, com.codename1.ui.TextArea.PASSWORD);
-        Command signIn = new Command("Sign in");
-        // the server's own page: every identity provider it is configured with,
-        // OpenID Connect and SAML alike
-        Command browser = new Command("Organization sign-in");
-        Command register = new Command("Create account");
-        // a server that has not said its name yet (an address typed, not tested) is "your server"
-        String server = OfficeServer.name();
-        // two commands under the fields and the two other ways in above them: four commands in
-        // one row left a phone showing "Organ" and "Create"
-        final Command[] other = new Command[1];
-        Command picked = Dialog.show(server == null ? "Sign in to your server" : "Sign in to " + server,
-                BoxLayout.encloseY(email, password, otherWay(browser, other), otherWay(register, other)),
-                signIn, new Command("Cancel"));
-        if (other[0] != null) {
-            picked = other[0];
-        }
-        Runnable done = signedIn(after);
-        // the server's words are already written for a person; the dialog adds the way back
-        OfficeServer.Failed failed = (status, message) -> {
-            if (Trouble.show("Cannot sign in", message, null, "Try again")) {
-                signInToServer(after);
+        final Form previous = CN.getCurrentForm();
+        com.codenameone.office.ui.SignInForm.show(null, new com.codenameone.office.ui.SignInForm.Listener() {
+            @Override
+            public ServerStorageProvider accepted() {
+                if (after == null) {
+                    storage = new ServerStorageProvider();
+                    com.codename1.io.Preferences.set("office.storage", SERVER);
+                }
+                return storage instanceof ServerStorageProvider ? (ServerStorageProvider) storage : null;
             }
-        };
-        if (picked == signIn) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
-            OfficeServer.signIn(email.getText(), password.getText(), done, failed);
-        } else if (picked == browser) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
-            OfficeServer.signInWithBrowser(done, failed);
-        } else if (picked == register) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
-            createAccount(email.getText(), after);
-        }
-    }
 
-    private Runnable signedIn(final Runnable after) {
-        return () -> {
-            if (after == null) {
-                storage = new ServerStorageProvider();
-                com.codename1.io.Preferences.set("office.storage", SERVER);
-                setUpDevice();
-                showFiles();
-            } else {
+            @Override
+            public void proceed() {
+                if (after == null) {
+                    setUpDevice();
+                    showFiles();
+                    return;
+                }
+                // back where the sign-in was asked for: an open document, or the places
+                if (previous != null) {
+                    previous.showBack();
+                }
                 setUpDevice();
                 after.run();
-            }
-        };
-    }
-
-    // An account opened here, not on a web page the person then has to come back from: the
-    // server applies its own rules (who may register, how long a password must be) and its
-    // reason for a refusal is shown as it wrote it. The new account is then signed in.
-    private void createAccount(String email, final Runnable after) {
-        final com.codename1.ui.TextField mail = new com.codename1.ui.TextField(email == null ? "" : email,
-                "E-mail");
-        mail.setConstraint(com.codename1.ui.TextArea.EMAILADDR);
-        final com.codename1.ui.TextField password = new com.codename1.ui.TextField("", "Password",
-                20, com.codename1.ui.TextArea.PASSWORD);
-        final com.codename1.ui.TextField again = new com.codename1.ui.TextField("", "Password again",
-                20, com.codename1.ui.TextArea.PASSWORD);
-        mail.setName("account.email");
-        password.setName("account.password");
-        again.setName("account.again");
-        Command create = new Command("Create account");
-        String server = OfficeServer.name();
-        Command picked = Dialog.show(server == null ? "Create an account" : "Create an account on " + server,
-                BoxLayout.encloseY(new com.codename1.components.SpanLabel(
-                        "Your files on the server sync to every device you sign in on, and people you"
-                        + " share with see you as you edit together.", "DialogBody"), mail, password, again),
-                create, new Command("Cancel"));
-        if (picked != create) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
-            return;
-        }
-        String typed = mail.getText().trim();
-        String problem = typed.indexOf('@') < 1 ? "Enter the e-mail address the account is for."
-                : password.getText().length() == 0 ? "Choose a password."
-                : !password.getText().equals(again.getText()) ? "The two passwords are not the same."
-                : null;
-        if (problem != null) {
-            if (Trouble.show("Cannot create the account", problem, null, "Try again")) {
-                createAccount(typed, after);
-            }
-            return;
-        }
-        OfficeServer.register(typed, password.getText(), signedIn(after), (status, message) -> {
-            if (Trouble.show("Cannot create the account", message, null, "Try again")) {
-                createAccount(typed, after);
             }
         });
     }
