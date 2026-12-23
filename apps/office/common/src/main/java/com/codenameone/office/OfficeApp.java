@@ -60,7 +60,6 @@ import com.codenameone.office.server.RelayTransport;
 import com.codenameone.office.server.ServerStorageProvider;
 import com.codenameone.office.server.PrivacyUi;
 import com.codenameone.office.server.ShareDialog;
-import com.codenameone.office.server.DeviceApprovalDialog;
 import com.codenameone.office.e2ee.DocumentCrypto;
 import com.codenameone.office.storage.CloudAccounts;
 import com.codenameone.office.storage.FileEntry;
@@ -381,13 +380,19 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         }
         if (SERVER.equals(chosen) && OfficeServer.isKnown()) {
             OfficeServer.restore(signedIn -> {
+                Runnable home = () -> {
+                    showFiles();
+                    externalOpens.ready();
+                    DefaultApps.offerWhenShown(CN.getCurrentForm());
+                };
                 if (signedIn.booleanValue()) {
                     storage = new ServerStorageProvider();
-                    setUpDevice();
+                    // a device still waiting for approval, or one another device waits on, is
+                    // asked the moment the app is back, before the files
+                    setUpDevice(home);
+                } else {
+                    home.run();
                 }
-                showFiles();
-                externalOpens.ready();
-                DefaultApps.offerWhenShown(CN.getCurrentForm());
             });
             return;
         }
@@ -538,16 +543,17 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             @Override
             public void proceed() {
                 if (after == null) {
-                    setUpDevice();
-                    showFiles();
+                    setUpDevice(() -> showFiles());
                     return;
                 }
-                // back where the sign-in was asked for: an open document, or the places
-                if (previous != null) {
-                    previous.showBack();
-                }
-                setUpDevice();
-                after.run();
+                // back where the sign-in was asked for: an open document, or the places --
+                // after this device's step, which is a page of its own and does not wait
+                setUpDevice(() -> {
+                    if (previous != null) {
+                        previous.showBack();
+                    }
+                    after.run();
+                });
             }
         });
     }
@@ -623,14 +629,13 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
     }
 
     // after sign-in: a new device shows its code and waits, a trusted one approves
-    // a device that waits, the account's first device shows its recovery key once
-    private void setUpDevice() {
+    // a device that waits, the account's first device shows its recovery key once;
+    // `then` runs when that is done, or at once when there is nothing to do
+    private void setUpDevice(Runnable then) {
         if (storage instanceof ServerStorageProvider) {
-            try {
-                DeviceApprovalDialog.afterSignIn((ServerStorageProvider) storage);
-            } catch (IOException e) {
-                com.codename1.io.Log.e(e);
-            }
+            com.codenameone.office.ui.DeviceSetupForm.show((ServerStorageProvider) storage, then);
+        } else {
+            then.run();
         }
     }
 

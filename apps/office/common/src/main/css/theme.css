@@ -1026,6 +1026,29 @@ AccountProblem {
     margin: 0;
 }
 
+/* a recovery key, shown once: large and on a tinted field, so it reads as the thing to
+   write down; its groups are split by spaces, so it wraps between them */
+RecoveryKey {
+    color: #1a1d23;
+    background-color: #f1f2f6;
+    border-radius: 1.5mm;
+    font-family: "native:MainBold";
+    font-size: 9pt;
+    padding: 2mm 2.5mm;
+    margin: 2mm 0.5mm 1mm 0.5mm;
+}
+
+/* the six digits two devices compare before one approves the other */
+ApprovalCode {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 16pt;
+    text-align: center;
+    padding: 2mm 0.5mm;
+    margin: 0;
+}
+
 SaveStatus {
     color: #656b78;
     background-color: transparent;
@@ -3408,6 +3431,16 @@ SearchResultTitle.pressed {
 
     AccountProblem {
         color: #ff8a80;
+    }
+
+    RecoveryKey {
+        color: #e8eaef;
+        background-color: #232731;
+        border-radius: 1.5mm;
+    }
+
+    ApprovalCode {
+        color: #e8eaef;
     }
 
     CardTitle {

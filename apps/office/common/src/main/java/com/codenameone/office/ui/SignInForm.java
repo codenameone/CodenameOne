@@ -148,10 +148,33 @@ public final class SignInForm {
     // a gap over the page's own button and over a card with no intro above it: the theme's
     // RaisedButton margin is sized for buttons in a row, and PageCard's for a card that
     // follows an intro
-    private static void spaceAbove(Component c, float mm) {
+    static void spaceAbove(Component c, float mm) {
         com.codename1.ui.plaf.Style st = c.getAllStyles();
         st.setMarginUnitTop(com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
         st.setMarginTop(mm);
+    }
+
+    // An account page: cards in a column that scrolls, kept to a readable width on a wide
+    // window rather than fields 1200 pixels wide. DeviceSetupForm's pages are built the same.
+    static Form page(String title, Container column) {
+        Form form = new Form(title, BoxLayout.y());
+        form.getContentPane().setScrollableY(true);
+        if (!HomeScreen.isNarrow()) {
+            int side = Math.max(0, (Display.getInstance().getDisplayWidth() - Shell.mm(130)) / 2);
+            column.getAllStyles().setPaddingUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_PIXELS);
+            column.getAllStyles().setPadding(0, 0, side, side);
+        }
+        form.add(column);
+        return form;
+    }
+
+    // Wrapping text is measured at the width it was last laid out at. Text shown on a page
+    // already on screen has had none, so the first pass measures it as one line and then
+    // wraps it, and the button under it got what was left: nothing, on a phone. The
+    // second pass measures every row it wraps to.
+    static void relayout(Form form) {
+        form.revalidate();
+        form.revalidate();
     }
 
     private static boolean missing(ServerStorageProvider p) {
@@ -249,22 +272,14 @@ public final class SignInForm {
         boolean done;
 
         Page(String title, final Form back) {
-            form = new Form(title, BoxLayout.y());
-            form.getContentPane().setScrollableY(true);
+            form = page(title, column);
             if (back != null) {
                 form.getToolbar().setBackCommand("Back", e -> back.showBack());
-            }
-            if (!HomeScreen.isNarrow()) {
-                // a readable column on a wide window, not fields 1200 pixels wide
-                int side = Math.max(0, (Display.getInstance().getDisplayWidth() - Shell.mm(130)) / 2);
-                column.getAllStyles().setPaddingUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_PIXELS);
-                column.getAllStyles().setPadding(0, 0, side, side);
             }
             card.setUIID("PageCard");
             problem.setName("account.problem");
             problem.setTextUIID("AccountProblem");
             problem.setHidden(true);
-            form.add(column);
         }
 
         void intro(String text) {
@@ -444,13 +459,8 @@ public final class SignInForm {
             return s;
         }
 
-        // Wrapping text is measured at the width it was last laid out at. Text shown on a page
-        // already on screen has had none, so the first pass measures it as one line and then
-        // wraps it, and the button under it got what was left: nothing, on a phone. The
-        // second pass measures every row it wraps to.
         void relayout() {
-            form.revalidate();
-            form.revalidate();
+            SignInForm.relayout(form);
         }
 
         void finish(Listener l) {

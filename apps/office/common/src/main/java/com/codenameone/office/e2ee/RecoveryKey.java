@@ -56,8 +56,8 @@ public final class RecoveryKey {
         return sb.toString();
     }
 
-    /// Reads what the user typed: hex digits in either case, spaces and dashes
-    /// ignored. Null when it is not 64 hex digits.
+    /// Reads what the user typed: hex digits in either case, with dashes and any
+    /// whitespace ignored. Null when it is not 64 hex digits.
     public static RecoveryKey parse(String typed) {
         if (typed == null) {
             return null;
@@ -66,7 +66,10 @@ public final class RecoveryKey {
         int n = 0;
         for (int i = 0; i < typed.length(); i++) {
             char c = typed.charAt(i);
-            if (c == ' ' || c == '-') {
+            // what a key picks up between the page it was shown on and the field it is typed
+            // into: the spaces it was shown with, the dashes it is written with, and the line
+            // breaks, tabs and no-break spaces of a note it was kept in
+            if (c <= ' ' || c == '-' || c == '\u00a0') {
                 continue;
             }
             int v = Character.digit(c, 16);
