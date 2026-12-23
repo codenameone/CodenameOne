@@ -681,7 +681,9 @@ final class AppSupport {
                     .map(f -> new File(f).isAbsolute() ? new File(f) : new File(layout.projectDir(), f)));
             t.getOutputs().upToDateWhen(x -> false);
         });
-        final String appMain = AppSettings.read(layout.settingsFile()).getProperty("codename1.mainName");
+        final java.util.Properties app = AppSettings.read(layout.settingsFile());
+        final String appMain = app.getProperty("codename1.mainName");
+        final boolean styled = app.getProperty("codename1.cssTheme") != null;
         registerBuild(project, PROTOTYPE_BUILD_TASK, "javascript", "local-javascript",
                 "Builds the prototype of cn1LaunchpadPrototype for the browser",
                 layout, main, javase, framework, ext, userProperties.zip(name, (given, n) -> {
@@ -713,6 +715,7 @@ final class AppSupport {
                     t.dependsOn(PROTOTYPE_BUILD_TASK);
                     t.getProjectDirectory().set(layout.projectDir());
                     t.getPrototype().set(name);
+                    t.getStyled().set(userProperties.map(given -> styled || given.containsKey("codename1.cssTheme")));
                     t.getBundle().set(bundle);
                     t.getOutputs().upToDateWhen(x -> false);
                 });

@@ -178,11 +178,9 @@ final class Prototype {
         String appClass = "Prototype" + prefix;
         File app = new File(project, "src/main/java/" + pkg.replace('.', '/') + "/" + appClass + ".java");
         File kotlin = new File(project, "src/main/kotlin/" + pkg.replace('.', '/') + "/" + appClass + ".kt");
-        if (kotlin.exists()) {
-            app = kotlin;
-        }
-        if (app.exists() && !read(app).contains(PrototypeEmitter.MARK)) {
-            out.println("Design Import failed: " + app + " was not made by this tool; use another prototype name.");
+        if (kotlin.exists() || app.exists() && !read(app).contains(PrototypeEmitter.MARK)) {
+            out.println("Design Import failed: " + (kotlin.exists() ? kotlin : app)
+                    + " was not made by this tool; use another prototype name.");
             return false;
         }
         boolean link = DesignImportService.figmaKey(design) != null;

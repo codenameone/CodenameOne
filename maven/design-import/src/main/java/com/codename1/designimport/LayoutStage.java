@@ -331,7 +331,14 @@ final class LayoutStage {
     /// short or wrapped by it; it is the text's to grow into.
     private static void room(DNode n) {
         for (int i = 0; i < n.children.size(); i++) {
-            room(n.children.get(i));
+            DNode c = n.children.get(i);
+            room(c);
+            // No room beside its children looks like the same room on both sides. In a column that
+            // is wider, such a row is where the column has it.
+            if (n.layout == DNode.Layout.BOX_Y && c.layout == DNode.Layout.BOX_X && c.centerMain && hugs(c)
+                    && (c.align == DNode.Align.LEFT || c.align == DNode.Align.FILL && !"CENTER".equals(primary(c)))) {
+                c.centerMain = false;
+            }
         }
         if (n.children.isEmpty() || n.role == DNode.Role.BUTTON || n.role == DNode.Role.TEXT_FIELD) {
             return;
@@ -361,6 +368,15 @@ final class LayoutStage {
                 }
             }
         }
+    }
+
+    /// Whether a row is only as wide as what is in it.
+    private static boolean hugs(DNode row) {
+        return row.children.get(0).x - row.x + row.right() - row.children.get(row.children.size() - 1).right() < 1;
+    }
+
+    private static String primary(DNode n) {
+        return n.flow == null ? null : n.flow.getAttribute("primaryAxisAlignItems");
     }
 
     /// Whether a browser laid the node out: its box, and its children's, are then the boxes of

@@ -49,6 +49,10 @@ public abstract class LaunchpadPrototypeTask extends DefaultTask {
     @Input
     public abstract Property<String> getPrototype();
 
+    /// Whether the build compiles `src/main/css`.
+    @Input
+    public abstract Property<Boolean> getStyled();
+
     /// The archive the browser build writes.
     @Internal
     public abstract Property<File> getBundle();
@@ -59,7 +63,7 @@ public abstract class LaunchpadPrototypeTask extends DefaultTask {
         File dir = getProjectDirectory().get();
         try {
             prototypes.keep(getBundle().get(), dir, getPrototype().get());
-            prototypes.next(dir, getPrototype().get());
+            prototypes.next(dir, getPrototype().get(), getStyled().get());
         } catch (BuildException e) {
             throw new GradleException(e.getMessage(), e);
         }

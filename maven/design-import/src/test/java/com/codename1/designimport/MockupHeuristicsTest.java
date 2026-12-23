@@ -96,6 +96,39 @@ class MockupHeuristicsTest {
     }
 
     /// A row of Figma's auto layout, 360 wide: a letter for each child, capital when it fills.
+    /// Four chips 230 wide in a column of 312. A frame that hugs them has no room on either side,
+    /// which is not the same room on both: they start where the column does.
+    @Test
+    void aRowThatHugsItsChildrenStaysAtTheLeft() {
+        assertFalse(chips(24, 230, 24).centerMain);
+        assertTrue(chips(24, 312, 65).centerMain, "in the middle of a wider row");
+        assertFalse(chips(24, 312, 24).centerMain, "at the left of a wider row");
+    }
+
+    private static DNode chips(double rowX, double rowW, double firstX) {
+        DNode row = node("Chips", rowX, 300, rowW, 32);
+        row.role = DNode.Role.CONTAINER;
+        com.codename1.art.GroupNode source = new com.codename1.art.GroupNode();
+        source.setAttribute("layoutMode", "HORIZONTAL");
+        row.source = source;
+        for (int i = 0; i < 4; i++) {
+            DNode c = node("Chip" + i, firstX + i * 60, 300, 50, 32);
+            c.role = DNode.Role.LABEL;
+            c.text = c.name;
+            c.source = new com.codename1.art.GroupNode();
+            row.children.add(c);
+        }
+        DNode screen = node("Screen", 0, 0, 360, 760);
+        DNode title = node("Title", 24, 100, 312, 30);
+        title.role = DNode.Role.LABEL;
+        title.text = "Title";
+        screen.children.add(title);
+        screen.children.add(row);
+        new LayoutStage(new ImportSession(new com.codename1.art.ArtDocument(360, 760), "chips")).run(screen);
+        assertEquals(DNode.Layout.BOX_X, row.layout);
+        return row;
+    }
+
     private static DNode autoLayout(DNode.Role role, String children, double... widths) {
         DNode row = node("Row", 0, 700, 360, 60);
         row.role = role;

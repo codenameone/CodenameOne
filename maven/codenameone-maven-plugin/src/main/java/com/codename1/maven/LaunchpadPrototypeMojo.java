@@ -95,7 +95,7 @@ public class LaunchpadPrototypeMojo extends AbstractDesignImportMojo {
             getLog().info("Building the prototype \"" + name + "\" for the browser; this takes about a minute");
             File bundle = BrowserBuild.run(getLog(), session, localRepository, root, settings, "");
             prototypes.keep(bundle, common, name);
-            prototypes.next(common, name);
+            prototypes.next(common, name, properties.getProperty("codename1.cssTheme") != null);
         } catch (BuildException | BuildFailureException e) {
             throw new MojoFailureException(e.getMessage(), e);
         } catch (BuildExecutionException e) {

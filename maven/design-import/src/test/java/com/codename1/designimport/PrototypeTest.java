@@ -480,10 +480,11 @@ class PrototypeTest {
         assertFalse(back[1].contains("left out"), back[1]);
     }
 
+    /// Not even one that was generated and then converted: Java would be written over it.
     @Test
     void aPrototypeWrittenInKotlinIsNotDefinedTwice(@TempDir Path tmp) throws Exception {
         File project = project(tmp);
-        write(new File(project, "src/main/kotlin/com/example/shop/PrototypeOrbit.kt"), "class PrototypeOrbit");
+        write(new File(project, "src/main/kotlin/com/example/shop/PrototypeOrbit.kt"), "// " + PrototypeEmitter.MARK + "\nclass PrototypeOrbit");
         File out = new File(tmp.toFile(), "out");
         String[] r = run("orbit", project, new File(tmp.toFile(), "none.fig"), out);
         assertEquals("1", r[0], r[1]);
