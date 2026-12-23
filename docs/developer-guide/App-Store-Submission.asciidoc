@@ -385,7 +385,7 @@ include::../demos/common/src/main/snippets/developer-guide/launchpad-tutorial.js
 ----
 
 .The prototype on the launch page, after a visitor tapped it
-image::img/launchpad-step3-prototype.png[A launch page with a phone beside the headline and a planner app running in it,scaledwidth=70%]
+image::img/launchpad-step3-prototype.png[A launch page with a phone beside the headline showing a planner prototype and a Try it button,scaledwidth=70%]
 
 The forms are ordinary source in your project: `PrototypeWeek` is the app and
 its screens are in the `prototype.week` package. Edit them, then build again
