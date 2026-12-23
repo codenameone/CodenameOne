@@ -153,6 +153,14 @@ class FullStackTemplateTest(unittest.TestCase):
                                                                                                      "server"),
                          self.new_full_stack("pip"))
 
+    def test_a_server_runs_the_dev_profile_unless_one_is_named(self):
+        # Without a profile a template's server starts as a deployment and
+        # refuses the keys it ships with.
+        self.assertEqual({"CN1_PROFILE": "dev"}, cli.server_environment({}))
+        self.assertEqual({"CN1_PROFILE": "dev"}, cli.server_environment({"CN1_PROFILE": " "}))
+        self.assertEqual({}, cli.server_environment({"CN1_PROFILE": "test"}))
+        self.assertEqual({}, cli.server_environment({"CN1_PROFILE": "prod"}))
+
     def test_the_layout_is_pip_only_when_the_site_lists_it(self):
         self.assertEqual("pip", fullstack.layout({"python.layouts": "maven,pip"}))
         self.assertEqual("pip", fullstack.layout({"python.layouts": " pip "}))
