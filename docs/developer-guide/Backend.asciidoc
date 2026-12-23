@@ -224,10 +224,11 @@ access, which are local calls rather than sockets, resolving a host name, and
 whole life.
 
 A handler that computes for a long time doesn't keep the host to itself. After
-about 10 milliseconds its turn ends at the next pass through a loop, and it goes
-on once the other connections of that host have had theirs. A handler inside a
-`synchronized` section or a native call can't be stopped that way; new connections
-go to the other hosts until it's done.
+about 10 milliseconds its turn ends at the next pass through a loop that calls a
+method, creates an object or contains another loop, and it goes on once the other
+connections of that host have had theirs. A handler inside a `synchronized` section
+or a native call can't be stopped that way; new connections go to the other hosts
+until it's done.
 
 That's why the development run on the JVM doesn't use Java's virtual threads to
 stand in for them, even for debugging. It serves connections on a pool of platform

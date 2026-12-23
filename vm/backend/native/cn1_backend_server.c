@@ -94,6 +94,32 @@ int cn1BackendCanPark(void) {
     return 1;
 }
 
+#ifdef CN1_VIRTUAL_THREADS
+/*
+ * A virtual thread that holds a monitor keeps its host, and still has to let a collection in.
+ * The collector waits for the host and for the virtual thread, each through its own state,
+ * and a handler that computed or waited inside `synchronized` came to no place that looks at
+ * the host's. The collector then stopped the host by force, found it on a stack that is not
+ * the host's, and skipped its sweep: nothing was freed until the monitor was, and in a
+ * process short of memory whoever allocated waited for that, on every host.
+ */
+static __thread struct ThreadLocalData* cn1VtThisHostState = 0; /* the host's, not its virtual threads' */
+
+/* The host's half; cn1VirtualThreadHostStopHook. Not while the host is stopped already: the
+ * wait in CN1_RESUME_THREAD_TS comes back here. */
+static void cn1VtLetHostStop(void) {
+    struct ThreadLocalData* host = cn1VtThisHostState;
+    if(host != 0 && host->threadBlockedByGC && host->threadActive) {
+        CN1_YIELD_THREAD_TS(host);
+        CN1_RESUME_THREAD_TS(host);
+    }
+}
+
+/* The longest a pinned virtual thread waits without looking: the collector gives up on one
+ * after 50 ms. */
+#define CN1_VT_PINNED_WAIT_MS 20
+#endif
+
 /* Mirrors the Java side; keep in sync with Reactor. */
 #define CN1_EVENT_READ  1
 #define CN1_EVENT_WRITE 2
@@ -1607,8 +1633,9 @@ static int cn1VtWatchAsleep = 0;
 #define CN1_VT_IDLE_LOOKS 10
 /* The most looks before the supervisor goes back to Java, to see whether the server stops. */
 #define CN1_VT_LOOKS 10
-/* How many looks pass before a turn that could not end is asked again. */
-#define CN1_VT_ASK_AGAIN 4
+/* How many looks pass before a turn that could not end is asked again. The collector waits
+ * 50 ms for a virtual thread, and one that holds a monitor sees it only when asked. */
+#define CN1_VT_ASK_AGAIN 2
 /* After this many, a turn that never answered is asked half the time. */
 #define CN1_VT_SILENT_LOOKS 100
 #define CN1_VT_IDLE_MS 250
@@ -1625,6 +1652,8 @@ static __attribute__((noinline)) void cn1VtWakeWatch(void) {
 /* The calling thread is host `index` from here on. */
 JAVA_VOID com_codename1_backend_VirtualThread_enterHostImpl___int(CODENAME_ONE_THREAD_STATE, JAVA_INT index) {
     cn1VtThisHost = index >= 0 && index < CN1_VT_MAX_HOSTS ? &cn1VtHosts[index] : 0;
+    cn1VtThisHostState = threadStateData;
+    cn1VirtualThreadHostStopHook = cn1VtLetHostStop;
     /* On from where the slot's last thread stopped, in a process that starts a second
      * server: what the supervisor noted about a turn must never fit another one. */
     cn1VtThisTurn = cn1VtThisHost == 0 ? 0
@@ -1694,6 +1723,7 @@ static int cn1VtLook(int hosts, int* busy) {
  */
 JAVA_VOID com_codename1_backend_VirtualThread_superviseImpl___int(CODENAME_ONE_THREAD_STATE, JAVA_INT hosts) {
     static int idleLooks = 0;
+    static int asked = 0;
     int looks = 0;
     int overdue = 0;
     int busy = 0;
@@ -1706,6 +1736,7 @@ JAVA_VOID com_codename1_backend_VirtualThread_superviseImpl___int(CODENAME_ONE_T
         hosts = CN1_VT_MAX_HOSTS;
     }
     CN1_YIELD_THREAD;
+    __atomic_store_n(&cn1VtSliceOver, asked, __ATOMIC_RELAXED);
     while(!overdue && looks++ < CN1_VT_LOOKS) {
         if(idleLooks < CN1_VT_IDLE_LOOKS) {
             struct timespec slice;
@@ -1738,6 +1769,12 @@ JAVA_VOID com_codename1_backend_VirtualThread_superviseImpl___int(CODENAME_ONE_T
         overdue = cn1VtLook(hosts, &busy);
         idleLooks = busy ? 0 : idleLooks + 1;
     }
+    /* Up for as long as this thread is in Java: a collection can hold it there, and may be
+     * waiting itself for the overdue turn, which would then not be asked again. */
+    asked = __atomic_load_n(&cn1VtSliceOver, __ATOMIC_RELAXED);
+    if(overdue) {
+        __atomic_store_n(&cn1VtSliceOver, 1, __ATOMIC_RELAXED);
+    }
     CN1_RESUME_THREAD;
 }
 
@@ -1768,7 +1805,12 @@ void cn1VtSliceEnd(void) {
         return;
     }
     a = (struct cn1BackendVtArg*)cn1VirtualThreadArg(vt);
-    if(a == 0 || !a->sliced || cn1VirtualThreadPinned()) {
+    if(cn1VirtualThreadPinned()) {
+        __atomic_store_n(&h->refused, h->turn, __ATOMIC_RELAXED);
+        cn1VirtualThreadYieldIfVirtual(); /* pinned: it only lets a collection in */
+        return;
+    }
+    if(a == 0 || !a->sliced) {
         __atomic_store_n(&h->refused, h->turn, __ATOMIC_RELAXED);
         return;
     }
@@ -2022,6 +2064,15 @@ int cn1BackendAwaitFd(int fd, int events, long long deadline) {
             cn1BackendVtWait(1, &fd, &events, remaining);
             continue;
         }
+#ifdef CN1_VIRTUAL_THREADS
+        if(cn1VirtualThreadPinned() && (remaining < 0 || remaining > CN1_VT_PINNED_WAIT_MS)) {
+            rc = poll(&p, 1, CN1_VT_PINNED_WAIT_MS);
+            if(rc == 0) {
+                cn1VirtualThreadYieldIfVirtual(); /* pinned: it only lets a collection in */
+                continue;
+            }
+        } else
+#endif
         rc = poll(&p, 1, remaining > 0x7fffffffLL ? 0x7fffffff : (int)remaining);
         if(rc > 0) {
             return 1;

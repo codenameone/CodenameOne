@@ -549,7 +549,19 @@ public class PetServer {
     }
 
     /// The computing of /spin: "spun", unless another request's bytes turned up in this one.
+    /// `held` has it done inside `synchronized`, where a turn cannot end, by a handler that
+    /// computes ("computing") or sleeps ("asleep").
     private static String spin(HttpServer.Request request) {
+        String held = request.queryParam("held");
+        if(held == null) {
+            return spinUntil(request, false);
+        }
+        synchronized(PetServer.class) {
+            return spinUntil(request, "asleep".equals(held));
+        }
+    }
+
+    private static String spinUntil(HttpServer.Request request, boolean asleep) {
         long until = System.currentTimeMillis() + Long.parseLong(request.queryParam("ms"));
         String gate = request.queryParam("gate");
         String pass = request.queryParam("pass");
@@ -575,6 +587,14 @@ public class PetServer {
                 }
             }
             rounds++;
+            if(asleep) {
+                try {
+                    Thread.sleep(1000);
+                } catch(InterruptedException err) {
+                    return "interrupted";
+                }
+                continue;
+            }
             for(int i = 0 ; i < steps ; i++) {
                 sum = sum * 31 + i;
             }

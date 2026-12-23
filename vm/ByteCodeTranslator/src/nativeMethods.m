@@ -4413,6 +4413,14 @@ JAVA_VOID java_lang_Thread_sleepImpl___long(CODENAME_ONE_THREAD_STATE, JAVA_LONG
         if(remainMicros > 50000) {
             remainMicros = 50000;
         }
+        if(cn1VirtualThreadPinned()) {
+            // Asleep inside `synchronized`: it keeps its host, and a collection waits for
+            // both for no longer than 50 ms. This lets it in, and does not switch.
+            cn1VirtualThreadYieldIfVirtual();
+            if(remainMicros > 20000) {
+                remainMicros = 20000;
+            }
+        }
         // JAVA_INT cast, not useconds_t: the MSVC/clang-cl target's cn1_win_compat
         // usleep shim has no useconds_t typedef (same reason the old code cast here)
         usleep((JAVA_INT)remainMicros); // cn1-blocking: hand-parked above (capture + threadActive FALSE), resumed by CN1_GC_RESUME_ACTIVE below

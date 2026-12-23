@@ -514,6 +514,7 @@ int cn1VirtualThreadYieldReason(struct cn1VirtualThread* vt) {
 
 void (*cn1VirtualThreadNapHook)(void* threadStateData, long long untilMillis) = 0;
 void (*cn1VirtualThreadOffloadHook)(void (*fn)(void* arg), void* arg) = 0;
+void (*cn1VirtualThreadHostStopHook)(void) = 0;
 
 int* cn1VirtualThreadWaitNap(void) {
     struct cn1VirtualThread* vt = cn1CurrentVirtualThread;
@@ -604,6 +605,9 @@ int cn1VirtualThreadYieldIfVirtual(void) {
     }
     if(cn1CurrentVirtualThread->monitors > 0) {
         struct cn1VirtualThread* co = cn1CurrentVirtualThread;
+        if(cn1VirtualThreadHostStopHook != 0) {
+            cn1VirtualThreadHostStopHook();
+        }
         if(co->vmState != 0 && cn1GcStateBlockedByGc(co->vmState)) {
             /* Answered as a yield: the caller re-tests its condition, as it would
              * after any resume. */

@@ -968,47 +968,95 @@ class BackendHttpIntegrationTest {
     @Test
     @DisplayName("pipelined requests are answered while their handlers wait for the collector")
     void pipelinedRequestsSurviveAShortageOfMemory() throws Exception {
-        BackendTestSupport.require(busyServer != null, "virtual threads are not available");
         // Each handler makes more garbage than a small process has room for, so it is
         // stopped in the middle, and its request keeps the host's read buffer. So does the
         // one after it, which is unread in that buffer. Handing the buffer back copies it
         // out, and that allocation can be stopped as well: the buffer was then kept a second
         // time, and the server ended with an exception within a few hundred requests.
         int tightPort = freePort();
-        ProcessBuilder run = new ProcessBuilder(work.resolve("petserver").toString());
-        run.environment().put("CN1_PORT", String.valueOf(tightPort));
-        run.environment().put("CN1_DB_PATH", work.resolve("tight.db").toString());
-        run.environment().put("CN1_WORKERS", "4");
-        run.environment().put("CN1_HTTP_POLL_MODE", "3");
-        run.environment().put("CN1_SIMULATE_PROC_MEMORY_LIMIT", String.valueOf(48L << 20));
-        run.redirectErrorStream(true);
-        run.redirectOutput(work.resolve("tight-server.log").toFile());
-        Process tight = run.start();
+        Process tight = startTight(tightPort, "tight", 4);
         try {
-            assertTrue(waitForPort(tightPort, 30000), "the server never accepted a connection");
-            List<String> wrong = java.util.Collections.synchronizedList(new ArrayList<String>());
-            Thread[] clients = new Thread[24];
-            for (int i = 0; i < clients.length; i++) {
-                String name = "tight-" + i;
-                clients[i] = new Thread(() -> {
-                    for (int round = 0; round < 30 && wrong.isEmpty(); round++) {
-                        String problem = pipelineSpins(tightPort, name + "-" + round);
-                        if (problem != null) {
-                            wrong.add(problem);
-                        }
-                    }
-                });
-                clients[i].start();
-            }
-            for (Thread client : clients) {
-                client.join();
-            }
-            assertTrue(tight.isAlive() && wrong.isEmpty(), "wrong: " + wrong + "\n" + new String(
-                    Files.readAllBytes(work.resolve("tight-server.log")), StandardCharsets.UTF_8));
+            List<String> wrong = pipelineFromManyClients(tightPort, "tight", 24, 30);
+            assertTrue(tight.isAlive() && wrong.isEmpty(),
+                    "wrong: " + wrong + "\n" + tightLog("tight"));
         } finally {
             tight.destroy();
             tight.waitFor(30, TimeUnit.SECONDS);
         }
+    }
+
+    @Test
+    @DisplayName("memory is freed while a handler keeps its host inside synchronized")
+    void aHeldHostDoesNotHoldUpTheCollector() throws Exception {
+        // A handler inside `synchronized` keeps its host, and the collector waits for that
+        // host. It used to give up on it and free nothing, so in a process short of memory
+        // every other request that allocated waited until the handler was done. The others
+        // here make several times the memory there is; the handler goes on until told to
+        // stop, so a slow machine only takes longer.
+        for (String how : new String[] {"computing", "asleep"}) {
+            int heldPort = freePort();
+            Process server = startTight(heldPort, "held-" + how, 2);
+            try (Socket holder = sendSpin(heldPort, "ms=300000&gate=held&held=" + how, "holder")) {
+                Thread.sleep(500);
+                List<String> wrong = pipelineFromManyClients(heldPort, "beside", 6, 12);
+                assertTrue(server.isAlive() && wrong.isEmpty(),
+                        how + ", wrong: " + wrong + "\n" + tightLog("held-" + how));
+                assertEquals(0, holder.getInputStream().available(),
+                        "the handler was done before the others, so this shows nothing");
+                getWithTimeout(heldPort, "/drip-release?gate=held", 20000);
+                String answer = readAll(holder);
+                assertTrue(answer.contains("spun holder "), how + ", got: " + answer);
+            } finally {
+                server.destroy();
+                server.waitFor(30, TimeUnit.SECONDS);
+            }
+        }
+    }
+
+    /** A server on virtual threads that believes it has 48 MB; it logs to `name`-server.log. */
+    private static Process startTight(int port, String name, int hosts) throws Exception {
+        BackendTestSupport.require(busyServer != null, "virtual threads are not available");
+        ProcessBuilder run = new ProcessBuilder(work.resolve("petserver").toString());
+        run.environment().put("CN1_PORT", String.valueOf(port));
+        run.environment().put("CN1_DB_PATH", work.resolve(name + ".db").toString());
+        run.environment().put("CN1_WORKERS", String.valueOf(hosts));
+        run.environment().put("CN1_HTTP_POLL_MODE", "3");
+        run.environment().put("CN1_SIMULATE_PROC_MEMORY_LIMIT", String.valueOf(48L << 20));
+        run.redirectErrorStream(true);
+        run.redirectOutput(work.resolve(name + "-server.log").toFile());
+        Process server = run.start();
+        if (!waitForPort(port, 30000)) {
+            server.destroy();
+            throw new AssertionError("the server never accepted a connection\n" + tightLog(name));
+        }
+        return server;
+    }
+
+    private static String tightLog(String name) throws IOException {
+        return new String(Files.readAllBytes(work.resolve(name + "-server.log")), StandardCharsets.UTF_8);
+    }
+
+    /** What went wrong, with `count` clients that each send [pipelineSpins] `rounds` times. */
+    private static List<String> pipelineFromManyClients(int port, String name, int count, int rounds)
+            throws InterruptedException {
+        List<String> wrong = java.util.Collections.synchronizedList(new ArrayList<String>());
+        Thread[] clients = new Thread[count];
+        for (int i = 0; i < count; i++) {
+            String client = name + "-" + i;
+            clients[i] = new Thread(() -> {
+                for (int round = 0; round < rounds && wrong.isEmpty(); round++) {
+                    String problem = pipelineSpins(port, client + "-" + round);
+                    if (problem != null) {
+                        wrong.add(problem);
+                    }
+                }
+            });
+            clients[i].start();
+        }
+        for (Thread client : clients) {
+            client.join();
+        }
+        return wrong;
     }
 
     /** Three requests in one write, each named in a header; null when each got its own answer. */

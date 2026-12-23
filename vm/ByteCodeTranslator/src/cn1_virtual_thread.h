@@ -176,6 +176,12 @@ extern void (*cn1VirtualThreadNapHook)(void* threadStateData, long long untilMil
  * without the backend's native sources. */
 extern void (*cn1VirtualThreadOffloadHook)(void (*fn)(void* arg), void* arg);
 
+/* Lets a collection that waits for the HOST have it, called where a pinned virtual thread
+ * waits. The host has a thread state of its own, which nothing the virtual thread runs looks
+ * at, so a pinned one waiting for memory held up the collection that would have freed it.
+ * The backend installs it, as it owns the hosts; NULL without one. */
+extern void (*cn1VirtualThreadHostStopHook)(void);
+
 /* The running virtual thread's nap backoff for Object.wait (ms), or 0 off one. */
 int* cn1VirtualThreadWaitNap(void);
 /* The monitor that backoff belongs to: a wait on a different one starts again at 1 ms. */
