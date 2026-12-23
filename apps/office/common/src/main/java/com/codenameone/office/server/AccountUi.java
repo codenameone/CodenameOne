@@ -117,8 +117,10 @@ public final class AccountUi {
     /// forgotten, and the person told.
     static void deleted(final String user) {
         final String from = server();
-        left();
+        // the private keys go first: nothing that rebuilds the screens afterwards can leave
+        // them on the device by failing
         CN.invokeAndBlock(() -> DeviceIdentity.forget(user));
+        left();
         Ask.tell("Account deleted", user + " and everything it owned on " + from + " are gone.");
     }
 

@@ -41,6 +41,8 @@ public final class OfficeTestServer {
     final ServerStorageEndToEndTest.Server server = new ServerStorageEndToEndTest.Server();
     private final List<Runnable> held = new ArrayList<Runnable>();
     private boolean holding;
+    private final List<Runnable> heldLists = new ArrayList<Runnable>();
+    private boolean holdingLists;
 
     /// A provider whose device identity is read from secure storage as a signed-in app's
     /// is: until the storage the test installed answers, its keys are still being made.
@@ -86,6 +88,33 @@ public final class OfficeTestServer {
         }
     }
 
+    /// Holds every file list answer from now on: the server reads its documents when the
+    /// request comes, and the answer arrives only at [#releaseLists()] -- a list that was on
+    /// its way while something else changed.
+    public void holdLists() {
+        holdingLists = true;
+    }
+
+    /// The file list requests answered by [#releaseLists()] once it is called.
+    public int heldLists() {
+        synchronized (heldLists) {
+            return heldLists.size();
+        }
+    }
+
+    /// Delivers the held file lists and stops holding them. Call on the EDT.
+    public void releaseLists() {
+        List<Runnable> now;
+        synchronized (heldLists) {
+            holdingLists = false;
+            now = new ArrayList<Runnable>(heldLists);
+            heldLists.clear();
+        }
+        for (Runnable r : now) {
+            r.run();
+        }
+    }
+
     /// The documents the server has.
     public int documents() {
         return server.docs.size();
@@ -112,6 +141,16 @@ public final class OfficeTestServer {
                 new Class<?>[]{DocumentApi.class}, new InvocationHandler() {
                     @Override
                     public Object invoke(Object proxy, final Method m, final Object[] args) throws Throwable {
+                        if (holdingLists && "list".equals(m.getName())) {
+                            @SuppressWarnings("unchecked")
+                            final com.codename1.util.OnComplete<Object> later =
+                                    (com.codename1.util.OnComplete<Object>) args[0];
+                            return call(real, m, new Object[]{(com.codename1.util.OnComplete<Object>) answer -> {
+                                synchronized (heldLists) {
+                                    heldLists.add(() -> later.completed(answer));
+                                }
+                            }});
+                        }
                         if (holding && ("create".equals(m.getName()) || "save".equals(m.getName()))) {
                             synchronized (held) {
                                 held.add(() -> call(real, m, args));

@@ -419,14 +419,36 @@ public final class ServerStorageProvider implements StorageProvider {
 
     @Override
     public List<FileEntry> list() throws IOException {
+        // What the device keeps is read before the request as well as after it. The keys can
+        // arrive while the request is on its way, and the outbox is sent then: an entry sent
+        // meanwhile is gone from the device afterwards, and the server's answer, made before
+        // it got there, does not have it either -- the new document vanished from the list
+        // until the next refresh.
+        List<FileEntry> keptBefore = keptFiles();
         List<DocumentDto> docs = await((a, d) -> a.list(d));
         List<FileEntry> out = new ArrayList<FileEntry>();
+        Set<String> listed = new HashSet<String>();
         if (docs != null) {
             for (DocumentDto doc : docs) {
                 remember(doc);
                 out.add(new FileEntry(doc.id(), titleOf(doc), doc.updatedAt()));
+                listed.add(doc.id());
             }
         }
+        for (FileEntry e : keptBefore) {
+            String sentAs = uploaded.get(e.getId());
+            if (sentAs != null && listed.add(sentAs)) {
+                out.add(new FileEntry(sentAs, e.getTitle(), e.getModified()));
+            }
+        }
+        for (FileEntry e : keptFiles()) {
+            out.add(e);
+        }
+        return out;
+    }
+
+    private List<FileEntry> keptFiles() {
+        List<FileEntry> out = new ArrayList<FileEntry>();
         for (String entry : keptEntries()) {
             Kept k = readKept(entry);
             if (k != null) {

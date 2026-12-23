@@ -33,6 +33,7 @@ import com.codenameone.office.storage.FileEntry;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -149,5 +150,71 @@ class ServerStorageOutboxTest {
             assertTrue(listedOnce, "the sealed title opens");
             DeviceIdentity.useStorage(null);
         }));
+    }
+
+    /// A file list asked for while the keys were still being made, and answered after they
+    /// came and the kept document went up. The server read its documents before that one got
+    /// there and the device keeps it no more, so it was in neither half of the list and
+    /// vanished from the files until the next refresh.
+    @Test
+    void aDocumentSentWhileTheListIsOnItsWayStaysListed() throws Exception {
+        final String user = "outbox-list-" + System.nanoTime() + "@example.com";
+        final OfficeTestServer server = new OfficeTestServer();
+        final NeverAnsweringSecureStorage keychain = new NeverAnsweringSecureStorage();
+        final ServerStorageProvider[] p = new ServerStorageProvider[1];
+        final String[] kept = new String[1];
+        final Object[] out = new Object[2];
+        assertTrue(onEdt(() -> DeviceIdentity.useStorage(keychain)));
+        try {
+            assertTrue(onEdt(() -> {
+                p[0] = server.keysPending(user);
+                kept[0] = p[0].save(null, "Plan", file("Plan", "first draft"));
+                server.holdLists();
+            }));
+            Display.getInstance().callSerially(() -> {
+                try {
+                    out[0] = p[0].list();
+                } catch (Throwable t) {
+                    out[1] = t;
+                }
+            });
+            long end = System.currentTimeMillis() + 5000;
+            while (server.heldLists() == 0 && System.currentTimeMillis() < end) {
+                Thread.sleep(20);
+            }
+            assertEquals(1, server.heldLists(), "the list request went out");
+            keychain.release();
+            end = System.currentTimeMillis() + 20000;
+            final boolean[] sent = new boolean[1];
+            while (!sent[0] && System.currentTimeMillis() < end) {
+                Thread.sleep(50);
+                onEdt(() -> sent[0] = !p[0].keysPending());
+            }
+            assertTrue(sent[0], "the keys never came");
+            assertTrue(onEdt(() -> {
+                assertEquals(1, server.documents(), "the kept document went up while the list was on its way");
+                server.releaseLists();
+            }));
+            end = System.currentTimeMillis() + 5000;
+            while (out[0] == null && out[1] == null && System.currentTimeMillis() < end) {
+                Thread.sleep(20);
+            }
+            assertNull(out[1], String.valueOf(out[1]));
+            assertNotNull(out[0], "the list never answered");
+            assertTrue(onEdt(() -> {
+                String id = p[0].serverIdOf(kept[0]);
+                assertNotNull(id);
+                boolean listed = false;
+                for (Object o : (List<?>) out[0]) {
+                    FileEntry e = (FileEntry) o;
+                    assertFalse(e.getId().equals(kept[0]), "listed under its server id only");
+                    listed |= e.getId().equals(id) && "Plan".equals(e.getTitle());
+                }
+                assertTrue(listed, "the document sent meanwhile is in the list");
+            }));
+        } finally {
+            keychain.release();
+            onEdt(() -> DeviceIdentity.useStorage(null));
+        }
     }
 }

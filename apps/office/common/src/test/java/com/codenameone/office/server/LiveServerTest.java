@@ -72,6 +72,11 @@ public class LiveServerTest {
                 out[0] = id;
                 out[1] = p.load(id);
                 out[2] = p.list();
+                // A save made while this device's keys are still being made is kept on the
+                // device and sent once they come, and from then on it is listed under the id
+                // the server gave it: which of the two depends on how long the keys took.
+                String sentAs = p.serverIdOf(id);
+                out[0] = sentAs != null ? sentAs : id;
             } catch (java.io.IOException ex) {
                 failure[0] = "sync: " + ex;
             }

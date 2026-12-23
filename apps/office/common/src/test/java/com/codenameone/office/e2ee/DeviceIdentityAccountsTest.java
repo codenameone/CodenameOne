@@ -109,7 +109,13 @@ public class DeviceIdentityAccountsTest {
         final List<String> told = new ArrayList<String>();
         Ask.setAnswers(new Answering(told));
         try {
-            Display.getInstance().callSeriallyAndWait(() -> AccountUiAccess.deleted("ada@office.example"));
+            Display.getInstance().callSeriallyAndWait(() -> {
+                // a journey that ran the application earlier in this JVM left its hook, which
+                // rebuilds that application's file list -- on forms its cleanup took the
+                // toolbar from; this test is about the keys and the message
+                com.codenameone.office.server.AccountUi.setAfterLeaving(null);
+                AccountUiAccess.deleted("ada@office.example");
+            });
         } finally {
             Ask.setAnswers(null);
         }
@@ -120,6 +126,32 @@ public class DeviceIdentityAccountsTest {
                 "an account registered again under the address got the deleted one's keys");
         assertEquals(grace, DeviceIdentity.loadOrCreate("grace@office.example").serialize(),
                 "deleting one account took another's keys");
+    }
+
+    /// A deleted account's private keys leave the device even when what follows the sign-out
+    /// fails: they were forgotten after the screens were rebuilt, so a failure there kept them.
+    @Test
+    public void aDeletedAccountsKeysGoEvenWhenTheScreensFailToRebuild() throws Exception {
+        DeviceIdentity.loadOrCreate("ada@office.example");
+        Ask.setAnswers(new Answering(new ArrayList<String>()));
+        try {
+            Display.getInstance().callSeriallyAndWait(() -> {
+                com.codenameone.office.server.AccountUi.setAfterLeaving(() -> {
+                    throw new IllegalStateException("the file list could not be built");
+                });
+                try {
+                    AccountUiAccess.deleted("ada@office.example");
+                } catch (IllegalStateException expected) {
+                    // the failure this test is about
+                } finally {
+                    com.codenameone.office.server.AccountUi.setAfterLeaving(null);
+                }
+            });
+        } finally {
+            Ask.setAnswers(null);
+        }
+        assertFalse(kept.containsKey("office.e2ee.identity.ada@office.example"),
+                "the deleted account's private keys stayed on the device");
     }
 
     @Test
