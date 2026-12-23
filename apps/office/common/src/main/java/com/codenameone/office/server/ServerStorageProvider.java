@@ -614,7 +614,8 @@ public final class ServerStorageProvider implements StorageProvider {
             // the account has one published record, and a new device of it left its keys
             // there to be approved. Publishing this device's keys would replace them: the
             // request the person opened this device to approve was gone before it was
-            // asked, and the new device waited for good. Approving publishes for it; not
+            // asked, and the new device waited for good. Approving publishes for it, and
+            // turning it down ([#declinePendingDevice()]) puts this device's keys back; not
             // publishing again this run keeps a save or an open from replacing it either
             published = true;
         } else {
@@ -672,6 +673,43 @@ public final class ServerStorageProvider implements StorageProvider {
         }
         e2ee().approve(k);
         return true;
+    }
+
+    /// Turns down the device of this account that waits for approval: this device's keys go
+    /// back over its request. Until then nobody can share a new document with the account,
+    /// since a share is wrapped for the keys the account published and nothing vouches for
+    /// the waiting ones; and every start of a trusted device would ask again. The device
+    /// turned down learns it from [#ownRequestStands()].
+    public void declinePendingDevice() throws IOException {
+        if (e2ee() != null) {
+            e2ee().publish();
+            published = true;
+        }
+    }
+
+    /// While this device waits for approval: whether its request is still the one the
+    /// account holds. False once a trusted device turned it down, or a newer device of the
+    /// account asked after it; then nothing will ever approve it until it asks again
+    /// ([#askAgain()]).
+    public boolean ownRequestStands() throws IOException {
+        if (e2ee() == null) {
+            return false;
+        }
+        MemberKeys k = e2ee().pendingDevice();
+        if (k == null) {
+            // nothing unvouched is waiting: either approved since, when the chain just read
+            // vouches for this device, or the record holds a trusted device's keys again
+            return e2ee().isTrusted();
+        }
+        return AccountChain.approvalCode(k).equals(e2ee().approvalCode());
+    }
+
+    /// Puts this device's request back after [#ownRequestStands()] turned false. The code
+    /// it shows stays the same: it is this device's keys that are asked about.
+    public void askAgain() throws IOException {
+        if (e2ee() != null) {
+            e2ee().publish();
+        }
     }
 
     // a device the account's chain vouches for, starting, while another device of the

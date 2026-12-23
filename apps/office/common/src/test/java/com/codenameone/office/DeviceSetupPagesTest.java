@@ -225,6 +225,80 @@ public class DeviceSetupPagesTest {
         assertEquals(ServerStorageProvider.DEVICE_TRUSTED, state[0], "the new device is still waiting");
     }
 
+    /// "Not mine" used to leave the page and nothing else. The request stayed in the
+    /// account's one record: every start of a trusted device asked again, and nobody could
+    /// share a new document with the account, since shares are wrapped for that record.
+    @Test
+    public void notMineTakesTheRecordBackSoTheNextStartDoesNotAskAgain() {
+        OfficeTestServer server = new OfficeTestServer();
+        String user = user();
+        final DeviceIdentity phone = DeviceIdentity.generate(user);
+        final ServerStorageProvider before = server.device(phone);
+        UserInput.onEdt(() -> recoveryKeyOf(before));
+        final ServerStorageProvider next = server.withKeys(user);
+        UserInput.onEdt(() -> assertEquals(ServerStorageProvider.DEVICE_WAITING, setup(next)));
+        Ran ran = show(server.device(phone));
+        assertOnAPage("New device");
+        press("device.decline");
+        assertEquals(1, ran.count);
+        final boolean[] stands = new boolean[1];
+        UserInput.onEdt(() -> stands[0] = stands(next));
+        assertFalse(stands[0], "the turned-down request still stands");
+        Ran again = show(server.device(phone));
+        assertEquals(1, again.count, "a start after \"Not mine\" asked about the same device again");
+    }
+
+    /// A device turned down waited for an approval that could no longer come, spinning for
+    /// good. It says so now, and asks again on request, with the same code.
+    @Test
+    public void aDeviceTurnedDownIsToldSoAndCanAskAgain() throws Exception {
+        OfficeTestServer server = new OfficeTestServer();
+        String user = user();
+        final ServerStorageProvider first = server.withKeys(user);
+        UserInput.onEdt(() -> recoveryKeyOf(first));
+        final ServerStorageProvider next = server.withKeys(user);
+        final Ran ran = show(next);
+        assertOnAPage("Approve this device");
+        assertNull(UserInput.byName("device.turnedDown"), "turned down before anyone did");
+        UserInput.onEdt(() -> {
+            try {
+                first.declinePendingDevice();
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        long end = System.currentTimeMillis() + 15000;
+        while (UserInput.byName("device.turnedDown") == null && System.currentTimeMillis() < end) {
+            Thread.sleep(100);
+        }
+        assertNotNull(UserInput.byName("device.turnedDown"), "the page never noticed it was turned down");
+        assertTrue(text("device.turnedDown").contains("turned it down"), text("device.turnedDown"));
+        assertNull(UserInput.byName("device.waiting"), "still showing it waits");
+        assertEquals(0, ran.count);
+
+        press("device.askAgain");
+        assertNotNull(UserInput.byName("device.waiting"));
+        assertNull(UserInput.byName("device.turnedDown"));
+        final String[] codes = new String[2];
+        UserInput.onEdt(() -> {
+            try {
+                codes[0] = next.ownApprovalCode();
+                codes[1] = first.pendingDeviceCode();
+                assertTrue(first.approvePendingDevice(codes[1]));
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        assertEquals(codes[0], codes[1], "asked again under another code");
+        end = System.currentTimeMillis() + 15000;
+        final int[] count = new int[1];
+        while (count[0] == 0 && System.currentTimeMillis() < end) {
+            Thread.sleep(100);
+            UserInput.onEdt(() -> count[0] = ran.count);
+        }
+        assertEquals(1, count[0], "the page never noticed the approval after asking again");
+    }
+
     @Test
     public void notNowLeavesAWaitingDeviceAfterSayingWhatThatMeans() {
         OfficeTestServer server = new OfficeTestServer();
@@ -252,6 +326,14 @@ public class DeviceSetupPagesTest {
         try {
             assertEquals(ServerStorageProvider.DEVICE_FIRST, first.deviceSetup());
             return first.createRecoveryKey();
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static boolean stands(ServerStorageProvider p) {
+        try {
+            return p.ownRequestStands();
         } catch (java.io.IOException e) {
             throw new IllegalStateException(e);
         }

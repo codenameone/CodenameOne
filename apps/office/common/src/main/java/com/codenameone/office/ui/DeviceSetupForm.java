@@ -45,7 +45,7 @@ import java.io.IOException;
 /// The account-device steps after a sign-in, as a page: the account's first device shows its
 /// recovery key once, a device the account does not vouch for yet shows its code and waits for
 /// another to approve it (or takes the recovery key), and a trusted device is asked to approve
-/// one that waits.
+/// one that waits, or to turn it down.
 ///
 /// They were dialogs. The recovery key was typed into one, under the keyboard on a phone; the
 /// confirming button stood on the left on iOS; the key, shown once, could not be copied and
@@ -71,6 +71,12 @@ public final class DeviceSetupForm {
     // interleave, since both change the account's chain this device holds
     private String queued;
     private boolean done;
+    // the waiting page's spinner row, and what replaces it once the request is gone
+    private Container waits;
+    private Container turnedDown;
+    private SpanLabel turnedDownText;
+    // this device's request is no longer the account's: nothing approves it until it asks again
+    private boolean declined;
 
     private DeviceSetupForm(ServerStorageProvider provider, Runnable then) {
         this.provider = provider;
@@ -150,15 +156,22 @@ public final class DeviceSetupForm {
                 + "It asks you to approve a new device: approve it there if it shows this code.");
         Label code = new Label(grouped(provider.ownApprovalCode()), "ApprovalCode");
         code.setName("device.code");
-        Container waits = new Container(new BorderLayout());
+        waits = new Container(new BorderLayout());
         waits.setName("device.waiting");
         waits.add(BorderLayout.WEST, new InfiniteProgress());
         waits.add(BorderLayout.CENTER, new SpanLabel("Waiting for approval. Until then this device cannot "
                 + "open your encrypted documents."));
+        turnedDown = new Container(BoxLayout.y());
+        turnedDown.setName("device.turnedDown");
+        turnedDownText = new SpanLabel(TURNED_DOWN);
+        Button again = primary("Ask again", "device.askAgain");
+        again.addActionListener(e -> askAgain());
+        turnedDown.add(turnedDownText).add(again);
+        turnedDown.setHidden(true);
         Button later = new Button("Not now");
         later.setName("device.later");
         later.addActionListener(e -> notNow());
-        card.add(title).add(how).add(code).add(waits).add(later);
+        card.add(title).add(how).add(code).add(waits).add(turnedDown).add(later);
 
         Container lost = card();
         Label lostTitle = new Label("Lost your other devices?", "CardTitle");
@@ -179,7 +192,7 @@ public final class DeviceSetupForm {
 
     // A trusted device, and another of the account waits for it. Approving compares the code
     // the server holds now, so a device that signed in again meanwhile is not approved on
-    // the old one.
+    // the old one. "Not mine" turns it down; Back leaves it to be decided at the next start.
     private void approve(String first) {
         Container card = open("New device", this::finish);
         Label title = title("Approve a new device", FontImage.MATERIAL_DEVICES);
@@ -218,13 +231,64 @@ public final class DeviceSetupForm {
         });
         Button no = new Button("Not mine");
         no.setName("device.decline");
-        no.addActionListener(e -> finish());
+        no.addActionListener(e -> decline());
         card.add(title).add(who).add(code).add(means).add(problem).add(yes).add(no);
         reveal(title);
     }
 
     private static final String UNREACHABLE = "The server could not be reached. Check the connection "
             + "and try again.";
+
+    private static final String TURNED_DOWN = "This device is not waiting for approval any more: a device "
+            + "already signed in to your account turned it down, or a newer device asked after it.";
+
+    private void decline() {
+        if (busy || done) {
+            return;
+        }
+        busy = true;
+        try {
+            provider.declinePendingDevice();
+            CN.announceForAccessibility(heading, "The new device was not approved");
+            finish();
+        } catch (IOException e) {
+            fail(UNREACHABLE);
+        } finally {
+            busy = false;
+        }
+    }
+
+    // the request is gone, so the spinner would wait for good: say so, and offer to ask again
+    private void turnedDown() {
+        declined = true;
+        turnedDownText.setText(TURNED_DOWN);
+        waits.setHidden(true);
+        turnedDown.setHidden(false);
+        SignInForm.relayout(form);
+        CN.announceForAccessibility(turnedDownText, TURNED_DOWN);
+    }
+
+    private void askAgain() {
+        if (busy || done) {
+            return;
+        }
+        busy = true;
+        try {
+            provider.askAgain();
+            declined = false;
+            turnedDown.setHidden(true);
+            waits.setHidden(false);
+            SignInForm.relayout(form);
+            CN.announceForAccessibility(heading, "Asked again. Approve it on the other device if it shows "
+                    + "the same code");
+        } catch (IOException e) {
+            turnedDownText.setText(UNREACHABLE);
+            SignInForm.relayout(form);
+            CN.announceForAccessibility(turnedDownText, UNREACHABLE);
+        } finally {
+            busy = false;
+        }
+    }
 
     private void useRecoveryKey(String typed) {
         if (busy || done) {
@@ -250,13 +314,15 @@ public final class DeviceSetupForm {
 
     // asked again while waiting: deviceSetup re-reads the account's chain
     private void check() {
-        if (checking || busy || done) {
+        if (checking || busy || done || declined) {
             return;
         }
         checking = true;
         try {
             if (provider.deviceSetup() != ServerStorageProvider.DEVICE_WAITING) {
                 approved("This device is approved");
+            } else if (!provider.ownRequestStands()) {
+                turnedDown();
             }
         } catch (IOException e) {
             // offline for now; the next check asks again
