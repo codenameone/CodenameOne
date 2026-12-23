@@ -115,6 +115,11 @@ jobs:
       - name: Interop stub bindings
         run: node scripts/test-javascript-native-stub-bindings.mjs
 
+      # setMarginUnit(unit) is a varargs call; the port read the three sides it
+      # did not name as pixels, so gaps in millimetres vanished in the browser.
+      - name: Style unit coercion
+        run: node scripts/test-javascript-style-units.mjs
+
       # Plain JVM, no build, so it also runs ahead of the ParparVM build. The
       # sink the Java-side captures ship through must redial after the test
       # server sheds its idle socket (close 1006): latching "failed" on that

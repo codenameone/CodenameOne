@@ -4030,27 +4030,18 @@ function resolveTranslatedMethod(className, methodId) {
   return null;
 }
 
+// The four units of a style, one per side. As in Style itself, a shorter array gives its first
+// unit to every side: setMarginUnit(UNIT_TYPE_DIPS) is a varargs call and arrives as byte[1].
 function ensureJavaByteArray4(value) {
-  if (value && value.__array) {
-    if ((value.length | 0) >= 4) {
-      return value;
-    }
-    const outArr = jvm.newArray(4, "JAVA_BYTE", 1);
-    for (let i = 0; i < 4; i++) {
-      outArr[i] = i < value.length ? (value[i] | 0) : 0;
-    }
-    return outArr;
+  const isArray = value != null && (value.__array || Array.isArray(value));
+  if (isArray && value.__array && (value.length | 0) >= 4) {
+    return value;
   }
+  const four = isArray && (value.length | 0) >= 4;
+  const first = isArray ? (value[0] | 0) : (value | 0);
   const out = jvm.newArray(4, "JAVA_BYTE", 1);
-  if (Array.isArray(value)) {
-    for (let i = 0; i < 4; i++) {
-      out[i] = i < value.length ? (value[i] | 0) : 0;
-    }
-    return out;
-  }
-  const scalar = value == null ? 0 : (value | 0);
   for (let i = 0; i < 4; i++) {
-    out[i] = scalar;
+    out[i] = four ? (value[i] | 0) : first;
   }
   return out;
 }
