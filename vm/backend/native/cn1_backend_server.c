@@ -1739,17 +1739,19 @@ JAVA_VOID com_codename1_backend_VirtualThread_superviseImpl___int(CODENAME_ONE_T
     CN1_RESUME_THREAD;
 }
 
-/* Whether the end of a slice may end the calling virtual thread's turn; answers what it
- * was before. */
-JAVA_BOOLEAN com_codename1_backend_VirtualThread_slicedImpl___boolean_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_BOOLEAN sliced) {
+/* Whether the end of a slice may end the calling virtual thread's turn. */
+JAVA_VOID com_codename1_backend_VirtualThread_slicedImpl___boolean(CODENAME_ONE_THREAD_STATE, JAVA_BOOLEAN sliced) {
     struct cn1VirtualThread* vt = cn1VirtualThreadCurrent();
     struct cn1BackendVtArg* a = vt == 0 ? 0 : (struct cn1BackendVtArg*)cn1VirtualThreadArg(vt);
-    JAVA_BOOLEAN before = JAVA_FALSE;
     if(a != 0) {
-        before = a->sliced ? JAVA_TRUE : JAVA_FALSE;
         a->sliced = sliced;
     }
-    return before;
+}
+
+JAVA_BOOLEAN com_codename1_backend_VirtualThread_isSlicedImpl___R_boolean(CODENAME_ONE_THREAD_STATE) {
+    struct cn1VirtualThread* vt = cn1VirtualThreadCurrent();
+    struct cn1BackendVtArg* a = vt == 0 ? 0 : (struct cn1BackendVtArg*)cn1VirtualThreadArg(vt);
+    return a != 0 && a->sliced ? JAVA_TRUE : JAVA_FALSE;
 }
 
 /*
@@ -1801,7 +1803,10 @@ JAVA_BOOLEAN com_codename1_backend_VirtualThread_overdueImpl___int_R_boolean(COD
 JAVA_VOID com_codename1_backend_VirtualThread_superviseImpl___int(CODENAME_ONE_THREAD_STATE, JAVA_INT hosts) {
 }
 
-JAVA_BOOLEAN com_codename1_backend_VirtualThread_slicedImpl___boolean_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_BOOLEAN sliced) {
+JAVA_VOID com_codename1_backend_VirtualThread_slicedImpl___boolean(CODENAME_ONE_THREAD_STATE, JAVA_BOOLEAN sliced) {
+}
+
+JAVA_BOOLEAN com_codename1_backend_VirtualThread_isSlicedImpl___R_boolean(CODENAME_ONE_THREAD_STATE) {
     return JAVA_FALSE;
 }
 

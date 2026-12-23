@@ -1796,7 +1796,8 @@ public final class HttpServer {
         void writeDeferredJson(ByteSink out) {
             // The application's code, and as long as its value is: a turn may end in it as
             // it may in the handler.
-            boolean before = VirtualThread.sliced(true);
+            boolean before = VirtualThread.isSliced();
+            VirtualThread.sliced(true);
             try {
                 if (deferredEncoder != null) {
                     deferredEncoder.write(deferredJson, out);
@@ -3863,7 +3864,8 @@ public final class HttpServer {
     /// The application's answer to a request, or null. The one place its handler is
     /// called, so that a long one shares its host; see VirtualThread.sliced.
     private Response handled(Request request) throws Exception {
-        boolean before = VirtualThread.sliced(true);
+        boolean before = VirtualThread.isSliced();
+        VirtualThread.sliced(true);
         try {
             return handler.handle(request);
         } finally {
@@ -3874,7 +3876,8 @@ public final class HttpServer {
     /// Lets the application write a streamed body. A turn may end in it as it may in the
     /// handler: an export can compute for as long before it writes anything.
     private static void writeBody(BodyWriter writer, OutputStream output) throws IOException {
-        boolean before = VirtualThread.sliced(true);
+        boolean before = VirtualThread.isSliced();
+        VirtualThread.sliced(true);
         try {
             writer.writeTo(output);
         } finally {
@@ -4270,7 +4273,8 @@ public final class HttpServer {
             return;
         }
         TASK_HOST.set(host);
-        boolean before = VirtualThread.sliced(true);
+        boolean before = VirtualThread.isSliced();
+        VirtualThread.sliced(true);
         try {
             task.run();
         } finally {
@@ -6350,7 +6354,8 @@ public final class HttpServer {
                 read = true;
                 webSocketTurns.incrementAndGet();
                 SERVING_WS.set(Boolean.TRUE);
-                boolean before = VirtualThread.sliced(true);
+                boolean before = VirtualThread.isSliced();
+                VirtualThread.sliced(true);
                 try {
                     socket.pump();
                 } catch (IOException err) {
