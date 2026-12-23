@@ -45,6 +45,8 @@ covered = all(any(r['framework'] == f and r['n'] == n and 'error' not in r for r
 full = (pacing == 'uncapped' and not meta.get('skipped') and NS == (1000, 5000, 20000)
         and meta.get('dur', 60) == 60 and covered and not any('error' in r for r in rows))
 # Runs that did not end with status 0: a crash at exit leaves the RESULT line intact, so nothing else shows it.
+# It does not make the series a diagnostic run: the RESULT was printed before the exit, so every number in the
+# tables was measured, and the run is named under them. Withholding the lead would hide nothing that is wrong.
 bad_exit = [r for r in rows if r.get('exit', 0) != 0]
 out = {'frameworks': fws, 'sizes': meta.get('sizes', {}), 'skipped': meta.get('skipped', []), 'median': {},
        'errors': [r for r in rows if 'error' in r], 'loads': meta.get('loads', []), 'pacing': pacing,

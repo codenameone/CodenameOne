@@ -91,6 +91,8 @@ def run(name, n, cold):
         res['error'] = 'no first frame: ' + open(log).read()[-300:].replace('\n', ' | ')
         try: os.killpg(pr.pid, signal.SIGKILL)
         except Exception: pass
+        # Reaped here like a finished run, so the next arm does not start beside a zombie.
+        pr.wait(); lf.close()
         return res
     res['start_ms'] = round((ff - t0) * 1000)
     d = ff + 20 - time.time()
@@ -107,7 +109,7 @@ def run(name, n, cold):
     else: res['error'] = 'no RESULT: ' + open(log).read()[-300:].replace('\n', ' | ')
     try: os.killpg(pr.pid, signal.SIGKILL)
     except Exception: pass
-    pr.wait(); time.sleep(1)
+    pr.wait(); lf.close(); time.sleep(1)
     return res
 
 def size(path):
