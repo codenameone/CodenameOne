@@ -548,7 +548,12 @@ public class AndroidAsyncView extends ViewGroup implements CodenameOneSurface {
         if (editorConn != null) {
             return editorConn;
         }
-        cn1View.setInputType(editorInfo);
+        // No editor is bound, so there is no connection to type into: say so. Claiming a text
+        // field here (as the focused TextArea's type) with no connection makes the input method
+        // commit hardware keys into nothing, and it kept that claim after the field lost focus:
+        // a cell selected after any native edit took no key at all. TYPE_NULL hands keys to
+        // onKeyDown, which starts the editor.
+        editorInfo.inputType = EditorInfo.TYPE_NULL;
         return super.onCreateInputConnection(editorInfo);
     }
 

@@ -29,7 +29,6 @@ import android.graphics.Canvas;
 import android.graphics.Rect;
 import android.util.Log;
 import android.view.*;
-import android.view.inputmethod.EditorInfo;
 import android.os.Build;
 import com.codename1.security.TapjackingPolicy;
 import com.codename1.ui.Component;
@@ -37,7 +36,6 @@ import com.codename1.ui.Display;
 import com.codename1.ui.Form;
 import com.codename1.ui.PeerComponent;
 import com.codename1.ui.Sheet;
-import com.codename1.ui.TextArea;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 import java.lang.reflect.Method;
@@ -1131,53 +1129,6 @@ public class CodenameOneView {
 
     public Rect getSafeArea() {
         return safeArea;
-    }
-
-    public void setInputType(EditorInfo editorInfo) {
-
-        /**
-         * do not use the enter key to fire some kind of action!
-         */
-//        editorInfo.imeOptions |= EditorInfo.IME_ACTION_NONE;
-        Component txtCmp = Display.getInstance().getCurrent().getFocused();
-        if (txtCmp != null && txtCmp instanceof TextArea) {
-            TextArea txt = (TextArea) txtCmp;
-            if (txt.isSingleLineTextArea()) {
-                editorInfo.imeOptions |= EditorInfo.IME_ACTION_DONE;
-
-            } else {
-                editorInfo.imeOptions |= EditorInfo.IME_ACTION_NONE;
-            }
-            int inputType = 0;
-            // The base type only. PASSWORD was already being stripped by hand here, which
-            // is the same intent applied to one modifier out of six: every other bit above
-            // the base -- SENSITIVE, NON_PREDICTIVE, USERNAME, UPPERCASE, ONE_TIME_CODE --
-            // fell through to the text keyboard and took the numeric one with it.
-            int constraint = txt.getConstraint() & 0xffff;
-            switch (constraint) {
-                case TextArea.NUMERIC:
-                    inputType = EditorInfo.TYPE_CLASS_NUMBER | EditorInfo.TYPE_NUMBER_FLAG_SIGNED;
-                    break;
-                case TextArea.DECIMAL:
-                    inputType = EditorInfo.TYPE_CLASS_NUMBER | EditorInfo.TYPE_NUMBER_FLAG_DECIMAL;
-                    break;
-                case TextArea.PHONENUMBER:
-                    inputType = EditorInfo.TYPE_CLASS_PHONE;
-                    break;
-                case TextArea.EMAILADDR:
-                    inputType = EditorInfo.TYPE_CLASS_TEXT | EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS;
-                    break;
-                case TextArea.URL:
-                    inputType = EditorInfo.TYPE_CLASS_TEXT | EditorInfo.TYPE_TEXT_VARIATION_URI;
-                    break;
-                default:
-                    inputType = EditorInfo.TYPE_CLASS_TEXT;
-                    break;
-
-            }
-
-            editorInfo.inputType = inputType;
-        }
     }
 
     
