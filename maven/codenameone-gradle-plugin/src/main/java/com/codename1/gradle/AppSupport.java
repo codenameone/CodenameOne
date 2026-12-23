@@ -303,6 +303,7 @@ final class AppSupport {
             t.getOutputs().upToDateWhen(x -> false);
         });
 
+        final File cssOutput = new File(layout.buildDir(), "generated/resources/cn1-css");
         TaskProvider<Cn1CssTask> css = project.getTasks().register("cn1Css", Cn1CssTask.class, t -> {
             common(t, project, layout, ext, userProperties);
             t.setDescription("Compiles src/main/css into theme.res");
@@ -321,7 +322,7 @@ final class AppSupport {
             t.getSources().from(project.provider(
                     () -> com.codename1.maven.CssImportDependencies.outside(layout.cssDir())));
             t.getCompilerClasspath().from(cssCompiler);
-            t.getOutputDirectory().set(new File(layout.buildDir(), "generated/resources/cn1-css"));
+            t.getOutputDirectory().set(cssOutput);
             t.getWorkDirectory().set(cssWorkDir(layout));
             Provider<Set<ResolvedArtifactResult>> resolved = project.getConfigurations().getByName("compileClasspath")
                     .getIncoming().artifactView(v -> v.setLenient(true)).getArtifacts().getResolvedArtifacts();
@@ -331,6 +332,16 @@ final class AppSupport {
             t.getLibraryCssFiles().from(resolved.map(set -> filesOf(set, true)));
         });
         main.getResources().srcDir(css.flatMap(Cn1CssTask::getOutputDirectory));
+        // The CSS compile writes every font a stylesheet names to the resource
+        // root, and a project often ships the same font as a resource of its
+        // own: the Ledge template has LilitaOne-Regular.ttf in both. That is two
+        // sources for one path, and processResources refused the build. Maven
+        // compiles the CSS into target/classes after the resources are copied
+        // there, so the CSS compile's copy is the one it ships; this keeps the
+        // same one, whichever order the resource directories were declared in.
+        project.getTasks().named(main.getProcessResourcesTaskName(),
+                org.gradle.language.jvm.tasks.ProcessResources.class,
+                t -> t.eachFile(new CssOutputWins(cssOutput)));
 
         final Provider<List<String>> compileArtifacts = project.getConfigurations()
                 .getByName(main.getCompileClasspathConfigurationName()).getIncoming()
@@ -1696,6 +1707,32 @@ final class AppSupport {
             }
             File parent = element.getFile().getAbsoluteFile().getParentFile();
             return root.equals(parent);
+        }
+    }
+
+    /// Leaves out a project resource at a path the CSS compile also wrote, so
+    /// the CSS compile's copy is the one processResources ships (see the
+    /// call site).
+    static final class CssOutputWins implements org.gradle.api.Action<org.gradle.api.file.FileCopyDetails> {
+        private final File cssOutput;
+
+        CssOutputWins(File cssOutput) {
+            this.cssOutput = cssOutput;
+        }
+
+        @Override
+        public void execute(org.gradle.api.file.FileCopyDetails details) {
+            if (shadowedByCss(details.getFile(), details.getRelativePath().getPathString(), cssOutput)) {
+                details.exclude();
+            }
+        }
+
+        /// Whether `source`, copied to `relativePath`, is a file of some other
+        /// resource directory that the CSS compile also wrote into `cssOutput`.
+        static boolean shadowedByCss(File source, String relativePath, File cssOutput) {
+            java.nio.file.Path out = cssOutput.toPath().toAbsolutePath().normalize();
+            return !source.toPath().toAbsolutePath().normalize().startsWith(out)
+                    && new File(cssOutput, relativePath).isFile();
         }
     }
 }
