@@ -55,41 +55,9 @@ on:
       - 'vm/backend/src/**'
       - 'CodenameOne/src/com/codename1/db/sql/**'
       - '.github/workflows/python-project.yml'
-  push:
-    branches: [ master ]
-    paths:
-      - 'maven/python-transpiler/**'
-      - 'maven/python-runtime/**'
-      - 'maven/build-engine/**'
-      - 'maven/codenameone-maven-plugin/**'
-      - 'maven/codenameone-gradle-plugin/**'
-      - 'maven/project-model/**'
-      - 'Ports/JavaSE/src/com/codename1/impl/javase/SimulatorProject.java'
-      - 'maven/cn1app-archetype/**'
-      - 'maven/pom.xml'
-      - 'maven/integration-tests/python-project-test.sh'
-      - 'maven/integration-tests/python-pip-cli-test.sh'
-      - 'tools/python-cli/**'
-      # What `cn1 new --template` makes a pip edition from: the generator and
-      # the pip template it reads, the kit script and the version it pins, the
-      # app kit, and the files of the two editions a pull request builds (the
-      # nightly builds every edition).
-      - 'scripts/initializr/common/src/main/java/com/codename1/initializr/model/**'
-      - 'scripts/initializr/agent-cli/**'
-      - 'scripts/initializr/common/src/main/resources/python-project.zip'
-      - 'scripts/initializr/common/src/main/resources/bastion-*'
-      - 'scripts/initializr/common/src/main/resources/ledge-*'
-      - 'scripts/initializr/pom.xml'
-      - 'scripts/website/build_agent_kit.py'
-      - 'maven/cn1-app-kit/**'
-      - 'maven/integration-tests/inc/**'
-      - 'scripts/python-samples/**'
-      - 'scripts/python-backend/**'
-      - 'vm/backend/src/**'
-      - 'CodenameOne/src/com/codename1/db/sql/**'
-      - '.github/workflows/python-project.yml'
-
   # Every full-stack edition as a pip project, which a pull request samples.
+  # Nightly, where the watchdog reports a red run, rather than on a push to
+  # master, where nobody read one.
   schedule:
     - cron: '11 0 * * *'
   workflow_dispatch:
