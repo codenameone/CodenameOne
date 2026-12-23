@@ -190,7 +190,7 @@ final class JavaScriptCacheBusting {
     /// prefetch was as fast (the Initializr's first frame in 3.5 s on a 20 Mbit/s link, against
     /// 4.6 s with neither) and warns of nothing. Safari ignores it and loads as it did before.
     static String prefetch(String html, List<String> imports, List<String> fetched, String version) {
-        html = GENERATED_PREFETCH.matcher(html).replaceAll("");
+        html = withoutPrefetches(html);
         Matcher head = HEAD_END.matcher(html);
         if (!head.find()) {
             return html;
@@ -207,6 +207,13 @@ final class JavaScriptCacheBusting {
             return html;
         }
         return html.substring(0, head.start()) + links + html.substring(head.start());
+    }
+
+    /// `html` without the prefetches [#prefetch] wrote. A page that is not served over HTTP --
+    /// an extension's, read from its package -- has no cache for them to fill, and they name the
+    /// versioned URLs that page does not use.
+    static String withoutPrefetches(String html) {
+        return GENERATED_PREFETCH.matcher(html).replaceAll("");
     }
 
     /// `fetched` trimmed, each checked to be a file of the bundle under exactly that name. It
