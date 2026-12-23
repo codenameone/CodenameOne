@@ -341,7 +341,7 @@ final class AppSupport {
         // same one, whichever order the resource directories were declared in.
         project.getTasks().named(main.getProcessResourcesTaskName(),
                 org.gradle.language.jvm.tasks.ProcessResources.class,
-                t -> t.eachFile(new CssOutputWins(cssOutput)));
+                t -> CssOutputWins.install(t, cssOutput));
 
         final Provider<List<String>> compileArtifacts = project.getConfigurations()
                 .getByName(main.getCompileClasspathConfigurationName()).getIncoming()
@@ -1718,6 +1718,11 @@ final class AppSupport {
 
         CssOutputWins(File cssOutput) {
             this.cssOutput = cssOutput;
+        }
+
+        static void install(org.gradle.language.jvm.tasks.ProcessResources task, File cssOutput) {
+            // eachFile returns the task, for chaining; what it does is add the action.
+            task.eachFile(new CssOutputWins(cssOutput));
         }
 
         @Override
