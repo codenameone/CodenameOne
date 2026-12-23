@@ -3770,8 +3770,12 @@ function cn1BundleUrl(path) {
   try {
     // cn1bundle, not v: the page's own query is forwarded on the same URL and may carry a v of
     // its own, which must not switch versioning on for an unstamped page.
-    const match = /[?&]cn1bundle=([^&#]*)/.exec(String(self.location && self.location.search || ""));
-    return match && match[1] ? path + "?v=" + match[1] : path;
+    // __cn1WorkerUrl is worker.js's address where the worker itself runs from a blob (a sandboxed
+    // frame, see cn1StartWorker in browser_bridge.js), which has neither a query nor a base.
+    const own = self.__cn1WorkerUrl;
+    const match = /[?&]cn1bundle=([^&#]*)/.exec(String(own || self.location && self.location.search || ""));
+    const versioned = match && match[1] ? path + "?v=" + match[1] : path;
+    return own ? new URL(versioned, own).href : versioned;
   } catch (e) {
     return path;
   }

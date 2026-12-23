@@ -234,6 +234,11 @@ jobs:
           node scripts/test-javascript-browser-extension.mjs
           bash scripts/browser-extension-app/test.sh "${{ runner.temp }}/browser-extension-app"
 
+      # An app in a sandboxed frame with an opaque origin, which is how a page shows one it does not
+      # trust (a Launchpad prototype): its worker starts, and it cannot read the embedding site.
+      - name: App in a sandboxed frame
+        run: node scripts/test-javascript-sandboxed-frame.mjs
+
       - name: Collect screenshots that have no golden
         uses: ./.github/actions/cn1ss-capture
 

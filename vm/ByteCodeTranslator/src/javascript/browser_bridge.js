@@ -7952,6 +7952,43 @@
     }
   }
 
+  // Starts the VM's worker. In a sandboxed frame without allow-same-origin (a page showing an app
+  // it does not trust) the document's origin is opaque, and no server's script is same-origin with
+  // it, so new Worker(url) is refused. A blob made by the document is, and importScripts may load
+  // from anywhere, so the worker starts from one that loads worker.js. A blob has no address to
+  // resolve a relative path against: __cn1WorkerUrl stands in for it (see cn1BundleUrl in port.js).
+  // The server has to answer the bundle's files with Access-Control-Allow-Origin: *.
+  function cn1StartWorker(workerUrl) {
+    var protocol = global.location ? global.location.protocol : '';
+    if (global.origin !== 'null' || (protocol !== 'http:' && protocol !== 'https:')) {
+      return new Worker(workerUrl);
+    }
+    var base = new URL(workerUrl, global.document.baseURI).href;
+    var boot = '(' + function(url) {
+      var scope = self;
+      scope.__cn1WorkerUrl = url;
+      function absolute(path) {
+        return new URL(path, url).href;
+      }
+      var load = scope.importScripts;
+      scope.importScripts = function() {
+        return load.apply(scope, Array.prototype.map.call(arguments, absolute));
+      };
+      var open = scope.XMLHttpRequest.prototype.open;
+      scope.XMLHttpRequest.prototype.open = function(method, path) {
+        var args = Array.prototype.slice.call(arguments);
+        args[1] = absolute(path);
+        return open.apply(this, args);
+      };
+      var fetchUrl = scope.fetch;
+      scope.fetch = function(input, init) {
+        return fetchUrl.call(scope, typeof input === 'string' ? absolute(input) : input, init);
+      };
+      scope.importScripts(url);
+    } + ')(' + JSON.stringify(base) + ');';
+    return new Worker(URL.createObjectURL(new Blob([boot], { type: 'text/javascript' })));
+  }
+
   function installWorkerMode() {
     installNativeTextInteractions();
     log('worker-mode');
@@ -7972,7 +8009,7 @@
     if (workerQuery) {
       workerUrl += '?' + workerQuery;
     }
-    var worker = new Worker(workerUrl);
+    var worker = cn1StartWorker(workerUrl);
     global.__parparWorker = worker;
     // External liveness nudge. Hidden/headless Chromium throttles BOTH the
     // page's and the worker's timers (intensive wake-up throttling batches

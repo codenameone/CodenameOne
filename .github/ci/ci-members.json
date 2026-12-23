@@ -263,6 +263,7 @@
         "scripts/fidelity-app/common/src/main/java/com/codenameone/fidelity/Cn1ssAsyncSink.java",
         "scripts/test-javascript-vault-bridge.mjs",
         "scripts/test-javascript-browser-extension.mjs",
+        "scripts/test-javascript-sandboxed-frame.mjs",
         "scripts/browser-extension-app/**",
         "maven/build-engine/src/main/resources/com/codename1/builders/javascript/extension/**",
         "maven/build-engine/src/main/java/com/codename1/builders/JavaScriptExtension.java",
