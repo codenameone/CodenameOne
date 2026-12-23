@@ -507,6 +507,41 @@ public class CodenameOneView {
     /// Android key code. UI thread only, like every key callback.
     private final android.util.SparseIntArray pressedKeys = new android.util.SparseIntArray();
 
+    /// Releases in Codename One a key whose press it received, with the code it was pressed
+    /// with. Answers that code, or 0 for a key whose press went elsewhere.
+    private int releasePressedKey(int rawKeyCode) {
+        int pressed = pressedKeys.get(rawKeyCode, 0);
+        if (pressed != 0) {
+            pressedKeys.delete(rawKeyCode);
+            if (pressed == AndroidImplementation.DROID_IMPL_KEY_BACK) {
+                PredictiveBackBridge.keyEventBackFinished();
+            }
+            Display.getInstance().keyReleased(pressed);
+        }
+        return pressed;
+    }
+
+    /// A key that reached this view while a native editor is open or being opened. The typing
+    /// belongs to that editor: a key is held for it while it opens (InPlaceEditView.holdKey)
+    /// and dropped once it is open. A key whose press Codename One received is released there
+    /// all the same, or Display would repeat it -- and since a field types its letter on the
+    /// release, which an editor being opened takes nothing from, that letter is held for the
+    /// editor too: typed quickly into a field, it was lost.
+    boolean onKeyWhileEditing(boolean down, int rawKeyCode, KeyEvent event) {
+        if (!down) {
+            int pressed = releasePressedKey(rawKeyCode);
+            if (pressed != 0) {
+                if (pressed >= ' ') {
+                    InPlaceEditView.holdKey(KeyEvent.changeAction(event, KeyEvent.ACTION_DOWN));
+                    InPlaceEditView.holdKey(event);
+                }
+                return true;
+            }
+        }
+        InPlaceEditView.holdKey(event);
+        return true;
+    }
+
     public boolean onKeyUpDown(boolean down, int keyCode, KeyEvent event) {
         // Capture the raw Android keycode before translation so we can ask the
         // KeyEvent for the unicode mapping (event.getUnicodeChar expects the
@@ -549,16 +584,8 @@ public class CodenameOneView {
         // then and the release is what ends it: routed to the session instead, the press was
         // never released and Display's key repeat typed that letter every 10ms. The key held
         // as the first letter typed into a sheet cell bound the editor was the one repeated.
-        if (!down) {
-            int pressed = pressedKeys.get(rawKeyCode, 0);
-            if (pressed != 0) {
-                pressedKeys.delete(rawKeyCode);
-                if (pressed == AndroidImplementation.DROID_IMPL_KEY_BACK) {
-                    PredictiveBackBridge.keyEventBackFinished();
-                }
-                Display.getInstance().keyReleased(pressed);
-                return true;
-            }
+        if (!down && releasePressedKey(rawKeyCode) != 0) {
+            return true;
         }
 
         // Hardware (Bluetooth / Chromebook) keys bypass the IME and would otherwise be

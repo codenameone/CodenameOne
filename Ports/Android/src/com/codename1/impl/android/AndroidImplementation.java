@@ -2532,7 +2532,7 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
     }
 
     public void editString(final Component cmp, int maxSize, final int constraint, String text, int keyCode) {
-        InPlaceEditView.edit(this, cmp, constraint);
+        InPlaceEditView.edit(this, cmp, constraint, keyCode);
     }
 
     protected boolean editInProgress() {

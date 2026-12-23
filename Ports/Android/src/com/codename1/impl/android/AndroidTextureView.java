@@ -172,16 +172,16 @@ public class AndroidTextureView extends TextureView implements CodenameOneSurfac
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if (InPlaceEditView.isEditing()) {
-            return true;
+        if (InPlaceEditView.isEditing() || InPlaceEditView.isEditStarting()) {
+            return cn1View.onKeyWhileEditing(true, keyCode, event);
         }
         return cn1View.onKeyUpDown(true, keyCode, event);
     }
 
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
-        if (InPlaceEditView.isEditing()) {
-            return true;
+        if (InPlaceEditView.isEditing() || InPlaceEditView.isEditStarting()) {
+            return cn1View.onKeyWhileEditing(false, keyCode, event);
         }
         return cn1View.onKeyUpDown(false, keyCode, event);
     }
