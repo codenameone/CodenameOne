@@ -276,7 +276,8 @@ Launchpad is free, so it guards against being used for spam or phishing:
   frame lets it run its scripts, so it needs an address of its own.
 * Every page, a draft's preview included, links to a report form. Codename
   One staff review the reports, and enough of them take down a page with
-  fewer than 100 confirmed signups until staff have looked. A page taken
+  fewer than 100 confirmed signups, unless staff marked it trusted, until
+  staff have looked. A page taken
   down answers with HTTP status 410 Gone and stays as it was until support
   has reviewed it: its owner can't edit, publish or delete it, export its
   subscribers or invite them to the beta. A page with reports waiting for

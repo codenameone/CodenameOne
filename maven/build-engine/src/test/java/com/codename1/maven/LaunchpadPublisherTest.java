@@ -293,6 +293,12 @@ class LaunchpadPublisherTest {
         assertTrue(warnings.get(0).contains("\"theme\"") && warnings.get(0).contains("inside \"spec\""),
                 warnings.get(0));
         warnings.clear();
+        Files.write(file.toPath(), "{\"slug\":\"orbit\",\"packageName\":\"com.example.orbit\",\"spec\":{}}"
+                .getBytes(StandardCharsets.UTF_8));
+        lp.publish(base, "t", file, null, false);
+        assertEquals(1, warnings.size(), String.valueOf(warnings));
+        assertTrue(warnings.get(0).contains("codename1.packageName"), "not told to move it into spec: " + warnings);
+        warnings.clear();
         File scaffolded = dir.resolve("launchpad/site.json").toFile();
         lp.scaffold(scaffolded, "orbit-two", "Orbit");
         lp.publish(base, "t", scaffolded, null, false);

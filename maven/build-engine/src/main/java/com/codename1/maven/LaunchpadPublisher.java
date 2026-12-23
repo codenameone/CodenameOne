@@ -176,8 +176,11 @@ public final class LaunchpadPublisher {
         for (String key : site.keySet()) {
             if (!"slug".equals(key) && !"spec".equals(key) && !"betaProgramId".equals(key)) {
                 // Only these three are sent: a page field written beside them ("theme", "blocks") is
-                // dropped, and the run would report a save that changed nothing.
-                log.warn("\"" + key + "\" in " + file + " is not read: page fields go inside \"spec\".");
+                // dropped, and the run would report a save that changed nothing. packageName is the one
+                // other key an agent copies from the API's create body; the goal sends the project's.
+                log.warn("\"" + key + "\" in " + file + " is not read: "
+                        + ("packageName".equals(key) ? "the goal sends the project's codename1.packageName."
+                        : "only slug, spec and betaProgramId are, and page fields go inside \"spec\"."));
             }
         }
         String base = baseUrl(baseUrl);
