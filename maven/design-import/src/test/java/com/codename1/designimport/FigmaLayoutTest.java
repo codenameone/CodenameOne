@@ -1,0 +1,166 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.designimport;
+
+import com.codename1.ui.CN;
+import com.codename1.ui.Component;
+import com.codename1.ui.Display;
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import javax.swing.JPanel;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Where the parts of a Figma auto layout land, on the screen it was drawn for and on a wider
+/// one. Every design is 390 wide with a column from 24 to 366.
+class FigmaLayoutTest {
+    @BeforeAll
+    static void init() {
+        if (!Display.isInitialized()) {
+            Display.init(new JPanel());
+        }
+    }
+
+    @Test
+    void actionsAtTheEndOfARowStayAtItsEnd() throws Exception {
+        String row = frame("row", "HORIZONTAL", "FILL", "MAX", 0, 24, 342, chip("cancel", 206, 76), chip("save", 290, 76));
+        assertAt(place(column("MIN", row), 390), "cancel", 206, "save", 290);
+        assertAt(place(column("MIN", row), 600), "cancel", 416, "save", 500);
+    }
+
+    @Test
+    void theEndsOfASpacedRowStayAtItsEdges() throws Exception {
+        String two = frame("row", "HORIZONTAL", "FILL", "SPACE_BETWEEN", 0, 24, 342, chip("title", 24, 80), chip("all", 296, 70));
+        assertAt(place(column("MIN", two), 390), "title", 24, "all", 296);
+        Map<String, double[]> wide = place(column("MIN", two), 600);
+        assertAt(wide, "title", 24, "all", 506);
+        assertEquals(80, wide.get("title")[1], 6, "a painted item keeps its width");
+
+        String four = frame("row", "HORIZONTAL", "FILL", "SPACE_BETWEEN", 0, 24, 342,
+                chip("a", 24, 60), chip("b", 114, 60), chip("c", 204, 72), chip("d", 306, 60));
+        Map<String, double[]> placed = place(column("MIN", four), 390);
+        assertAt(placed, "a", 24, "b", 114, "c", 204, "d", 306);
+        assertEquals(72, placed.get("c")[1], 6, "an item in the middle does not take the free space");
+    }
+
+    @Test
+    void aRowAsWideAsItsItemsIsNotSpreadOverTheColumn() throws Exception {
+        String row = frame("row", "HORIZONTAL", "HUG", "SPACE_BETWEEN", 0, 24, 112, text("a", 24), chip("b", 66, 70));
+        assertAt(place(column("MIN", row), 390), "a", 24, "b", 66);
+        String end = frame("row", "HORIZONTAL", "HUG", "MAX", 12, 24, 136, text("a", 36), chip("b", 78, 70));
+        assertAt(place(column("MIN", end), 390), "a", 36, "b", 78);
+    }
+
+    @Test
+    void theWidestOfSeveralCentredRowsIsCentredToo() throws Exception {
+        String narrow = frame("one", "HORIZONTAL", "HUG", null, 0, 121, 148, chip("a", 121, 70), chip("b", 199, 70));
+        String widest = frame("two", "HORIZONTAL", "HUG", null, 0, 95, 200, chip("c", 95, 96), chip("d", 199, 96));
+        assertAt(place(column("CENTER", narrow, widest), 390), "a", 121, "b", 199, "c", 95, "d", 199);
+        String right = frame("three", "HORIZONTAL", "HUG", null, 0, 166, 200, chip("e", 166, 96), chip("f", 270, 96));
+        assertAt(place(column("MAX", right), 390), "e", 166, "f", 270);
+    }
+
+    /// Asserts where the parts begin: id, x, id, x. A pixel of the test's screen is more than one
+    /// of the design's, and each width and padding is rounded to one.
+    private static void assertAt(Map<String, double[]> placed, Object... expected) {
+        for (int i = 0; i < expected.length; i += 2) {
+            assertEquals(((Number) expected[i + 1]).doubleValue(), placed.get(expected[i])[0], 12, "x of " + expected[i]);
+        }
+    }
+
+    /// Every part's x and width in the design's pixels, on a screen this wide.
+    private static Map<String, double[]> place(String column, int width) throws Exception {
+        File f = File.createTempFile("figma-layout", ".fig");
+        Map<String, double[]> placed = new LinkedHashMap<String, double[]>();
+        try {
+            Files.write(f.toPath(), ("{'name':'F','document':{'id':'0:0','type':'DOCUMENT','name':'d','children':[{'id':'0:1',"
+                    + "'type':'CANVAS','name':'P','children':[{'id':'screen','type':'FRAME','name':'Screen'," + fill(1)
+                    + "," + box(0, 0, 390, 844) + ",'children':[" + column + "]}]}]}}").replace('\'', '"')
+                    .getBytes(StandardCharsets.UTF_8));
+            DesignImportService s = new DesignImportService();
+            Map<String, Object> path = new LinkedHashMap<String, Object>();
+            path.put("path", f.getPath());
+            for (String op : new String[]{"open", "run"}) {
+                Map<String, Object> r = new DesignImportMcpTools(s).invokeOnEdt(op, "open".equals(op) ? path : new LinkedHashMap<String, Object>());
+                assertEquals(Boolean.TRUE, r.get("success"), op + " failed: " + r.get("error"));
+            }
+            CN.callSeriallyAndWait(() -> {
+                Preview p = Preview.build(s.getSession(), width);
+                double dp = Fidelity.dpPixels();
+                p.snapshot((int) Math.round(width * dp), (int) Math.round(844 * dp));
+                for (Map.Entry<String, Component> e : p.components.entrySet()) {
+                    Component c = e.getValue();
+                    placed.put(e.getKey(), new double[]{(c.getAbsoluteX() - p.root.getAbsoluteX()) / dp, c.getWidth() / dp});
+                }
+            });
+        } finally {
+            f.delete();
+        }
+        return placed;
+    }
+
+    /// The screen's column, which holds rows one under the other.
+    private static String column(String side, String... rows) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < rows.length; i++) {
+            b.append(i == 0 ? "" : ",").append(rows[i].replace("'y':0", "'y':" + (80 + i * 60)));
+        }
+        return "{'id':'column','type':'FRAME','name':'Column','fills':[],'layoutMode':'VERTICAL','itemSpacing':20,"
+                + "'paddingLeft':24,'paddingRight':24,'counterAxisAlignItems':'" + side + "','layoutSizingHorizontal':'FILL',"
+                + box(0, 80, 390, rows.length * 60 - 20)
+                + ",'children':[" + b + "]}";
+    }
+
+    private static String frame(String id, String mode, String sizing, String primary, int pad, int x, int w, String... children) {
+        return "{'id':'" + id + "','type':'FRAME','name':'Row','fills':[],'layoutMode':'" + mode + "','itemSpacing':8,"
+                + (pad == 0 ? "" : "'paddingLeft':" + pad + ",'paddingRight':" + pad + ",")
+                + "'layoutSizingHorizontal':'" + sizing + "',"
+                + (primary == null ? "" : "'primaryAxisAlignItems':'" + primary + "',") + box(x, 0, w, 40)
+                + ",'children':[" + String.join(",", children) + "]}";
+    }
+
+    private static String chip(String id, int x, int w) {
+        return "{'id':'" + id + "','type':'FRAME','name':'Chip'," + fill(0.7) + ",'cornerRadius':8,'layoutMode':'HORIZONTAL',"
+                + "'primaryAxisAlignItems':'CENTER','counterAxisAlignItems':'CENTER','layoutSizingHorizontal':'FIXED'," + box(x, 0, w, 40)
+                + ",'children':[" + text(id + "-text", x + w / 2 - 17) + "]}";
+    }
+
+    private static String text(String id, int x) {
+        return "{'id':'" + id + "','type':'TEXT','name':'" + id + "','characters':'Word','style':{'fontSize':14},"
+                + fill(0) + "," + box(x, 0, 34, 40) + "}";
+    }
+
+    private static String fill(double grey) {
+        return "'fills':[{'type':'SOLID','color':{'r':" + grey + ",'g':" + grey + ",'b':" + grey + ",'a':1}}]";
+    }
+
+    private static String box(int x, int y, int w, int h) {
+        return "'absoluteBoundingBox':{'x':" + x + ",'y':" + y + ",'width':" + w + ",'height':" + h + "}";
+    }
+}

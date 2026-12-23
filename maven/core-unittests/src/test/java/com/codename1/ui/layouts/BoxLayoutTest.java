@@ -451,4 +451,36 @@ class BoxLayoutTest extends UITestBase {
         // Height should be max of all component heights
         assertTrue(preferredSize.getHeight() > 0);
     }
+
+    /// A row's children lay out from its left padding, so that padding is not room they lack.
+    @FormTest
+    void aRowWithPaddingCutsItsLastChildAtItsEdge() {
+        for (BoxLayout layout : new BoxLayout[]{BoxLayout.x(), new BoxLayout(BoxLayout.X_AXIS_NO_GROW), BoxLayout.xCenter()}) {
+            Container row = new Container(layout);
+            row.getAllStyles().stripMarginAndPadding();
+            row.getAllStyles().setPaddingUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_PIXELS);
+            row.getAllStyles().setPadding(0, 0, 200, 0);
+            Component first = box();
+            Component last = box();
+            row.addAll(first, last);
+            row.setWidth(319);
+            row.setHeight(20);
+            row.layoutContainer();
+            assertEquals(200, first.getX());
+            assertEquals(60, first.getWidth());
+            assertEquals(260, last.getX());
+            assertEquals(59, last.getWidth(), "one pixel short");
+        }
+    }
+
+    private static Component box() {
+        Component c = new Component() {
+            @Override
+            protected Dimension calcPreferredSize() {
+                return new Dimension(60, 20);
+            }
+        };
+        c.getAllStyles().stripMarginAndPadding();
+        return c;
+    }
 }

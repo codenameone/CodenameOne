@@ -108,6 +108,7 @@ class MockupHeuristicsTest {
     private static DNode chips(double rowX, double rowW, double firstX) {
         DNode row = node("Chips", rowX, 300, rowW, 32);
         row.role = DNode.Role.CONTAINER;
+        row.align = rowW == 312 ? DNode.Align.FILL : DNode.Align.LEFT;
         com.codename1.art.GroupNode source = new com.codename1.art.GroupNode();
         source.setAttribute("layoutMode", "HORIZONTAL");
         row.source = source;

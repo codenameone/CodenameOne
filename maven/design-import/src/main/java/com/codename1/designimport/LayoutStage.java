@@ -333,10 +333,16 @@ final class LayoutStage {
         for (int i = 0; i < n.children.size(); i++) {
             DNode c = n.children.get(i);
             room(c);
-            // No room beside its children looks like the same room on both sides. In a column that
-            // is wider, such a row is where the column has it.
-            if (n.layout == DNode.Layout.BOX_Y && c.layout == DNode.Layout.BOX_X && c.centerMain && hugs(c)
-                    && (c.align == DNode.Align.LEFT || c.align == DNode.Align.FILL && !"CENTER".equals(primary(c)))) {
+            // A row as wide as what is in it has the same room on both sides. In a column that is
+            // wider, it is where the column has it.
+            if (n.layout != DNode.Layout.BOX_Y || c.layout != DNode.Layout.BOX_X || !c.centerMain) {
+                continue;
+            }
+            if (c.align == DNode.Align.LEFT && c.w < n.w - n.padding[1] - n.padding[3] - 2) {
+                // The middle of the row is not the middle of the column.
+                c.centerMain = false;
+                c.padding[3] = Math.max(0, c.children.get(0).x - c.x);
+            } else if (hugs(c) && (c.align == DNode.Align.LEFT || c.align == DNode.Align.FILL && !"CENTER".equals(primary(c)))) {
                 c.centerMain = false;
             }
         }
@@ -370,9 +376,32 @@ final class LayoutStage {
         }
     }
 
-    /// Whether a row is only as wide as what is in it.
+    /// Whether a row is only as wide as what is in it, and the padding the design gives it.
     private static boolean hugs(DNode row) {
-        return row.children.get(0).x - row.x + row.right() - row.children.get(row.children.size() - 1).right() < 1;
+        double pad = own(row, "paddingLeft") + own(row, "paddingRight");
+        return row.children.get(0).x - row.x + row.right() - row.children.get(row.children.size() - 1).right() < pad + 1;
+    }
+
+    /// Puts a column's child where the design's own column has it. The structure stage measured
+    /// it against the room its siblings leave, before the column's real padding was known: the
+    /// widest of several centred rows filled that.
+    private void across(DNode n, DNode c, String side) {
+        double inner = n.w - n.padding[1] - n.padding[3];
+        if (c.w >= inner - 2) {
+            c.align = DNode.Align.FILL;
+        } else if ("CENTER".equals(side)) {
+            c.align = session.fillWidth && c.w >= inner * 0.8 ? DNode.Align.FILL : DNode.Align.CENTER;
+        } else {
+            c.align = "MAX".equals(side) ? DNode.Align.RIGHT : DNode.Align.LEFT;
+        }
+        c.indent = Math.max(0, c.x - n.x - n.padding[3]);
+    }
+
+    /// A distance of the node's own auto layout. Figma leaves out what is zero, and the node's
+    /// measured padding is then its free space.
+    private static double own(DNode n, String attribute) {
+        boolean auto = n.flow != null && n.flow.getAttribute("layoutMode") != null && n.flow.getAttribute("html.tag") == null;
+        return auto ? ImportSession.dbl(n.flow.getAttribute(attribute), 0) : 0;
     }
 
     private static String primary(DNode n) {
@@ -469,8 +498,12 @@ final class LayoutStage {
                 }
                 boolean fill = "STRETCH".equals(cs.getAttribute("layoutAlign"))
                         || "FILL".equals(cs.getAttribute(n.layout == DNode.Layout.BOX_X ? "layoutSizingVertical" : "layoutSizingHorizontal"));
-                if (fill && n.layout == DNode.Layout.BOX_Y) {
-                    c.align = DNode.Align.FILL;
+                if (n.layout == DNode.Layout.BOX_Y) {
+                    if (fill) {
+                        c.align = DNode.Align.FILL;
+                    } else {
+                        across(n, c, s.getAttribute("counterAxisAlignItems"));
+                    }
                 }
                 if ("1".equals(cs.getAttribute("layoutGrow"))
                         || "FILL".equals(cs.getAttribute(n.layout == DNode.Layout.BOX_X ? "layoutSizingHorizontal" : "layoutSizingVertical"))) {
@@ -482,6 +515,7 @@ final class LayoutStage {
             }
             if (n.layout == DNode.Layout.BOX_X) {
                 growingRow(n);
+                spread(n);
             }
             session.log("layout: " + n.name + " uses the design's auto layout (" + Text.lower(n.layout.name()) + ")");
             return;
@@ -554,6 +588,60 @@ final class LayoutStage {
             n.layout = DNode.Layout.BORDER;
             assignRowSlots(n, first);
         }
+    }
+
+    /// Lays out a row whose free space is before its children or between them: "Cancel, Save" at
+    /// the right, or a title and "See all" at the two ends. The sides stay at the edges at any
+    /// width, and what is between them stays in the middle.
+    private static void spread(DNode n) {
+        int count = n.children.size();
+        if (n.layout != DNode.Layout.BOX_X || n.role == DNode.Role.TABS) {
+            return;
+        }
+        double left = own(n, "paddingLeft");
+        double right = own(n, "paddingRight");
+        double free = n.w - left - right - own(n, "itemSpacing") * (count - 1);
+        for (DNode c : n.children) {
+            free -= c.w;
+        }
+        // A row that hugs its children has no free space, whatever the column it is in has.
+        String sizing = n.source == null ? null : n.source.getAttribute("layoutSizingHorizontal");
+        boolean end = "MAX".equals(primary(n)) && free > 2;
+        boolean between = "SPACE_BETWEEN".equals(primary(n)) && count > 1
+                && (sizing == null ? free > 2 : !"HUG".equals(sizing));
+        if (!end && !between) {
+            return;
+        }
+        for (int i = 1; i < count; i++) {
+            DNode c = n.children.get(i);
+            c.before = Math.max(0, c.x - n.children.get(i - 1).right());
+        }
+        if (!n.grow && n.align != DNode.Align.FILL) {
+            // As wide as its content on every screen: the free space is part of that.
+            n.padding[3] = Math.max(0, n.children.get(0).x - n.x);
+            return;
+        }
+        n.padding[1] = right;
+        n.padding[3] = left;
+        List<DNode> ch = new ArrayList<DNode>(n.children);
+        n.children.clear();
+        n.layout = DNode.Layout.BORDER;
+        if (end) {
+            side(n, ch, "EAST");
+            return;
+        }
+        for (DNode c : ch) {
+            c.before = c == ch.get(0) || c == ch.get(count - 1) || c == ch.get(1) ? 0 : c.before; // NOPMD CompareObjectsWithEquals - identity
+        }
+        DNode start = ch.get(0);
+        // Words may grow into the free space; what is painted keeps its width.
+        side(n, ch.subList(0, 1), count == 2 && start.role == DNode.Role.LABEL && start.background == null ? "CENTER" : "WEST");
+        if (count > 2) {
+            DNode middle = group(n, ch.subList(1, count - 1), "CENTER");
+            middle.centerMain = true;
+            n.children.add(middle);
+        }
+        side(n, ch.subList(count - 1, count), "EAST");
     }
 
     /// Whether no child of a row is more than twice as wide as another, as tabs around a round
@@ -637,21 +725,27 @@ final class LayoutStage {
         if (items.isEmpty()) {
             return;
         }
-        DNode d = items.get(0);
-        if (items.size() > 1) {
-            d = StructureStage.union(items, n.id + "-" + Text.lower(slot));
-            d.y = n.y + n.padding[0];
-            d.h = n.h - n.padding[0] - n.padding[2];
-            d.children.addAll(items);
-            d.layout = DNode.Layout.BOX_X;
-            d.gap = n.gap;
-            d.centerCross = n.centerCross;
-            d.reason = "what is beside the part of a row that grows";
-            d.before = items.get(0).before;
-            items.get(0).before = 0;
-        }
+        DNode d = items.size() > 1 ? group(n, items, slot) : items.get(0);
         d.slot = slot;
         n.children.add(d);
+    }
+
+    /// Several of a row's children as a row of their own, for one place in it.
+    private static DNode group(DNode n, List<DNode> items, String slot) {
+        DNode d = StructureStage.union(items, n.id + "-" + Text.lower(slot));
+        d.y = n.y + n.padding[0];
+        d.h = n.h - n.padding[0] - n.padding[2];
+        d.children.addAll(items);
+        d.layout = DNode.Layout.BOX_X;
+        d.gap = n.gap;
+        d.centerCross = n.centerCross;
+        d.reason = "what is beside the part of a row that grows";
+        // Nothing in it grows: what does is beside it.
+        d.layoutLocked = true;
+        d.before = items.get(0).before;
+        items.get(0).before = 0;
+        d.slot = slot;
+        return d;
     }
 
     /// Kits wrap a whole screen in one group. It paints nothing and holds everything, so its
