@@ -64,7 +64,7 @@ final class FormWalker {
             return sink.leaf(n, parent);
         }
         int columns = n.columns;
-        if (n.layout == DNode.Layout.GRID && session.adaptiveGrid && designWidth > 0) {
+        if (n.layout == DNode.Layout.GRID && session.adaptiveGrid && !n.fixedColumns && designWidth > 0) {
             // Keep the design's cell width: a three-column grid on a phone is five on a tablet.
             double cell = (n.w - n.padding[1] - n.padding[3]) / Math.max(1, n.columns);
             double avail = n.w * (width / designWidth);
@@ -113,6 +113,9 @@ final class FormWalker {
                         && !"NORTH".equals(n.children.get(index - 1).slot)) {
                     m[3] = ch.before;
                 }
+                if (index > 0 && ("SOUTH".equals(slot) || "NORTH".equals(n.children.get(index - 1).slot))) {
+                    m[0] = ch.before;
+                }
                 // A fixed-size item in the middle of a bar (a segmented control, a logo) keeps its
                 // size, centred, rather than stretching across the gap.
                 int wrap = 0;
@@ -120,15 +123,26 @@ final class FormWalker {
                     wrap = 2;
                     m[3] = 0;
                 }
+                if (wrap == 0 && !"NORTH".equals(slot) && !"SOUTH".equals(slot) && inRow(n)) {
+                    wrap = across(n, ch, m);
+                }
                 sink.add(c, n, cc, ch, slot, nonNegative(m), wrap);
                 return;
             }
             case BOX_X:
             case FLOW:
                 m[3] = index == 0 ? 0 : ch.before;
-                sink.add(c, n, cc, ch, null, nonNegative(m), 0);
+                sink.add(c, n, cc, ch, null, nonNegative(m), n.layout == DNode.Layout.BOX_X ? across(n, ch, m) : 0);
                 return;
             case GRID: {
+                if (n.fixedColumns && n.columns == n.children.size()) {
+                    // Equal cells share the gaps between them out so that each part comes out
+                    // the same width with the first at the left edge and the last at the right.
+                    m[1] = n.gap * (n.columns - 1 - index) / n.columns;
+                    m[3] = n.gap * index / n.columns;
+                    sink.add(c, n, cc, ch, null, nonNegative(m), 0);
+                    return;
+                }
                 double half = n.gap / 2;
                 m[0] = half;
                 m[1] = half;
@@ -165,6 +179,58 @@ final class FormWalker {
                 }
                 sink.add(c, n, cc, ch, null, nonNegative(m), wrap);
             }
+        }
+    }
+
+    private static boolean inRow(DNode n) {
+        for (int i = 0; i < n.children.size(); i++) {
+            String s = n.children.get(i).slot;
+            if ("NORTH".equals(s) || "SOUTH".equals(s)) {
+                return false;
+            }
+        }
+        return n.children.size() > 1;
+    }
+
+    /// How a child shorter than its row is kept to its height, which the row's layout would
+    /// stretch: 4 in the middle, 5 at the distance from the top the design has. A line of text
+    /// and a picture centre themselves in the height they are given.
+    private static int across(DNode n, DNode ch, double[] m) {
+        if (n.role == DNode.Role.TOOLBAR || n.role == DNode.Role.TABS || ch.role == DNode.Role.DIVIDER
+                || ch.h >= n.h - n.padding[0] - n.padding[2] - 2) {
+            return 0;
+        }
+        if (ch.background == null && ch.borderColor == null && !LayoutStage.measured(n)) {
+            // A drawing has the words' own height, which says nothing of their component's.
+            return 0;
+        }
+        if (n.centerCross) {
+            boolean centresItself = ch.role == DNode.Role.LABEL && !ch.multiline && ch.background == null
+                    || ch.role == DNode.Role.ICON || ch.role == DNode.Role.IMAGE;
+            return centresItself ? 0 : 4;
+        }
+        m[0] = Math.max(0, ch.y - n.y - n.padding[0]);
+        return 5;
+    }
+
+    /// Whether a component is as big as what is in it, rather than as its place in `parent`.
+    static boolean hugs(DNode n, DNode parent) {
+        if (parent == null || parent.role == DNode.Role.TABS) {
+            return false;
+        }
+        switch (parent.layout) {
+            case BOX_X:
+            case FLOW:
+                return true;
+            case BORDER:
+                return "WEST".equals(n.slot) || "EAST".equals(n.slot);
+            case LAYERED:
+                return n.w < parent.w * 0.6;
+            case BOX_Y:
+                return n.align == DNode.Align.CENTER || n.align == DNode.Align.RIGHT
+                        || n.align == DNode.Align.LEFT && !fillsNaturally(n);
+            default:
+                return false;
         }
     }
 

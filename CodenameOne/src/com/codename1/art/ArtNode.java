@@ -55,8 +55,9 @@ public abstract class ArtNode {
     /// Readers keep facts the rendering model has no field for, so that tools reading
     /// the document as a design can still see them: Figma's auto-layout
     /// (`layoutMode`, `itemSpacing`, `paddingLeft`...), resizing constraints
-    /// (`constraints.horizontal`), component instances (`componentId`), and the
-    /// source's own node type (`sourceType`). Rendering never reads them.
+    /// (`constraints.horizontal`), component instances (`componentId`), where a tap
+    /// goes in the design's own prototype (`linkTarget`: the id of a node, or `back`),
+    /// and the source's own node type (`sourceType`). Rendering never reads them.
     ///
     /// #### Parameters
     ///

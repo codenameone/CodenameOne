@@ -151,6 +151,7 @@ public final class FigmaReader {
                 GroupNode g = new GroupNode();
                 g.setName(Json.str(c, "name"));
                 g.setId(Json.str(c, "id"));
+                g.setAttribute("prototypeStart", startNode(c));
                 children(c, g, null, 1);
                 g.setVisible(i == 0);
                 if (i == 0) {
@@ -235,6 +236,60 @@ public final class FigmaReader {
             out.setAttribute("constraints.horizontal", Json.str(c, "horizontal"));
             out.setAttribute("constraints.vertical", Json.str(c, "vertical"));
         }
+        out.setAttribute("linkTarget", linkTarget(n));
+    }
+
+    /// The frame a canvas's prototype starts at: its first flow, or the older single start
+    /// node; null when it names none.
+    private static String startNode(Map<String, Object> canvas) {
+        List<Object> flows = Json.list(canvas, "flowStartingPoints");
+        if (flows != null) {
+            for (int i = 0; i < flows.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation
+                String id = Json.str(flows.get(i), "nodeId");
+                if (id != null) {
+                    return id;
+                }
+            }
+        }
+        return Json.str(canvas, "prototypeStartNodeID");
+    }
+
+    /// Where a tap on a layer goes in the file's prototype: the id of the node it opens,
+    /// `back`, or null. A layer with several interactions answers its first one that
+    /// leaves the screen; what only a pointer can do (hovering) is not a tap.
+    private static String linkTarget(Map<String, Object> n) {
+        List<Object> all = Json.list(n, "interactions");
+        if (all != null && !all.isEmpty()) {
+            for (int i = 0; i < all.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation
+                String trigger = Json.str(Json.obj(all.get(i), "trigger"), "type");
+                if ("ON_HOVER".equals(trigger) || "MOUSE_ENTER".equals(trigger) || "MOUSE_LEAVE".equals(trigger)) {
+                    continue;
+                }
+                List<Object> actions = Json.list(all.get(i), "actions");
+                for (int j = 0; actions != null && j < actions.size(); j++) {
+                    String to = actionTarget(actions.get(j));
+                    if (to != null) {
+                        return to;
+                    }
+                }
+            }
+            return null;
+        }
+        // Files read before interactions were part of the API say it in one property.
+        return Json.str(n, "transitionNodeID");
+    }
+
+    private static String actionTarget(Object action) {
+        String type = Json.str(action, "type");
+        if ("BACK".equals(type) || "CLOSE".equals(type)) {
+            return "back";
+        }
+        String how = Json.str(action, "navigation");
+        if ("SCROLL_TO".equals(how) || "CHANGE_TO".equals(how)) {
+            // Both stay on the screen: one scrolls it, the other swaps a component's variant.
+            return null;
+        }
+        return Json.str(action, "destinationId");
     }
 
     private static String number(Object v) {

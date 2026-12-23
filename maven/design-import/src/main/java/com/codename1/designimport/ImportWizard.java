@@ -450,20 +450,9 @@ public final class ImportWizard {
         openedPath = file;
         thumbs.clear();
         active = null;
-        List<Map<String, Object>> frames = new ArrayList<Map<String, Object>>();
-        Object fs = service.call("frames", null).get("frames");
-        if (fs instanceof List) {
-            for (Object f : (List<?>) fs) {
-                if (f instanceof Map) {
-                    @SuppressWarnings("unchecked")
-                    Map<String, Object> m = (Map<String, Object>) f;
-                    frames.add(m);
-                }
-            }
-        }
         screens.clear();
-        screens.addAll(group(frames));
-        name(screens);
+        screens.addAll(group(frames(service.call("frames", null))));
+        name(screens, "");
         if (config.frame != null) {
             for (Screen s : screens) {
                 s.chosen = false;
@@ -482,6 +471,22 @@ public final class ImportWizard {
             return ok(service.call("run", null));
         }
         return true;
+    }
+
+    /// The frames in the answer of the `frames` operation.
+    static List<Map<String, Object>> frames(Map<String, Object> answer) {
+        List<Map<String, Object>> frames = new ArrayList<Map<String, Object>>();
+        Object fs = answer.get("frames");
+        if (fs instanceof List) {
+            for (Object f : (List<?>) fs) {
+                if (f instanceof Map) {
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object> m = (Map<String, Object>) f;
+                    frames.add(m);
+                }
+            }
+        }
+        return frames;
     }
 
     /// A phone frame and a tablet frame with the same name (less the form factor words) are
@@ -517,8 +522,9 @@ public final class ImportWizard {
         return false;
     }
 
-    /// A class per screen, named after it, never two alike.
-    static void name(List<Screen> screens) {
+    /// A class per screen, `prefix` and the screen's name, never two alike -- not in case
+    /// either, since the class names files and images.
+    static void name(List<Screen> screens, String prefix) {
         Set<String> used = new HashSet<String>();
         for (Screen s : screens) {
             String base = Text.pascal(ScopeStage.stem(s.name).length() > 0 ? s.name : "Screen");
@@ -528,11 +534,10 @@ public final class ImportWizard {
             if (base.endsWith("Form")) {
                 base = base.substring(0, base.length() - 4);
             }
-            String n = base + "Form";
-            for (int i = 2; used.contains(n); i++) {
-                n = base + i + "Form";
+            String n = prefix + base + "Form";
+            for (int i = 2; !used.add(Text.lower(n)); i++) {
+                n = prefix + base + i + "Form";
             }
-            used.add(n);
             s.className = n;
         }
     }
@@ -550,6 +555,12 @@ public final class ImportWizard {
     /// Puts one screen in the session and runs the import on it.
     boolean scope(Screen s) {
         active = s;
+        return ok(service.call("options", scopeOptions(s, packageName.getText().trim()))) && ok(service.call("run", null));
+    }
+
+    /// The arguments of the `options` operation that put one screen in the session; a null
+    /// screen leaves the choice of frames to the import, and an empty package keeps the one set.
+    static Map<String, Object> scopeOptions(Screen s, String pkg) {
         List<Object> vs = new ArrayList<Object>();
         Map<String, Object> set = new LinkedHashMap<String, Object>();
         if (s != null) {
@@ -562,12 +573,12 @@ public final class ImportWizard {
             set.put("className", s.className);
         }
         set.put("variants", vs);
-        if (packageName.getText().trim().length() > 0) {
-            set.put("packageName", packageName.getText().trim());
+        if (pkg.length() > 0) {
+            set.put("packageName", pkg);
         }
         Map<String, Object> a = new LinkedHashMap<String, Object>();
         a.put("set", set);
-        return ok(service.call("options", a)) && ok(service.call("run", null));
+        return a;
     }
 
     // ---- the screens step ----

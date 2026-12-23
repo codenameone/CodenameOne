@@ -71,7 +71,7 @@ class HostileNamesTest {
         screen.setFrame(0, 0, 320, 640, true);
         String[] names = {"class", "1st button", "class", "\u00dcbersicht */ /* \\u0041", "new", "a\"b\\c", "",
             "\u65e5\u672c\u8a9e"};
-        String[] labels = {"Sign \"in\"", "C:\\path\\u0041", "line one\nline two", "\u00e9t\u00e9 \u2192", "*/ end",
+        String[] labels = {"Sign \"in\"", "C:\\path\\u0041", "line one\r\nline two", "\u00e9t\u00e9 \u2192", "*/ end",
             "\\", "tab\there", "\u65e5\u672c"};
         for (int i = 0; i < names.length; i++) {
             screen.getChildren().add(button(names[i], labels[i], 20 + i * 60));

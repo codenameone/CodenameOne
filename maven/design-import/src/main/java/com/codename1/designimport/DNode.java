@@ -56,6 +56,8 @@ public final class DNode {
     public String name;
     /// The design layer this node came from; null for a node the structure stage made.
     public ArtNode source;
+    /// The layer whose own layout this one has been given; null when none has been asked yet.
+    ArtNode flow;
     /// The transform from the source layer's parent to document space.
     public Matrix parentToDoc;
     public double x;
@@ -91,6 +93,16 @@ public final class DNode {
     /// For a BorderLayout: the CENTER child is centred on the whole container, as a title bar
     /// centres its title whatever sits beside it.
     public boolean centerAbsolute;
+    /// For a box: the children together sit in the middle of it, along its axis.
+    public boolean centerMain;
+    /// The container of a screen that scrolls and is held to the widest content.
+    public boolean scrolls;
+    /// For a grid: the design keeps these columns at any width, a row of equal parts.
+    public boolean fixedColumns;
+    /// The free height of the parent column is above this child, or below the last child of
+    /// this one: what the design pins to the bottom or centres stays there at any height.
+    public boolean freeBefore;
+    public boolean freeAfter;
 
     public String text;
     public Integer background;
@@ -109,6 +121,10 @@ public final class DNode {
     public int textAlign = -1;
     public boolean multiline;
     public boolean shadow;
+    /// The width of the words themselves, for a text whose box is wider than they are; else 0.
+    public double ink;
+    /// How many lines the design breaks the text into.
+    public int lines = 1;
 
     /// Rendered as an image rather than built from components.
     public boolean rasterize;

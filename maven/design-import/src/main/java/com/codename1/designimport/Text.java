@@ -193,6 +193,10 @@ public final class Text {
                 sb.append('\\').append(c);
             } else if (c == '\n') {
                 sb.append("\\n");
+            } else if (c == '\r') {
+                // javac reads a backslash-u escape before it reads the literal, so the
+                // escaped form of a line end would end the line inside the string.
+                sb.append("\\r");
             } else if (c < 32 || c > 126) {
                 String h = Integer.toHexString(c);
                 sb.append("\\u");
