@@ -131,6 +131,18 @@ int  cn1VirtualThreadYieldReason(struct cn1VirtualThread* vt);
  */
 int cn1VirtualThreadYieldIfVirtual(void);
 
+/*
+ * TIME SLICES. At the head of a loop that calls, allocates or holds another loop, a
+ * backend build asks whether some virtual thread's turn has lasted too long: one load
+ * of a flag that is almost never set. cn1VtSliceEnd, in the backend's natives, then
+ * decides whether that turn is this one. See LoopParking.sliceHeads for which loops.
+ */
+extern int cn1VtSliceOver;
+void cn1VtSliceEnd(void);
+#define CN1_VT_SLICE_POLL() do { \
+        if(__builtin_expect(__atomic_load_n(&cn1VtSliceOver, __ATOMIC_RELAXED), 0)) { cn1VtSliceEnd(); } \
+    } while(0)
+
 /**
  * PINNING: whether the current virtual thread holds a monitor, and so must not
  * give up its host.
@@ -318,6 +330,7 @@ void cn1VirtualThreadStackBounds(struct cn1VirtualThread* co, void** low, void**
 struct cn1VirtualThread;
 
 static inline int   cn1VirtualThreadYieldIfVirtual(void) { return 0; }
+#define CN1_VT_SLICE_POLL() do { } while(0)
 static inline int   cn1VirtualThreadPinned(void) { return 0; }
 static inline int*  cn1VirtualThreadWaitNap(void) { return 0; }
 static inline void** cn1VirtualThreadWaitNapObject(void) { return 0; }

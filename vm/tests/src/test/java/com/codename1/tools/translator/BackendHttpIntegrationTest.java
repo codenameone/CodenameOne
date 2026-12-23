@@ -53,6 +53,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -878,6 +880,138 @@ class BackendHttpIntegrationTest {
                 writer.write("done".getBytes(StandardCharsets.UTF_8));
             }
             Files.deleteIfExists(fifo);
+        }
+    }
+
+    /** A GET /spin that names itself in a header, on a connection of its own. */
+    private static Socket sendSpin(int port, String query, String id) throws IOException {
+        Socket s = new Socket();
+        s.connect(new InetSocketAddress("127.0.0.1", port), 5000);
+        s.setSoTimeout(60000);
+        s.getOutputStream().write(("GET /spin?" + query + " HTTP/1.1\r\nHost: x\r\nX-Id: "
+                + id + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+        s.getOutputStream().flush();
+        return s;
+    }
+
+    @Test
+    @DisplayName("handlers that compute share their host, and keep their own requests")
+    void busyHandlersShareTheirHost() throws Exception {
+        BackendTestSupport.require(busyServer != null && busyPort != 0,
+                "the single-host server is not running");
+        // As slowSqliteQueriesDoNotHoldTheHost, for handlers that never wait for
+        // anything: only the end of their time slice can let /healthz in. Many of
+        // them, and requests of other lengths in between, because the host reads all
+        // of these into a buffer of its own, and one stopped in the middle keeps it.
+        // They compute until told to stop, so a slow machine only takes longer.
+        List<Socket> busy = new ArrayList<>();
+        try {
+            for (int i = 0; i < 24; i++) {
+                busy.add(sendSpin(busyPort, "ms=60000&gate=busy", "busy-" + i));
+            }
+            Thread.sleep(500);
+            for (int i = 0; i < 5; i++) {
+                String health = getWithTimeout(busyPort, "/healthz?" + repeat('q', i * 200), 20000);
+                assertTrue(health != null && health.startsWith("HTTP/1.1 200"),
+                        "/healthz must be answered while handlers compute; got: " + health);
+            }
+            for (Socket s : busy) {
+                assertEquals(0, s.getInputStream().available(),
+                        "a busy handler had already answered: it held the host until it was "
+                        + "done, or found another request's bytes in its own");
+            }
+            getWithTimeout(busyPort, "/drip-release?gate=busy", 20000);
+            for (int i = 0; i < busy.size(); i++) {
+                String answer = readAll(busy.get(i));
+                assertTrue(answer.startsWith("HTTP/1.1 200") && answer.contains("spun busy-" + i),
+                        "a sliced handler must keep its own request; got: " + answer);
+            }
+        } finally {
+            for (Socket s : busy) {
+                s.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("a handler that seldom asks whether its turn is over still ends it")
+    void aTurnEndsHoweverSeldomItAsks() throws Exception {
+        BackendTestSupport.require(busyServer != null && busyPort != 0,
+                "the single-host server is not running");
+        // A round of this handler takes many slices, and only between two rounds can
+        // its turn end. The supervisor used to ask for one slice at a time, ever more
+        // rarely, so the handler mostly missed it and kept the host for seconds.
+        // Counted in rounds and not in time: a slow machine takes longer over each.
+        int asked = 5;
+        try (Socket busy = sendSpin(busyPort, "ms=60000&gate=seldom&pass=100000000", "seldom")) {
+            Thread.sleep(500);
+            for (int i = 0; i < asked; i++) {
+                String health = getWithTimeout(busyPort, "/healthz", 20000);
+                assertTrue(health != null && health.startsWith("HTTP/1.1 200"), "got: " + health);
+            }
+            getWithTimeout(busyPort, "/drip-release?gate=seldom", 20000);
+            String answer = readAll(busy);
+            Matcher rounds = Pattern.compile("spun seldom rounds=([0-9]+) ").matcher(answer);
+            assertTrue(rounds.find(), "got: " + answer);
+            int taken = Integer.parseInt(rounds.group(1));
+            // One or two a request, and what it managed before the first.
+            assertTrue(taken <= 10 + asked * 4, "the handler ran " + taken
+                    + " rounds while " + asked + " requests waited for its host");
+        }
+    }
+
+    @Test
+    @DisplayName("a stop closes idle connections at once and lets running requests finish")
+    void aStopFinishesWhatRunsAndNothingElse() throws Exception {
+        BackendTestSupport.require(busyServer != null, "virtual threads are not available");
+        int stopPort = freePort();
+        ProcessBuilder run = new ProcessBuilder(work.resolve("petserver").toString());
+        run.environment().put("CN1_PORT", String.valueOf(stopPort));
+        run.environment().put("CN1_DB_PATH", work.resolve("stop.db").toString());
+        run.environment().put("CN1_WORKERS", "2");
+        run.environment().put("CN1_HTTP_POLL_MODE", "3");
+        run.redirectErrorStream(true);
+        run.redirectOutput(work.resolve("stop-server.log").toFile());
+        Process stopping = run.start();
+        List<Socket> idle = new ArrayList<>();
+        try {
+            assertTrue(waitForPort(stopPort, 30000), "the server never accepted a connection");
+            for (int i = 0; i < 6; i++) {
+                Socket s = new Socket();
+                s.connect(new InetSocketAddress("127.0.0.1", stopPort), 5000);
+                s.setSoTimeout(30000);
+                idle.add(s);
+                if (i < 4) {            // the last two never say anything
+                    s.getOutputStream().write("GET /healthz HTTP/1.1\r\nHost: x\r\n\r\n"
+                            .getBytes(StandardCharsets.UTF_8));
+                    s.getOutputStream().flush();
+                    assertTrue(s.getInputStream().read() >= 0, "no answer before the stop");
+                }
+            }
+            try (Socket computing = sendSpin(stopPort, "ms=4000", "computing");
+                    Socket sleeping = sendGet(stopPort, "/sleep?ms=4000")) {
+                sleeping.setSoTimeout(60000);
+                Thread.sleep(500);
+                stopping.destroy();
+                for (Socket s : idle) {
+                    readAll(s);         // until the server hangs up
+                }
+                assertEquals(0, computing.getInputStream().available()
+                                + sleeping.getInputStream().available(),
+                        "idle connections must not wait for the requests that are running");
+                String computed = readAll(computing);
+                assertTrue(computed.contains("spun computing"), "got: " + computed);
+                String slept = readAll(sleeping);
+                assertTrue(slept.contains("slept"), "got: " + slept);
+            }
+            // PetServer allows ten seconds. An idle connection used to take them all.
+            assertTrue(stopping.waitFor(5, TimeUnit.SECONDS),
+                    "the server must end once its last request is answered");
+        } finally {
+            for (Socket s : idle) {
+                s.close();
+            }
+            stopping.destroyForcibly();
         }
     }
 

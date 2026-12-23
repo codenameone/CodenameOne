@@ -1236,6 +1236,8 @@ public class BackendPackager {
         if (checkedCasts) {
             command.add("-Dcn1.checkedCasts=true");
         }
+        // As vm/backend/build.sh passes it: a long handler shares its host thread.
+        command.add("-Dcn1.virtualThreadSlices=true");
         // Linux servers link rpmalloc in place of libc's malloc. musl's allocator
         // takes one global lock: the orders bench (2 cores, POST /orders) spent its
         // request threads in __libc_malloc_impl and its collector in __libc_free.

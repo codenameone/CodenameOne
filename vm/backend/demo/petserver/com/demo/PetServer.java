@@ -44,7 +44,7 @@ import com.codename1.backend.Tls;
  * transport glue.
  */
 public class PetServer {
-    /// Gates /drip-release has opened; see /drip.
+    /// Gates /drip-release has opened; see /drip and /spin.
     static final java.util.Set<String> DRIP_GATES = new java.util.HashSet<String>();
 
     public static void main(String[] args) throws Exception {
@@ -203,6 +203,44 @@ public class PetServer {
                     Thread.sleep(ms == null ? 0 : Long.parseLong(ms));
                     return HttpServer.Response.text(200, "slept");
                 }
+                // Computes for `ms`, or until /drip-release opens its gate, reading
+                // its own request over and over: a header that changes on the way is
+                // another request's. BackendHttpIntegrationTest wants everything else
+                // on the host served meanwhile (see CN1_VT_SLICE_POLL). `pass` puts a
+                // plain loop of that many steps into each round, where nothing asks
+                // whether the turn is over. Answers how many rounds it took.
+                if("/spin".equals(stripQuery(target))) {
+                    long until = System.currentTimeMillis()
+                            + Long.parseLong(request.queryParam("ms"));
+                    String gate = request.queryParam("gate");
+                    String pass = request.queryParam("pass");
+                    int steps = pass == null ? 0 : Integer.parseInt(pass);
+                    String id = request.getHeader("x-id");
+                    int rounds = 0;
+                    long sum = 1;
+                    while(System.currentTimeMillis() < until) {
+                        if(gate != null) {
+                            synchronized(DRIP_GATES) {
+                                if(DRIP_GATES.contains(gate)) {
+                                    break;
+                                }
+                            }
+                        }
+                        rounds++;
+                        for(int i = 0 ; i < steps ; i++) {
+                            sum = sum * 31 + i;
+                        }
+                        for(int i = 0 ; i < 200 ; i++) {
+                            String now = request.getHeader("x-id");
+                            if(!id.equals(now)) {
+                                return HttpServer.Response.text(500, id + " became " + now);
+                            }
+                        }
+                    }
+                    // The sum is in the answer so that its loop has to run.
+                    return HttpServer.Response.text(200,
+                            "spun " + id + " rounds=" + rounds + " sum=" + sum);
+                }
                 // A query that keeps SQLite busy for seconds, on a pooled
                 // connection. BackendHttpIntegrationTest holds it in flight and
                 // asks /healthz on the same single-host server: the step runs on
@@ -227,10 +265,9 @@ public class PetServer {
                 // collection running meanwhile (gcchurn, on another virtual
                 // thread of the same host) must neither free nor corrupt it.
                 // Every buffer is fresh garbage-to-be, so a missed root shows as
-                // a wrong byte or a crash. gcchurn does not yield (yieldNow from a
-                // handler is not safe yet), which is the point on one host: it
-                // collects for its whole run while the gcfile requests sit parked
-                // with their jobs on the pool.
+                // a wrong byte or a crash. gcchurn only gives the host up at the end
+                // of its slices, so on one host it collects while the gcfile requests
+                // sit parked with their jobs on the pool.
                 if("/gcfile".equals(stripQuery(target))) {
                     String kbParam = request.param("kb");
                     int kb = kbParam == null ? 256 : Integer.parseInt(kbParam);
