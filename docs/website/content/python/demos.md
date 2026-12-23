@@ -14,15 +14,17 @@ cn1 new --list-templates
 cn1 new mygame --template ledge
 ```
 
-Each project holds an app and its server, started separately. From the project directory, `./run.sh` runs the
-app in the simulator against the server `./run-server.sh` starts: the template's Java server, which is the one
-the app is built and tested against. The Python server is in `python-backend`. It imports Java classes from the
-template's shared module or the app kit, so it's built, run and tested from a checkout of the Codename One
-repository, where those classes are built. Each template's Python implementor's guide lists the steps, as
-[Plaza's does](/python/developer-guide/plaza-implementors-guide/#_running_the_python_edition), and
-[Testing a Python server](/python/developer-guide/python-backend-testing/) explains the test setup.
-[The Python getting-started guide](/python/getting-started/) covers
-`cn1 run` and `cn1 build` for each target.
+Each project is a pip project holding an app and its server, started separately: the app's `pyproject.toml`
+and sources at the top, the Python server in `server/` with a `pyproject.toml` of its own, and the shared Java
+module in `shared/`, which `cn1` compiles into both. Start the server with `cn1 run` in `server/`, then the app
+with `cn1 run` in the project directory from a second terminal.
+
+A project made with an older release is a Maven project instead. There `./run.sh` runs the app against the
+template's Java server, which `./run-server.sh` starts, and the Python server in `python-backend` is built and
+run from a checkout of the Codename One repository, as each template's Python implementor's guide describes
+([Plaza's](/python/developer-guide/plaza-implementors-guide/#_running_the_python_edition), for one).
+[Testing a Python server](/python/developer-guide/python-backend-testing/) explains the test setup, and
+[the Python getting-started guide](/python/getting-started/) covers `cn1 run` and `cn1 build` for each target.
 
 ## Ledge: a full-stack platformer {#ledge}
 
