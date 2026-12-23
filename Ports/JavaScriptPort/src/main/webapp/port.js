@@ -1889,6 +1889,30 @@ bindNative([
   return null;
 });
 
+// The iframe's window lives on the main thread, so posting to its page and telling its
+// messages from those of other windows both happen there.
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5BrowserComponent__postMessage_com_codename1_impl_html5_JSOImplementations_HTMLIFrameElement_java_lang_String_java_lang_String"
+], function*(iframe, message, targetOrigin) {
+  yield jvm.invokeHostNative("__cn1_browser_post_message__",
+      [iframe, jvm.toNativeString(message), targetOrigin == null ? null : jvm.toNativeString(targetOrigin)]);
+  return null;
+});
+
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5BrowserComponent__installMessageListener_com_codename1_impl_html5_JSOImplementations_HTMLIFrameElement_com_codename1_impl_html5_HTML5BrowserComponent_MessageCallback"
+], function*(iframe, callback) {
+  yield jvm.invokeHostNative("__cn1_browser_install_message_listener__", [iframe, callback]);
+  return null;
+});
+
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5BrowserComponent__uninstallMessageListener_com_codename1_impl_html5_JSOImplementations_HTMLIFrameElement"
+], function*(iframe) {
+  yield jvm.invokeHostNative("__cn1_browser_uninstall_message_listener__", [iframe]);
+  return null;
+});
+
 bindNative([
   "cn1_com_codename1_impl_html5_HTML5BrowserComponent_installShouldLoadURLCallbackShared_com_codename1_impl_html5_HTML5BrowserComponent_ShouldLoadURLCallback"
 ], function*(callback) {

@@ -108,6 +108,41 @@ public class Accessor {
     }
 
     /**
+     * Returns true when the form is initialized, which it is from the moment it is about to be
+     * shown until another form, a dialog included, takes its place.
+     *
+     * @param f the form to test
+     * @return true when the form is initialized
+     */
+    public static boolean isInitialized(Form f) {
+        return f.isInitialized();
+    }
+
+    /**
+     * Returns true when a form is the current one, or is only covered by it: a dialog, a menu or
+     * a chain of them lies over the form, which comes back when they close.
+     *
+     * @param f the form to test, may be null
+     * @param current the form being displayed, may be null
+     * @return true when the form is on screen or under what is
+     */
+    public static boolean isShownOrCovered(Form f, Form current) {
+        if (f == null) {
+            return false;
+        }
+        Form top = current;
+        while (top != f && top instanceof Dialog) {
+            top = top.getPreviousForm();
+        }
+        if (top == f) {
+            return true;
+        }
+        // The side menu that slides the form aside is a form of its own, with no link back.
+        MenuBar bar = f.getMenuBar();
+        return top != null && bar instanceof SideMenuBar && ((SideMenuBar) bar).isMenuOpen();
+    }
+
+    /**
      * Returns the implementation-level graphics a {@link Graphics} is drawing through.
      *
      * <p>The port needs this to tell a paint aimed at the display from one aimed at an

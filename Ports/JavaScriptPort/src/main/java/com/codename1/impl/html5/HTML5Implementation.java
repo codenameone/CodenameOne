@@ -13554,8 +13554,16 @@ public class HTML5Implementation extends CodenameOneImplementation {
     private int historyEntriesPushed;
 
     @Override
+    public void componentRemoved(Component c) {
+        super.componentRemoved(c);
+        // Under a dialog a component leaves its form without being deinitialized again.
+        HTML5Peer.removeUncovered(getCurrentForm());
+    }
+
+    @Override
     public void setCurrentForm(Form f) {
         super.setCurrentForm(f);
+        HTML5Peer.removeUncovered(f);
         if (desktopChrome != null && f != null && !(f instanceof com.codename1.ui.Dialog)) {
             desktopChrome.setTitle(getNativeWindowTitle(f));
         }

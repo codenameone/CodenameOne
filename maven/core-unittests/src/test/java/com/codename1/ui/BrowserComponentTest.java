@@ -6,12 +6,14 @@ import com.codename1.junit.UITestBase;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.events.BrowserNavigationCallback;
+import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.plaf.Style;
 import com.codename1.util.SuccessCallback;
 
 import java.lang.reflect.Field;
 import java.net.URLEncoder;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.Hashtable;
 import java.util.List;
@@ -160,6 +162,33 @@ public class BrowserComponentTest extends UITestBase {
         Field field = instance.getClass().getDeclaredField(name);
         field.setAccessible(true);
         return (T) field.get(instance);
+    }
+
+    @FormTest
+    void messageListenerLeavesAndReturnsWithTheComponent() {
+        implementation.setBrowserMessageListenerSupported(true);
+        assertEquals(Arrays.asList("install", "uninstall", "install"), listenerCallsAcrossReplacement());
+    }
+
+    @FormTest
+    void portWithoutMessageListenerIsNotAskedForOneAgain() {
+        // Its callback was added to the page, which would get a second one.
+        assertEquals(Arrays.asList("install", "uninstall"), listenerCallsAcrossReplacement());
+    }
+
+    private List<String> listenerCallsAcrossReplacement() {
+        implementation.setBrowserComponent(new DummyPeerComponent());
+        BrowserComponent browser = new BrowserComponent();
+        Form form = new Form(new BorderLayout());
+        form.add(BorderLayout.CENTER, browser);
+        form.show();
+        flushSerialCalls();
+        browser.fireWebEvent(BrowserComponent.onStart, new ActionEvent("https://example.com"));
+        flushSerialCalls();
+        form.removeComponent(browser);
+        form.add(BorderLayout.CENTER, browser);
+        flushSerialCalls();
+        return implementation.getBrowserMessageListenerCalls();
     }
 
     private static class DummyPeerComponent extends PeerComponent {

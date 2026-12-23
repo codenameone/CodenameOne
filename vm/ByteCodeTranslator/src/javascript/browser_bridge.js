@@ -2482,6 +2482,64 @@
     return true;
   });
 
+  // BrowserComponent messages. Only the main thread can compare the window a message came
+  // from with the window of an iframe, so one listener here hands each message to the
+  // component whose page posted it. A message from any other window belongs to none.
+  var browserMessageListeners = [];
+
+  function deliverBrowserMessage(event) {
+    if (!event.source) {
+      return;
+    }
+    for (var i = 0; i < browserMessageListeners.length; i++) {
+      if (browserMessageListeners[i].iframe.contentWindow === event.source) {
+        var data = event.data;
+        browserMessageListeners[i].callback(data == null || typeof data === 'object' ? null : String(data));
+        return;
+      }
+    }
+  }
+
+  function removeBrowserMessageListener(iframe) {
+    browserMessageListeners = browserMessageListeners.filter(function(entry) {
+      return entry.iframe !== iframe;
+    });
+    if (!browserMessageListeners.length) {
+      global.removeEventListener('message', deliverBrowserMessage, false);
+    }
+  }
+
+  hostBridge.register('__cn1_browser_install_message_listener__', function(iframeArg, callbackArg) {
+    var iframe = resolveHostRef(iframeArg);
+    var callback = callbackArg;
+    if (callback && typeof callback === 'object'
+            && typeof callback.__cn1WorkerCallback === 'number') {
+      callback = makeWorkerCallback(callback.__cn1WorkerCallback);
+    }
+    if (!iframe || typeof callback !== 'function') {
+      throw new Error('Browser message listener needs an iframe and a callback');
+    }
+    removeBrowserMessageListener(iframe);
+    browserMessageListeners.push({ iframe: iframe, callback: callback });
+    global.addEventListener('message', deliverBrowserMessage, false);
+    return true;
+  });
+
+  hostBridge.register('__cn1_browser_uninstall_message_listener__', function(iframeArg) {
+    removeBrowserMessageListener(resolveHostRef(iframeArg));
+    return true;
+  });
+
+  hostBridge.register('__cn1_browser_post_message__', function(iframeArg, message, targetOrigin) {
+    var iframe = resolveHostRef(iframeArg);
+    // An iframe outside of the document has no window, and no page that could listen.
+    if (!iframe || !iframe.contentWindow) {
+      return false;
+    }
+    iframe.contentWindow.postMessage(message, targetOrigin);
+    return true;
+  });
+
   // Install a `writeBuffer(arr)` method on `ImageData.prototype` so the
   // worker can copy bytes into the live host-side `imageData.data` buffer in
   // one shot. The worker can't write to `imageData.data` from its side
