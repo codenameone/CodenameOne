@@ -23,7 +23,6 @@
 package com.codename1.impl.javase;
 
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -34,7 +33,6 @@ import java.io.IOException;
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -87,30 +85,6 @@ public class JavaSEPortDatabaseFileUrlTest {
         String url = database.toURI().toString();
         assertTrue(port.existsDB(url), url);
         assertEquals(url, port.getDatabasePath(url));
-    }
-
-    @Test
-    public void aDatabaseWrittenWhereTheUrlUsedToLeadIsStillFound(@TempDir Path dir) throws IOException {
-        // Windows cannot name a directory "file:", so nothing was ever written there.
-        Assumptions.assumeTrue(File.separatorChar == '/');
-        JavaSEPort.setExposeFilesystem(true);
-        String url = url(new File(dir.toFile(), "legacy.db"));
-        // Where an exposed file system used to put it: the URL taken as a path, relative to the
-        // working directory.
-        File legacy = new File(url);
-        assertFalse(legacy.isAbsolute(), legacy.getPath());
-        try {
-            assertTrue(legacy.getParentFile().mkdirs() || legacy.getParentFile().isDirectory());
-            new FileOutputStream(legacy).close();
-            assertTrue(port.existsDB(url), url);
-            assertEquals(legacy.getAbsolutePath(), port.getDatabasePath(url));
-        } finally {
-            // Only what this test made, leaf first: the file, then each directory it emptied.
-            File f = legacy;
-            while (f != null && f.delete()) {
-                f = f.getParentFile();
-            }
-        }
     }
 
     private File assertNamesTheFile(Path dir) throws IOException {

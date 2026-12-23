@@ -310,7 +310,9 @@ final class BackendSupport {
             return all;
         });
         // Read in the configure actions below, not now: the build script runs after the plugin
-        // is applied and can move the build directory.
+        // is applied and can move the build directory. That is when every output directory of
+        // the plugin is read -- as its task is configured -- which a build script that realizes
+        // tasks before it moves the directory defeats for all of them alike.
         final Provider<File> stubs = project.provider(
                 () -> new File(layout.buildDir(), "generated/sources/cn1-test-stubs"));
         // A mixed Java and Kotlin test set is one hierarchy -- a Kotlin test can

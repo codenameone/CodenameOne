@@ -22317,17 +22317,10 @@ public class JavaSEPort extends CodenameOneImplementation {
         if (databaseName.startsWith("file:/")) {
             // A custom database path is a file URL (Database#isCustomPathSupported), with the file
             // system exposed or not. An exposed one used to take it as a path, and the File was a
-            // relative one whose first directory was named "file:".
-            File f = new File(toNativePath(databaseName));
-            if (exposeFilesystem && !f.exists()) {
-                // A database written there before is still the one opened, so its data does not
-                // seem lost, and an implicit managed key, which derives from the file, still fits.
-                File legacy = new File(databaseName);
-                if (legacy.exists()) {
-                    return legacy;
-                }
-            }
-            return f;
+            // relative one whose first directory was named "file:". That place is not looked in
+            // as well: it was under the working directory, so it moved from one launch to the
+            // next, and two files for one name would split delete from open and the managed key.
+            return new File(toNativePath(databaseName));
         }
         File f = new File(getStorageDir() + File.separator+ "database" + File.separator + databaseName);
         if (exposeFilesystem && (databaseName.contains("/") || databaseName.contains("\\"))) {
