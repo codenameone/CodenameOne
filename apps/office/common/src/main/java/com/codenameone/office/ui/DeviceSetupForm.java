@@ -78,6 +78,10 @@ public final class DeviceSetupForm {
     // this device's request is no longer the account's: nothing approves it until it asks again
     private boolean declined;
 
+    // the waiting device's code this run last asked about, on either way to the page: the
+    // app's own look for waiting devices does not ask about it again ([#wasAsked(String)])
+    private static String lastAsked;
+
     private DeviceSetupForm(ServerStorageProvider provider, Runnable then) {
         this.provider = provider;
         this.then = then;
@@ -91,6 +95,26 @@ public final class DeviceSetupForm {
     /// at all -- `then` runs before this returns.
     public static void show(ServerStorageProvider provider, Runnable then) {
         new DeviceSetupForm(provider, then).start();
+    }
+
+    /// Asks this trusted device to approve the device of its account that waits under
+    /// `code` ([ServerStorageProvider#pendingDeviceCode()]), on the page a start shows, and
+    /// runs `then` once the person approved it, turned it down or left it undecided. For a
+    /// device that signs in while this one is already open: on a desktop, or a phone that
+    /// kept the app, nothing else would ask before the next start.
+    public static void askToApprove(ServerStorageProvider provider, String code, Runnable then) {
+        new DeviceSetupForm(provider, then).approve(code);
+    }
+
+    /// Whether this run already asked about the device waiting under `code`: the person
+    /// approved it, turned it down or left it undecided, and a request left undecided is
+    /// asked about again at the next start, not every few seconds.
+    public static boolean wasAsked(String code) {
+        return code != null && code.equals(lastAsked);
+    }
+
+    private static void asked(String code) {
+        lastAsked = code;
     }
 
     private void start() {
@@ -202,6 +226,7 @@ public final class DeviceSetupForm {
         code.setName("device.code");
         SpanLabel means = new SpanLabel("An approved device can open your encrypted documents. One you do "
                 + "not approve cannot.");
+        asked(first);
         final String[] shown = {first};
         final Button yes = primary("Approve", "device.approve");
         yes.addActionListener(e -> {
@@ -220,6 +245,7 @@ public final class DeviceSetupForm {
                     fail("That device is no longer waiting to be approved.");
                 } else {
                     shown[0] = now;
+                    asked(now);
                     code.setText(grouped(now));
                     fail("The waiting device shows a new code now. Compare it again before you approve it.");
                 }

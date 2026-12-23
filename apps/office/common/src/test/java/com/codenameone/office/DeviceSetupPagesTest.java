@@ -299,6 +299,87 @@ public class DeviceSetupPagesTest {
         assertEquals(1, count[0], "the page never noticed the approval after asking again");
     }
 
+    /// A trusted device that finds a device waiting publishes nothing that run, on every
+    /// path: a list or an open before the start's own step used to publish too. Back on
+    /// "New device" decides nothing, and the device works on meanwhile: what it creates,
+    /// opens and converts stays readable to it, and it can still approve the device.
+    @Test
+    public void aDeviceLeftUndecidedKeepsItsRequestAndThisDevicesDocumentsStayReadable() {
+        OfficeTestServer server = new OfficeTestServer();
+        String user = user();
+        final DeviceIdentity phone = DeviceIdentity.generate(user);
+        final ServerStorageProvider before = server.device(phone);
+        UserInput.onEdt(() -> recoveryKeyOf(before));
+        final String[] ids = new String[3];
+        io(() -> {
+            ids[0] = before.save(null, "Old", utf8("old"));
+            ids[1] = before.save(null, "Plain", utf8("plain"));
+            before.setServerProcessing(ids[1], "Plain", true, utf8("plain"));
+        });
+        final ServerStorageProvider next = server.withKeys(user);
+        io(() -> {
+            assertEquals(ServerStorageProvider.DEVICE_WAITING, next.deviceSetup());
+            assertNull(next.pendingDeviceCode(), "a waiting device was asked to approve itself");
+        });
+
+        // the phone started again lists and opens before its start's own step
+        final ServerStorageProvider restarted = server.device(phone);
+        io(() -> {
+            restarted.list();
+            assertEquals("old", text(restarted.load(ids[0])));
+        });
+        assertTrue(standsNow(next), "a list or an open replaced the request");
+        Ran ran = show(restarted);
+        assertOnAPage("New device");
+        UserInput.onEdt(() -> Display.getInstance().getCurrent().getBackCommand()
+                .actionPerformed(new com.codename1.ui.events.ActionEvent(null)));
+        UserInput.settle();
+        assertEquals(1, ran.count);
+        io(() -> {
+            ids[2] = restarted.save(null, "New", utf8("new"));
+            restarted.setServerProcessing(ids[1], "Plain", false, utf8("plain"));
+            assertEquals("old", text(restarted.load(ids[0])));
+        });
+        assertTrue(standsNow(next), "working on replaced the request left undecided");
+
+        final ServerStorageProvider again = server.device(phone);
+        io(() -> {
+            assertEquals("new", text(again.load(ids[2])));
+            assertEquals("plain", text(again.load(ids[1])));
+            assertEquals("old", text(again.load(ids[0])));
+            assertTrue(again.approvePendingDevice(next.ownApprovalCode()));
+        });
+        io(() -> assertEquals(ServerStorageProvider.DEVICE_TRUSTED, next.deviceSetup()));
+    }
+
+    /// A device already open -- a desktop, a phone that kept the app -- is asked about a
+    /// device that signs in meanwhile, on the same page; the app does not ask twice.
+    @Test
+    public void anOpenDeviceIsAskedAboutADeviceThatSignsInMeanwhile() {
+        OfficeTestServer server = new OfficeTestServer();
+        String user = user();
+        final ServerStorageProvider first = server.withKeys(user);
+        UserInput.onEdt(() -> recoveryKeyOf(first));
+        final ServerStorageProvider next = server.withKeys(user);
+        final String[] code = new String[1];
+        io(() -> {
+            assertEquals(ServerStorageProvider.DEVICE_WAITING, next.deviceSetup());
+            code[0] = first.pendingDeviceCode();
+        });
+        assertEquals(next.ownApprovalCode(), code[0]);
+        assertFalse(DeviceSetupForm.wasAsked(code[0]));
+        final Ran ran = new Ran();
+        UserInput.onEdt(() -> DeviceSetupForm.askToApprove(first, code[0], ran));
+        UserInput.settle();
+        assertOnAPage("New device");
+        assertTrue(DeviceSetupForm.wasAsked(code[0]), "the app would ask about it again");
+        press("device.approve");
+        assertEquals(1, ran.count);
+        final int[] state = new int[1];
+        UserInput.onEdt(() -> state[0] = setup(next));
+        assertEquals(ServerStorageProvider.DEVICE_TRUSTED, state[0]);
+    }
+
     @Test
     public void notNowLeavesAWaitingDeviceAfterSayingWhatThatMeans() {
         OfficeTestServer server = new OfficeTestServer();
@@ -329,6 +410,35 @@ public class DeviceSetupPagesTest {
         } catch (java.io.IOException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private interface Io {
+        void run() throws Exception;
+    }
+
+    // on the EDT, as the app calls the provider
+    private static void io(final Io r) {
+        UserInput.onEdt(() -> {
+            try {
+                r.run();
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+    }
+
+    private static byte[] utf8(String s) {
+        return s.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private static String text(byte[] b) {
+        return new String(b, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private static boolean standsNow(final ServerStorageProvider p) {
+        final boolean[] out = new boolean[1];
+        UserInput.onEdt(() -> out[0] = stands(p));
+        return out[0];
     }
 
     private static boolean stands(ServerStorageProvider p) {

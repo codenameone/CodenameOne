@@ -610,14 +610,6 @@ public final class ServerStorageProvider implements StorageProvider {
             // asked again while waiting: re-read the chain, or an approval made on
             // another device is never seen and this one waits forever
             e2ee().load();
-        } else if (awaitsApproval()) {
-            // the account has one published record, and a new device of it left its keys
-            // there to be approved. Publishing this device's keys would replace them: the
-            // request the person opened this device to approve was gone before it was
-            // asked, and the new device waited for good. Approving publishes for it, and
-            // turning it down ([#declinePendingDevice()]) puts this device's keys back; not
-            // publishing again this run keeps a save or an open from replacing it either
-            published = true;
         } else {
             publishOnce();
         }
@@ -650,12 +642,16 @@ public final class ServerStorageProvider implements StorageProvider {
         return e2ee().isTrusted();
     }
 
-    /// The code of a device of this account that waits for approval, or null.
+    /// The code of a device of this account that waits for this device to approve it, or
+    /// null. Null too on a device that waits itself: the request it finds is its own.
     public String pendingDeviceCode() throws IOException {
         if (e2ee() == null) {
             return null;
         }
         e2ee().load();
+        if (!e2ee().isTrusted()) {
+            return null;
+        }
         MemberKeys k = e2ee().pendingDevice();
         return k == null ? null : AccountChain.approvalCode(k);
     }
@@ -721,6 +717,18 @@ public final class ServerStorageProvider implements StorageProvider {
 
     private void publishOnce() throws IOException {
         if (!published && e2ee() != null) {
+            // The account has one published record, and a new device of it leaves its keys
+            // there to be approved. A trusted device publishing its own replaced them: the
+            // request the person opened this device to approve was gone before it was
+            // asked, and the new device waited for good. So a trusted device that finds one
+            // waiting publishes nothing this run -- not at start, and not for a list, an
+            // open or a new document before the start's own step either. Approving
+            // publishes for the new device; turning it down ([#declinePendingDevice()])
+            // puts this device's keys back.
+            if (awaitsApproval()) {
+                published = true;
+                return;
+            }
             e2ee().publish();
             published = true;
         }

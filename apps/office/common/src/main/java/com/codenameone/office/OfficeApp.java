@@ -209,6 +209,13 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         super.start();
         if (resuming) {
             OfficeServer.refreshPolicy();
+            // back from the background on the server's files: a device that signed in
+            // meanwhile is asked about now, as its page told the person, not at the next look
+            final Form shown = CN.getCurrentForm();
+            if (shown != null && shown == homeForm && storage instanceof ServerStorageProvider) { //NOPMD CompareObjectsWithEquals - the file list itself
+                final ServerStorageProvider p = (ServerStorageProvider) storage;
+                CN.callSerially(() -> askAboutWaitingDevice(shown, p));
+            }
         }
     }
 
@@ -755,6 +762,42 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         });
     }
 
+    // how often the server's file list looks for a device of the account waiting for approval
+    private static final int DEVICE_CHECK_MILLIS = 10000;
+    private boolean checkingDevices;
+
+    // while the server's files are on show, a device of the account that signs in meanwhile
+    // is asked about here. Its page says to open the app on a device already signed in, and
+    // on a desktop, or a phone that kept the app, that app is open already: the step a start
+    // takes would not come before the next start.
+    private void watchDevices(final Form f, final ServerStorageProvider p) {
+        com.codename1.ui.util.UITimer.timer(DEVICE_CHECK_MILLIS, true, f,
+                () -> CN.callSerially(() -> askAboutWaitingDevice(f, p)));
+    }
+
+    private void askAboutWaitingDevice(Form f, ServerStorageProvider p) {
+        if (checkingDevices || storage != p || CN.getCurrentForm() != f || !OfficeServer.isSignedIn()) { //NOPMD CompareObjectsWithEquals - the same provider and form still showing
+            return;
+        }
+        checkingDevices = true;
+        String code;
+        try {
+            code = p.pendingDeviceCode();
+        } catch (IOException e) {
+            // offline for now; the next look asks again
+            code = null;
+        } finally {
+            checkingDevices = false;
+        }
+        // the look waited on the server: the list may have been left meanwhile
+        // one already asked about -- by the start's own step too -- and left undecided waits
+        // for the next start rather than being asked about every few seconds
+        if (code == null || com.codenameone.office.ui.DeviceSetupForm.wasAsked(code) || storage != p || CN.getCurrentForm() != f) { //NOPMD CompareObjectsWithEquals - the same provider and form still showing
+            return;
+        }
+        com.codenameone.office.ui.DeviceSetupForm.askToApprove(p, code, this::showFiles);
+    }
+
     // a Google Docs, Sheets or Slides shortcut (Drive for desktop's .gdoc and the like): the
     // document lives online in Google's format, so the sheet says so and opens it in the
     // person's own browser
@@ -900,6 +943,9 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 : com.codename1.io.Preferences.get("office.storage", "local");
         if (storage instanceof com.codenameone.office.storage.SyncedFolderProvider) {
             watch(f, (com.codenameone.office.storage.SyncedFolderProvider) storage);
+        }
+        if (storage instanceof ServerStorageProvider) {
+            watchDevices(f, (ServerStorageProvider) storage);
         }
         if (storage instanceof ServerStorageProvider && ((ServerStorageProvider) storage).keysPending()) {
             // until this device's keys come, the list shows a new file kept on the device and
