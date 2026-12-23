@@ -157,6 +157,54 @@ class FigmaLayoutTest {
         assertAt(place(column("MIN", end), 390, "node", "row", "gap", 40), "a", 186, "b", 296);
     }
 
+    /// What is beside the part of a row that grows is a group of the import's, not of the user's.
+    @Test
+    void aGapIsSetBetweenAllOfARow() throws Exception {
+        String row = frame("row", "HORIZONTAL", "FILL", null, 0, 24, 342, grows(chip("title", 24, 246)), chip("a", 278, 40), chip("b", 326, 40));
+        assertAt(place(column("MIN", row), 390), "title", 24, "a", 278, "b", 326);
+        assertAt(place(column("MIN", row), 390, "node", "row", "gap", 40), "title", 24, "a", 246, "b", 326);
+        Map<String, double[]> stacked = place(column("MIN", row), 390, "node", "row", "layout", "BOX_Y");
+        assertTrue(stacked.get("a")[2] > stacked.get("title")[2] + 20 && stacked.get("b")[2] > stacked.get("a")[2] + 20, "one under the other");
+        String ends = frame("row", "HORIZONTAL", "FILL", "SPACE_BETWEEN", 0, 24, 342, chip("a", 24, 80), chip("b", 296, 70));
+        assertAt(place(column("MIN", ends), 390, "node", "row", "gap", 16), "a", 24, "b", 120);
+    }
+
+    @Test
+    void whatTheUserSetsIsKept() throws Exception {
+        String growing = frame("growing", "HORIZONTAL", "FILL", null, 0, 24, 342, chip("g1", 24, 40), chip("g2", 72, 40),
+                grows(chip("g3", 120, 150)), chip("g4", 278, 40), chip("g5", 326, 40));
+        String shares = frame("shares", "HORIZONTAL", "FILL", null, 0, 24, 342, grows(chip("s1", 24, 108)), grows(chip("s2", 140, 109)),
+                grows(chip("s3", 257, 109)));
+        String ends = frame("ends", "HORIZONTAL", "FILL", "SPACE_BETWEEN", 0, 24, 342, chip("e1", 24, 60), chip("e2", 150, 60),
+                chip("e3", 306, 60));
+        String end = frame("end", "HORIZONTAL", "FILL", "MAX", 0, 24, 342, chip("m1", 206, 76), chip("m2", 290, 76));
+        String hugs = frame("hugs", "HORIZONTAL", "HUG", null, 0, 24, 148, chip("h1", 24, 70), chip("h2", 102, 70));
+        String fills = chip("fills", 24, 342).replace("'FIXED'", "'FILL'");
+        assertTrue(kept(column("MIN", growing, shares, ends, end, hugs, fills, text("words", 24))) > 50);
+
+        // A list that takes the height a header and a footer leave.
+        String list = "{'id':'list','type':'FRAME','name':'List','fills':[],'layoutMode':'VERTICAL','itemSpacing':8,'layoutGrow':1,"
+                + "'layoutAlign':'STRETCH'," + box(24, 140, 342, 560) + ",'children':[" + chip("l1", 24, 342).replace("'y':0", "'y':140")
+                + "," + chip("l2", 24, 200).replace("'y':0", "'y':188") + "]}";
+        String screen = "{'id':'body','type':'FRAME','name':'Body','fills':[],'layoutMode':'VERTICAL','itemSpacing':20,'paddingLeft':24,"
+                + "'paddingRight':24," + box(0, 0, 390, 844) + ",'children':[" + chip("top", 24, 342).replace("'y':0", "'y':80") + ","
+                + list + "," + chip("foot", 24, 100).replace("'y':0", "'y':720") + "]}";
+        assertTrue(kept(screen) > 20);
+    }
+
+    private static int kept(String column) throws Exception {
+        File f = design(column);
+        try {
+            return UserSettings.areKept(open(f));
+        } finally {
+            f.delete();
+        }
+    }
+
+    private static String grows(String chip) {
+        return chip.replaceFirst("'layoutSizingHorizontal':'FIXED'", "'layoutSizingHorizontal':'FILL','layoutGrow':1");
+    }
+
     /// The screen's one frame gives its layout to the screen, and stays 16 from its edges.
     @Test
     void aFrameThatIsTheWholeScreenKeepsItsPlace() throws Exception {
@@ -203,24 +251,16 @@ class FigmaLayoutTest {
 
     /// Every part's x, width, y and height in the design's pixels, on a screen this wide.
     private static Map<String, double[]> place(String column, int width, Object... set) throws Exception {
-        File f = File.createTempFile("figma-layout", ".fig");
+        File f = design(column);
         Map<String, double[]> placed = new LinkedHashMap<String, double[]>();
         try {
-            Files.write(f.toPath(), ("{'name':'F','document':{'id':'0:0','type':'DOCUMENT','name':'d','children':[{'id':'0:1',"
-                    + "'type':'CANVAS','name':'P','children':[{'id':'screen','type':'FRAME','name':'Screen'," + fill(1)
-                    + "," + box(0, 0, 390, 844) + ",'children':[" + column + "]}]}]}}").replace('\'', '"')
-                    .getBytes(StandardCharsets.UTF_8));
-            DesignImportService s = new DesignImportService();
-            Map<String, Object> path = new LinkedHashMap<String, Object>();
-            path.put("path", f.getPath());
+            DesignImportService s = open(f);
             Map<String, Object> change = new LinkedHashMap<String, Object>();
             for (int i = 0; i < set.length; i += 2) {
                 change.put((String) set[i], set[i + 1]);
             }
-            for (String op : set.length > 0 ? new String[]{"open", "run", "set"} : new String[]{"open", "run"}) {
-                Map<String, Object> r = new DesignImportMcpTools(s).invokeOnEdt(op, "open".equals(op) ? path
-                        : "set".equals(op) ? change : new LinkedHashMap<String, Object>());
-                assertEquals(Boolean.TRUE, r.get("success"), op + " failed: " + r.get("error"));
+            if (set.length > 0) {
+                call(s, "set", change);
             }
             CN.callSeriallyAndWait(() -> {
                 Preview p = Preview.build(s.getSession(), width);
@@ -237,6 +277,29 @@ class FigmaLayoutTest {
             f.delete();
         }
         return placed;
+    }
+
+    private static File design(String column) throws Exception {
+        File f = File.createTempFile("figma-layout", ".fig");
+        Files.write(f.toPath(), ("{'name':'F','document':{'id':'0:0','type':'DOCUMENT','name':'d','children':[{'id':'0:1',"
+                + "'type':'CANVAS','name':'P','children':[{'id':'screen','type':'FRAME','name':'Screen'," + fill(1)
+                + "," + box(0, 0, 390, 844) + ",'children':[" + column + "]}]}]}}").replace('\'', '"')
+                .getBytes(StandardCharsets.UTF_8));
+        return f;
+    }
+
+    private static DesignImportService open(File f) throws Exception {
+        DesignImportService s = new DesignImportService();
+        Map<String, Object> path = new LinkedHashMap<String, Object>();
+        path.put("path", f.getPath());
+        call(s, "open", path);
+        call(s, "run", new LinkedHashMap<String, Object>());
+        return s;
+    }
+
+    private static void call(DesignImportService s, String op, Map<String, Object> args) throws Exception {
+        Map<String, Object> r = new DesignImportMcpTools(s).invokeOnEdt(op, args);
+        assertEquals(Boolean.TRUE, r.get("success"), op + " failed: " + r.get("error"));
     }
 
     /// The screen's column, which holds rows one under the other.

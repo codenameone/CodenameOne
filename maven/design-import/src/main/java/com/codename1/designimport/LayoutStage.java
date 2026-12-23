@@ -242,7 +242,7 @@ final class LayoutStage {
                 m.centerMain = true;
                 m.padding[above < below ? 2 : 0] += Math.abs(above - below);
                 // Its distance from its neighbours on a short screen, the same on both sides.
-                double near = Math.max(0, Math.min(spacing(n), Math.min(above, below)));
+                double near = n.gapLocked ? spacing(n) : Math.max(0, Math.min(spacing(n), Math.min(above, below)));
                 m.padding[0] += near;
                 m.padding[2] += near;
             }
@@ -253,7 +253,7 @@ final class LayoutStage {
             if (last == 1) {
                 // Content that fills the screen keeps its distance.
                 double end = parts.get(0).isEmpty() ? top : bottomOf(parts.get(0));
-                s.padding[0] = Math.max(0, Math.min(spacing(n), bottom - end));
+                s.padding[0] = n.gapLocked ? spacing(n) : Math.max(0, Math.min(spacing(n), bottom - end));
             }
             n.children.add(s);
         }
@@ -277,12 +277,16 @@ final class LayoutStage {
         if (grow < 0 || count < 2 || count > 3 || grow > 1 || count - grow > 2 || !"VERTICAL".equals(mode(n))) {
             return;
         }
+        if (n.children.get(grow).alignLocked && n.children.get(grow).align != DNode.Align.FILL) {
+            return;
+        }
         n.layout = DNode.Layout.BORDER;
         n.scrolls = false;
         for (int i = 0; i < count; i++) {
             DNode c = n.children.get(i);
             c.slot = i < grow ? "NORTH" : i == grow ? "CENTER" : "SOUTH";
-            if (i != grow && (Math.abs(c.x - n.x - n.padding[3]) > 1 || Math.abs(n.right() - n.padding[1] - c.right()) > 1)) {
+            if (i != grow && (c.alignLocked || Math.abs(c.x - n.x - n.padding[3]) > 1
+                    || Math.abs(n.right() - n.padding[1] - c.right()) > 1)) {
                 // The edges of a border layout stretch what is in them; a column keeps it as it is.
                 double above = c.before;
                 DNode p = part(n, false, java.util.Collections.singletonList(c), i < grow ? "Top" : "Bottom", c.slot);
@@ -298,7 +302,7 @@ final class LayoutStage {
     /// The page's own distance between a column's children; what was measured between them
     /// includes the free height.
     private static double spacing(DNode n) {
-        return n.flow == null ? n.gap : ImportSession.dbl(n.flow.getAttribute("itemSpacing"), n.gap);
+        return n.flow == null || n.gapLocked ? n.gap : ImportSession.dbl(n.flow.getAttribute("itemSpacing"), n.gap);
     }
 
     private static String mode(DNode n) {
@@ -323,7 +327,7 @@ final class LayoutStage {
         p.role = DNode.Role.CONTAINER;
         p.confidence = 1;
         p.reason = "the " + Text.lower(name) + " of a column with free height";
-        new StructureStage(session).column(p);
+        measure(n, p);
         p.slot = slot;
         return p;
     }
@@ -362,7 +366,7 @@ final class LayoutStage {
             if (pad < n.padding[1] - 0.5) {
                 n.padding[1] = pad;
                 for (DNode c : n.children) {
-                    if (loose(c) && c.align == DNode.Align.FILL) {
+                    if (loose(c) && c.align == DNode.Align.FILL && !c.alignLocked) {
                         c.align = DNode.Align.LEFT;
                         c.indent = Math.max(0, c.x - n.x - n.padding[3]);
                     }
@@ -446,8 +450,7 @@ final class LayoutStage {
         double inner = n.w - n.padding[1] - n.padding[3];
         for (DNode c : n.children) {
             String side = n.flow.getAttribute("counterAxisAlignItems");
-            ImportSession.Override o = session.overrides.get(c.id);
-            if (o != null && o.align != null) {
+            if (c.alignLocked) {
                 continue;
             }
             if (c.w >= inner - 2 || c.source != null && ("STRETCH".equals(c.source.getAttribute("layoutAlign"))
@@ -489,9 +492,8 @@ final class LayoutStage {
 
     /// Keeps the free space of a row that is as wide as it was drawn on every screen, and the
     /// distances between its children unless the user set them.
-    private void asDrawn(DNode n) {
-        ImportSession.Override o = session.overrides.get(n.id);
-        for (int i = 1; i < n.children.size() && (o == null || o.gap == null); i++) {
+    private static void asDrawn(DNode n) {
+        for (int i = 1; i < n.children.size() && !n.gapLocked; i++) {
             n.children.get(i).before = Math.max(0, n.children.get(i).x - n.children.get(i - 1).right());
         }
         n.padding[1] = Math.max(0, n.right() - n.children.get(n.children.size() - 1).right());
@@ -543,21 +545,29 @@ final class LayoutStage {
             if (o.layout != null) {
                 n.layout = o.layout;
                 n.layoutLocked = true;
+                n.fixedColumns = false;
+                if (n.layout != DNode.Layout.BORDER) {
+                    ungroup(n);
+                }
                 if (n.layout == DNode.Layout.GRID && n.columns < 1) {
                     n.columns = Math.max(1, Math.min(4, n.children.size()));
                 }
             }
             if (o.columns != null) {
                 n.columns = o.columns.intValue();
+                n.fixedColumns = false;
             }
             if (o.gap != null) {
-                n.gap = o.gap.doubleValue();
-                for (int i = 1; i < n.children.size(); i++) {
-                    n.children.get(i).before = n.gap;
+                setGap(n, o.gap.doubleValue());
+                for (DNode c : n.children) {
+                    if (beside(n, c)) {
+                        setGap(c, n.gap);
+                    }
                 }
             }
             if (o.align != null) {
                 n.align = o.align;
+                n.alignLocked = true;
             }
         }
         if (n.isContainer() && n.layout == DNode.Layout.NONE) {
@@ -566,6 +576,52 @@ final class LayoutStage {
         if (n.role == DNode.Role.BUTTON || n.role == DNode.Role.TEXT_FIELD) {
             // A button's text and icon become one component, not a container of them.
             n.layout = DNode.Layout.NONE;
+        }
+    }
+
+    private static void setGap(DNode n, double gap) {
+        n.gap = gap;
+        n.gapLocked = true;
+        for (int i = 1; i < n.children.size(); i++) {
+            n.children.get(i).before = gap;
+        }
+    }
+
+    /// Whether a child is several of the design's own, put together for one side of the row.
+    private static boolean beside(DNode n, DNode c) {
+        return c.source == null && c.flow != null && c.flow == n.flow; // NOPMD CompareObjectsWithEquals - identity
+    }
+
+    /// Gives a row back the children `group` put together, for a layout that has no sides.
+    private static void ungroup(DNode n) {
+        List<DNode> ch = new ArrayList<DNode>(n.children);
+        n.children.clear();
+        for (DNode c : ch) {
+            if (beside(n, c)) {
+                c.children.get(0).before = c.before;
+                n.children.addAll(c.children);
+            } else {
+                c.slot = null;
+                n.children.add(c);
+            }
+        }
+    }
+
+    /// Measures part of the column `n` as a column of its own, and leaves what the user set for
+    /// `n` and for what is in it as it was set.
+    private void measure(DNode n, DNode part) {
+        List<DNode.Align> sides = new ArrayList<DNode.Align>();
+        for (DNode c : part.children) {
+            sides.add(c.align);
+        }
+        new StructureStage(session).column(part);
+        if (n.gapLocked) {
+            setGap(part, n.gap);
+        }
+        for (int i = 0; i < sides.size(); i++) {
+            if (part.children.get(i).alignLocked) {
+                part.children.get(i).align = sides.get(i);
+            }
         }
     }
 
@@ -603,7 +659,7 @@ final class LayoutStage {
                 }
                 boolean fill = "STRETCH".equals(cs.getAttribute("layoutAlign"))
                         || "FILL".equals(cs.getAttribute(n.layout == DNode.Layout.BOX_X ? "layoutSizingVertical" : "layoutSizingHorizontal"));
-                if (fill && n.layout == DNode.Layout.BOX_Y) {
+                if (fill && n.layout == DNode.Layout.BOX_Y && !c.alignLocked) {
                     c.align = DNode.Align.FILL;
                 }
                 if ("1".equals(cs.getAttribute("layoutGrow"))
@@ -693,7 +749,7 @@ final class LayoutStage {
     /// Lays out a row whose free space is before its children or between them: "Cancel, Save" at
     /// the right, or a title and "See all" at the two ends. The sides stay at the edges at any
     /// width, and what is between them stays in the middle.
-    private void spread(DNode n) {
+    private static void spread(DNode n) {
         int count = n.children.size();
         double left = n.padding[3];
         double right = n.padding[1];
@@ -705,7 +761,8 @@ final class LayoutStage {
         // A row that hugs its children has no free space, whatever the column it is in has.
         String sizing = n.source == null ? null : n.source.getAttribute("layoutSizingHorizontal");
         boolean end = "MAX".equals(primary(n)) && beside > 2;
-        boolean between = "SPACE_BETWEEN".equals(primary(n)) && count > 1
+        // A gap the user set takes the place of the free space between them.
+        boolean between = "SPACE_BETWEEN".equals(primary(n)) && count > 1 && !n.gapLocked
                 && (sizing == null ? beside > 2 : !"HUG".equals(sizing) && free >= 0);
         if (!end && !between) {
             return;
@@ -801,7 +858,7 @@ final class LayoutStage {
                     n.layout = DNode.Layout.BORDER;
                     assignRowSlots(n, i);
                     // The row spans its column, or the control would have nothing to take.
-                    n.align = DNode.Align.FILL;
+                    n.align = n.alignLocked ? n.align : DNode.Align.FILL;
                     break;
                 }
             }
@@ -970,7 +1027,7 @@ final class LayoutStage {
         content.role = DNode.Role.CONTAINER;
         content.confidence = 1;
         content.reason = "the screen between its bars";
-        new StructureStage(session).column(content);
+        measure(root, content);
         content.flow = root.flow;
         content.insetLeft = root.insetLeft;
         content.insetRight = root.insetRight;

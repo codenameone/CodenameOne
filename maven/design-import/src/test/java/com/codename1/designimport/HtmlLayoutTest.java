@@ -150,14 +150,50 @@ class HtmlLayoutTest {
         throw new AssertionError("no component says " + words);
     }
 
+    /// The pages leave free height, have rows with a part that grows, and equal parts.
+    @Test
+    void whatTheUserSetsIsKept() throws Exception {
+        for (String page : new String[]{"index.html", "done.html", "../chat/index.html", "../orders/index.html"}) {
+            assertTrue(UserSettings.areKept(service(page)) > 20, page);
+        }
+    }
+
+    /// A heading was a node with its text in it, and what was set for it then is its text's now.
+    @Test
+    void whatWasSavedForAHeadingIsItsTexts() throws Exception {
+        DesignImportService service = service("done.html");
+        DNode text = said(service.getSession().variants.get(0).root, "One less thing");
+        // A layer with no id of its own has the number of its place, and the element was before its text.
+        service.getSession().override("n" + (Integer.parseInt(text.id.substring(1)) - 1)).uiid = "Heading";
+        assertEquals(Boolean.TRUE, service.call("run", null).get("success"));
+        assertEquals("Heading", said(service.getSession().variants.get(0).root, "One less thing").uiid);
+    }
+
+    private static DNode said(DNode n, String words) {
+        if (words.equals(n.text)) {
+            return n;
+        }
+        for (DNode c : n.children) {
+            DNode d = said(c, words);
+            if (d != null) {
+                return d;
+            }
+        }
+        return null;
+    }
+
     private static Preview preview(String page) throws Exception {
+        return Preview.build(service(page).getSession(), 390);
+    }
+
+    private static DesignImportService service(String page) throws Exception {
         Assumptions.assumeTrue(HtmlPrototypeReader.findChrome() != null, "no Chrome installed");
         DesignImportService service = new DesignImportService();
         Map<String, Object> open = new java.util.LinkedHashMap<String, Object>();
         open.put("path", new File(HtmlLayoutTest.class.getResource("orbit/week/" + page).toURI()).getPath());
         assertEquals(Boolean.TRUE, service.call("open", open).get("success"));
         assertEquals(Boolean.TRUE, service.call("run", null).get("success"));
-        return Preview.build(service.getSession(), 390);
+        return service;
     }
 
     /// The page leaves its free height above the button, so a shorter phone takes it from there.

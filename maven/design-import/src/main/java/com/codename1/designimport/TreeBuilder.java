@@ -324,7 +324,7 @@ final class TreeBuilder {
 
     /// An HTML paragraph or heading that paints nothing is its text: the text takes the
     /// element's place, as wide as the element.
-    private static void collapseText(DNode d) {
+    private void collapseText(DNode d) {
         for (int i = 0; i < d.children.size(); i++) {
             DNode c = d.children.get(i);
             if (c.children.size() != 1 || c.background != null || c.borderColor != null || c.shadow || c.rasterize
@@ -338,6 +338,11 @@ final class TreeBuilder {
             }
             t.source = c.source;
             t.freeBefore = c.freeBefore;
+            ImportSession.Override o = session.overrides.get(c.id);
+            if (o != null && !session.overrides.containsKey(t.id)) {
+                // Saved while the element was a node of its own.
+                session.overrides.put(t.id, o);
+            }
             d.children.set(i, t);
         }
     }

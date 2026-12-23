@@ -76,6 +76,8 @@ public final class DNode {
     public Layout layout = Layout.NONE;
     public boolean layoutLocked;
     public double gap;
+    /// True once the user set the distance between the children: nothing measures it again.
+    boolean gapLocked;
     /// top, right, bottom, left.
     public double[] padding = new double[4];
     /// Where the frame whose layout this has taken over begins, from the left, and ends, from the
@@ -84,6 +86,8 @@ public final class DNode {
     double insetRight;
     public int columns;
     public Align align = Align.LEFT;
+    /// True once the user set the side this is at.
+    boolean alignLocked;
     /// Left offset inside the parent's padding, for a LEFT aligned child.
     public double indent;
     /// For a child of a horizontal box: true when it takes the remaining width.
