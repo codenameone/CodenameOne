@@ -126,6 +126,7 @@ import com.codename1.ui.util.ImageIO;
 import com.codename1.ui.util.Resources;
 import com.codename1.ui.util.UITimer;
 import com.codename1.util.AsyncResource;
+import com.codename1.util.Bidi;
 import com.codename1.util.EasyThread;
 import com.codename1.util.FailureCallback;
 import com.codename1.util.StringUtil;
@@ -1646,7 +1647,6 @@ public class HTML5Implementation extends CodenameOneImplementation {
             int wrappingGap = singleLine ? 0 : Accessor.getNativeTextWrappingGap(ta);
             if (ta.isRTL()) paddingLeft += wrappingGap;
             else paddingRight += wrappingGap;
-            int alignment = DefaultLookAndFeel.reverseAlignForBidi(ta, style.getAlignment());
             // Readback requires glyphs on the canvas. Keep the transparent control
             // for browser selection, caret and editing without painting text twice.
             String textColor = textLayerDisabledByReadback ? "transparent"
@@ -1659,9 +1659,8 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     + "px " + scaleCoord(pb) + "px " + scaleCoord(paddingLeft)
                     + "px;font:" + font.getScaledCSS() + ";line-height:" + scaleCoord(font.fontHeight() + ta.getRowsGap())
                     + "px;color:" + textColor + ";caret-color:" + HTML5Graphics.color(style.getFgColor())
-                    + ";direction:" + (ta.isRTL() ? "rtl" : "ltr")
-                    + ";text-align:" + (alignment == Component.CENTER ? "center"
-                        : alignment == Component.RIGHT ? "right" : "left")
+                    + ";direction:" + editorDirection(ta)
+                    + ";text-align:" + editorTextAlign(ta)
                     + ";clip-path:inset(" + scaleCoord(top - y) + "px " + scaleCoord(x + ta.getWidth() - right)
                     + "px " + scaleCoord(y + ta.getHeight() - bottom) + "px " + scaleCoord(left - x) + "px);";
             if (!css.equals(lastCss)) {
@@ -2043,9 +2042,54 @@ public class HTML5Implementation extends CodenameOneImplementation {
      */
     private boolean pendingFrameClears;
 
+    // drawString() is not told whose text it draws, and the direction belongs to the component.
+    private static Component paintedComponent;
+
+    /**
+     * Whether a string about to be drawn is a right-to-left line: it has right-to-left
+     * characters and its component is right-to-left.
+     *
+     * <p>Core passes strings in logical order and the browser orders the characters, but only
+     * the direction of the line tells it where punctuation and words of the other direction
+     * go. Text without right-to-left characters, such as a phone number, is drawn as before,
+     * and as on the other platforms.</p>
+     *
+     * @param str the string to draw
+     * @return true to draw it with the direction rtl
+     */
+    public static boolean readsRightToLeft(String str) {
+        Component c = paintedComponent;
+        boolean rtl = c == null ? UIManager.getInstance().getLookAndFeel().isRTL() : c.isRTL();
+        return rtl && str != null && !Bidi.isLeftToRight(str, false);
+    }
+
+    /**
+     * The CSS direction of the native editor of a field. It is that of the component, except
+     * where the constraint asks for text that is never right-to-left: a line that is would
+     * show the sign of "+972 3-555" or "-5" on the wrong side.
+     */
+    private static String editorDirection(TextArea ta) {
+        switch (ta.getConstraint() & 0xffff) {
+            case TextArea.NUMERIC:
+            case TextArea.DECIMAL:
+            case TextArea.PHONENUMBER:
+            case TextArea.EMAILADDR:
+            case TextArea.URL:
+                return "ltr";
+            default:
+                return ta.isRTL() ? "rtl" : "ltr";
+        }
+    }
+
+    private static String editorTextAlign(TextArea ta) {
+        int alignment = DefaultLookAndFeel.reverseAlignForBidi(ta, ta.getStyle().getAlignment());
+        return alignment == Component.CENTER ? "center" : alignment == Component.RIGHT ? "right" : "left";
+    }
+
     @Override
     public void beforeComponentPaint(Component c, Graphics g) {
         super.beforeComponentPaint(c, g);
+        paintedComponent = c;
         if (!paintCoversScreen && c instanceof Form && isDisplayGraphics(g)
                 && graphics.getClipX() <= 0 && graphics.getClipY() <= 0
                 && graphics.getClipX() + graphics.getClipWidth() >= displayWidth
@@ -2146,6 +2190,8 @@ public class HTML5Implementation extends CodenameOneImplementation {
     @Override
     public void afterComponentPaint(Component c, Graphics g) {
         super.afterComponentPaint(c, g);
+        // A container goes on painting, its glass pane for example, after its children.
+        paintedComponent = c.getParent();
         if (textLayer != null && isDisplayGraphics(g)) {
             // The display graphics reports its clip in absolute coordinates, which is the space
             // component bounds are in. Graphics.getClipX() subtracts the current translation, so
@@ -8084,6 +8130,8 @@ public class HTML5Implementation extends CodenameOneImplementation {
             inputEl.setAttribute("maxlength", maxSize+"");
             inputEl.getStyle().setProperty("font", resolveNativeFont(cmp.getStyle().getFont().getNativeFont()).getScaledCSS());
             inputEl.getStyle().setProperty("color", HTML5Graphics.color(cmp.getStyle().getFgColor()));
+            inputEl.getStyle().setProperty("direction", editorDirection(ta));
+            inputEl.getStyle().setProperty("text-align", editorTextAlign(ta));
 
             final Style taStyle = ta.getStyle();
             Font font = taStyle.getFont();

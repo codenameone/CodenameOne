@@ -5013,6 +5013,7 @@ function cn1_ivResolve(target, mid) {
         cn1_s_setGlobalAlpha_double: 1,
         cn1_s_setFont_java_lang_String: 1,
         cn1_s_setTextAlign_java_lang_String: 1,
+        cn1_s_setDirection_java_lang_String: 1,
         cn1_s_setTextBaseline_java_lang_String: 1,
         cn1_s_setLineCap_java_lang_String: 1,
         cn1_s_setLineJoin_java_lang_String: 1,

@@ -2773,6 +2773,7 @@
     CLOSE_PATH: 28, MOVE_TO: 29, LINE_TO: 30, QUAD_TO: 31, BEZIER_TO: 32, ARC: 33,
     ARC_TO: 34, ELLIPSE: 35, RECT: 36, FILL: 37, STROKE: 38, CLIP: 39,
     FILL_TEXT: 40, STROKE_TEXT: 41, SET_LINE_DASH_OFFSET: 42, SET_LINE_DASH: 43,
+    SET_DIRECTION: 44,
     CREATE_LINEAR_GRADIENT: 50, CREATE_RADIAL_GRADIENT: 51, ADD_COLOR_STOP: 52,
     SET_FILL_GRADIENT: 53, SET_STROKE_GRADIENT: 54, CREATE_PATTERN: 55, SET_FILL_PATTERN: 56,
     CREATE_PATTERN_SURFACE: 57,
@@ -3664,6 +3665,7 @@
         case SURF.SET_FONT: ctx.font = objs[oi++]; break;
         case SURF.SET_TEXT_ALIGN: ctx.textAlign = objs[oi++]; break;
         case SURF.SET_TEXT_BASELINE: ctx.textBaseline = objs[oi++]; break;
+        case SURF.SET_DIRECTION: ctx.direction = objs[oi++]; break;
         case SURF.SET_SHADOW_COLOR: ctx.shadowColor = objs[oi++]; break;
         case SURF.SET_SHADOW_BLUR: ctx.shadowBlur = nums[ni++]; break;
         case SURF.SET_SHADOW_OFFX: ctx.shadowOffsetX = nums[ni++]; break;

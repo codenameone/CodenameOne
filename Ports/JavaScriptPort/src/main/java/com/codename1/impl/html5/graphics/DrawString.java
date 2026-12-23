@@ -32,6 +32,7 @@ public class DrawString implements ExecutableOp {
     final String str;
     final int color, x, y, alpha;
     final NativeFont font;
+    final boolean rtl;
     
     public DrawString(String str, int x, int y, int color, int alpha, NativeFont font){
         this.str=str;
@@ -43,6 +44,7 @@ public class DrawString implements ExecutableOp {
             font = (NativeFont)HTML5Implementation.getInstance().getDefaultFont();
         }
         this.font=font;
+        this.rtl=HTML5Implementation.readsRightToLeft(str);
     }
     @Override
     public void execute(CanvasRenderingContext2D context) {
@@ -57,6 +59,11 @@ public class DrawString implements ExecutableOp {
         context.setFillStyle(HTML5Graphics.color(color));
         context.setFont(font.getCSS());
         context.setGlobalAlpha(((double)alpha)/255.0);
+        if (rtl) {
+            context.setDirection("rtl");
+            // The default, "start", would put the right edge of the text at x.
+            context.setTextAlign("left");
+        }
         if (material) {
             context.fillText(str, x, y);
         } else {
