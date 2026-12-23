@@ -46,10 +46,6 @@ final class ExtensionPages {
     private static final Pattern INLINE = Pattern.compile("<script>(.*?)</script>", Pattern.DOTALL);
     private static final String HOST_SCRIPT = "<script src=\"js/cn1-extension-host.js\"></script>";
 
-    /** The content version {@link JavaScriptCacheBusting} puts on a script or stylesheet reference. */
-    private static final Pattern VERSIONED = Pattern.compile(
-            "(<(?:script|link)\\b[^>]*\\b(?:src|href)=\"[^\"?]*)\\?v=[0-9a-f]+\"");
-
     private ExtensionPages() {
     }
 
@@ -68,7 +64,7 @@ final class ExtensionPages {
         // read from its package and never from an HTTP cache, and the lines below look for the
         // plain references, so the version comes off here: after the inline scripts have moved
         // out, whose text is not markup and stays as it was written.
-        html = VERSIONED.matcher(externalize(html, app)).replaceAll("$1\"");
+        html = unversion(externalize(html, app), app);
         // The web application's offline support: a service worker and a web app manifest, which
         // an extension page neither needs nor may register (the extension has its own worker).
         html = html.replace("<script src=\"cn1-pwa.js\"></script>", "")
@@ -114,6 +110,32 @@ final class ExtensionPages {
             }
         });
         return out;
+    }
+
+    /**
+     * Drops the cache-busting {@code ?v=} queries from the scripts and stylesheets
+     * {@code index.html} names.
+     *
+     * <p>The web build's last packaging step versions every one of them, so that a browser's
+     * HTTP cache can never pair one build's {@code index.html} with another build's scripts. An
+     * extension has no such cache to defeat: the browser loads it from the installed package,
+     * which changes only as a whole. And everything this class does to the page is written against
+     * the plain names -- removing the {@code cn1-pwa.js} tag, finding the host script and putting
+     * each page's context scripts before it. Left versioned, the host script was not found and
+     * every extension build failed, and the tag of the deleted {@code cn1-pwa.js} stayed in the
+     * pages.</p>
+     *
+     * <p>Only what the versioning wrote is removed: a {@code ?v=} on the references it versions,
+     * and only when it is the hash of the very file in {@code app} the reference names. An
+     * author's own query keeps its URL as written, even one that happens to look like a version;
+     * so do an image, a {@code data-src} and a non-stylesheet link.</p>
+     *
+     * <p>The page is matched as text, so a reference quoted inside a script's body or another
+     * attribute's value is read like a real one. That is deliberate: with the hash it has to
+     * carry it names the very file in this package, and the plain name loads the same one.</p>
+     */
+    static String unversion(String html, File app) throws IOException {
+        return JavaScriptCacheBusting.unversionScriptsAndStylesheets(app, html);
     }
 
     /** Moves every inline script into {@code inline-<n>.js}. */

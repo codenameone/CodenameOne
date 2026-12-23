@@ -877,7 +877,7 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_calendarEvents___java_lang_String_l
 #if defined(CN1_USE_CALENDAR) && !TARGET_OS_WATCH && !TARGET_OS_TV
     POOL_BEGIN();
     EKEventStore *store=cn1CalendarStore();NSArray *calendars=nil;NSString *identifier=toNSString(CN1_THREAD_STATE_PASS_ARG calendarId);if(identifier){EKCalendar *calendar=[store calendarWithIdentifier:identifier];if(calendar)calendars=@[calendar];}
-    NSPredicate *predicate=[store predicateForEventsWithStartDate:[NSDate dateWithTimeIntervalSince1970:startTime/1000.0] endDate:[NSDate dateWithTimeIntervalSince1970:endTime/1000.0] calendars:calendars];NSMutableArray *items=[NSMutableArray array];for(EKEvent *event in [store eventsMatchingPredicate:predicate])[items addObject:cn1EventDictionary(event)];JAVA_OBJECT result=fromNSString(CN1_THREAD_STATE_PASS_ARG cn1CalendarJson(@{@"items":items}));POOL_END();return result;
+    NSPredicate *predicate=[store predicateForEventsWithStartDate:[NSDate dateWithTimeIntervalSince1970:startTime/1000.0] endDate:[NSDate dateWithTimeIntervalSince1970:endTime/1000.0] calendars:calendars];NSMutableArray *items=[NSMutableArray array];NSArray *matched=nil;CN1_PARKED(matched=[store eventsMatchingPredicate:predicate]);for(EKEvent *event in matched)[items addObject:cn1EventDictionary(event)];JAVA_OBJECT result=fromNSString(CN1_THREAD_STATE_PASS_ARG cn1CalendarJson(@{@"items":items}));POOL_END();return result;
 #else
     return fromNSString(CN1_THREAD_STATE_PASS_ARG @"{\"items\":[]}");
 #endif
@@ -901,7 +901,7 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_calendarEvent___java_lang_String_ja
 JAVA_OBJECT com_codename1_impl_ios_IOSNative_calendarSaveEvent___java_lang_String_int_R_java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT eventJson, JAVA_INT mutationScope) {
 #if defined(CN1_USE_CALENDAR) && !TARGET_OS_WATCH && !TARGET_OS_TV
     POOL_BEGIN();
-    NSDictionary *json=cn1CalendarDictionary(CN1_THREAD_STATE_PASS_ARG eventJson);EKEventStore *store=cn1CalendarStore();NSString *identifier=json[@"id"];EKEvent *event=identifier?[store eventWithIdentifier:identifier]:nil;if(!event)event=[EKEvent eventWithEventStore:store];NSString *calendarId=json[@"calendarId"];event.calendar=calendarId?[store calendarWithIdentifier:calendarId]:[store defaultCalendarForNewEvents];event.title=json[@"title"]?:@"";event.notes=json[@"notes"];event.location=json[@"location"];event.allDay=[json[@"allDay"] boolValue];NSString *zoneName=json[@"startZone"]?:json[@"endZone"];event.timeZone=event.allDay?[NSTimeZone localTimeZone]:([zoneName isKindOfClass:[NSString class]]?[NSTimeZone timeZoneWithName:zoneName]:event.timeZone);event.startDate=cn1CalendarDate(json,@"start");event.endDate=cn1CalendarDate(json,@"end");NSMutableArray *alarms=[NSMutableArray array];for(NSDictionary *alarm in json[@"alarms"]?:@[]){if(alarm[@"absolute"])[alarms addObject:[EKAlarm alarmWithAbsoluteDate:[NSDate dateWithTimeIntervalSince1970:[alarm[@"absolute"] doubleValue]/1000.0]]];else if(alarm[@"minutes"])[alarms addObject:[EKAlarm alarmWithRelativeOffset:-[alarm[@"minutes"] doubleValue]*60.0]];}event.alarms=alarms;NSError *error=nil;BOOL ok=[store saveEvent:event span:mutationScope==0?EKSpanThisEvent:EKSpanFutureEvents commit:YES error:&error];
+    NSDictionary *json=cn1CalendarDictionary(CN1_THREAD_STATE_PASS_ARG eventJson);EKEventStore *store=cn1CalendarStore();NSString *identifier=json[@"id"];EKEvent *event=identifier?[store eventWithIdentifier:identifier]:nil;if(!event)event=[EKEvent eventWithEventStore:store];NSString *calendarId=json[@"calendarId"];event.calendar=calendarId?[store calendarWithIdentifier:calendarId]:[store defaultCalendarForNewEvents];event.title=json[@"title"]?:@"";event.notes=json[@"notes"];event.location=json[@"location"];event.allDay=[json[@"allDay"] boolValue];NSString *zoneName=json[@"startZone"]?:json[@"endZone"];event.timeZone=event.allDay?[NSTimeZone localTimeZone]:([zoneName isKindOfClass:[NSString class]]?[NSTimeZone timeZoneWithName:zoneName]:event.timeZone);event.startDate=cn1CalendarDate(json,@"start");event.endDate=cn1CalendarDate(json,@"end");NSMutableArray *alarms=[NSMutableArray array];for(NSDictionary *alarm in json[@"alarms"]?:@[]){if(alarm[@"absolute"])[alarms addObject:[EKAlarm alarmWithAbsoluteDate:[NSDate dateWithTimeIntervalSince1970:[alarm[@"absolute"] doubleValue]/1000.0]]];else if(alarm[@"minutes"])[alarms addObject:[EKAlarm alarmWithRelativeOffset:-[alarm[@"minutes"] doubleValue]*60.0]];}event.alarms=alarms;NSError *error=nil;BOOL ok=NO;CN1_PARKED(ok=[store saveEvent:event span:mutationScope==0?EKSpanThisEvent:EKSpanFutureEvents commit:YES error:&error]);
     JAVA_OBJECT result=fromNSString(CN1_THREAD_STATE_PASS_ARG cn1CalendarJson(ok?cn1EventDictionary(event):@{@"error":error.localizedDescription?:@"Unable to save event"}));POOL_END();return result;
 #else
     return fromNSString(CN1_THREAD_STATE_PASS_ARG @"{\"error\":\"Unsupported\"}");
@@ -910,7 +910,7 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_calendarSaveEvent___java_lang_Strin
 
 JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_calendarDeleteEvent___java_lang_String_int_R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT eventId, JAVA_INT mutationScope) {
 #if defined(CN1_USE_CALENDAR) && !TARGET_OS_WATCH && !TARGET_OS_TV
-    EKEventStore *store=cn1CalendarStore();EKEvent *event=[store eventWithIdentifier:toNSString(CN1_THREAD_STATE_PASS_ARG eventId)];return event&&[store removeEvent:event span:mutationScope==0?EKSpanThisEvent:EKSpanFutureEvents commit:YES error:nil];
+    EKEventStore *store=cn1CalendarStore();EKEvent *event=[store eventWithIdentifier:toNSString(CN1_THREAD_STATE_PASS_ARG eventId)];BOOL removed=NO;if(event)CN1_PARKED(removed=[store removeEvent:event span:mutationScope==0?EKSpanThisEvent:EKSpanFutureEvents commit:YES error:nil]);return removed;
 #else
     return 0;
 #endif
@@ -928,7 +928,7 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_calendarTasks___java_lang_String_R_
 JAVA_OBJECT com_codename1_impl_ios_IOSNative_calendarSaveTask___java_lang_String_R_java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT taskJson) {
 #if defined(CN1_USE_CALENDAR) && !TARGET_OS_WATCH && !TARGET_OS_TV
     POOL_BEGIN();
-    NSDictionary *json=cn1CalendarDictionary(CN1_THREAD_STATE_PASS_ARG taskJson);EKEventStore *store=cn1CalendarStore();NSString *identifier=json[@"id"];EKReminder *reminder=identifier?(EKReminder*)[store calendarItemWithIdentifier:identifier]:nil;if(!reminder)reminder=[EKReminder reminderWithEventStore:store];NSString *calendarId=json[@"calendarId"];reminder.calendar=calendarId?[store calendarWithIdentifier:calendarId]:[store defaultCalendarForNewReminders];reminder.title=json[@"title"]?:@"";reminder.notes=json[@"notes"];reminder.completed=[json[@"completed"] boolValue];NSDate *due=cn1CalendarDate(json,@"due");if(due){NSCalendar *calendar=[[NSCalendar currentCalendar] copy];NSString *zoneName=json[@"dueZone"];calendar.timeZone=[zoneName isKindOfClass:[NSString class]]?[NSTimeZone timeZoneWithName:zoneName]:[NSTimeZone localTimeZone];NSUInteger units=NSCalendarUnitYear|NSCalendarUnitMonth|NSCalendarUnitDay;if(![json[@"dueAllDay"] boolValue])units|=NSCalendarUnitHour|NSCalendarUnitMinute|NSCalendarUnitSecond;reminder.dueDateComponents=[calendar components:units fromDate:due];reminder.dueDateComponents.timeZone=calendar.timeZone;[calendar release];}NSError *error=nil;BOOL ok=[store saveReminder:reminder commit:YES error:&error];
+    NSDictionary *json=cn1CalendarDictionary(CN1_THREAD_STATE_PASS_ARG taskJson);EKEventStore *store=cn1CalendarStore();NSString *identifier=json[@"id"];EKReminder *reminder=identifier?(EKReminder*)[store calendarItemWithIdentifier:identifier]:nil;if(!reminder)reminder=[EKReminder reminderWithEventStore:store];NSString *calendarId=json[@"calendarId"];reminder.calendar=calendarId?[store calendarWithIdentifier:calendarId]:[store defaultCalendarForNewReminders];reminder.title=json[@"title"]?:@"";reminder.notes=json[@"notes"];reminder.completed=[json[@"completed"] boolValue];NSDate *due=cn1CalendarDate(json,@"due");if(due){NSCalendar *calendar=[[NSCalendar currentCalendar] copy];NSString *zoneName=json[@"dueZone"];calendar.timeZone=[zoneName isKindOfClass:[NSString class]]?[NSTimeZone timeZoneWithName:zoneName]:[NSTimeZone localTimeZone];NSUInteger units=NSCalendarUnitYear|NSCalendarUnitMonth|NSCalendarUnitDay;if(![json[@"dueAllDay"] boolValue])units|=NSCalendarUnitHour|NSCalendarUnitMinute|NSCalendarUnitSecond;reminder.dueDateComponents=[calendar components:units fromDate:due];reminder.dueDateComponents.timeZone=calendar.timeZone;[calendar release];}NSError *error=nil;BOOL ok=NO;CN1_PARKED(ok=[store saveReminder:reminder commit:YES error:&error]);
     JAVA_OBJECT result=fromNSString(CN1_THREAD_STATE_PASS_ARG cn1CalendarJson(ok?cn1ReminderDictionary(reminder):@{@"error":error.localizedDescription?:@"Unable to save reminder"}));POOL_END();return result;
 #else
     return fromNSString(CN1_THREAD_STATE_PASS_ARG @"{\"error\":\"Unsupported\"}");
@@ -937,7 +937,7 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_calendarSaveTask___java_lang_String
 
 JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_calendarDeleteTask___java_lang_String_R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT taskId) {
 #if defined(CN1_USE_CALENDAR) && !TARGET_OS_WATCH && !TARGET_OS_TV
-    EKEventStore *store=cn1CalendarStore();EKReminder *reminder=(EKReminder*)[store calendarItemWithIdentifier:toNSString(CN1_THREAD_STATE_PASS_ARG taskId)];return reminder&&[store removeReminder:reminder commit:YES error:nil];
+    EKEventStore *store=cn1CalendarStore();EKReminder *reminder=(EKReminder*)[store calendarItemWithIdentifier:toNSString(CN1_THREAD_STATE_PASS_ARG taskId)];BOOL removed=NO;if(reminder)CN1_PARKED(removed=[store removeReminder:reminder commit:YES error:nil]);return removed;
 #else
     return 0;
 #endif
@@ -3815,7 +3815,8 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createNSData___java_lang_String(CN1_T
     } else {
         if([ns hasPrefix:@"//localhost"]) {
             ns = [@"file:" stringByAppendingString:ns];
-            NSData* d = [NSData dataWithContentsOfURL:[NSURL URLWithString:ns]];
+            NSData* d = nil;
+            CN1_PARKED(d = [NSData dataWithContentsOfURL:[NSURL URLWithString:ns]]);
 #ifndef CN1_USE_ARC
             [d retain];
 #endif
@@ -3823,7 +3824,9 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createNSData___java_lang_String(CN1_T
             return (JAVA_LONG)d;
         }
     }
-    NSData* d = [NSData dataWithContentsOfFile:ns];
+    NSData* d = nil;
+    CN1_PARKED(d = [NSData dataWithContentsOfFile:ns]);
+    CN1_KEEP_ALIVE(file);
 #ifndef CN1_USE_ARC
     [d retain];
 #endif
@@ -3836,7 +3839,8 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createNSDataResource___java_lang_Stri
     NSString* nameNS = toNSString(CN1_THREAD_STATE_PASS_ARG name);
     NSString* typeNS = nameNS == NULL ? nil : toNSString(CN1_THREAD_STATE_PASS_ARG type);
     NSString* path = [[NSBundle mainBundle] pathForResource:nameNS ofType:typeNS];
-    NSData* iData = [NSData dataWithContentsOfFile:path];
+    NSData* iData = nil;
+    CN1_PARKED(iData = [NSData dataWithContentsOfFile:path]);
 #ifndef CN1_USE_ARC
     [iData retain];
 #endif
@@ -3885,7 +3889,8 @@ JAVA_INT com_codename1_impl_ios_IOSNative_writeToFile___byte_1ARRAY_java_lang_St
 #endif
     NSData* d = [NSData dataWithBytes:data length:length];
     NSError *error = nil;
-    [d writeToFile:ns options:NSAtomicWrite error:&error];
+    CN1_PARKED([d writeToFile:ns options:NSAtomicWrite error:&error]);
+    CN1_KEEP_ALIVE(path);
     if(error != nil) {
         CN1Log(@"Error writeToFile: %@ for the file %@", [error localizedDescription], ns);
         POOL_END();
@@ -3910,10 +3915,14 @@ JAVA_INT com_codename1_impl_ios_IOSNative_appendToFile___byte_1ARRAY_java_lang_S
     int len = ((JAVA_ARRAY)n1)->length;
 #endif
     NSData* d = [NSData dataWithBytes:data length:len];
-    NSFileHandle* outputFile = [NSFileHandle fileHandleForWritingAtPath:ns];
-    [outputFile seekToEndOfFile];
-    [outputFile writeData:d];
-    [outputFile synchronizeFile];
+    // One park for the open, the write and the flush; d is already a copy of the array.
+    CN1_PARKED({
+        NSFileHandle* outputFile = [NSFileHandle fileHandleForWritingAtPath:ns];
+        [outputFile seekToEndOfFile];
+        [outputFile writeData:d];
+        [outputFile synchronizeFile];
+    });
+    CN1_KEEP_ALIVE(path);
     POOL_END();
     return 0;
 }
@@ -3926,7 +3935,9 @@ JAVA_INT com_codename1_impl_ios_IOSNative_getFileSize___java_lang_String(CN1_THR
     }
     NSFileManager *man = [[NSFileManager alloc] init];
     NSError *error = nil;
-    NSDictionary *attrs = [man attributesOfItemAtPath:ns error:&error];
+    NSDictionary *attrs = nil;
+    CN1_PARKED(attrs = [man attributesOfItemAtPath:ns error:&error]);
+    CN1_KEEP_ALIVE(path);
     if(error != nil) {
         CN1Log(@"Error getFileSize: %@ for the file %@", [error localizedDescription], ns);
     }
@@ -3947,7 +3958,9 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_getFileLastModified___java_lang_Strin
     }
     NSFileManager *man = [[NSFileManager alloc] init];
     NSError *error = nil;
-    NSDictionary *attrs = [man attributesOfItemAtPath:ns error:&error];
+    NSDictionary *attrs = nil;
+    CN1_PARKED(attrs = [man attributesOfItemAtPath:ns error:&error]);
+    CN1_KEEP_ALIVE(path);
     if(error != nil) {
         CN1Log(@"Error getFileLastModified: %@ for the file %@", [error localizedDescription], ns);
     }
@@ -3968,7 +3981,9 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_getFileLastModified___java_lang_Strin
 void com_codename1_impl_ios_IOSNative_readFile___java_lang_String_byte_1ARRAY(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT path, JAVA_OBJECT n1) {
     POOL_BEGIN();
     NSString* ns = toNSString(CN1_THREAD_STATE_PASS_ARG path);
-    NSData* d = [NSData dataWithContentsOfFile:ns];
+    NSData* d = nil;
+    CN1_PARKED(d = [NSData dataWithContentsOfFile:ns]);
+    CN1_KEEP_ALIVE(path);
 #ifndef NEW_CODENAME_ONE_VM
     org_xmlvm_runtime_XMLVMArray* byteArray = n1;
     JAVA_ARRAY_BYTE* data = (JAVA_ARRAY_BYTE*)byteArray->fields.org_xmlvm_runtime_XMLVMArray.array_;
@@ -4014,7 +4029,8 @@ void com_codename1_impl_ios_IOSNative_deleteFile___java_lang_String(CN1_THREAD_S
         ns = [ns substringFromIndex:5];
     }
     NSError *error = nil;
-    [fm removeItemAtPath:ns error:&error];
+    CN1_PARKED([fm removeItemAtPath:ns error:&error]);
+    CN1_KEEP_ALIVE(file);
     if(error != nil) {
         CN1Log(@"Error in deleteFile: %@ for the file %@", [error localizedDescription], ns);
     }
@@ -4028,7 +4044,9 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_fileExists___java_lang_String(CN1_
     POOL_BEGIN();
     NSFileManager* fm = [[NSFileManager alloc] init];
     NSString* ns = toNSString(CN1_THREAD_STATE_PASS_ARG file);
-    JAVA_BOOLEAN b = [fm fileExistsAtPath:ns];
+    JAVA_BOOLEAN b = JAVA_FALSE;
+    CN1_PARKED(b = [fm fileExistsAtPath:ns]);
+    CN1_KEEP_ALIVE(file);
 #ifndef CN1_USE_ARC
     [fm release];
 #endif
@@ -4042,7 +4060,8 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isDirectory___java_lang_String(CN1
     NSString* ns = toNSString(CN1_THREAD_STATE_PASS_ARG file);
     BOOL b = NO;
     BOOL* isDir = (&b);
-    [fm fileExistsAtPath:ns isDirectory:isDir];
+    CN1_PARKED([fm fileExistsAtPath:ns isDirectory:isDir]);
+    CN1_KEEP_ALIVE(file);
 #ifndef CN1_USE_ARC
     [fm release];
 #endif
@@ -4055,7 +4074,9 @@ JAVA_INT com_codename1_impl_ios_IOSNative_fileCountInDir___java_lang_String(CN1_
     NSFileManager* fm = [[NSFileManager alloc] init];
     NSString* ns = toNSString(CN1_THREAD_STATE_PASS_ARG dir);
     NSError *error = nil;
-    NSArray* nsArr = [fm contentsOfDirectoryAtPath:ns error:&error];
+    NSArray* nsArr = nil;
+    CN1_PARKED(nsArr = [fm contentsOfDirectoryAtPath:ns error:&error]);
+    CN1_KEEP_ALIVE(dir);
     if(error != nil) {
         CN1Log(@"Error in fileCountInDir: %@", [error localizedDescription]);
     }
@@ -4072,7 +4093,9 @@ void com_codename1_impl_ios_IOSNative_listFilesInDir___java_lang_String_java_lan
     NSFileManager* fm = [[NSFileManager alloc] init];
     NSString* ns = toNSString(CN1_THREAD_STATE_PASS_ARG dir);
     NSError *error = nil;
-    NSArray* nsArr = [fm contentsOfDirectoryAtPath:ns error:&error];
+    NSArray* nsArr = nil;
+    CN1_PARKED(nsArr = [fm contentsOfDirectoryAtPath:ns error:&error]);
+    CN1_KEEP_ALIVE(dir);
     if(error != nil) {
         CN1Log(@"Error in listing files: %@", [error localizedDescription]);
     }
@@ -4108,8 +4131,11 @@ void com_codename1_impl_ios_IOSNative_createDirectory___java_lang_String(CN1_THR
     // caller here is materialising a storage path that may not have a parent
     // yet, which is what the old call did by accident of the caller always
     // having made the parent first.
-    if (![fm createDirectoryAtPath:ns withIntermediateDirectories:YES
-                        attributes:nil error:&mkdirError]) {
+    BOOL made = NO;
+    CN1_PARKED(made = [fm createDirectoryAtPath:ns withIntermediateDirectories:YES
+                        attributes:nil error:&mkdirError]);
+    CN1_KEEP_ALIVE(dir);
+    if (!made) {
         CN1Log(@"Failed to create directory %@: %@", ns, mkdirError);
     }
 #ifndef CN1_USE_ARC
@@ -4130,7 +4156,8 @@ void com_codename1_impl_ios_IOSNative_moveFile___java_lang_String_java_lang_Stri
         nsDst = [nsDst substringFromIndex:5];
     }
     NSError *error = nil;
-    [fm moveItemAtPath:nsSrc toPath:nsDst error:&error];
+    CN1_PARKED([fm moveItemAtPath:nsSrc toPath:nsDst error:&error]);
+    CN1_KEEP_ALIVE(dest); CN1_KEEP_ALIVE(src);
     if(error != nil) {
         CN1Log(@"Error in moving file: %@", [error localizedDescription]);
     }
@@ -4326,6 +4353,7 @@ void com_codename1_impl_ios_IOSNative_setBody___long_java_lang_String(CN1_THREAD
     POOL_BEGIN();
     NetworkConnectionImpl* impl = (BRIDGE_CAST NetworkConnectionImpl*)((void *)peer);
     [impl setBody: toNSString(CN1_THREAD_STATE_PASS_ARG file)];
+    CN1_KEEP_ALIVE(file); // setBody: parks on file's cached peer when it has no file: prefix
     POOL_END();
 }
 
@@ -10895,20 +10923,114 @@ ABAddressBookRef getAddressBook() {
     if(globalAddressBook == nil) {
         if (ABAddressBookRequestAccessWithCompletion != nil) {
             CFErrorRef error = nil;
+            // Opening the store is IPC to the contacts daemon; parked like the store calls below.
+            CN1_YIELD_THREAD_IF_ATTACHED(cn1AbOpenTs);
             globalAddressBook = ABAddressBookCreateWithOptions(NULL,&error);
-            __block bool completed = NO;
+            CN1_RESUME_THREAD_IF_ATTACHED(cn1AbOpenTs);
+            // This spun on wait(10) -- libc's wait(int*) for a child process, which
+            // returns at once -- with the Java thread active, so every collection
+            // waited out the permission prompt. Found by the unknown-external count of
+            // check-ios-native-blocking-ir.py. Park while the user answers.
+            dispatch_semaphore_t answered = dispatch_semaphore_create(0);
             ABAddressBookRequestAccessWithCompletion(globalAddressBook, ^(bool granted, CFErrorRef error) {
                 grantedPermission = granted;
-                completed = YES;
+                dispatch_semaphore_signal(answered);
             });
-            while(!completed) {
-                wait(10);
+            if ([NSThread isMainThread]) {
+                // The prompt is answered on the main thread, so waiting here would never
+                // return. Answer with what is already known; the completion still
+                // records the user's choice for the next call.
+                grantedPermission = ABAddressBookGetAuthorizationStatus() == kABAuthorizationStatusAuthorized;
+            } else {
+                // _IF_ATTACHED: getAddressBook is a plain C helper and may be reached
+                // from a thread that is not a Java thread, or one already parked.
+                CN1_YIELD_THREAD_IF_ATTACHED(cn1AbTs);
+                dispatch_semaphore_wait(answered, DISPATCH_TIME_FOREVER);
+                CN1_RESUME_THREAD_IF_ATTACHED(cn1AbTs);
             }
+            dispatch_release(answered);
         } else {
             globalAddressBook = ABAddressBookCreate();
         }
     }
     return globalAddressBook;
+}
+
+// The AddressBook store calls of the contacts natives, each made with the Java thread parked.
+// Every one is IPC to the contacts daemon, which answers on its own schedule -- a store being
+// synced or migrated keeps the caller waiting -- and a Java thread active in that wait holds up
+// every collection. While parked nothing may touch Java, so these take only AddressBook values;
+// the natives convert Java arguments before the call, and read or write Java objects (a Contact,
+// an int[] result) only after it returns. Pass getAddressBook()'s result in, never call it from
+// inside a region: it parks and resumes on its own. _IF_ATTACHED so a nested use is a no-op.
+static ABRecordRef cn1_parkedABGetPerson(ABAddressBookRef addressBook, JAVA_INT recId) {
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1AbTs);
+    ABRecordRef person = ABAddressBookGetPersonWithRecordID(addressBook, recId);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1AbTs);
+    return person;
+}
+
+static CFIndex cn1_parkedABPersonCount(ABAddressBookRef addressBook) {
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1AbTs);
+    CFIndex count = ABAddressBookGetPersonCount(addressBook);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1AbTs);
+    return count;
+}
+
+static CFArrayRef cn1_parkedABCopyAllPeople(ABAddressBookRef addressBook) {
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1AbTs);
+    CFArrayRef people = ABAddressBookCopyArrayOfAllPeople(addressBook);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1AbTs);
+    return people;
+}
+
+static bool cn1_parkedABAddRecord(ABAddressBookRef addressBook, ABRecordRef record, CFErrorRef *error) {
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1AbTs);
+    bool added = ABAddressBookAddRecord(addressBook, record, error);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1AbTs);
+    return added;
+}
+
+static bool cn1_parkedABRemoveRecord(ABAddressBookRef addressBook, ABRecordRef record, CFErrorRef *error) {
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1AbTs);
+    bool removed = ABAddressBookRemoveRecord(addressBook, record, error);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1AbTs);
+    return removed;
+}
+
+static bool cn1_parkedABSave(ABAddressBookRef addressBook, CFErrorRef *error) {
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1AbTs);
+    bool saved = ABAddressBookSave(addressBook, error);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1AbTs);
+    return saved;
+}
+
+static CFArrayRef cn1_parkedABCopyLinkedPeople(ABRecordRef person) {
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1AbTs);
+    CFArrayRef linked = ABPersonCopyArrayOfAllLinkedPeople(person);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1AbTs);
+    return linked;
+}
+
+static bool cn1_parkedABHasImageData(ABRecordRef person) {
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1AbTs);
+    bool has = ABPersonHasImageData(person);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1AbTs);
+    return has;
+}
+
+static CFDataRef cn1_parkedABCopyImageData(ABRecordRef person) {
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1AbTs);
+    CFDataRef data = ABPersonCopyImageData(person);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1AbTs);
+    return data;
+}
+
+static CFDataRef cn1_parkedABCopyThumbnailData(ABRecordRef person) {
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1AbTs);
+    CFDataRef data = ABPersonCopyImageDataWithFormat(person, kABPersonImageFormatThumbnail);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1AbTs);
+    return data;
 }
 #endif
 JAVA_VOID com_codename1_impl_ios_IOSNative_refreshContacts__(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
@@ -10951,6 +11073,7 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_createContact___java_lang_String_ja
     
     ABAddressBookRef addressBook = getAddressBook();
     if(!grantedPermission) {
+        POOL_END();
         return JAVA_NULL;
     }
     CFErrorRef  error = nil;
@@ -10967,6 +11090,7 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_createContact___java_lang_String_ja
         ABMutableMultiValueRef emailVal = ABMultiValueCreateMutable(kABMultiStringPropertyType);
         ABMultiValueAddValueAndLabel(emailVal, (BRIDGE_CAST CFStringRef)toNSString(CN1_THREAD_STATE_PASS_ARG email), CFSTR("email"), NULL);
         ABRecordSetValue(person, kABPersonEmailProperty, emailVal, &error);
+        CFRelease(emailVal);
         throwError(error);
     }
     
@@ -10982,13 +11106,17 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_createContact___java_lang_String_ja
             ABMultiValueAddValueAndLabel(phoneVal, (BRIDGE_CAST CFStringRef)toNSString(CN1_THREAD_STATE_PASS_ARG cellPhone), kABPersonPhoneMobileLabel, NULL);
         }
         ABRecordSetValue(person, kABPersonPhoneProperty, phoneVal, &error);
+        CFRelease(phoneVal);
         throwError(error);
     }
-    ABAddressBookAddRecord(addressBook, person, &error);
+    cn1_parkedABAddRecord(addressBook, person, &error);
     throwError(error);
-    ABAddressBookSave(addressBook, &error);
+    cn1_parkedABSave(addressBook, &error);
     throwError(error);
     JAVA_OBJECT o = fromNSString(CN1_THREAD_STATE_PASS_ARG [NSString stringWithFormat:@"%i", ABRecordGetRecordID(person)]);
+    // ABPersonCreate and ABMultiValueCreateMutable follow the Create rule; the record and the
+    // values set on it are retained by the address book.
+    CFRelease(person);
     POOL_END();
     return o;
 #else
@@ -11001,14 +11129,19 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_deleteContact___int(CN1_THREAD_STA
     POOL_BEGIN();
     ABAddressBookRef addressBook = getAddressBook();
     if(!grantedPermission) {
+        POOL_END();
         return 0;
     }
-    ABRecordRef ref = ABAddressBookGetPersonWithRecordID(addressBook, i);
-    if(ref != nil) {
-        ABAddressBookRemoveRecord(addressBook, ref, nil);
+    ABRecordRef ref = cn1_parkedABGetPerson(addressBook, i);
+    // A removal only changes this address book object; it reaches the contacts store when the
+    // book is saved. Without the save the contact stayed on the device, and the removal was
+    // written only if some later createContact happened to save the same shared book.
+    JAVA_BOOLEAN removed = JAVA_FALSE;
+    if(ref != nil && cn1_parkedABRemoveRecord(addressBook, ref, nil)) {
+        removed = cn1_parkedABSave(addressBook, nil) ? JAVA_TRUE : JAVA_FALSE;
     }
     POOL_END();
-    return ref != nil;
+    return removed;
 #else
     return JAVA_FALSE;
 #endif
@@ -11020,22 +11153,32 @@ JAVA_INT com_codename1_impl_ios_IOSNative_getContactCount___boolean(CN1_THREAD_S
     POOL_BEGIN();
     ABAddressBookRef addressBook = getAddressBook();
     if(!grantedPermission) {
+        POOL_END();
         return 0;
     }
-    CFIndex nPeople = ABAddressBookGetPersonCount(addressBook);
-    
+    CFIndex nPeople = cn1_parkedABPersonCount(addressBook);
+
     if(includeNumbers) {
-        CFArrayRef allPeople = ABAddressBookCopyArrayOfAllPeople(addressBook);
+        CFArrayRef allPeople = cn1_parkedABCopyAllPeople(addressBook);
         int responseCount = 0;
-        for(int iter = 0 ; iter < nPeople ; iter++) {
+        // Walk the array that was copied, not the count asked for separately: the store can
+        // change between the two calls, and reading past the copy's end is undefined.
+        CFIndex copied = allPeople == NULL ? 0 : CFArrayGetCount(allPeople);
+        for(CFIndex iter = 0 ; iter < copied ; iter++) {
             ABRecordRef ref = CFArrayGetValueAtIndex(allPeople, iter);
             ABMultiValueRef numbers = ABRecordCopyValue(ref, kABPersonPhoneProperty);
-            
-            if(numbers != nil && ABMultiValueGetCount(numbers) > 0) {
-                responseCount++;
+
+            if(numbers != nil) {
+                if(ABMultiValueGetCount(numbers) > 0) {
+                    responseCount++;
+                }
+                CFRelease(numbers);
             }
         }
-        
+        if(allPeople != NULL) {
+            CFRelease(allPeople);
+        }
+
         POOL_END();
         return responseCount;
     }
@@ -11050,8 +11193,14 @@ JAVA_INT com_codename1_impl_ios_IOSNative_getContactCount___boolean(CN1_THREAD_S
 JAVA_INT com_codename1_impl_ios_IOSNative_countLinkedContacts___int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT recId) {
 #ifdef INCLUDE_CONTACTS_USAGE
     POOL_BEGIN();
-    ABRecordRef i = ABAddressBookGetPersonWithRecordID(getAddressBook(), recId);
-    NSArray *linkedRecordsArray = (__bridge NSArray *)ABPersonCopyArrayOfAllLinkedPeople(i);
+    ABAddressBookRef addressBook = getAddressBook();
+    ABRecordRef i = cn1_parkedABGetPerson(addressBook, recId);
+    if(i == NULL) {
+        // The record is gone (deleted since its id was read); it has no linked people.
+        POOL_END();
+        return 0;
+    }
+    NSArray *linkedRecordsArray = (__bridge NSArray *)cn1_parkedABCopyLinkedPeople(i);
     int numLinked = [linkedRecordsArray count];
     [linkedRecordsArray release];
     POOL_END();
@@ -11080,8 +11229,13 @@ void com_codename1_impl_ios_IOSNative_getLinkedContactIds___int_int_int_1ARRAY(C
     JAVA_ARRAY_INT* data = (JAVA_ARRAY_INT*)CN1_ARRAY_DATA((JAVA_ARRAY)out);
     int size = ((JAVA_ARRAY)out)->length;
 #endif
-    ABRecordRef i = ABAddressBookGetPersonWithRecordID(getAddressBook(), refId);
-    NSArray *linkedRecordsArray = (__bridge NSArray *)ABPersonCopyArrayOfAllLinkedPeople(i);
+    ABAddressBookRef addressBook = getAddressBook();
+    ABRecordRef i = cn1_parkedABGetPerson(addressBook, refId);
+    if(i == NULL) {
+        POOL_END();
+        return;
+    }
+    NSArray *linkedRecordsArray = (__bridge NSArray *)cn1_parkedABCopyLinkedPeople(i);
     JAVA_INT minNum = MIN(num, [linkedRecordsArray count]);
     minNum = MIN(minNum, size);
     for (int iter=0; iter < minNum; iter++) {
@@ -11105,11 +11259,21 @@ void com_codename1_impl_ios_IOSNative_getContactRefIds___int_1ARRAY_boolean(CN1_
     JAVA_ARRAY_INT* data = (JAVA_ARRAY_INT*)CN1_ARRAY_DATA((JAVA_ARRAY)intArray);
     int size = ((JAVA_ARRAY)intArray)->length;
 #endif
+    // Every slot starts invalid, so whatever is not filled below -- no permission, no store,
+    // fewer contacts than when the array was sized -- is dropped by getAllContacts.
+    for(int iter = 0 ; iter < size ; iter++) {
+        data[iter] = kABRecordInvalidID;
+    }
     ABAddressBookRef addressBook = getAddressBook();
     if(!grantedPermission) {
+        POOL_END();
         return;
     }
-    CFArrayRef allPeople = ABAddressBookCopyArrayOfAllPeople(addressBook);
+    CFArrayRef allPeople = cn1_parkedABCopyAllPeople(addressBook);
+    if(allPeople == NULL) {
+        POOL_END();
+        return;
+    }
     CFMutableArrayRef peopleMutable = CFArrayCreateMutableCopy(
         kCFAllocatorDefault,
         CFArrayGetCount(allPeople),
@@ -11126,27 +11290,37 @@ void com_codename1_impl_ios_IOSNative_getContactRefIds___int_1ARRAY_boolean(CN1_
 
     CFRelease(allPeople);
     allPeople = peopleMutable;
-    
+
+    // The Java side sized intArray from getContactCount, an earlier call; the store can gain or
+    // lose contacts in between. Both loops are therefore bounded by the array we were given AND
+    // by the copy we walk. Unbounded, a contact added in that window wrote past the end of a Java
+    // int[] (heap corruption), and one removed read past the end of the CFArray. Slots left over
+    // when contacts were removed hold kABRecordInvalidID, which getAllContacts drops.
+    CFIndex copied = CFArrayGetCount(allPeople);
     if(includeNumbers) {
-        CFIndex nPeople = ABAddressBookGetPersonCount(addressBook);
         int responseCount = 0;
-        for(int iter = 0 ; iter < nPeople ; iter++) {
+        for(CFIndex iter = 0 ; iter < copied && responseCount < size ; iter++) {
             ABRecordRef ref = CFArrayGetValueAtIndex(allPeople, iter);
             ABMultiValueRef numbers = ABRecordCopyValue(ref, kABPersonPhoneProperty);
-            
-            if(numbers != nil && ABMultiValueGetCount(numbers) > 0) {
-                data[responseCount] = ABRecordGetRecordID(ref);
-                responseCount++;
+
+            if(numbers != nil) {
+                if(ABMultiValueGetCount(numbers) > 0) {
+                    data[responseCount] = ABRecordGetRecordID(ref);
+                    responseCount++;
+                }
+                CFRelease(numbers);
             }
         }
-        
+
+        CFRelease(allPeople);
         POOL_END();
         return;
     }
-    for(int iter = 0 ; iter < size ; iter++) {
+    for(CFIndex iter = 0 ; iter < size && iter < copied ; iter++) {
         ABRecordRef ref = CFArrayGetValueAtIndex(allPeople, iter);
         data[iter] = ABRecordGetRecordID(ref);
     }
+    CFRelease(allPeople);
     POOL_END();
 #endif
 }
@@ -11269,9 +11443,14 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createPersonPhotoImage___long(CN1_THR
     POOL_BEGIN();
     ABRecordRef i = (ABRecordRef)peer;
     GLUIImage* g = nil;
-    if(ABPersonHasImageData(i)){
-        CN1Image* img = [CN1Image imageWithData:(BRIDGE_CAST NSData *)ABPersonCopyImageData(i)];
+    if(cn1_parkedABHasImageData(i)){
+        // A Copy function: the image retains what it needs, and the data is ours to release.
+        CFDataRef imageData = cn1_parkedABCopyImageData(i);
+        CN1Image* img = [CN1Image imageWithData:(BRIDGE_CAST NSData *)imageData];
         g = [[GLUIImage alloc] initWithImage:img];
+        if(imageData != NULL) {
+            CFRelease(imageData);
+        }
     }
     POOL_END();
     return (JAVA_LONG)((BRIDGE_CAST void*)g);
@@ -11309,7 +11488,10 @@ void com_codename1_impl_ios_IOSNative_updatePersonWithRecordID___int_com_codenam
                                                                                                                                  JAVA_BOOLEAN includesFullName, JAVA_BOOLEAN includesPicture, JAVA_BOOLEAN includesNumbers, JAVA_BOOLEAN includesEmail, JAVA_BOOLEAN includeAddress) {
 #ifdef INCLUDE_CONTACTS_USAGE     
     POOL_BEGIN();
-    ABRecordRef i = ABAddressBookGetPersonWithRecordID(getAddressBook(), recId);
+    // Parked for the store calls only (here and the photo below): everything between them reads
+    // or writes the Java Contact, which must happen with the thread active.
+    ABAddressBookRef addressBook = getAddressBook();
+    ABRecordRef i = cn1_parkedABGetPerson(addressBook, recId);
     
     if(includeAddress) {
         ABMultiValueRef addresses = (ABMultiValueRef)ABRecordCopyValue(i, kABPersonAddressProperty);
@@ -11456,9 +11638,14 @@ void com_codename1_impl_ios_IOSNative_updatePersonWithRecordID___int_com_codenam
     
     if(includesPicture) {
         GLUIImage* g = nil;
-        if(ABPersonHasImageData(i)){
-            CN1Image* img = [CN1Image imageWithData:(BRIDGE_CAST NSData *)ABPersonCopyImageDataWithFormat(i, kABPersonImageFormatThumbnail)];
+        if(cn1_parkedABHasImageData(i)){
+            // A Copy function: the image retains what it needs, and the data is ours to release.
+            CFDataRef thumbnailData = cn1_parkedABCopyThumbnailData(i);
+            CN1Image* img = [CN1Image imageWithData:(BRIDGE_CAST NSData *)thumbnailData];
             g = [[GLUIImage alloc] initWithImage:img];
+            if(thumbnailData != NULL) {
+                CFRelease(thumbnailData);
+            }
 #ifndef NEW_CODENAME_ONE_VM
             com_codename1_impl_ios_IOSImplementation_NativeImage* nativeImage = (com_codename1_impl_ios_IOSImplementation_NativeImage*)__NEW_com_codename1_impl_ios_IOSImplementation_NativeImage();
             (*nativeImage).fields.com_codename1_impl_ios_IOSImplementation_NativeImage.peer_ = g;
@@ -12264,7 +12451,7 @@ static BOOL cn1_renderViewIntoContext(CN1View *renderView, CN1View *rootView, CG
     }
 #endif
     if (!drawn && [renderView respondsToSelector:@selector(drawViewHierarchyInRect:afterScreenUpdates:)]) {
-        // afterScreenUpdates:NO — YES can stall indefinitely under UIScene on
+        // afterScreenUpdates:NO -- YES can stall indefinitely under UIScene on
         // iPhone/iPad waiting for a scene display-link cycle that never fires
         // during a synchronous capture. On Mac Catalyst the scene model is
         // different and YES is required: the live screenTexture isn't
@@ -12622,7 +12809,8 @@ void com_codename1_impl_ios_IOSNative_screenshot__(CN1_THREAD_STATE_MULTI_ARG JA
 JAVA_LONG com_codename1_impl_ios_IOSNative_getPersonWithRecordID___int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT recId) {
 #ifdef INCLUDE_CONTACTS_USAGE
     POOL_BEGIN();
-    ABRecordRef i = ABAddressBookGetPersonWithRecordID(getAddressBook(), recId);
+    ABAddressBookRef addressBook = getAddressBook();
+    ABRecordRef i = cn1_parkedABGetPerson(addressBook, recId);
 #ifndef CN1_USE_ARC
     [i retain];
 #endif
@@ -12774,7 +12962,13 @@ void com_codename1_impl_ios_IOSNative_dial___java_lang_String(CN1_THREAD_STATE_M
 #else
 #if !TARGET_OS_WATCH
     POOL_BEGIN();
-    [[UIApplication sharedApplication] openURL:[NSURL URLWithString:toNSString(CN1_THREAD_STATE_PASS_ARG phone)] options:@{} completionHandler:nil];
+    // UIApplication is main-thread-only and this runs on a Java thread: convert
+    // the Java string here, hand the URL to the main queue (check-ios-native-
+    // blocking-ir.py rule D). Asynchronous, so nothing waits; the block's copy retains url.
+    NSURL *url = [NSURL URLWithString:toNSString(CN1_THREAD_STATE_PASS_ARG phone)];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+    });
     POOL_END();
 #else
     // watchOS has no UIApplication openURL dialer.
@@ -13183,7 +13377,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createImageFile___long_boolean_int_in
 #endif
 #ifdef CN1_USE_METAL
     // Phase 3 v2: PNG/JPEG encoding sources from [GLUIImage getImage] which
-    // is the original CN1Image backing — initial-fill colour for any mutable
+    // is the original CN1Image backing -- initial-fill colour for any mutable
     // that's been drawn into via Metal. Drain the op queue first so the
     // mutable's MTLTexture has the latest pixels, then read those pixels
     // into a fresh CN1Image and encode that. flushBuffer already dispatches
@@ -13790,7 +13984,9 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_sqlDbPath___java_lang_String(CN1_TH
 JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_sqlDbExists___java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT path) {
     POOL_BEGIN();
     NSString* nsPath = toNSString(CN1_THREAD_STATE_PASS_ARG path);
-    BOOL fileExists = [[NSFileManager defaultManager] fileExistsAtPath:nsPath];
+    BOOL fileExists = NO;
+    CN1_PARKED(fileExists = [[NSFileManager defaultManager] fileExistsAtPath:nsPath]);
+    CN1_KEEP_ALIVE(path);
     POOL_END();
     return fileExists;
 }
@@ -13802,9 +13998,14 @@ void com_codename1_impl_ios_IOSNative_sqlDbDelete___java_lang_String(CN1_THREAD_
     // Deleting what is not there is the documented no-op. Anything else -- file protection, a
     // filesystem error -- has to be reported, or delete() returns and the database is still
     // sitting there, which is neither the contract nor what this binding claims to do.
-    if ([files fileExistsAtPath:nsPath]) {
+    BOOL present = NO;
+    CN1_PARKED(present = [files fileExistsAtPath:nsPath]);
+    if (present) {
         NSError* err = nil;
-        if (![files removeItemAtPath:nsPath error:&err]) {
+        BOOL removed = NO;
+        CN1_PARKED(removed = [files removeItemAtPath:nsPath error:&err]);
+        CN1_KEEP_ALIVE(path);
+        if (!removed) {
             NSString* failure = [NSString stringWithFormat:@"The database %@ could not be "
                     "deleted: %@", nsPath, err != nil ? [err localizedDescription] : @"unknown error"];
             cn1ThrowSqlMessage(CN1_THREAD_STATE_PASS_ARG [failure UTF8String]);
@@ -13880,11 +14081,13 @@ static JAVA_BOOLEAN cn1SqlCipherAvailable(sqlite3* db) {
  * cipher scheme, producing files no other Codename One platform can read.
  */
 static int cn1SqlApplyCipherProfile(sqlite3* db) {
-    int rc = sqlite3_exec(db, "PRAGMA cipher = 'sqlcipher'", NULL, NULL, NULL);
+    int rc;
+    CN1_PARKED(rc = sqlite3_exec(db, "PRAGMA cipher = 'sqlcipher'", NULL, NULL, NULL));
     if (rc != SQLITE_OK) {
         return rc;
     }
-    return sqlite3_exec(db, "PRAGMA legacy = 4", NULL, NULL, NULL);
+    CN1_PARKED(rc = sqlite3_exec(db, "PRAGMA legacy = 4", NULL, NULL, NULL));
+    return rc;
 }
 
 /**
@@ -13892,7 +14095,9 @@ static int cn1SqlApplyCipherProfile(sqlite3* db) {
  * this a wrong passphrase surfaces much later as an unrelated "file is not a database".
  */
 static int cn1SqlProbeKey(sqlite3* db) {
-    return sqlite3_exec(db, "SELECT count(*) FROM sqlite_master", NULL, NULL, NULL);
+    int rc;
+    CN1_PARKED(rc = sqlite3_exec(db, "SELECT count(*) FROM sqlite_master", NULL, NULL, NULL));
+    return rc;
 }
 
 static JAVA_LONG cn1SqlOpen(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT path, JAVA_OBJECT unusedKey) {
@@ -13903,8 +14108,10 @@ static JAVA_LONG cn1SqlOpen(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT path, JAVA_OB
     // Per connection, rather than the process wide sqlite3_config(SQLITE_CONFIG_SERIALIZED) plus
     // sqlite3_shutdown() this used to do. That had to run before sqlite3_initialize() to have any
     // effect, and calling sqlite3_shutdown() with connections already open is undefined behaviour.
-    int rc = sqlite3_open_v2([nsPath UTF8String], &db,
-            SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, NULL);
+    const char* nativePath = [nsPath UTF8String];
+    int rc;
+    CN1_PARKED_TS(threadStateData, rc = sqlite3_open_v2(nativePath, &db,
+            SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, NULL));
     if (rc != SQLITE_OK) {
         // Copy the message out and close before raising. throwException longjmps, so nothing
         // after it runs, and SQLite hands back a usable handle even from a failed open -- which
@@ -13912,7 +14119,8 @@ static JAVA_LONG cn1SqlOpen(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT path, JAVA_OB
         NSString* failure = [NSString stringWithFormat:@"Failed to open the database: %s",
                 db != NULL ? sqlite3_errmsg(db) : "unknown SQLite error"];
         if (db != NULL) {
-            sqlite3_close_v2(db);
+            CN1_PARKED_TS(threadStateData, sqlite3_close_v2(db));
+            CN1_KEEP_ALIVE(path);
         }
         cn1ThrowSqlMessage(CN1_THREAD_STATE_PASS_ARG [failure UTF8String]);
         POOL_END();
@@ -13942,7 +14150,9 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_sqlDbApplyKey___long_java_lang_Str
     const char* keyChars = stringToUTF8(CN1_THREAD_STATE_PASS_ARG key);
     // sqlite3_key rather than PRAGMA key, so a passphrase containing a quote cannot break out of
     // the statement.
-    if (cn1SqlKey(db, keyChars, (int)strlen(keyChars)) != SQLITE_OK) {
+    int rc;
+    CN1_PARKED_TS(threadStateData, rc = cn1SqlKey(db, keyChars, (int)strlen(keyChars)));
+    if (rc != SQLITE_OK) {
         return JAVA_FALSE;
     }
     // Reports the probe result rather than a bare pass/fail, so the Java side can tell a key that
@@ -13957,7 +14167,8 @@ JAVA_INT com_codename1_impl_ios_IOSNative_sqlDbApplyKeyStatus___long_java_lang_S
         return SQLITE_ERROR;
     }
     const char* keyChars = stringToUTF8(CN1_THREAD_STATE_PASS_ARG key);
-    int rc = cn1SqlKey(db, keyChars, (int)strlen(keyChars));
+    int rc;
+    CN1_PARKED_TS(threadStateData, rc = cn1SqlKey(db, keyChars, (int)strlen(keyChars)));
     if (rc != SQLITE_OK) {
         return rc;
     }
@@ -13986,10 +14197,10 @@ void com_codename1_impl_ios_IOSNative_sqlDbRekey___long_java_lang_String(CN1_THR
     }
     int rc;
     if (key == JAVA_NULL) {
-        rc = cn1SqlRekey(db, NULL, 0);
+        CN1_PARKED_TS(threadStateData, rc = cn1SqlRekey(db, NULL, 0));
     } else {
         const char* keyChars = stringToUTF8(CN1_THREAD_STATE_PASS_ARG key);
-        rc = cn1SqlRekey(db, keyChars, (int)strlen(keyChars));
+        CN1_PARKED_TS(threadStateData, rc = cn1SqlRekey(db, keyChars, (int)strlen(keyChars)));
     }
     if (rc != SQLITE_OK) {
         cn1ThrowSqlError(CN1_THREAD_STATE_PASS_ARG db, "Failed to change the database key");
@@ -14000,7 +14211,7 @@ void com_codename1_impl_ios_IOSNative_sqlDbClose___long(CN1_THREAD_STATE_MULTI_A
     // This used to call sqlite3_free on the connection handle, which never closed it, leaked the
     // file descriptor, skipped the WAL checkpoint and handed the pointer to the wrong allocator.
     if (db != 0) {
-        sqlite3_close_v2((sqlite3*)db);
+        CN1_PARKED_TS(threadStateData, sqlite3_close_v2((sqlite3*)db));
     }
 }
 
@@ -14022,8 +14233,18 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_sqlDbLastInsertRowid___long_R_long(CN
 void com_codename1_impl_ios_IOSNative_sqlDbExecScript___long_java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG dbPeer, JAVA_OBJECT sql) {
     sqlite3* db = (sqlite3*)dbPeer;
     const char* chrs = stringToUTF8(CN1_THREAD_STATE_PASS_ARG sql);
+    // sqlite3_exec reads the script as it goes, and a SQL function written in Java
+    // (Database.createFunction, cn1JavaSqlFunction below) runs inside it on this
+    // thread. Anything that function does that reaches stringToUTF8 rewrites this
+    // thread's buffer -- or frees it for a larger one -- under the statements
+    // sqlite3_exec has not reached yet, and the read of the rest is a use after free.
+    // So the script runs from a copy of its own (the source buffer if the copy fails).
+    char* script = chrs == NULL ? NULL : strdup(chrs);
     char* errInfo = NULL;
-    if (sqlite3_exec(db, chrs, NULL, NULL, &errInfo) != SQLITE_OK) {
+    int execRc;
+    CN1_PARKED_TS(threadStateData, execRc = sqlite3_exec(db, script != NULL ? script : chrs, NULL, NULL, &errInfo));
+    free(script);
+    if (execRc != SQLITE_OK) {
         NSString* message = errInfo != NULL
                 ? [NSString stringWithFormat:@"SQL error: %s", errInfo]
                 : @"SQL error";
@@ -14038,7 +14259,9 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_sqlStmtPrepare___long_java_lang_Strin
     sqlite3* db = (sqlite3*)dbPeer;
     const char* chrs = stringToUTF8(CN1_THREAD_STATE_PASS_ARG sql);
     sqlite3_stmt* stmt = NULL;
-    if (sqlite3_prepare_v2(db, chrs, -1, &stmt, NULL) != SQLITE_OK) {
+    int prepareRc;
+    CN1_PARKED_TS(threadStateData, prepareRc = sqlite3_prepare_v2(db, chrs, -1, &stmt, NULL));
+    if (prepareRc != SQLITE_OK) {
         cn1ThrowSqlError(CN1_THREAD_STATE_PASS_ARG db, "Failed to compile the statement");
         return 0;
     }
@@ -14113,7 +14336,8 @@ void com_codename1_impl_ios_IOSNative_sqlStmtBindDouble___long_int_double(CN1_TH
 
 JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_sqlStmtStep___long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG statementPeer) {
     sqlite3_stmt* stmt = (sqlite3_stmt*)statementPeer;
-    int rc = sqlite3_step(stmt);
+    int rc;
+    CN1_PARKED_TS(threadStateData, rc = sqlite3_step(stmt));
     if (rc == SQLITE_ROW) {
         return JAVA_TRUE;
     }
@@ -14142,9 +14366,29 @@ void com_codename1_impl_ios_IOSNative_sqlStmtFinalize___long(CN1_THREAD_STATE_MU
 // result back through the natives below. The engine holds only the function's id.
 extern void com_codename1_impl_ios_DatabaseImpl_sqlFunctionCall___long_int_int_long(CODENAME_ONE_THREAD_STATE, JAVA_LONG ctx, JAVA_INT fid, JAVA_INT argc, JAVA_LONG argv);
 
+//
+// The statements that call it are stepped parked (CN1_PARKED_TS in the step and exec natives), and
+// Java must never run parked: the collector runs concurrently with a parked thread. So go active
+// for the call and park again for the rest of the step. The IR gate cannot see this -- SQLite
+// reaches the function through a pointer -- so it is held here by hand.
+//
+// The resume can wait out a collection while SQLite holds the connection's mutex (connections are
+// SQLITE_OPEN_FULLMUTEX). A second Java thread sharing the connection and blocked, still active, on
+// that mutex is then a thread the collector waits for, and it is waiting for this one: the
+// collector's forced stop (CN1_GC_SAFEPOINT_WAIT_MAX_US) takes it after 250ms, so the cost is a
+// bounded stall in that one shape -- a Java SQL function, a shared connection and a collection
+// landing inside the call -- not a deadlock.
 static void cn1JavaSqlFunction(sqlite3_context* c, int argc, sqlite3_value** v) {
-    com_codename1_impl_ios_DatabaseImpl_sqlFunctionCall___long_int_int_long(getThreadLocalData(),
+    struct ThreadLocalData* ts = getThreadLocalData();
+    JAVA_BOOLEAN parked = !ts->threadActive;
+    if (parked) {
+        CN1_RESUME_THREAD_TS(ts); // cn1-parking-helper: called inside a parked step; the Java call runs active
+    }
+    com_codename1_impl_ios_DatabaseImpl_sqlFunctionCall___long_int_int_long(ts,
             (JAVA_LONG)(intptr_t)c, (JAVA_INT)(intptr_t)sqlite3_user_data(c), argc, (JAVA_LONG)(intptr_t)v);
+    if (parked) {
+        CN1_YIELD_THREAD_TS(ts); // cn1-parking-helper: parks again for the rest of the step
+    }
 }
 
 static JAVA_OBJECT cn1SqlBytes(const void* bytes, int length) {
@@ -14219,9 +14463,9 @@ void com_codename1_impl_ios_IOSNative_sqlStmtExecuteAndFinalize___long(CN1_THREA
     int rc;
     // Step to completion: an UPDATE with a RETURNING clause, or any statement that yields rows,
     // needs more than the single step this used to do.
-    while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
+    CN1_PARKED_TS(threadStateData, while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
         // discard
-    }
+    });
     if (rc != SQLITE_DONE) {
         sqlite3* db = sqlite3_db_handle(stmt);
         sqlite3_finalize(stmt);
@@ -14235,8 +14479,13 @@ void com_codename1_impl_ios_IOSNative_sqlDbExec___long_java_lang_String_java_lan
     sqlite3* db = (sqlite3*)dbPeer;
     const char* chrs = stringToUTF8(CN1_THREAD_STATE_PASS_ARG sql);
     if (args == JAVA_NULL) {
+        // A copy of its own, as in sqlDbExecScript above.
+        char* script = chrs == NULL ? NULL : strdup(chrs);
         char* errInfo = NULL;
-        if (sqlite3_exec(db, chrs, NULL, NULL, &errInfo) != SQLITE_OK) {
+        int execRc;
+        CN1_PARKED_TS(threadStateData, execRc = sqlite3_exec(db, script != NULL ? script : chrs, NULL, NULL, &errInfo));
+        free(script);
+        if (execRc != SQLITE_OK) {
             NSString* message = errInfo != NULL
                     ? [NSString stringWithFormat:@"SQL error: %s", errInfo]
                     : @"SQL error";
@@ -14249,7 +14498,9 @@ void com_codename1_impl_ios_IOSNative_sqlDbExec___long_java_lang_String_java_lan
     }
 
     sqlite3_stmt *addStmt = NULL;
-    if (sqlite3_prepare_v2(db, chrs, -1, &addStmt, NULL) != SQLITE_OK) {
+    int prepareRc;
+    CN1_PARKED_TS(threadStateData, prepareRc = sqlite3_prepare_v2(db, chrs, -1, &addStmt, NULL));
+    if (prepareRc != SQLITE_OK) {
         cn1ThrowSqlError(CN1_THREAD_STATE_PASS_ARG db, "Failed to compile the statement");
         return;
     }
@@ -14266,9 +14517,9 @@ void com_codename1_impl_ios_IOSNative_sqlDbExec___long_java_lang_String_java_lan
         }
     }
     int rc;
-    while ((rc = sqlite3_step(addStmt)) == SQLITE_ROW) {
+    CN1_PARKED_TS(threadStateData, while ((rc = sqlite3_step(addStmt)) == SQLITE_ROW) {
         // discard
-    }
+    });
     if (rc != SQLITE_DONE) {
         sqlite3_finalize(addStmt);
         cn1ThrowSqlError(CN1_THREAD_STATE_PASS_ARG db, "Failed to execute the statement");
@@ -14281,7 +14532,9 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_sqlDbExecQuery___long_java_lang_Strin
     sqlite3* db = (sqlite3*)dbPeer;
     const char* chrs = stringToUTF8(CN1_THREAD_STATE_PASS_ARG sql);
     sqlite3_stmt *addStmt = NULL;
-    if (sqlite3_prepare_v2(db, chrs, -1, &addStmt, NULL) != SQLITE_OK) {
+    int prepareRc;
+    CN1_PARKED_TS(threadStateData, prepareRc = sqlite3_prepare_v2(db, chrs, -1, &addStmt, NULL));
+    if (prepareRc != SQLITE_OK) {
         cn1ThrowSqlError(CN1_THREAD_STATE_PASS_ARG db, "Failed to compile the query");
         return 0;
     }
@@ -14305,7 +14558,9 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_sqlDbExecQuery___long_java_lang_Strin
 JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_sqlCursorFirst___long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG statementPeer) {
     sqlite3_stmt* stmt = (sqlite3_stmt*)statementPeer;
     sqlite3_reset(stmt);
-    return sqlite3_step(stmt) == SQLITE_ROW ? JAVA_TRUE : JAVA_FALSE;
+    int rc;
+    CN1_PARKED_TS(threadStateData, rc = sqlite3_step(stmt));
+    return rc == SQLITE_ROW ? JAVA_TRUE : JAVA_FALSE;
 }
 
 JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_sqlCursorNext___long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG statementPeer) {
@@ -15276,8 +15531,10 @@ static void cn1RegisterBundledFontsOnce() {
         // avoids walking every resource in the bundle (pods, map assets, models)
         // on the way to the first glyph.
         NSString *resourceRoot = [[NSBundle mainBundle] resourcePath];
-        NSArray *resourceNames = resourceRoot == nil ? nil
-                : [[NSFileManager defaultManager] contentsOfDirectoryAtPath:resourceRoot error:NULL];
+        NSArray *resourceNames = nil;
+        if (resourceRoot != nil) {
+            CN1_PARKED(resourceNames = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:resourceRoot error:NULL]);
+        }
         for (NSString *resourceName in resourceNames) {
             NSString *ext = [[resourceName pathExtension] lowercaseString];
             if (![ext isEqualToString:@"ttf"] && ![ext isEqualToString:@"otf"]) {
@@ -15332,12 +15589,19 @@ void com_codename1_impl_ios_IOSNative_registerBundledFont___java_lang_String(CN1
         dispatch_once(&doneOnce, ^{
             done = [[NSMutableSet alloc] init];
         });
+        // The stat comes first, parked and outside the lock: a holder that touched the
+        // file system would make every other caller wait on it while active. A bundled
+        // resource does not appear or vanish while the process runs, so the answer is
+        // as good here as under the lock.
+        NSString *path = [[[NSBundle mainBundle] resourcePath]
+                            stringByAppendingPathComponent:f];
+        BOOL present = NO;
+        CN1_PARKED(present = [[NSFileManager defaultManager] fileExistsAtPath:path]);
+        CN1_KEEP_ALIVE(fileName);
         @synchronized (done) { // cn1-blocking: done guards the registered font set; holder registers a bundled font (CoreText, no wait), never waits
             if (![done containsObject:f]) {
                 [done addObject:f];
-                NSString *path = [[[NSBundle mainBundle] resourcePath]
-                                    stringByAppendingPathComponent:f];
-                if ([[NSFileManager defaultManager] fileExistsAtPath:path]) {
+                if (present) {
                     CFErrorRef error = NULL;
                     CTFontManagerRegisterFontsForURL(
                         (BRIDGE_CAST CFURLRef)[NSURL fileURLWithPath:path],
@@ -16888,6 +17152,11 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isDebuggableBuild___R_boolean(CN1_
     // a plist parse per call would be a poor answer to that.
     static JAVA_BOOLEAN cachedDebuggable = JAVA_FALSE;
     static dispatch_once_t debuggableOnce;
+    // Parked across the whole once, not just the read inside it: a second caller waits in
+    // dispatch_once for the first to finish the block, and an ACTIVE waiter there holds up a
+    // collection that the parked first caller has to wait out before it can resume -- each
+    // waiting for the other. The block touches no Java; cachedDebuggable is a C static.
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1DebuggableTs);
     dispatch_once(&debuggableOnce, ^{
     POOL_BEGIN();
     JAVA_BOOLEAN result = JAVA_FALSE;
@@ -16941,6 +17210,7 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isDebuggableBuild___R_boolean(CN1_
     // facility rather than exposing it.
     cachedDebuggable = result;
     });
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1DebuggableTs);
     return cachedDebuggable;
 #endif
 }
@@ -18614,7 +18884,8 @@ JAVA_VOID com_codename1_impl_ios_IOSNative_readFile___long_byte_1ARRAY_int_int(C
 #endif
     void* actual = &(data[off]);
     
-    NSData* n = [fh readDataOfLength:len];
+    NSData* n = nil;
+    CN1_PARKED(n = [fh readDataOfLength:len]);
     
     [n getBytes:actual length:len];
     
@@ -18682,7 +18953,8 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createNSFileHandle___java_lang_String
     NSString* nameNS = toNSString(CN1_THREAD_STATE_PASS_ARG name);
     NSString* typeNS = nameNS == NULL ? nil : toNSString(CN1_THREAD_STATE_PASS_ARG type);
     NSString* path = [[NSBundle mainBundle] pathForResource:nameNS ofType:typeNS];
-    NSFileHandle* file = [NSFileHandle fileHandleForReadingAtPath:path];
+    NSFileHandle* file = nil;
+    CN1_PARKED(file = [NSFileHandle fileHandleForReadingAtPath:path]);
 #ifndef CN1_USE_ARC
     [file retain];
 #endif
@@ -18707,7 +18979,8 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createNSFileHandle___java_lang_String
         if([ns hasPrefix:@"//localhost"]) {
             ns = [@"file:" stringByAppendingString:ns];
             //NSData* d = [NSData dataWithContentsOfURL:[NSURL URLWithString:ns]];
-            NSFileHandle* fh = [NSFileHandle fileHandleForReadingFromURL:[NSURL URLWithString:ns] error:nil];
+            NSFileHandle* fh = nil;
+            CN1_PARKED(fh = [NSFileHandle fileHandleForReadingFromURL:[NSURL URLWithString:ns] error:nil]);
 #ifndef CN1_USE_ARC
             [fh retain];
 #endif
@@ -18716,7 +18989,9 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createNSFileHandle___java_lang_String
         }
     }
     //NSData* d = [NSData dataWithContentsOfFile:ns];
-    NSFileHandle* fh = [NSFileHandle fileHandleForReadingAtPath:ns];
+    NSFileHandle* fh = nil;
+    CN1_PARKED(fh = [NSFileHandle fileHandleForReadingAtPath:ns]);
+    CN1_KEEP_ALIVE(file);
 #ifndef CN1_USE_ARC
     [fh retain];
 #endif
@@ -18742,7 +19017,8 @@ JAVA_VOID com_codename1_impl_ios_IOSNative_setNSFileOffset___long_int(CN1_THREAD
 JAVA_INT com_codename1_impl_ios_IOSNative_readNSFile___long_R_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instance, JAVA_LONG fileHandle) {
     POOL_BEGIN();
     NSFileHandle* fh = (BRIDGE_CAST NSFileHandle*)((void*)fileHandle);
-    NSData* d =[fh readDataOfLength:1];
+    NSData* d = nil;
+    CN1_PARKED(d = [fh readDataOfLength:1]);
     unsigned char *n = [d bytes];
     JAVA_INT out = n[0];
     POOL_END();
@@ -19300,7 +19576,7 @@ static NSURL *cn1WalletGroupArtDir(BOOL create) {
     }
     NSURL *dir = [container URLByAppendingPathComponent:@"cn1wallet" isDirectory:YES];
     if (create) {
-        [[NSFileManager defaultManager] createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil];
+        CN1_PARKED([[NSFileManager defaultManager] createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil]);
     }
     return dir;
 }
@@ -19325,7 +19601,7 @@ static void cn1WalletClearEntries(JAVA_BOOLEAN remote) {
         }
         NSString *art = ((NSDictionary *)entry)[@"art"];
         if (art != nil && artDir != nil) {
-            [[NSFileManager defaultManager] removeItemAtURL:[artDir URLByAppendingPathComponent:art] error:nil];
+            CN1_PARKED([[NSFileManager defaultManager] removeItemAtURL:[artDir URLByAppendingPathComponent:art] error:nil]);
         }
     }
     [defaults removeObjectForKey:key];
@@ -19361,7 +19637,11 @@ void com_codename1_impl_ios_IOSNative_walletExtensionAddPassEntry___boolean_java
     }
     NSString *artName = [[[NSUUID UUID] UUIDString] stringByAppendingString:@".png"];
     NSData *artData = arrayToData(artPng);
-    if (artData == nil || ![artData writeToURL:[artDir URLByAppendingPathComponent:artName] atomically:YES]) {
+    BOOL artWritten = NO;
+    if (artData != nil) {
+        CN1_PARKED(artWritten = [artData writeToURL:[artDir URLByAppendingPathComponent:artName] atomically:YES]);
+    }
+    if (!artWritten) {
         return;
     }
     NSMutableDictionary *entry = [NSMutableDictionary dictionary];
@@ -19424,7 +19704,7 @@ void com_codename1_impl_ios_IOSNative_walletExtensionClear__(CN1_THREAD_STATE_MU
     [defaults synchronize];
     NSURL *artDir = cn1WalletGroupArtDir(NO);
     if (artDir != nil) {
-        [[NSFileManager defaultManager] removeItemAtURL:artDir error:nil];
+        CN1_PARKED([[NSFileManager defaultManager] removeItemAtURL:artDir error:nil]);
     }
 }
 
@@ -22296,12 +22576,14 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_documentsRemoveTree___java_lang_St
     // what the link names, so clear() cannot be steered out of the published tree and into the
     // app's own storage. It also removes a whole directory in one call, which a Java walk cannot:
     // FileSystemStorage.delete refuses a non-empty directory.
-    BOOL ok = [fm removeItemAtPath:target error:&err];
-    if (!ok && [fm fileExistsAtPath:target]) {
+    BOOL ok = NO;
+    BOOL left = NO;
+    CN1_PARKED(ok = [fm removeItemAtPath:target error:&err]; left = [fm fileExistsAtPath:target]);
+    if (!ok && left) {
         NSLog(@"Codename One: could not remove %@ (%@)", target, err);
     } else {
         // "Nothing is left there" is the contract, and a path that was never there satisfies it.
-        ok = ![fm fileExistsAtPath:target];
+        ok = !left;
     }
     POOL_END();
     return ok ? JAVA_TRUE : JAVA_FALSE;
@@ -22530,13 +22812,14 @@ static NSString *cn1IntentsWriteStagedImages(NSString *token) {
     }
     NSString *root = [[caches objectAtIndex:0] stringByAppendingPathComponent:@"cn1intents"];
     // Before this invocation adds one, take away the ones nobody can still be reading.
-    cn1IntentsPruneStagedImages(root);
+    // Parked around the whole prune: it lists, stats and removes files, and touches no Java.
+    CN1_PARKED(cn1IntentsPruneStagedImages(root));
     NSString *dir = [root stringByAppendingPathComponent:token];
     NSError *err = nil;
-    [[NSFileManager defaultManager] createDirectoryAtPath:dir
+    CN1_PARKED([[NSFileManager defaultManager] createDirectoryAtPath:dir
                               withIntermediateDirectories:YES
                                                attributes:nil
-                                                    error:&err];
+                                                    error:&err]);
     if (err != nil) {
         NSLog(@"CN1 intents: could not create the snippet image directory: %@", err);
         return nil;
@@ -22549,7 +22832,7 @@ static NSString *cn1IntentsWriteStagedImages(NSString *token) {
         // missing from every App Intent snippet. IOSSurfaceBridge writes <name>.png for the
         // widget and live-activity paths that share this renderer; this one had not.
         NSString *file = [name stringByAppendingString:@".png"];
-        [data writeToFile:[dir stringByAppendingPathComponent:file] atomically:YES];
+        CN1_PARKED([data writeToFile:[dir stringByAppendingPathComponent:file] atomically:YES]);
     }
     return dir;
 }
@@ -22816,6 +23099,9 @@ void com_codename1_impl_ios_IOSNative_intentsCompleteInvocation___java_lang_Stri
             ((void (*)(id, SEL, NSString *, NSString *, NSString *))objc_msgSend)((id)bridge,
                     NSSelectorFromString(@"completeInvocation:resultJson:imagesDir:"),
                     t, json, imagesDir);
+            // t and json are the Strings' cached peers, and the staging above parks: the
+            // owners stay reachable until the bridge has taken both.
+            CN1_KEEP_ALIVE(token); CN1_KEEP_ALIVE(resultJson);
         }
         POOL_END();
     }
@@ -23608,6 +23894,8 @@ void com_codename1_impl_ios_IOSNative_wearableTransferFile___java_lang_String_ja
     [[CN1WatchConnectivity shared] transferFile:p
                                            name:n
                                        contents:cn1WearableToNSData(CN1_THREAD_STATE_PASS_ARG contents)];
+    // transferFile: parks, then reads both peers again.
+    CN1_KEEP_ALIVE(path); CN1_KEEP_ALIVE(name);
     POOL_END();
 }
 
@@ -23983,6 +24271,46 @@ static NSMutableDictionary *cn1_secureStoragePlainQuery(NSString *account, NSStr
     return q;
 }
 
+// The keychain calls of the plain natives below, each made with the Java thread parked.
+//
+// A plain item is not guaranteed to answer without the user. The legacy plain service is the
+// display-name service the biometric items are written under (secureStorageSet above, with a
+// SecAccessControl), so a plain read of an account that also has a biometric item can fall
+// through to the legacy query, match the protected item with kSecReturnData, and wait in
+// securityd on a Face ID / passcode prompt for as long as the user takes. Active, that wait
+// stalled every collection. Parked, the collector scans this thread's Java stack and goes on.
+//
+// While parked nothing here may touch Java: every argument is a CF object built beforehand from
+// NSStrings, and the callers create their Java results only after the call returns. _IF_ATTACHED
+// so a nested use (a thread already parked) neither yields twice nor resumes what it did not park.
+static OSStatus cn1_parkedSecItemCopyMatching(CFDictionaryRef query, CFTypeRef *result) {
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1KcTs);
+    OSStatus status = SecItemCopyMatching(query, result);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1KcTs);
+    return status;
+}
+
+static OSStatus cn1_parkedSecItemAdd(CFDictionaryRef attributes) {
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1KcTs);
+    OSStatus status = SecItemAdd(attributes, NULL);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1KcTs);
+    return status;
+}
+
+static OSStatus cn1_parkedSecItemUpdate(CFDictionaryRef query, CFDictionaryRef changes) {
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1KcTs);
+    OSStatus status = SecItemUpdate(query, changes);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1KcTs);
+    return status;
+}
+
+static OSStatus cn1_parkedSecItemDelete(CFDictionaryRef query) {
+    CN1_YIELD_THREAD_IF_ATTACHED(cn1KcTs);
+    OSStatus status = SecItemDelete(query);
+    CN1_RESUME_THREAD_IF_ATTACHED(cn1KcTs);
+    return status;
+}
+
 // SecureStorage.set/get/remove are the non-biometric API. They must not invoke
 // LocalAuthentication or block on a prompt, so they use a plain generic-password
 // keychain item while the async biometric methods below continue to use their
@@ -24008,7 +24336,7 @@ JAVA_INT com_codename1_impl_ios_IOSNative_secureStorageEntryStatePlain___java_la
     [q setObject:@NO forKey:(__bridge id)kSecReturnData];
     [q setObject:(__bridge id)kSecMatchLimitOne forKey:(__bridge id)kSecMatchLimit];
 
-    OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)q, NULL);
+    OSStatus status = cn1_parkedSecItemCopyMatching((__bridge CFDictionaryRef)q, NULL);
     if (status == errSecItemNotFound && cn1_secureStorageHasLegacyService(service, legacy)) {
         // Nothing under the stable service, so ask under the name an earlier build used. Absence
         // there is the only thing that means absence: reporting it from the first query alone
@@ -24017,7 +24345,7 @@ JAVA_INT com_codename1_impl_ios_IOSNative_secureStorageEntryStatePlain___java_la
                 cn1_secureStoragePlainQuery(nsAccount, legacy, cn1_keychainAccessGroup);
         [legacyQuery setObject:@NO forKey:(__bridge id)kSecReturnData];
         [legacyQuery setObject:(__bridge id)kSecMatchLimitOne forKey:(__bridge id)kSecMatchLimit];
-        status = SecItemCopyMatching((__bridge CFDictionaryRef)legacyQuery, NULL);
+        status = cn1_parkedSecItemCopyMatching((__bridge CFDictionaryRef)legacyQuery, NULL);
     }
     if (status == errSecSuccess || status == errSecInteractionNotAllowed) {
         // The second one is an item that is there but locked, which is presence, not absence.
@@ -24049,7 +24377,7 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_secureStorageGetPlain___java_lang_S
     [q setObject:(__bridge id)kSecMatchLimitOne forKey:(__bridge id)kSecMatchLimit];
 
     CFTypeRef dataRef = NULL;
-    OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)q, &dataRef);
+    OSStatus status = cn1_parkedSecItemCopyMatching((__bridge CFDictionaryRef)q, &dataRef);
     BOOL fromLegacy = NO;
     if (status == errSecItemNotFound && cn1_secureStorageHasLegacyService(service, legacy)) {
         // Written by a build that keyed these by display name. Read it rather than reporting
@@ -24058,14 +24386,13 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_secureStorageGetPlain___java_lang_S
                 cn1_secureStoragePlainQuery(nsAccount, legacy, cn1_keychainAccessGroup);
         [legacyQuery setObject:@YES forKey:(__bridge id)kSecReturnData];
         [legacyQuery setObject:(__bridge id)kSecMatchLimitOne forKey:(__bridge id)kSecMatchLimit];
-        status = SecItemCopyMatching((__bridge CFDictionaryRef)legacyQuery, &dataRef);
+        status = cn1_parkedSecItemCopyMatching((__bridge CFDictionaryRef)legacyQuery, &dataRef);
         fromLegacy = (status == errSecSuccess);
     }
     if (status == errSecSuccess && dataRef != NULL) {
         NSData *d = (__bridge NSData *)dataRef;
         NSString *value = [[[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] autorelease];
         if (value != nil) {
-            result = fromNSString(CN1_THREAD_STATE_PASS_ARG value);
             if (fromLegacy) {
                 // Moved to the stable service as it is read, so the next rename does not have to
                 // find it again. Copy first and only then delete: a delete that ran before the
@@ -24075,15 +24402,19 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_secureStorageGetPlain___java_lang_S
                 [moved setObject:d forKey:(__bridge id)kSecValueData];
                 [moved setObject:(__bridge id)kSecAttrAccessibleAfterFirstUnlock
                           forKey:(__bridge id)kSecAttrAccessible];
-                OSStatus copied = SecItemAdd((__bridge CFDictionaryRef)moved, NULL);
+                OSStatus copied = cn1_parkedSecItemAdd((__bridge CFDictionaryRef)moved);
                 if (copied == errSecSuccess || copied == errSecDuplicateItem) {
                     NSMutableDictionary *old =
                             cn1_secureStoragePlainQuery(nsAccount, legacy, cn1_keychainAccessGroup);
-                    SecItemDelete((__bridge CFDictionaryRef)old);
+                    cn1_parkedSecItemDelete((__bridge CFDictionaryRef)old);
                 }
                 // A failed copy is not an error to report: the value was read, and the entry it
                 // came from is still there to be read again next time.
             }
+            // The Java string is made only after the parked migration above. Made before it, it
+            // would sit in a C local while the thread is parked, where the collector cannot see
+            // it, and could be freed before it is returned.
+            result = fromNSString(CN1_THREAD_STATE_PASS_ARG value);
         }
         CFRelease(dataRef);
     }
@@ -24107,17 +24438,17 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_secureStorageSetPlain___java_lang_
     [item setObject:data forKey:(__bridge id)kSecValueData];
     [item setObject:(__bridge id)kSecAttrAccessibleAfterFirstUnlock forKey:(__bridge id)kSecAttrAccessible];
 
-    OSStatus status = SecItemAdd((__bridge CFDictionaryRef)item, nil);
+    OSStatus status = cn1_parkedSecItemAdd((__bridge CFDictionaryRef)item);
     if (status == errSecDuplicateItem) {
         NSMutableDictionary *q = cn1_secureStoragePlainQuery(nsAccount, service, cn1_keychainAccessGroup);
         NSDictionary *changes = [NSDictionary dictionaryWithObject:data forKey:(__bridge id)kSecValueData];
-        status = SecItemUpdate((__bridge CFDictionaryRef)q, (__bridge CFDictionaryRef)changes);
+        status = cn1_parkedSecItemUpdate((__bridge CFDictionaryRef)q, (__bridge CFDictionaryRef)changes);
     }
     if (status == errSecSuccess && cn1_secureStorageHasLegacyService(service, legacy)) {
         // Only once the new value is stored. Leaving the old entry behind would have a later read
         // find a stale value under the legacy name if the stable one were ever removed.
         NSMutableDictionary *old = cn1_secureStoragePlainQuery(nsAccount, legacy, cn1_keychainAccessGroup);
-        SecItemDelete((__bridge CFDictionaryRef)old);
+        cn1_parkedSecItemDelete((__bridge CFDictionaryRef)old);
     }
     result = (status == errSecSuccess) ? JAVA_TRUE : JAVA_FALSE;
     POOL_END();
@@ -24145,7 +24476,7 @@ JAVA_INT com_codename1_impl_ios_IOSNative_secureStorageAddPlain___java_lang_Stri
     [item setObject:data forKey:(__bridge id)kSecValueData];
     [item setObject:(__bridge id)kSecAttrAccessibleAfterFirstUnlock forKey:(__bridge id)kSecAttrAccessible];
 
-    OSStatus status = SecItemAdd((__bridge CFDictionaryRef)item, NULL);
+    OSStatus status = cn1_parkedSecItemAdd((__bridge CFDictionaryRef)item);
     if (status == errSecSuccess) {
         result = 1;
     } else if (status == errSecDuplicateItem) {
@@ -24171,12 +24502,12 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_secureStorageRemovePlain___java_la
     NSString *service = cn1_secureStoragePlainService(CN1_THREAD_STATE_PASS_SINGLE_ARG);
     NSString *legacy = cn1_secureStorageLegacyPlainService(CN1_THREAD_STATE_PASS_SINGLE_ARG);
     NSMutableDictionary *q = cn1_secureStoragePlainQuery(nsAccount, service, cn1_keychainAccessGroup);
-    OSStatus status = SecItemDelete((__bridge CFDictionaryRef)q);
+    OSStatus status = cn1_parkedSecItemDelete((__bridge CFDictionaryRef)q);
     if (cn1_secureStorageHasLegacyService(service, legacy)) {
         // Both, or a remove would leave the entry an earlier build wrote to be read back later --
         // and for a managed key that is a key the caller believes it has destroyed.
         NSMutableDictionary *old = cn1_secureStoragePlainQuery(nsAccount, legacy, cn1_keychainAccessGroup);
-        OSStatus legacyStatus = SecItemDelete((__bridge CFDictionaryRef)old);
+        OSStatus legacyStatus = cn1_parkedSecItemDelete((__bridge CFDictionaryRef)old);
         if (status == errSecItemNotFound) {
             status = legacyStatus;
         }

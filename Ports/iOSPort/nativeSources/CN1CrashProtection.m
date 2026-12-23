@@ -383,16 +383,19 @@ NSString * cn1_crash_protection_consume_pending(void) {
     }
     NSString *path = @(cn1_cp_pending_path);
     NSFileManager *fm = [NSFileManager defaultManager];
-    if (![fm fileExistsAtPath:path]) {
+    BOOL present = NO;
+    CN1_PARKED(present = [fm fileExistsAtPath:path]);
+    if (!present) {
         return nil;
     }
     NSError *err = nil;
-    NSString *contents = [NSString stringWithContentsOfFile:path
-                                                   encoding:NSUTF8StringEncoding
-                                                      error:&err];
+    NSString *contents = nil;
+    CN1_PARKED(contents = [NSString stringWithContentsOfFile:path
+                                                    encoding:NSUTF8StringEncoding
+                                                       error:&err]);
     /* Delete unconditionally -- a corrupt file would otherwise replay
      * forever and prevent any new native crash from being recorded. */
-    [fm removeItemAtPath:path error:NULL];
+    CN1_PARKED([fm removeItemAtPath:path error:NULL]);
     if (contents.length == 0) {
         return nil;
     }

@@ -45,6 +45,9 @@
 #include <errno.h>
 #include <sys/time.h>  // gettimeofday: the deadline of cn1GcWaitUnblockedSlow's timed wait
 #endif
+#if defined(__APPLE__) || defined(__linux__)
+#include <poll.h>      // poll: cn1GcWriteStderrNoWait never waits on a full stderr
+#endif
 #if defined(__APPLE__)
 #include <mach/mach.h>
 #include <mach/task_info.h>
@@ -235,13 +238,40 @@ static int cn1GcFaultShouldFreeLive(JAVA_OBJECT o, int m) {
 int cn1GcFaultStaleBump = 0;
 int cn1GcFaultResume = 0;
 long cn1GcFaultResumeCaught = 0;
+// CN1_GC_FAULT=builderwindow is resumewindow plus a hold at the StringBuilder lock's park
+// (cn1BuilderLock). That resume only ever follows a release, so a timed window opens
+// exactly when the collector has just finished and closes long before its next block --
+// measured 0 blocks in 80 windows at 300us. The hold keeps the thread inactive until the
+// next block is raised, then lets the window run, so the collector reads it parked while
+// it is about to go active. Counts: active parks at that site, holds that met a block,
+// and handshakes that stepped back down there (verifier builds only).
+int cn1GcFaultBuilderHold = 0;
+long cn1GcFaultBuilderParks = 0;
+long cn1GcFaultBuilderReblocked = 0;
+long cn1GcFaultBuilderSteppedDown = 0;
 static int cn1GcFaultResumeUs = 300;
 void cn1GcFaultResumeWait(void) {
     usleep((JAVA_INT)cn1GcFaultResumeUs);
 }
+static void cn1GcFaultBuilderHoldWindow(struct ThreadLocalData* ts) {
+    if(!__atomic_load_n(&cn1GcFaultBuilderHold, __ATOMIC_RELAXED)) {
+        return;
+    }
+    for(int i = 0 ; i < 4000 ; i++) {
+        if(__atomic_load_n(&ts->threadBlockedByGC, __ATOMIC_SEQ_CST)) {
+            __atomic_fetch_add(&cn1GcFaultBuilderReblocked, 1, __ATOMIC_RELAXED);
+            return;
+        }
+        usleep(500);
+    }
+}
 static void cn1GcFaultResumeReport(void) {
     fprintf(stderr, "[GC-FAULT] resume handshake caught %ld block(s) raised inside the window\n",
             __atomic_load_n(&cn1GcFaultResumeCaught, __ATOMIC_RELAXED));
+    fprintf(stderr, "[GC-FAULT] builder-lock parks=%ld reblocked=%ld steppeddown=%ld\n",
+            __atomic_load_n(&cn1GcFaultBuilderParks, __ATOMIC_RELAXED),
+            __atomic_load_n(&cn1GcFaultBuilderReblocked, __ATOMIC_RELAXED),
+            __atomic_load_n(&cn1GcFaultBuilderSteppedDown, __ATOMIC_RELAXED));
     fflush(stderr);
 }
 long cn1GcFaultDropEvery = CN1_GC_FAULT_DROPMARK_EVERY;
@@ -281,10 +311,15 @@ static void cn1GcFaultInit(void) {
     } else if(strcmp(f, "stalebump") == 0) {
         cn1GcFaultStaleBump = 1;
         fprintf(stderr, "[GC-FAULT] verifier reads owned pages' bump short\n");
-    } else if(strcmp(f, "resumewindow") == 0 || strcmp(f, "resumeescape") == 0) {
+    } else if(strcmp(f, "resumewindow") == 0 || strcmp(f, "resumeescape") == 0
+              || strcmp(f, "builderwindow") == 0) {
         { const char* e = getenv("CN1_GC_FAULT_RESUME_US");
           if(e != 0 && atoi(e) > 0) { cn1GcFaultResumeUs = atoi(e); } }
         JAVA_BOOLEAN escape = strcmp(f, "resumeescape") == 0;
+        if(strcmp(f, "builderwindow") == 0) {
+            cn1GcFaultBuilderHold = 1;
+            fprintf(stderr, "[GC-FAULT] builder-lock resumes held until the next block\n");
+        }
         atexit(cn1GcFaultResumeReport);
         fprintf(stderr, "[GC-FAULT] every resume window widened by %dus%s\n", cn1GcFaultResumeUs,
                 escape ? ", re-check skipped (the pre-handshake protocol)" : ", handshake intact");
@@ -3965,12 +4000,53 @@ static JAVA_LONG* cn1BuilderLock(CODENAME_ONE_THREAD_STATE, JAVA_LONG* lock, JAV
         if(owner == 0 && __atomic_compare_exchange_n(lock, &owner, self, 0,
                 __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return lock;
         // Remain scannable while waiting; never let a stopped owner strand the GC.
+        //
+        // A thread that was active goes active again through the handshake
+        // (cn1GcTryResumeActive), like every other resume site. This one used to
+        // restore the saved flag with a plain store -- `threadActive = active` -- which
+        // is the pre-handshake `wait; threadActive = TRUE` whenever `active` was TRUE: a
+        // collector raising the block after the wait and reading FALSE before the store
+        // held this thread as parked while it went on to take the lock and run Java. The
+        // sweep that installed the handshake looked for stores of JAVA_TRUE and missed
+        // this one, which stores a variable. A thread that was already inactive (a
+        // native callback's state) stays inactive, as stored above.
+        // CN1_GC_FAULT_BUILDER_PLAIN_RESUME (verifier builds only) reinstates the plain
+        // store, so GcHeapIntegrityIntegrationTest can prove it still catches it.
         if(threadStateData->threadBlockedByGC) {
             JAVA_BOOLEAN active = threadStateData->threadActive;
             CN1_GC_PARK_CAPTURE(threadStateData);
             __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
+#if defined(CN1_GC_VERIFY) && defined(CN1_GC_FAULT_BUILDER_PLAIN_RESUME)
             CN1_GC_WAIT_UNBLOCKED(threadStateData);
+            if(active) {
+                __atomic_fetch_add(&cn1GcFaultBuilderParks, 1, __ATOMIC_RELAXED);
+                cn1GcFaultBuilderHoldWindow(threadStateData);
+                if(__atomic_load_n(&cn1GcFaultResume, __ATOMIC_RELAXED) != 0) {
+                    cn1GcFaultResumeWait();
+                }
+            }
             threadStateData->threadActive = active;
+            if(active) {
+                __atomic_fetch_add(&threadStateData->gcVerifyResumes, 1, __ATOMIC_SEQ_CST);
+            }
+#else
+            if(active) {
+#ifdef CN1_GC_VERIFY
+                // CN1_GC_RESUME_ACTIVE, with the fault's hold and this site's counts.
+                __atomic_fetch_add(&cn1GcFaultBuilderParks, 1, __ATOMIC_RELAXED);
+                CN1_GC_WAIT_UNBLOCKED(threadStateData);
+                cn1GcFaultBuilderHoldWindow(threadStateData);
+                while(!cn1GcTryResumeActive(threadStateData)) {
+                    __atomic_fetch_add(&cn1GcFaultBuilderSteppedDown, 1, __ATOMIC_RELAXED);
+                    CN1_GC_WAIT_UNBLOCKED(threadStateData);
+                }
+#else
+                CN1_GC_RESUME_ACTIVE(threadStateData);
+#endif
+            } else {
+                CN1_GC_WAIT_UNBLOCKED(threadStateData);
+            }
+#endif
             CN1_GC_PARK_RELEASE(threadStateData);
         }
         cn1GcHandshakeBackoff(&spins);
@@ -17376,6 +17452,33 @@ static void cn1GcScanParkedVirtualThreads(CODENAME_ONE_THREAD_STATE) {
     }
 }
 
+// Signal stops of real-time threads, which should stay 0; see the report below.
+static long cn1GcRtSignalStops = 0;
+// 1 while the last report found stderr full and dropped its line, so the next stop
+// reports whatever the power-of-two rule says.
+static int cn1GcRtSignalReportDropped = 0;
+
+// One diagnostic line to stderr that never waits for the reader: the collector writes
+// it, and a collector blocked on a pipe nobody drains holds every thread waiting on it.
+// A line that does not fit is dropped and 0 returned. poll answers writable only with
+// at least PIPE_BUF free on a pipe (512 bytes on Apple, a page on Linux), and the line
+// is shorter, so the write cannot wait unless another writer fills the pipe in between.
+static int cn1GcWriteStderrNoWait(const char* line, int len) {
+#if defined(__APPLE__) || defined(__linux__)
+    struct pollfd p;
+    p.fd = 2;
+    p.events = POLLOUT;
+    p.revents = 0;
+    if(poll(&p, 1, 0) != 1 || (p.revents & POLLOUT) == 0) {
+        return 0;
+    }
+    return write(2, line, (size_t)len) == (ssize_t)len ? 1 : 0;
+#else
+    fputs(line, stderr);
+    return 1;
+#endif
+}
+
 // Scan ONE thread's native C stack [sp, base) + its register snapshot, marking every
 // resolved live object. threadStateData = the GC thread; t = the thread being scanned.
 static void cn1GcScanThreadNativeStack(CODENAME_ONE_THREAD_STATE, struct ThreadLocalData* t) {
@@ -17462,6 +17565,8 @@ static void cn1GcScanThreadNativeStack(CODENAME_ONE_THREAD_STATE, struct ThreadL
 #ifndef CN1_DISABLE_BIBOP
     cn1GcAdoptReserve(16384);
 #endif
+    // Read before the stop: what the thread was when it was frozen, not after it ran on.
+    JAVA_BOOLEAN realtime = t->realtimeThread;
     char* sp = cn1GcSignalStopOne(t);
     if(sp == 0) {
         // A valid cooperative capture still covers the roots. Without one the
@@ -17509,6 +17614,25 @@ static void cn1GcScanThreadNativeStack(CODENAME_ONE_THREAD_STATE, struct ThreadL
     }
     cn1GcSignalReleaseOne(t);
     atomic_fetch_sub_explicit(&cn1GcFreezeHeld, 1, memory_order_relaxed);
+    if(realtime) {
+        // Never expected. A real-time thread parks only with a capture (CN1_RT_PARK, the
+        // native-call yield), and CN1_LOOP_PARK leaves its loops active, so reaching here
+        // means a capture-less park of a thread whose period this freeze broke. Reported
+        // rather than refused, because the roots are needed either way; embedded-linux.yml's
+        // RtCheck step fails on this line. Counted only once the stop succeeded, and
+        // printed only after the release, so the thread is never held frozen while the
+        // collector formats or writes.
+        long n = __atomic_add_fetch(&cn1GcRtSignalStops, 1, __ATOMIC_RELAXED);
+        if((n & (n - 1)) == 0 || __atomic_load_n(&cn1GcRtSignalReportDropped, __ATOMIC_RELAXED)) {
+            char line[96];
+            int len = snprintf(line, sizeof(line), "[GC] signal-stopped real-time thread %d (%ld so far)\n",
+                               (int)t->threadId, n);
+            if(len > 0 && len < (int)sizeof(line)) {
+                __atomic_store_n(&cn1GcRtSignalReportDropped,
+                                 cn1GcWriteStderrNoWait(line, len) ? 0 : 1, __ATOMIC_RELAXED);
+            }
+        }
+    }
 }
 
 // Scan the GC thread's OWN native stack (a root could be live only in a GC-thread C
@@ -17565,6 +17689,10 @@ static void cn1GcSelfCheckThreadStack(struct ThreadLocalData* t, int stackSize) 
 static _Atomic long long cn1RtMemoryLimitBytes;
 static void cn1RtAccount(int size);
 JAVA_OBJECT codenameOneGcMalloc(CODENAME_ONE_THREAD_STATE, int size, struct clazz* parent) {
+    // A translator-parked loop never allocates itself; an implicit exception it raises
+    // (null, divide) allocates here, and must resume the thread first (CN1_LOOP_PARK).
+    CN1_LOOP_VERIFY_NOT_PARKED(threadStateData, "codenameOneGcMalloc");
+    CN1_LOOP_UNPARK_IF_PARKED(threadStateData);
     // Real-time admission, ahead of everything: a steady-state real-time cycle reaches
     // here for EVERY allocation (cn1RtFreeze took its fast path away), and a thread over
     // the memory limit is refused before it can wait for a collection. Both are one
@@ -20897,18 +21025,34 @@ static pthread_mutex_t constantPoolMutex = PTHREAD_MUTEX_INITIALIZER;
 /**
  * Builds the String for a literal the first time anything asks for it.
  *
- * Serialised and double-checked so that a literal has exactly ONE String for
- * the life of the process: Java guarantees `"x" == "x"`, and generated code
- * compares literals by identity. The new object is reachable from this thread's
+ * A literal has exactly ONE String for the life of the process: Java guarantees
+ * `"x" == "x"`, and generated code compares literals by identity. The first
+ * String published into the pool wins; a thread that loses the race drops its
+ * copy and returns the winner. The new object is reachable from this thread's
  * pending allocations until it is stored into the pool array, which is itself a
  * GC root, so there is no window in which it can be collected.
+ *
+ * NOTHING ALLOCATES UNDER constantPoolMutex. It used to build the String while
+ * holding the mutex, and an allocation is a GC safepoint: it can park in the
+ * allocation pacer or wait out a collection. A second thread asking for a
+ * literal meanwhile blocked in pthread_mutex_lock with threadActive still TRUE,
+ * so the collector waited for it forever while the holder waited for the
+ * collector. The EDT materializes literals constantly while painting (the
+ * screenshot suite's captures), which is how the suite hung with the EDT as
+ * the thread the GC could not stop. scripts/check-ios-native-blocking-ir.py
+ * reports Java (allocation) entered under a native lock as rule C.
  */
 JAVA_OBJECT cn1MaterializeConstantPoolString(int off) {
     struct ThreadLocalData* threadStateData = getThreadLocalData();
-    pthread_mutex_lock(&constantPoolMutex);
     JAVA_OBJECT o = (JAVA_OBJECT)__atomic_load_n(&constantPoolObjects[off], __ATOMIC_ACQUIRE);
+    if(o != JAVA_NULL) {
+        return o;
+    }
+    JAVA_OBJECT created = newStringFromCString(threadStateData, constantPool[off]);
+    pthread_mutex_lock(&constantPoolMutex);
+    o = (JAVA_OBJECT)__atomic_load_n(&constantPoolObjects[off], __ATOMIC_ACQUIRE);
     if(o == JAVA_NULL) {
-        o = newStringFromCString(threadStateData, constantPool[off]);
+        o = created;
         // RELEASE so a reader that sees this pointer also sees the String's
         // fields. The mutex orders writers against each other and nothing else:
         // the fast path in STRING_FROM_CONSTANT_POOL_OFFSET never acquires it.
@@ -22674,7 +22818,24 @@ static void cn1ReportUncaughtException(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT ex
     exit(1);
 }
 
+#ifdef CN1_GC_CAN_FORCE_STOP
+// Out of line so CN1_LOOP_UNPARK_IF_PARKED can sit in inline helpers declared before
+// the resume macro's dependencies; reached only from an exception in a parked loop.
+void cn1LoopResumeSlow(struct ThreadLocalData* ts) {
+    CN1_LOOP_RESUME(ts);
+}
+#if defined(CN1_GC_VERIFY) || defined(CN1_LOOP_PARK_VERIFY)
+void cn1LoopParkEscaped(struct ThreadLocalData* ts, const char* where) {
+    fprintf(stderr, "PARKED LOOP ESCAPED: thread still loop-parked at %s\n", where);
+    fflush(stderr);
+    abort();
+}
+#endif
+#endif
+
 void throwException(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT exceptionArg) {
+    CN1_LOOP_VERIFY_NOT_PARKED(threadStateData, "throwException");
+    CN1_LOOP_UNPARK_IF_PARKED(threadStateData);
     // A pending stack-iterator offer belongs to a frame that this throw may unwind, and
     // an offer outliving its frame would hand a later allocation a pointer into dead
     // stack. The offer is cheap to re-make and worthless to keep, so drop it here rather
@@ -22795,6 +22956,8 @@ static void cn1MaybeTraceAioobe(int index) {
 }
 
 void throwArrayIndexOutOfBoundsException(CODENAME_ONE_THREAD_STATE, int index) {
+    // Resume a translator-parked loop before anything below runs Java or allocates.
+    CN1_LOOP_UNPARK_IF_PARKED(threadStateData);
     cn1MaybeTraceAioobe(index);
     JAVA_OBJECT arrayIndexOutOfBoundsException = __NEW_java_lang_ArrayIndexOutOfBoundsException(threadStateData);
     java_lang_ArrayIndexOutOfBoundsException___INIT_____int(threadStateData, arrayIndexOutOfBoundsException, index);
@@ -22822,6 +22985,7 @@ CN1_NORETURN void cn1ThrowArrayIndexOrDie(CODENAME_ONE_THREAD_STATE, int index) 
 // Null counterpart of cn1ThrowArrayIndexOrDie -- same reasoning: falling through
 // would dereference the null array the check just rejected.
 CN1_NORETURN void cn1ThrowNullPointerOrDie(CODENAME_ONE_THREAD_STATE) {
+    CN1_LOOP_UNPARK_IF_PARKED(threadStateData); // resume BEFORE the exception allocates
     throwException(threadStateData, __NEW_INSTANCE_java_lang_NullPointerException(threadStateData));
     fprintf(stderr, "FATAL: null array access with no exception handler installed\n");
     fflush(stderr);
@@ -22897,6 +23061,7 @@ void cn1InstallFaultHandler(void) { }
 #endif
 
 CN1_COLD void cn1ThrowNullPointerHere(CODENAME_ONE_THREAD_STATE) {
+    CN1_LOOP_UNPARK_IF_PARKED(threadStateData); // resume BEFORE the exception allocates
     throwException(threadStateData, __NEW_INSTANCE_java_lang_NullPointerException(threadStateData));
 }
 
@@ -22905,10 +23070,12 @@ CN1_COLD void cn1ThrowArrayIndexHere(CODENAME_ONE_THREAD_STATE, int index) {
 }
 
 CN1_COLD JAVA_BOOLEAN cn1ThrowNullPointer_R_boolean(CODENAME_ONE_THREAD_STATE) {
+    CN1_LOOP_UNPARK_IF_PARKED(threadStateData); // resume BEFORE the exception allocates
     return throwException_R_boolean(threadStateData, __NEW_INSTANCE_java_lang_NullPointerException(threadStateData));
 }
 
 CN1_COLD JAVA_INT cn1ThrowNullPointer_R_int(CODENAME_ONE_THREAD_STATE) {
+    CN1_LOOP_UNPARK_IF_PARKED(threadStateData); // resume BEFORE the exception allocates
     return throwException_R_int(threadStateData, __NEW_INSTANCE_java_lang_NullPointerException(threadStateData));
 }
 

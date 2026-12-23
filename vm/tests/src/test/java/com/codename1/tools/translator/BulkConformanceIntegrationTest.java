@@ -184,7 +184,10 @@ class BulkConformanceIntegrationTest {
         configure.addAll(CompilerHelper.cmakeToolchainArgs());
         // CN1_TEST_EXTRA_CFLAGS, e.g. AddressSanitizer for the allocation
         // lifetime evidence StringBuilderGrowthApp was written to collect.
-        configure.addAll(CompilerHelper.extraCFlagArgs());
+        // CN1_LOOP_PARK_VERIFY: a thread still loop-parked when it allocates or throws
+        // aborts (PARKED LOOP ESCAPED), so ParkedLoopApp's exits are checked, not trusted.
+        configure.add(CompilerHelper.cFlagsArg(" -DCN1_LOOP_PARK_VERIFY "));
+        configure.add(CompilerHelper.objcFlagsArg(" -DCN1_LOOP_PARK_VERIFY "));
         CleanTargetIntegrationTest.runCommand(configure, distDir);
         // One build, so it may use every core: this is the cost the bulk run
         // pays once instead of once per fixture.
