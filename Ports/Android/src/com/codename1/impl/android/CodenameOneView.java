@@ -503,6 +503,10 @@ public class CodenameOneView {
         }
     }
 
+    /// The Codename One key code each held Android key delivered on its press, keyed by the
+    /// Android key code. UI thread only, like every key callback.
+    private final android.util.SparseIntArray pressedKeys = new android.util.SparseIntArray();
+
     public boolean onKeyUpDown(boolean down, int keyCode, KeyEvent event) {
         // Capture the raw Android keycode before translation so we can ask the
         // KeyEvent for the unicode mapping (event.getUnicodeChar expects the
@@ -538,6 +542,23 @@ public class CodenameOneView {
              * deadlock!
              */
             return true;
+        }
+
+        // A key whose press Codename One received is released there, with the code it was
+        // pressed with, even if an editor bound a session in between. The press was typed by
+        // then and the release is what ends it: routed to the session instead, the press was
+        // never released and Display's key repeat typed that letter every 10ms. The key held
+        // as the first letter typed into a sheet cell bound the editor was the one repeated.
+        if (!down) {
+            int pressed = pressedKeys.get(rawKeyCode, 0);
+            if (pressed != 0) {
+                pressedKeys.delete(rawKeyCode);
+                if (pressed == AndroidImplementation.DROID_IMPL_KEY_BACK) {
+                    PredictiveBackBridge.keyEventBackFinished();
+                }
+                Display.getInstance().keyReleased(pressed);
+                return true;
+            }
         }
 
         // Hardware (Bluetooth / Chromebook) keys bypass the IME and would otherwise be
@@ -600,6 +621,7 @@ public class CodenameOneView {
                 }
             }
             if (down) {
+                pressedKeys.put(rawKeyCode, keyCode);
                 Display.getInstance().keyPressed(keyCode);
             } else {
                 Display.getInstance().keyReleased(keyCode);
@@ -627,6 +649,7 @@ public class CodenameOneView {
             return true;
         }
         if (down) {
+            pressedKeys.put(rawKeyCode, nextchar);
             Display.getInstance().keyPressed(nextchar);
         } else {
             Display.getInstance().keyReleased(nextchar);
