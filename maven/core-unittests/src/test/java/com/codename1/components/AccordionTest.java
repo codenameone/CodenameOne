@@ -6,6 +6,12 @@ import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Image;
 import com.codename1.ui.Label;
+import com.codename1.ui.Button;
+import com.codename1.ui.Form;
+import com.codename1.ui.accessibility.AccessibilityInspector;
+import com.codename1.ui.accessibility.AccessibilityNodeSnapshot;
+import com.codename1.ui.accessibility.AccessibilityRole;
+import com.codename1.ui.accessibility.AccessibilityTreeSnapshot;
 import com.codename1.ui.layouts.BoxLayout;
 
 import java.util.concurrent.atomic.AtomicInteger;
@@ -13,6 +19,42 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AccordionTest extends UITestBase {
+
+    /// A header is one button, named by its text, that says whether its section is open, and
+    /// a closed section's entries are not read at all.
+    @FormTest
+    void aHeaderIsANamedButtonThatSaysWhetherItIsOpen() {
+        Accordion accordion = new Accordion();
+        Container body = new Container(BoxLayout.y());
+        body.add(new Button("Save"));
+        accordion.addContent("File", body);
+        Form f = new Form("t", BoxLayout.y());
+        f.add(accordion);
+        f.show();
+        AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(f);
+        AccessibilityNodeSnapshot file = node(tree, "File");
+        assertNotNull(file, tree.toJson());
+        assertEquals(AccessibilityRole.BUTTON, file.getRole());
+        assertEquals(Boolean.FALSE, file.getExpanded(), "a closed section says so");
+        assertNull(node(tree, "Save"), "a closed section's entries are not read");
+
+        accordion.expand(body);
+        tree = AccessibilityInspector.snapshot(f);
+        assertEquals(Boolean.TRUE, node(tree, "File").getExpanded(), "an open one says so");
+        assertNotNull(node(tree, "Save"), tree.toJson());
+
+        accordion.collapse(body);
+        assertEquals(Boolean.FALSE, node(AccessibilityInspector.snapshot(f), "File").getExpanded());
+    }
+
+    private static AccessibilityNodeSnapshot node(AccessibilityTreeSnapshot tree, String label) {
+        for (AccessibilityNodeSnapshot n : tree.getNodes().values()) {
+            if (label.equals(n.getLabel())) {
+                return n;
+            }
+        }
+        return null;
+    }
 
     @FormTest
     void testDefaultConstructorInitializes() {

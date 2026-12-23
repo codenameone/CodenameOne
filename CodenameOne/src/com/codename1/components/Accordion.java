@@ -452,6 +452,11 @@ public class Accordion extends Container {
             top.add(BorderLayout.CENTER, header);
             arrow.setUIID(uiidOpenCloseIcon);
             arrow.setIcon(closeIcon);
+            // The arrow leads the header row, so a screen reader reads the row as one button
+            // named by the header. Whether it is open is what the arrow shows, and it has to
+            // be said too: read as a plain button, a closed section gave no hint that it hides
+            // anything, and an open one no hint that it can be closed.
+            arrow.getSemantics().setExpanded(Boolean.FALSE);
             arrow.addActionListener(new ActionListener() {
 
                 @Override
@@ -489,6 +494,7 @@ public class Accordion extends Container {
             } else {
                 arrow.setIcon(openIcon);
             }
+            arrow.getSemantics().setExpanded(Boolean.valueOf(!closed));
             body.setHidden(closed);
         }
 
