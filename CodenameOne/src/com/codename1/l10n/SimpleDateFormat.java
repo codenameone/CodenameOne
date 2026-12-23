@@ -411,7 +411,9 @@ public class SimpleDateFormat extends DateFormat {
                 case MONTH_LETTER:
                     v = calendar.get(Calendar.MONTH) - Calendar.JANUARY;
                     if (len >= 3) {
-                        String name = getDateFormatSymbols().getBundleMonth(v, len > 3);
+                        // Without symbols nobody has set a bundle on them.
+                        String name = dateFormatSymbols == null ? null
+                                : dateFormatSymbols.getBundleMonth(v, len > 3);
                         if (name == null) {
                             L10NManager l10n = L10NManager.getInstance();
                             name = len > 3 ? l10n.getLongMonthName(source) : l10n.getShortMonthName(source);

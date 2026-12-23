@@ -25,6 +25,7 @@ package com.codename1.l10n;
 import com.codename1.junit.UITestBase;
 import java.util.Calendar;
 import java.util.Hashtable;
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -161,5 +162,36 @@ class DateFormatSymbolsTest extends UITestBase {
         assertEquals("4 Lenzmond", longNames.format(march.getTime()));
         assertEquals("4 Lnz", shortNames.format(march.getTime()));
         assertEquals(platformMay, longNames.format(may.getTime()), "a month without a key keeps the platform's name");
+    }
+
+    /// The keys are plain ASCII whatever the device's language is: in Turkish, upper
+    /// casing "April" and "Friday" gives them a dotted capital I.
+    @Test
+    void namesAreFoundOnATurkishDevice() {
+        Hashtable<String, String> bundle = new Hashtable<String, String>();
+        bundle.put("MONTH_LONGNAME_APRIL", "nisan");
+        bundle.put("MONTH_SHORTNAME_APRIL", "nis");
+        bundle.put("WEEKDAY_LONGNAME_FRIDAY", "cuma");
+        bundle.put("WEEKDAY_SHORTNAME_FRIDAY", "cum");
+        Locale before = Locale.getDefault();
+        Locale.setDefault(new Locale("tr", "TR"));
+        try {
+            DateFormatSymbols symbols = new DateFormatSymbols();
+            symbols.setResourceBundle(bundle);
+            assertEquals("nisan", symbols.getMonths()[3]);
+            assertEquals("nis", symbols.getShortMonths()[3]);
+            assertEquals("cuma", symbols.getWeekdays()[5]);
+            assertEquals("cum", symbols.getShortWeekdays()[5]);
+        } finally {
+            Locale.setDefault(before);
+        }
+    }
+
+    /// Formatting is not configuration: it must not make a format differ from an equal one.
+    @Test
+    void formattingAMonthLeavesAFormatEqual() {
+        SimpleDateFormat used = new SimpleDateFormat("d MMM");
+        used.format(Calendar.getInstance().getTime());
+        assertEquals(new SimpleDateFormat("d MMM"), used);
     }
 }
