@@ -2,8 +2,8 @@
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <EnableDynamicLoading>true</EnableDynamicLoading>
-    <!-- Run from the editor binary, like the GDScript arm, which loads the Debug build:
-         compile that build optimized so the C# arm is not measured unoptimized. -->
+    <!-- Run from the editor binary, which loads the Debug build: compile that build
+         optimized so the C# arm is not measured unoptimized. -->
     <Optimize>true</Optimize>
     <DebugType>portable</DebugType>
   </PropertyGroup>

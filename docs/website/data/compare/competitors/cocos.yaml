@@ -27,6 +27,11 @@ cells:
     r: win
     src: https://github.com/cocos/cocos-engine
     at: 2026-12-21
+  reach.console:
+    v: 'No: the repository lists no console target'
+    r: par
+    src: https://github.com/cocos/cocos-engine
+    at: 2026-12-23
   reach.embedded:
     v: 'No: no embedded Linux target that runs without a desktop is listed'
     r: win

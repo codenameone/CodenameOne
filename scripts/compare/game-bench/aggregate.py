@@ -12,7 +12,7 @@ for l in open(sys.argv[1]):
     if 'sizes' in d: meta = d
     elif 'round_load' in d: meta.setdefault('loads', []).append(d)
     else: rows.append(d)
-fws = [f for f in ('codenameone', 'libgdx', 'godot-gdscript', 'godot-csharp', 'bevy') if any(r['framework'] == f and 'error' not in r for r in rows)]
+fws = [f for f in ('codenameone', 'libgdx', 'godot-csharp', 'bevy') if any(r['framework'] == f and 'error' not in r for r in rows)]
 def med(f, n, k, only_cold=None):
     v = [r[k] for r in rows if r['framework'] == f and r['n'] == n and k in r and (only_cold is None or r['cold'] == only_cold)]
     return (statistics.median(v), min(v), max(v), len(v)) if v else None
@@ -43,7 +43,7 @@ def table(title, k, d=2, scale=1.0):
         ratios = ['-' if g(f, n, k) is None or not base else ratio(g(f, n, k) / base) for f in fws[1:]]
         s.append('| %d | %s | %s |' % (n, ' | '.join(cell(f, n, k, d, scale) for f in fws), ' | '.join(ratios)))
     return '\n'.join(s) + '\n'
-md = ['# Game benchmark: Codename One vs libGDX vs Godot vs Bevy', '',
+md = ['# Game benchmark: Codename One vs libGDX vs Godot (C#) vs Bevy', '',
       'Median over interleaved rounds. Ratio columns are arm / Codename One: above 1x the arm has the larger value, which is the',
       'worse one in every table except frames rendered.', '']
 for t, k, d, sc in [('Frame interval p99 (ms)', 'f_p99', 2, 1), ('Frame interval max (ms)', 'f_max', 2, 1), ('Frame interval p50 (ms)', 'f_p50', 2, 1),

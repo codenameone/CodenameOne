@@ -71,6 +71,11 @@ cells:
     r: win
     src: https://bevy.org/
     at: 2026-12-16
+  reach.console:
+    v: 'No: the bevy.org platform list names no console'
+    r: par
+    src: https://bevy.org/
+    at: 2026-12-23
   lang.primary:
     v: 'Rust: the setup page says all Bevy app and engine code is written in Rust'
     r: par

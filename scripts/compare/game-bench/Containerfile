@@ -14,10 +14,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ENV LIBGL_ALWAYS_SOFTWARE=1
 COPY libgdx /w/libgdx
 RUN cd /w/libgdx && mvn -q -B package 2>&1 | tail -5; test -f /w/libgdx/target/game-1.jar || echo LIBGDX-FAILED
-RUN mkdir -p /w/godot-bin && cd /w/godot-bin && curl -sSfL -o g.zip https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.arm64.zip \
-    && unzip -q g.zip && rm g.zip && mv Godot_v4.3-stable_linux.arm64 godot && chmod +x godot || echo GODOT-FAILED
-COPY godot /w/godot
-RUN cd /w/godot && /w/godot-bin/godot --headless --import 2>&1 | tail -2 || true
 RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
 ENV PATH=/root/.cargo/bin:$PATH
 COPY bevy /w/bevy

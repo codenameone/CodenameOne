@@ -12,8 +12,6 @@ DUR = int(os.environ.get('BENCH_DUR', '60'))
 APPS = {
     'codenameone': (['/w/cn1build/BenchGame'], '/w/cn1build/BenchGame', '/src/cn1.java'),
     'libgdx': (['java', '-jar', '/w/libgdx/target/game-1.jar'], '/w/libgdx/target/game-1.jar', '/src/gdx.java'),
-    'godot-gdscript': (['/w/godot-bin/godot', '--display-driver', 'x11', '--rendering-driver', 'opengl3', '--path', '/w/godot'],
-                       '/w/godot-bin/godot', '/src/main.gd'),
     'godot-csharp': (['/w/godot-mono/godot', '--display-driver', 'x11', '--rendering-driver', 'opengl3', '--path', '/w/godot-cs'],
                      '/w/godot-mono', '/src/Main.cs'),
     'bevy': (['/w/bevy-bin/bench-game'], '/w/bevy-bin/bench-game', '/src/main.rs'),

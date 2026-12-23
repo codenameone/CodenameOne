@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Game benchmark: Codename One (native Linux build) vs libGDX vs Godot 4 vs Bevy.
+# Game benchmark: Codename One (native Linux build) vs libGDX vs Godot 4 (C#) vs Bevy.
 #   scripts/compare/game-bench/run.sh [rounds] [duration_s]     (defaults 5, 60; podman or docker, arm64)
 # BENCH_ARMS and BENCH_NS narrow the arms and sizes (see bench.py); BENCH_CAPPED=1 runs the Codename
 # One arm at Display's default frame-rate lock instead of uncapped. All three are passed through.
@@ -41,6 +41,6 @@ CTL=$(mktemp -d "$HERE/build/ctl.XXXX")
 trap 'kill $DROPPER 2>/dev/null' EXIT
 "$ENGINE" run --rm --privileged --platform linux/arm64 -e BENCH_DUR="$DUR" -e BENCH_CAPPED -e BENCH_ARMS -e BENCH_NS \
     -v "$HERE/bench.py:/w/bench.py:ro" -v "$HERE/cn1/BenchGame.java:/src/cn1.java:ro" -v "$HERE/libgdx/src/BenchGame.java:/src/gdx.java:ro" \
-    -v "$HERE/godot/main.gd:/src/main.gd:ro" -v "$HERE/godot-cs/Main.cs:/src/Main.cs:ro" -v "$HERE/bevy/src/main.rs:/src/main.rs:ro" -v "$CTL:/ctl" \
+    -v "$HERE/godot-cs/Main.cs:/src/Main.cs:ro" -v "$HERE/bevy/src/main.rs:/src/main.rs:ro" -v "$CTL:/ctl" \
     cn1-game-bench python3 /w/bench.py "$ROUNDS" > "$HERE/runs.jsonl"
 python3 "$HERE/aggregate.py" "$HERE/runs.jsonl" "$HERE/results.json" "$HERE/RESULTS.md"

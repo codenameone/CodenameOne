@@ -71,6 +71,11 @@ cells:
     r: win
     src: https://libgdx.com/
     at: 2026-12-16
+  reach.console:
+    v: 'Third party: the wiki says consoles have no JVM, so shipped games were transpiled or ported game by game (Slay the Spire, by Sickhead Games)'
+    r: loss
+    src: https://libgdx.com/wiki/articles/console-support
+    at: 2026-12-23
   lang.primary:
     v: Java, per the repository description
     r: par
