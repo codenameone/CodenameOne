@@ -144,8 +144,9 @@ public class UiShots {
 
         Map<String, String[]> sizes = new LinkedHashMap<>();
         for (String s : list(sizesArg)) {
-            if (!s.matches("[^\\s=,/]+=\\d+x\\d+(@\\d+(\\.\\d+)?)?(:\\w+)?")) {
-                System.err.println("UiShots: --sizes takes sizes such as phone=390x844, not \"" + s + "\"");
+            if (!s.matches("[^\\s=,/]+=\\d+x\\d+(@\\d+(\\.\\d+)?)?(:(ios|and(roid)?))?")) {
+                System.err.println("UiShots: --sizes takes sizes such as phone=390x844@6:ios, with ios or android at"
+                        + " the end or nothing, not \"" + s + "\"");
                 System.exit(2);
             }
             String[] kv = s.split("=");
@@ -243,8 +244,8 @@ public class UiShots {
         for (String f : forms) screens.add(screenName(f, forms));
         for (Path flow : flows) {
             for (String l : steps(flow)) {
-                String step = l.trim();
-                if (step.startsWith("shot ")) screens.add(flowShot(flow, step.substring(5).trim()));
+                String[] step = parts(l);
+                if (step[0].equals("shot") && !step[1].isEmpty()) screens.add(flowShot(flow, step[1]));
             }
         }
         TreeSet<String> skipped = new TreeSet<>();
@@ -268,7 +269,9 @@ public class UiShots {
         StringBuilder report = new StringBuilder();
         List<String> models = new ArrayList<>();
         try (Stream<Path> st = Files.walk(outDir)) {
-            st.filter(p -> p.toString().endsWith(".tsv")).sorted().forEach(p -> models.add(p.toString()));
+            // Not the list of screens, which is no screen.
+            st.filter(p -> p.toString().endsWith(".tsv") && !p.endsWith("screens.tsv")).sorted()
+                    .forEach(p -> models.add(p.toString()));
         }
         int guiRc = run(report, "GuiLint", java, toolsDir, models);
         List<String> uiArgs = new ArrayList<>(List.of("--theme-uiids", uiids.toString()));
@@ -315,6 +318,12 @@ public class UiShots {
         return lines;
     }
 
+    /// The first word of a flow's line and the rest. DumpForm.parts does the same.
+    static String[] parts(String line) {
+        String[] p = line.trim().split("\\s+", 2);
+        return new String[]{p[0], p.length < 2 ? "" : p[1]};
+    }
+
     /// What is wrong with the names of the shots in `flows`, or null. Of two with one name only the last would
     /// be there to look at, and a file system can take `cart` for `Cart`.
     static String sameShot(List<Path> flows) throws IOException {
@@ -323,10 +332,11 @@ public class UiShots {
             int line = 0;
             for (String l : steps(flow)) {
                 line++;
-                String step = l.trim(), here = flow.getFileName() + ":" + line;
-                if (step.equals("shot")) return here + ": write it as: shot <name>";
-                if (!step.startsWith("shot ")) continue;
-                String name = flowShot(flow, step.substring(5).trim());
+                String[] step = parts(l);
+                String here = flow.getFileName() + ":" + line;
+                if (!step[0].equals("shot")) continue;
+                if (step[1].isEmpty()) return here + ": write it as: shot <name>";
+                String name = flowShot(flow, step[1]);
                 String other = taken.put(name.toLowerCase(Locale.ROOT), here);
                 if (other != null) return other + " and " + here + " would both be the screen " + name + "; give one another name";
             }

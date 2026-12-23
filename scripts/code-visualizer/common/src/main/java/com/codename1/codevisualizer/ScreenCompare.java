@@ -159,6 +159,8 @@ final class ScreenCompare extends ScrollSurface {
     private final Set<Kind> outlined;
     private final String mode;
     private final String screen;
+    /// What is to be in the middle once the size of this is known, as `middle` has it; else null.
+    private float[] focus;
     private final PickListener listener;
     private List<Part> partsBefore = new ArrayList<Part>();
     private List<Part> partsAfter = new ArrayList<Part>();
@@ -255,11 +257,10 @@ final class ScreenCompare extends ScrollSurface {
         return picked;
     }
 
-    /// Shows what another comparison of the same screen showed: its zoom, and where it was.
+    /// Shows what another comparison of the same screen showed: as large, and with the same in the middle.
     void like(ScreenCompare other) {
-        zoom = other.zoom;
+        focus = other.focus != null ? other.focus : other.zoom > 1 ? other.middle() : null;
         share = other.share;
-        setOffsets(other.getOffsetX(), other.getOffsetY());
         picked = other.picked;
         anchor = other.anchor;
         anchorAfter = other.anchorAfter;
@@ -369,7 +370,31 @@ final class ScreenCompare extends ScrollSurface {
 
     @Override
     protected void layoutSurface(int width, int height) {
-        // Everything is worked out from the size when it is asked for.
+        // Everything is worked out from the size when it is asked for, except what was to be in the middle.
+        if (focus == null || width <= 1 || height <= 1) {
+            return;
+        }
+        float[] on = focus;
+        focus = null;
+        zoom = 1;
+        float fit = scale();
+        zoom = Math.max(1, Math.min(Math.max(1, MOST / fit), on[0] / fit));
+        int[] p = pane(side());
+        setOffsets(Math.round(on[1] * scale()) - p[2] / 2, Math.round(on[2] * scale()) - p[3] / 2);
+    }
+
+    /// The side a place in the pictures is taken from: they are moved together.
+    private boolean side() {
+        return image(true) != null;
+    }
+
+    /// `{scale, x, y}`: how large the pictures are, and the pixel of them in the middle. Each way of comparing
+    /// has another room for a picture, so neither the zoom nor the offsets mean the same in two of them.
+    private float[] middle() {
+        int[] f = frame(side());
+        int[] p = pane(side());
+        float scale = scale();
+        return new float[]{scale, (p[0] + p[2] / 2 - f[0]) / scale, (p[1] + p[3] / 2 - f[1]) / scale};
     }
 
     /// As far as the narrower side has to move to reach the end of its picture.

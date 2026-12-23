@@ -69,4 +69,13 @@ grep -q 'not expected: NewForm is added' expect.log || { tail -40 expect.log; fa
 if grep -q 'not expected: CartForm' expect.log; then
   fail "CartForm was named and is reported all the same"
 fi
+
+echo "=== two captures are compared as they are, also while the sources do not compile"
+echo 'class Broken {' > src/main/java/com/example/Broken.java
+diff_ui -Pcn1.uidiff.before="$(ls -d build/cn1-ui-diff/base/*/ | head -1)" \
+  -Pcn1.uidiff.after=build/cn1-ui-diff/current > captures.log 2>&1 \
+  || { tail -40 captures.log; fail "comparing captures needed the application"; }
+java -jar build/cn1-ui-diff/diff/ui-diff.jar list | grep -q '^ADDED NewForm' \
+  || { tail -40 captures.log; fail "the result is not beside the captures"; }
+rm src/main/java/com/example/Broken.java
 echo "Gradle UI diff test passed"

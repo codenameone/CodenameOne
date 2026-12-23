@@ -82,7 +82,9 @@ final class VisualizerMcp {
                         + "the base, approved, unstable and uncaptured ones included, whatever the window hides); ui "
                         + "screen NAME|CHANGE-ID (one screen: picture paths, component values, causes); ui verdict "
                         + "{\"verdict\":\"approved|rejected|comment\",\"target\":\"NAME|CHANGE-ID\",\"reason\":"
-                        + "\"...\",\"by\":\"...\"} (records it in ui-review.jsonl, as an agent's); ui parts "
+                        + "\"...\",\"by\":\"...\",\"look\":\"...\"} (records it in ui-review.jsonl, as an agent's; "
+                        + "look is what ui screen answered for the screen, and with it the verdict is refused "
+                        + "if the screens were compared again since and it is not the same now); ui parts "
                         + "{\"screen\":\"NAME\",\"variant\":\"phone-light\"} (every component before and after with "
                         + "its box, padding and margin in pixels, to check positions and distances). Run "
                         + "cn1:ui-diff itself to compare again.",

@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.Color;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -205,6 +206,50 @@ class ScreenDiffTest {
     private static Screens.C pay(String text, String bg) {
         return new Screens.C(1, "com.codename1.ui.Button", "Button", 0, 0, 200, 40, "pay", text, bg, "2,2,2,2",
                 new java.awt.Color(Integer.parseInt(bg, 16)));
+    }
+
+    /// What is in a new card is part of what was approved: where it is, and what the card paints around it.
+    @Test
+    void aVerdictOnANewCardIsOnHowItIsLaidOut() throws IOException {
+        Screens.Side b = side("b").add("Cart", Screens.form());
+        String card = print(compare(b, side("a").add("Cart", card(10, Color.LIGHT_GRAY)), null), Change.ADDED);
+        assertEquals(card, print(compare(b, side("a2").add("Cart", card(10, Color.LIGHT_GRAY)), null), Change.ADDED));
+        assertFalse(Change.isSamePrint(card, print(compare(b, side("a3").add("Cart", card(50, Color.LIGHT_GRAY)), null),
+                Change.ADDED)), "the label is at the bottom of it now");
+        assertFalse(Change.isSamePrint(card, print(compare(b, side("a4").add("Cart", card(10, Color.PINK)), null),
+                Change.ADDED)), "a card that paints itself has no style to tell this by");
+    }
+
+    /// "9:59" is followed by "10:00", and what is in the middle of a card or at the end of it is elsewhere then.
+    @Test
+    void aVerdictOnANewCardDoesNotDependOnHowWideAClockIs() throws IOException {
+        Screens.Side b = side("b").add("Cart", Screens.form());
+        int i = 0;
+        for (String layout : new String[]{"FlowLayout-center", "FlowLayout-right", "BorderLayout"}) {
+            for (boolean beside : new boolean[]{false, true}) {
+                String[] prints = new String[2];
+                for (int wider = 0; wider < 2; wider++) {
+                    int w = 60 + 10 * wider;
+                    int x = (layout.endsWith("center") ? (200 - w) / 2 : 200 - w) - (beside ? 20 : 0);
+                    Screens.C clock = Screens.at(2, "com.codename1.ui.Label", x, 10, w, 20, "Updated "
+                            + (wider == 0 ? "9:59" : "10:00"), Color.GRAY);
+                    Screens.C box = Screens.at(1, "com.codename1.ui.Container", 0, 0, 200, 100, "", null);
+                    box.line = box.line.replace("BoxLayout-Y", layout);
+                    Screens.C icon = Screens.at(2, "com.codename1.ui.Label", x + w, 10, 20, 20, "i", Color.BLUE);
+                    Screens.C[] all = beside ? new Screens.C[]{Screens.form(), box, clock, icon}
+                            : new Screens.C[]{Screens.form(), box, clock};
+                    Screens.Side now = side("card" + i).add("Cart", all);
+                    clock.line = clock.line.replace(wider == 0 ? "9:59" : "10:00", wider == 0 ? "9:58" : "10:01");
+                    prints[wider] = print(compare(b, now, side("again" + i++).add("Cart", all)), Change.ADDED);
+                }
+                assertTrue(Change.isSamePrint(prints[0], prints[1]), layout + (beside ? " with an icon" : ""));
+            }
+        }
+    }
+
+    private static Screens.C[] card(int y, Color paint) {
+        return new Screens.C[]{Screens.form(), Screens.at(1, "com.example.Card", 0, 0, 200, 100, "", paint),
+            Screens.label(2, y, "Total")};
     }
 
     /// Painted once more in another colour, a new screen is another screen.

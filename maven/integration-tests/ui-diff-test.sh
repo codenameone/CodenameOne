@@ -8,8 +8,9 @@
 # source and must come back as resolved, without anything approved being asked about again.
 #
 # On a Linux server cn1:ui-diff starts Xvfb by itself; elsewhere the simulator uses the display.
-# Needs a JDK 17+ for the project: AGENT_JDK (default: CN1_BACKEND_PACKAGE_JDK, else
-# JAVA_HOME).
+# Needs a JDK 17+ for the project: AGENT_JDK (default: CN1_BACKEND_PACKAGE_JDK, then JAVA17_HOME,
+# then JAVA_HOME). all.sh also runs on machines with JDK 8 alone (ant.yml), where this skips;
+# archetype-smoke.yml, which provides one, sets CN1_UI_DIFF_REQUIRED=1 so that there a missing one fails.
 SCRIPTPATH="$( cd "$(dirname "$0")" ; pwd -P )"
 set -e
 source $SCRIPTPATH/inc/env.sh
@@ -19,7 +20,16 @@ if [ -z "$CN1_VERSION" ]; then
   exit 1
 fi
 
-AGENT_JDK="${AGENT_JDK:-${CN1_BACKEND_PACKAGE_JDK:-$JAVA_HOME}}"
+AGENT_JDK="${AGENT_JDK:-${CN1_BACKEND_PACKAGE_JDK:-${JAVA17_HOME:-$JAVA_HOME}}}"
+AGENT_JDK_MAJOR=$("$AGENT_JDK/bin/java" -version 2>&1 | sed -n 's/.*version "\([0-9]*\)[."].*/\1/p' | head -1)
+if [ "${AGENT_JDK_MAJOR:-1}" -lt 17 ]; then
+  if [ "${CN1_UI_DIFF_REQUIRED:-}" = "1" ]; then
+    echo "FAIL: the UI diff test needs JDK 17 or newer; $AGENT_JDK is not. Set AGENT_JDK." >&2
+    exit 1
+  fi
+  echo "$(basename "$0"): skipped, no JDK 17 or newer (set AGENT_JDK or JAVA17_HOME)"
+  exit 0
+fi
 export JAVA_HOME="$AGENT_JDK" PATH="$AGENT_JDK/bin:$PATH"
 FIXTURE=$SCRIPTPATH/ui-diff
 APP=myappuidiff
@@ -133,4 +143,20 @@ fi
 grep -q 'twice.flow:1 and twice.flow:2 would both be the screen' twice.log
 cmp before.json target/cn1-ui-diff/report/report.json
 test -f target/cn1-ui-diff/current/phone-light/CartForm.png
+
+echo "=== an application that waits for the user is captured up to there, and a flow goes on from it"
+# Once and by itself: the tool gives each of the two waits 20 seconds.
+WAITS=target/waits
+mkdir -p $WAITS/classes
+javac -nowarn -cp "$(cat target/cn1-ui-diff/current.classpath)" -d $WAITS/classes \
+  "$FIXTURE/waits/java/com/example/WaitingApp.java"
+SCREEN=""
+if [ "$(uname)" = "Linux" ] && [ -z "$DISPLAY" ]; then
+  SCREEN="xvfb-run -a"
+fi
+$SCREEN java target/cn1-ui-diff/tools/UiShots.java com.example.WaitingApp \
+  --cp "$WAITS/classes:$(cat target/cn1-ui-diff/current.classpath)" --classes $WAITS/classes \
+  --tools target/cn1-ui-diff/tools --flows "$FIXTURE/waits/flows" --out $WAITS/out \
+  --sizes phone=390x844@6:ios --modes light --stable --no-lint
+python3 "$FIXTURE/check.py" waits $WAITS/out/phone-light
 echo "UI diff test passed"

@@ -222,10 +222,17 @@ final class ToolSupport {
             t.setGroup(AppSupport.GROUP);
             t.setDescription("Compares every screen with a base revision, side by side"
                     + " (-Pcn1.uidiff.base=<rev>, -Pcn1.uidiff.expect=<screens>|none)");
-            t.dependsOn(main.getClassesTaskName());
-            t.getClassDirs().from(main.getOutput().getClassesDirs());
-            t.getAppClasspath().from(main.getRuntimeClasspath(), main.getCompileClasspath(),
-                    project.getConfigurations().getByName("cn1Simulator"));
+            boolean marks = com.codename1.maven.UiDiffSupport.isOfCaptures(
+                    project.getProviders().gradleProperty("cn1.uidiff.before").getOrNull(),
+                    project.getProviders().gradleProperty("cn1.uidiff.after").getOrNull());
+            t.getCapturesOnly().set(marks);
+            // Two captures that exist are compared as they are, also while the sources do not compile.
+            if (!marks) {
+                t.dependsOn(main.getClassesTaskName());
+                t.getClassDirs().from(main.getOutput().getClassesDirs());
+                t.getAppClasspath().from(main.getRuntimeClasspath(), main.getCompileClasspath(),
+                        project.getConfigurations().getByName("cn1Simulator"));
+            }
             t.getRootDir().set(project.getRootDir().getAbsolutePath());
             t.getWorkDir().set(project.getLayout().getBuildDirectory().dir("cn1-ui-diff-task")
                     .map(d -> d.getAsFile().getAbsolutePath()));
@@ -659,6 +666,10 @@ final class ToolSupport {
         @org.gradle.api.tasks.Internal
         public abstract Property<String> getWorkDir();
 
+        /// Whether two captures that exist are compared, for which nothing of the project is built.
+        @Input
+        public abstract Property<Boolean> getCapturesOnly();
+
         @Input
         public abstract org.gradle.api.provider.MapProperty<String, String> getOptions();
 
@@ -674,7 +685,7 @@ final class ToolSupport {
                     dirs.add(dir.getAbsolutePath());
                 }
             }
-            if (dirs.isEmpty()) {
+            if (dirs.isEmpty() && !getCapturesOnly().get()) {
                 throw new GradleException("cn1UiDiff: the project has no compiled classes");
             }
             File cp = new File(getWorkDir().get(), "classpath.txt");

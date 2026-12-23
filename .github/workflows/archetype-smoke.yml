@@ -205,7 +205,7 @@ jobs:
       - name: Check the UI diff
         run: |
           cd maven/integration-tests
-          env -u DISPLAY -u WAYLAND_DISPLAY bash ui-diff-test.sh
+          CN1_UI_DIFF_REQUIRED=1 env -u DISPLAY -u WAYLAND_DISPLAY bash ui-diff-test.sh
       # The jar cn1:build would upload, for every target the generated build.sh
       # offers. #5380 put ~300 MB of ffmpeg natives into every desktop upload and
       # the build client refused them; nothing looked at this jar for two months.

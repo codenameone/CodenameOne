@@ -231,6 +231,40 @@ class SourceChangesTest {
                         Screens.label(1, 0, "New words"))));
     }
 
+    /// Neither does it have a theme that was made for this change, whose rules are why a style looks new.
+    @Test
+    void aThemeThatGitDoesNotHaveYetIsWhy(@org.junit.jupiter.api.io.TempDir File root) throws IOException {
+        write(new File(root, "pom.xml"), "<project/>\n");
+        Proc.git(root, "init", "-q", "-b", "main");
+        commit(root, "one");
+        write(new File(root, "common/src/main/css/theme.css"),
+                "Label { color: black; }\nPayButton {\n  padding: 4mm;\n}\n");
+        List<String> found = causes(SourceChanges.read(root, "HEAD"), change("phone-light",
+                Screens.button(0, 40, "Pay", "PayButton", "ffffff", "2,2,2,2"),
+                Screens.button(0, 40, "Pay", "PayButton", "ffffff", "8,8,8,8")));
+        assertTrue(!found.isEmpty() && found.get(0).startsWith("common/src/main/css/theme.css:"), found.toString());
+    }
+
+    /// A brace in quotes ends no rule, and one that is escaped ends no quote.
+    @Test
+    void whatIsInQuotesIsNotTheEndOfARule() throws IOException {
+        for (String text : new String[]{"\"}\"", "'}'", "\"a\\\"}\"", "\"a;b}\""}) {
+            String css = "PayButton {\n  cn1-text: " + text + ";\n  padding: 1mm;\n}\nLabel { color: black; }\n";
+            SourceChanges s = new SourceChanges(null);
+            s.addSheet("theme.css", css, css.replace("1mm", "4mm"));
+            assertTrue(causes(s, change("phone-light", Screens.button(0, 40, "Pay", "PayButton", "ffffff", "2,2,2,2"),
+                    Screens.button(0, 40, "Pay", "PayButton", "ffffff", "8,8,8,8"))).size() > 0, text);
+            assertEquals(java.util.Collections.emptyList(), causes(s, change("phone-light", Screens.button(0, 40, "Pay",
+                    "Label", "ffffff", "2,2,2,2"), Screens.button(0, 40, "Pay", "Label", "ffffff", "8,8,8,8"))), text);
+        }
+        // A quote nobody closed is a mistake in that rule, and not the end of the theme.
+        String open = "Title { font-family: 'Main; }\nPayButton { padding: 1mm; }\n";
+        SourceChanges s = new SourceChanges(null);
+        s.addSheet("theme.css", open, open.replace("1mm", "4mm"));
+        assertTrue(causes(s, change("phone-light", Screens.button(0, 40, "Pay", "PayButton", "ffffff", "2,2,2,2"),
+                Screens.button(0, 40, "Pay", "PayButton", "ffffff", "8,8,8,8"))).size() > 0);
+    }
+
     /// "Order" is a word in many names, and only one line gives it to a button.
     @Test
     void wordsAreLookedForWhereAComponentGetsThem() throws IOException {

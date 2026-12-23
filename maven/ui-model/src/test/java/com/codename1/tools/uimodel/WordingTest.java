@@ -45,12 +45,22 @@ class WordingTest {
         assertWorded(true, "12 345 items", "7 items");
         assertWorded(true, "12\u202f345 items", "7 items");
         assertWorded(true, "+3.5K views", "-12 views");
+        assertWorded(true, "1 Karte", "2 Karten");
+        assertWorded(true, "1 Kind", "2 Kinder");
+        assertWorded(true, "1 bil", "2 bilar");
+        assertWorded(true, "1 soubor", "5 soubor\u016f");
+        assertWorded(true, "2 soubory", "5 soubor\u016f");
+        assertWorded(true, "1 plik", "5 plik\u00f3w");
+        assertWorded(true, "1 lucru", "2 lucruri");
+        assertWorded(true, "1 \u0442\u043e\u0432\u0430\u0440", "5 \u0442\u043e\u0432\u0430\u0440\u043e\u0432");
     }
 
     @Test
     void anotherWordIsAnotherText() {
         assertWorded(false, "3 items", "3 orders");
         assertWorded(false, "1 city", "3 citizens");
+        assertWorded(false, "1 car", "2 carpet");
+        assertWorded(false, "1 post", "2 postage");
         assertWorded(false, "900 m", "900 kg");
         assertWorded(false, "items in the cart: 3", "item in the cart: 3");
         assertWorded(false, "3 items", "3 items left");

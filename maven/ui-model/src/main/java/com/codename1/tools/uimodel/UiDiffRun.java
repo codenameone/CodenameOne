@@ -29,6 +29,7 @@ import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -61,6 +62,7 @@ final class UiDiffRun {
     /// What a result is made of, and where the last one is while another takes its place.
     private static final String[] RESULT = {"report", "current", "again"};
     static final String LAST = "last";
+    private static final String BASE = "base";
     /// Gradle's option for a script of its own, whose file comes after it.
     private static final String INIT = "--init-script";
     /// How the last run built, for "Compare Again".
@@ -68,7 +70,7 @@ final class UiDiffRun {
     /// Beside a base's directory: it has been captured before.
     private static final String RETRIED = ".retried";
     /// As `UiShots` takes one.
-    private static final String SIZE = "[^\\s=,/]+=\\d+x\\d+(@\\d+(\\.\\d+)?)?(:\\w+)?";
+    private static final String SIZE = "[^\\s=,/]+=\\d+x\\d+(@\\d+(\\.\\d+)?)?(:(ios|and(roid)?))?";
     private static final String NO_DISPLAY = "java.awt.HeadlessException";
     /// The phone looks as it does in the simulator, native theme and all; the second size is
     /// the application in a desktop window.
@@ -93,6 +95,8 @@ final class UiDiffRun {
     String modes;
     String forms;
     String maven;
+    /// Whether this is "Compare Again": it runs as the last one did, whatever that was.
+    boolean again;
     final List<String> buildArgs = new ArrayList<String>();
     /// Set together when the caller has already compiled the current side.
     String classpath;
@@ -140,14 +144,33 @@ final class UiDiffRun {
 
     void rememberBuild() throws IOException {
         File file = new File(out, BUILD);
+        File part = new File(out, BUILD + ".part");
         Files.deleteIfExists(file.toPath());
+        Files.deleteIfExists(part.toPath());
         // Windows has no such rights, and a user's directories there are the user's.
-        if (!(file.createNewFile() && file.setReadable(false, false) && file.setReadable(true, true))
+        if (!(part.createNewFile() && part.setReadable(false, false) && part.setReadable(true, true))
                 && !Proc.isWindows()) {
-            System.err.println("ui-diff: " + file + " can be read by others");
+            // What it was given can be a password, and is not written where others read it.
+            Files.deleteIfExists(part.toPath());
+            System.err.println("ui-diff: files in " + out + " can be read by others, so Compare Again will build "
+                    + "without the options of this run");
+            return;
         }
-        Files.write(file.toPath(), new JSONObject().put("maven", maven).put("args", new org.json.JSONArray(buildArgs))
+        Files.write(part.toPath(), new JSONObject().put("maven", maven).put("args", new org.json.JSONArray(buildArgs))
                 .toString().getBytes(StandardCharsets.UTF_8));
+        Files.move(part.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    private void likeLast() {
+        if (UiModelSession.reportFile(out).isFile()) {
+            try {
+                likeLast(UiModelSession.open(out).json);
+                buildLikeLast();
+            } catch (IOException | org.json.JSONException unreadable) {
+                // This run writes another.
+                System.err.println("ui-diff: " + unreadable.getMessage());
+            }
+        }
     }
 
     private static File file(JSONObject last, String key) {
@@ -197,7 +220,8 @@ final class UiDiffRun {
                     + "new directory");
         }
         if (sizes != null && !sizes.trim().matches(SIZE + "(\\s*,\\s*" + SIZE + ")*")) {
-            throw new IOException("cn1.uidiff.sizes takes sizes such as phone=390x844, not \"" + sizes + "\"");
+            throw new IOException("cn1.uidiff.sizes takes sizes such as phone=390x844@6:ios, with ios or android at "
+                    + "the end or nothing, not \"" + sizes + "\"");
         }
         if (modes != null && !modes.trim().matches("(light|dark)(\\s*,\\s*(light|dark))*")) {
             throw new IOException("cn1.uidiff.modes takes light, dark or both, not \"" + modes + "\"");
@@ -206,6 +230,11 @@ final class UiDiffRun {
         try (RandomAccessFile f = new RandomAccessFile(new File(out, "lock"), "rw"); FileLock lock = tryLock(f)) {
             if (lock == null) {
                 throw new IOException("another UI diff of this project is running (" + new File(out, "lock") + ")");
+            }
+            restore(out);
+            if (again) {
+                // Not before: until then another run could still have been writing down how it was made.
+                likeLast();
             }
             return locked();
         } finally {
@@ -252,11 +281,10 @@ final class UiDiffRun {
                 }
             }
         }
-        final File baseDir = new File(out, "base" + File.separator + sha.substring(0, 12) + "-"
+        final File baseDir = new File(out, BASE + File.separator + sha.substring(0, 12) + "-"
                 + Hash.shortHash(settings.toString()));
         // Captured beside the ones the last report shows, and put in their place with the new report: until
         // then, and when this fails, that one still has the pictures it is about.
-        restore(out);
         final File next = new File(out, "next");
         if (next.isDirectory()) {
             Proc.deleteTree(next);
@@ -341,6 +369,14 @@ final class UiDiffRun {
             for (String part : new String[]{"current", "again"}) {
                 Files.move(new File(next, part).toPath(), new File(out, part).toPath());
             }
+            for (File made : bases(next)) {
+                if (base(out, made).exists()) {
+                    Proc.mkdirs(new File(last, BASE));
+                    Files.move(base(out, made).toPath(), base(last, made).toPath());
+                }
+                Proc.mkdirs(new File(out, BASE));
+                Files.move(made.toPath(), base(out, made).toPath());
+            }
             Report r = of.compare();
             done = true;
             return r;
@@ -366,7 +402,21 @@ final class UiDiffRun {
                 Files.move(was.toPath(), new File(out, part).toPath());
             }
         }
+        for (File was : bases(last)) {
+            Proc.deleteTree(base(out, was));
+            Files.move(was.toPath(), base(out, was).toPath());
+        }
         Proc.deleteTree(last);
+    }
+
+    /// The captures of a base that are in `dir`: in `next` one that takes the place of an earlier try.
+    private static File[] bases(File dir) {
+        File[] all = new File(dir, BASE).listFiles();
+        return all == null ? new File[0] : all;
+    }
+
+    private static File base(File dir, File named) {
+        return new File(new File(dir, BASE), named.getName());
     }
 
     /// Ends what `pool` still does and waits until it has: after a failure that is mostly the build of the
@@ -537,8 +587,7 @@ final class UiDiffRun {
         Project then = now.asOf(exported);
         buildBase(then, new File(out, "build-base.log"));
         phase("capturing the base " + sha.substring(0, 10));
-        // The last report can be about an earlier try of this, whose pictures are there until these are.
-        File made = new File(out, "next" + File.separator + "base");
+        File made = base(new File(out, "next"), dir);
         Proc.mkdirs(dir.getParentFile());
         capture(then, made, dir, tools);
         // A screen the capture did not get to may only have met a busy machine, so the base is
@@ -549,8 +598,10 @@ final class UiDiffRun {
         } else {
             Files.write(new File(made, DONE).toPath(), sha.getBytes(StandardCharsets.UTF_8));
         }
-        Proc.deleteTree(dir);
-        Files.move(made.toPath(), dir.toPath());
+        if (!dir.exists()) {
+            Files.move(made.toPath(), dir.toPath());
+        }
+        // Else the last report can be about an earlier try of this, whose pictures stay until there is a new one.
         // The pictures are what a later run needs; the tree and its build can be large.
         try {
             Proc.deleteTree(src);

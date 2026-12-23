@@ -39,7 +39,7 @@ uidiff comment 5301a4a4 --reason "intended?"
 ```
 
 1. `list`. For each changed screen, decide whether the task asked for it.
-2. `show` the ones you are unsure of and **open the before, after and diff pictures it names**. A "painted" change has nothing but the pictures to go by.
+2. `show` the ones you are unsure of and **open the before, after and diff pictures it names**. A "painted" change has nothing but the pictures to go by. It ends with a `--look` code: `approve CartForm --look CODE` is refused if the screens were compared again in between and this one is not the same now.
 3. `reject` what is wrong, with the reason, fix the file and line it came from, and run `cn1:ui-diff` again.
 4. What you fixed is under *NO LONGER THERE* as `resolved`; what looks different from what was approved is `reopened`.
 5. Finish when nothing is `new`, `rejected` or `reopened` and nothing is under *REJECTED AND NOT CHECKED THIS TIME* (the run left out the screen, the size or the mode it was rejected in, or a flow ignores what was rejected: do not use `ignore` to answer a rejection), and tell the user which screens changed.
@@ -90,6 +90,8 @@ java $S mark cart
 # edit theme.css
 java $S settle && java $S mark cart after   # prints the command that compares the two
 ```
+
+That comparison builds nothing. Its result is in `diff` beside the two marks, with a `ui-diff.jar` of its own to review it with; the last full comparison stays as it is.
 
 Finish with a full `cn1:ui-diff` all the same: a mark sees one screen in one size.
 

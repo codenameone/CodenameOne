@@ -54,6 +54,27 @@ class FormDiffTest {
         return java.util.Arrays.asList(s);
     }
 
+    /// The second `row` is known as `row~2`, which an application can call a component as well.
+    @Test
+    void aNameThatLooksLikeASecondOneIsAnother() throws IOException {
+        Screens.C[] three = {Screens.form(), Screens.named(Screens.label(1, 0, "One"), "row"),
+            Screens.named(Screens.label(1, 20, "Two"), "row~2"), Screens.named(Screens.label(1, 40, "Three"), "row"),
+            Screens.label(1, 60, "a~2"), Screens.label(1, 80, "a"), Screens.label(1, 100, "a")};
+        java.util.Set<String> keys = new java.util.HashSet<String>();
+        for (Node n : Screens.model(three).nodes) {
+            assertTrue(keys.add(n.key), n.key + " is two components");
+        }
+        assertEquals(three.length, keys.size());
+        Screens.C[] worded = {Screens.form(), Screens.named(Screens.label(1, 0, "One"), "row"),
+            Screens.named(Screens.label(1, 20, "Zwei"), "row~2"), Screens.named(Screens.label(1, 40, "Drei"), "row"),
+            Screens.label(1, 60, "a~2"), Screens.label(1, 80, "a"), Screens.label(1, 100, "a")};
+        java.util.Set<String> ids = new java.util.HashSet<String>();
+        for (Change c : diff(three, worded)) {
+            assertTrue(ids.add(c.identity()), "one verdict would be on two components");
+        }
+        assertEquals(2, ids.size());
+    }
+
     @Test
     void theSameFormHasNoDifferences() throws IOException {
         Screens.C[] form = of(Screens.form(), Screens.label(1, 0, "Total"), Screens.label(1, 20, "Total"));

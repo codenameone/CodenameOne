@@ -63,6 +63,19 @@ class ClockTextTest {
         assertEquals("{date Mmmm yyyy}", mask("December 2026"));
     }
 
+    private final java.util.TimeZone here = java.util.TimeZone.getDefault();
+
+    /// Every machine is somewhere, and in some places it is another half of the day.
+    @org.junit.jupiter.api.BeforeEach
+    void inUtc() {
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"));
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void backHere() {
+        java.util.TimeZone.setDefault(here);
+    }
+
     /// A screen shows the time of the place it is in, or that of the server.
     @Test
     void theTimeIsThatOfTheMachineOrUtc() {
@@ -82,6 +95,17 @@ class ClockTextTest {
     void anHourPastNoonIsNotOneBeforeIt() {
         assertEquals("{time n:0n}", mask("2:05"));
         assertEquals("14:05", ClockText.mask("14:05", THEN - 12 * 3600_000L));
+    }
+
+    /// Which half of the day it is can be read, and the other one is twelve hours away.
+    @Test
+    void theOtherHalfOfTheDayIsNotNow() {
+        assertEquals("2:05 AM", mask("2:05 AM"));
+        assertEquals("{time n:0n AM}", mask("2:05 PM"));
+        assertEquals("2:05 p.m.", ClockText.mask("2:05 p.m.", THEN - 12 * 3600_000L));
+        assertEquals("{time nn:0n AM}", ClockText.mask("12:05 PM", THEN - 2 * 3600_000L));
+        assertEquals("12:05 AM", ClockText.mask("12:05 AM", THEN - 2 * 3600_000L));
+        assertEquals("{time nn:0n AM}", ClockText.mask("12:05 AM", THEN - 14 * 3600_000L));
     }
 
     /// What `DateFormat` writes since JDK 20, on either side of noon.

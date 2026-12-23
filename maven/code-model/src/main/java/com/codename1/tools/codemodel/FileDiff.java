@@ -38,6 +38,8 @@ import java.util.regex.Pattern;
 /// says something else.
 final class FileDiff {
     private static final long MAX_BYTES = 4L * 1024 * 1024;
+    /// Before a path that git shall take as the name it is, and not as a pattern or as from the repository's root.
+    private static final String LITERAL = ":(literal)";
     private static final Pattern COMMIT = Pattern.compile("[0-9a-f]{7,64}");
 
     private FileDiff() {
@@ -54,8 +56,9 @@ final class FileDiff {
         }
         CodeModel.SourceFile f = model.filesByPath.get(path);
         File root = new File(model.root);
-        File file = new File(root, path);
-        if (f == null && !isInside(root, file)) {
+        // The index may have a link that leads out of the project; a request may not name one.
+        File file = f != null ? new File(root, f.path) : inside(root, path);
+        if (file == null) {
             return ModelQueries.error("no indexed file " + path);
         }
         String base = since != null ? since : model.git == null ? null : model.git.mergeBase;
@@ -63,9 +66,10 @@ final class FileDiff {
         // A renamed file needs its old path too, or git cannot pair the two and shows every line
         // as added. The one in the model is the repository's, hence :(top).
         String from = since != null || model.git == null ? null : model.git.renamedFrom.get(model.git.prefix + path);
-        from = from == null ? null : ":(top)" + from;
+        from = from == null ? null : ":(top,literal)" + from;
         if (from == null && "A".equals(change)) {
             from = renamedFrom(root, base, path);
+            from = from == null ? null : LITERAL + from;
         }
         if (from != null && "A".equals(change)) {
             change = "M";
@@ -84,8 +88,10 @@ final class FileDiff {
             // Full context, so the answer holds every line; the caller folds unchanged runs.
             // Whatever program the person has git show differences with, this reads git's own form.
             diff = from == null
-                    ? Git.run(root, "diff", "-U1000000", "--no-color", "--no-ext-diff", "-M", base, "--", path)
-                    : Git.run(root, "diff", "-U1000000", "--no-color", "--no-ext-diff", "-M", base, "--", from, path);
+                    ? Git.run(root, "diff", "-U1000000", "--no-color", "--no-ext-diff", "-M", base, "--",
+                    LITERAL + path)
+                    : Git.run(root, "diff", "-U1000000", "--no-color", "--no-ext-diff", "-M", base, "--", from,
+                    LITERAL + path);
         }
         StringBuilder sb = new StringBuilder();
         Json.Writer w = new Json.Writer(sb);
@@ -126,15 +132,23 @@ final class FileDiff {
         return sb.toString();
     }
 
-    private static boolean isInside(File root, File file) throws IOException {
-        return file.getCanonicalPath().startsWith(root.getCanonicalPath() + File.separator);
+    /// The file `path` names in `root`, or null if it is not in there.
+    private static File inside(File root, String path) throws IOException {
+        if (new File(path).isAbsolute()) {
+            return null;
+        }
+        File file = new File(root, path);
+        if (!file.getCanonicalPath().startsWith(root.getCanonicalPath() + File.separator)) {
+            return null;
+        }
+        return file;
     }
 
     /// What was done to a file since `base`: "A", "M", "D" or null for nothing.
     private static String change(File root, String base, String path) throws IOException {
-        String status = Git.run(root, "diff", "--name-status", "--no-renames", base, "--", path).trim();
+        String status = Git.run(root, "diff", "--name-status", "--no-renames", base, "--", LITERAL + path).trim();
         if (status.length() == 0) {
-            return Git.run(root, "ls-files", "--", path).trim().length() == 0 ? "A" : null;
+            return Git.run(root, "ls-files", "--", LITERAL + path).trim().length() == 0 ? "A" : null;
         }
         return status.startsWith("A") || status.startsWith("D") ? status.substring(0, 1) : "M";
     }

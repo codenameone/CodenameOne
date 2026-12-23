@@ -22,6 +22,8 @@ The goal prints one line for each change and writes these files under `target/cn
 
 The last result stays until every screen of a new run is captured. If the comparison after that fails, the last result is put back.
 
+To compare two captures you already have, such as those `Sim.java mark` writes, pass both directories as `cn1.uidiff.before` and `cn1.uidiff.after`. Nothing is built then, and the same files go into a `diff` directory beside the `after` directory instead. The goal prints where they are. Review that result with the `ui-diff.jar` in that directory.
+
 The simulator draws the screens in light and dark mode, at the size of a phone and of a desktop window. On a Linux machine without a display the goal uses Xvfb, which has to be installed.
 
 ==== What's compared

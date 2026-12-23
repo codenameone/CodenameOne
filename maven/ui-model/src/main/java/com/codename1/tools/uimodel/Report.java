@@ -637,6 +637,18 @@ final class Report {
         String page = resource("report.html").replace("/*REPORT*/null", data);
         // One picture at a time: those of a new theme in a large application are not to be held
         // in memory together, let alone as text. The keys are not in the order they were added.
+        // Beside the page and then in its place: a browser can be reading it, and a shell and the window write one.
+        File part = new File(file.getPath() + "." + java.util.UUID.randomUUID() + ".part");
+        try {
+            writePage(page, pictures, part);
+            Files.move(part.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE);
+        } finally {
+            Files.deleteIfExists(part.toPath());
+        }
+    }
+
+    private static void writePage(String page, List<File> pictures, File file) throws IOException {
         try (OutputStream out = new BufferedOutputStream(new FileOutputStream(file))) {
             Matcher m = Pattern.compile("\"" + PICTURE + "(\\d+)\"").matcher(page);
             int at = 0;

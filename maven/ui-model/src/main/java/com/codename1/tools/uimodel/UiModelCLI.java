@@ -138,7 +138,7 @@ public final class UiModelCLI {
     private boolean parse(String[] args) {
         List<String> known = Arrays.asList("--root", "--module", "--base", "--expect", "--review", "--out", "--flows",
                 "--forms", "--sizes", "--modes", "--maven", "--classpath", "--classes", "--before", "--after", "--reason",
-                "--by", "--role");
+                "--by", "--role", "--look");
         for (int i = 1; i < args.length; i++) {
             String a = args[i];
             if (!a.startsWith("--")) {
@@ -201,7 +201,7 @@ public final class UiModelCLI {
                 throw new IOException("no screen or change " + target + "; `list` prints them");
             }
             if (verdict != null) {
-                UiModelSession.decidable(report, target);
+                UiModelSession.decidable(report, target, option("--look") == null ? "" : option("--look"));
             }
         }
         for (String target : targets) {
@@ -217,6 +217,10 @@ public final class UiModelCLI {
                         reason == null ? "" : reason);
                 out.println(verdict + " " + (screen.equals(target) ? screen : target + " on " + screen)
                         + "; recorded in " + review.getFile());
+                // The screens can have been compared again since they were looked at, and this is what counts.
+                for (JSONObject c : UiModelSession.decidable(report, target, "")) {
+                    out.println("  " + c.getString("id") + " " + c.optString("summary"));
+                }
             }
         }
         if (verdict != null) {

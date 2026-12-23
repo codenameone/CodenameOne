@@ -77,24 +77,34 @@ final class Proc {
         try {
             pb.redirectError(complaints);
             Process p = start(pb);
-            if (stdin != null) {
-                // git reads the whole list before it prints anything, so this cannot deadlock.
-                try (OutputStream out = p.getOutputStream()) {
-                    out.write(stdin);
+            // From here on, not once it has printed all: writing out a large repository takes a while.
+            started(p);
+            try {
+                if (stdin != null) {
+                    // git reads the whole list before it prints anything, so this cannot deadlock.
+                    try (OutputStream out = p.getOutputStream()) {
+                        out.write(stdin);
+                    }
+                }
+                ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                try (InputStream in = p.getInputStream()) {
+                    byte[] buf = new byte[8192];
+                    for (int n = in.read(buf); n > 0; n = in.read(buf)) {
+                        bo.write(buf, 0, n);
+                    }
+                }
+                int code = await(p);
+                if (code != 0) {
+                    throw new IOException("git " + args[0] + " exited with " + code + ": " + tail(complaints).trim());
+                }
+                return new String(bo.toByteArray(), StandardCharsets.UTF_8);
+            } finally {
+                RUNNING.remove(p);
+                if (p.isAlive()) {
+                    // What it was given or what it said broke off.
+                    stop(p);
                 }
             }
-            ByteArrayOutputStream bo = new ByteArrayOutputStream();
-            try (InputStream in = p.getInputStream()) {
-                byte[] buf = new byte[8192];
-                for (int n = in.read(buf); n > 0; n = in.read(buf)) {
-                    bo.write(buf, 0, n);
-                }
-            }
-            int code = await(p);
-            if (code != 0) {
-                throw new IOException("git " + args[0] + " exited with " + code + ": " + tail(complaints).trim());
-            }
-            return new String(bo.toByteArray(), StandardCharsets.UTF_8);
         } finally {
             Files.deleteIfExists(complaints.toPath());
         }
@@ -119,15 +129,19 @@ final class Proc {
         pb.redirectErrorStream(true);
         pb.redirectOutput(log);
         Process p = pb.start();
+        started(p);
         p.getOutputStream().close();
         return await(p);
     }
 
-    private static int await(Process p) throws IOException {
+    private static void started(Process p) {
         RUNNING.add(p);
         if (ENDING.get()) {
-            stop(p);
+            waitForEnd(p, stop(p));
         }
+    }
+
+    private static int await(Process p) throws IOException {
         try {
             return p.waitFor();
         } catch (InterruptedException e) {
@@ -145,10 +159,14 @@ final class Proc {
         stopAll();
     }
 
-    /// Ends everything this program has started.
+    /// Ends everything this program has started, and returns when it has ended.
     static void stopAll() {
+        Map<Process, Object[]> told = new java.util.LinkedHashMap<Process, Object[]>();
         for (Process p : RUNNING) {
-            stop(p);
+            told.put(p, stop(p));
+        }
+        for (Map.Entry<Process, Object[]> p : told.entrySet()) {
+            waitForEnd(p.getKey(), p.getValue());
         }
     }
 

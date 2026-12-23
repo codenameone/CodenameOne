@@ -389,6 +389,9 @@ final class ScreensView {
         void ready(Component c);
     }
 
+    /// How many screens have been asked for: only the last one is shown.
+    private int asked;
+
     private void screen(final Map<String, Object> report, final Map<String, Object> s, final String target,
                         final Ready done) {
         List<String> variants = new ArrayList<String>();
@@ -414,6 +417,7 @@ final class ScreensView {
         final String shown = shown(s, target, variants);
         final Map<String, Object> shot = Data.map(Data.map(s, "shots"), shown);
         final Image[] images = new Image[3];
+        final int mine = ++asked;
         CN.startThread(() -> {
             String[] keys = {"before", "after", "diff"};
             for (int i = 0; i < keys.length; i++) {
@@ -424,7 +428,12 @@ final class ScreensView {
                     Log.e(e);
                 }
             }
-            CN.callSerially(() -> done.ready(body(report, s, shown, variants, images, target)));
+            CN.callSerially(() -> {
+                // Another screen can have been asked for meanwhile, and making this one would set the tools to it.
+                if (mine == asked) {
+                    done.ready(body(report, s, shown, variants, images, target));
+                }
+            });
         }, "screen-pictures").start();
     }
 

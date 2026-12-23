@@ -198,7 +198,21 @@ final class Css {
         return q.matches("\\(\\s*prefers-color-scheme\\s*:\\s*dark\\s*\\)") ? "dark" : q;
     }
 
+    /// Where the rule that begins at `from` ends. A brace in quotes ends none, unless the quote is never closed.
     private static int endOf(String s, int from) {
+        char quote = 0;
+        for (int i = from; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '\\') {
+                i++;
+            } else if (quote != 0) {
+                quote = c == quote ? 0 : quote;
+            } else if (c == '"' || c == '\'') {
+                quote = c;
+            } else if (c == '}') {
+                return i;
+            }
+        }
         int end = s.indexOf('}', from);
         return end < 0 ? s.length() : end;
     }
@@ -251,7 +265,9 @@ final class Css {
         char quote = 0;
         for (int i = 0; i < body.length(); i++) {
             char c = body.charAt(i);
-            if (quote != 0) {
+            if (c == '\\') {
+                i++;
+            } else if (quote != 0) {
                 quote = c == quote ? 0 : quote;
             } else if (c == '"' || c == '\'') {
                 quote = c;

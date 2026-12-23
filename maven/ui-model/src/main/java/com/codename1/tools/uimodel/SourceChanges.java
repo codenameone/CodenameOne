@@ -135,7 +135,9 @@ final class SourceChanges {
                 "--", ".");
         s.parse(diff);
         for (String path : Proc.git(root, "ls-files", "-z", "--others", "--exclude-standard").split("\0")) {
-            if (path.length() > 0 && wanted(path)) {
+            if (isTheme(path)) {
+                s.sheet(root, sha, path);
+            } else if (path.length() > 0 && wanted(path)) {
                 s.untracked(root, path);
                 s.source(path);
             }

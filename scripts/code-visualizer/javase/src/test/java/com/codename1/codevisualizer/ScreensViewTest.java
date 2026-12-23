@@ -580,15 +580,78 @@ class ScreensViewTest {
         int[] moved = onEdt(() -> c.frame(true));
         assertTrue(moved[1] < after[1] - 30, moved[1] + " from " + after[1]);
         assertEquals(moved[1], onEdt(() -> c.frame(false))[1]);
-        // Another way of comparing shows the same part.
-        VisualizerToolsTest.press((Button) named(ScreenCompare.SLIDER));
-        assertEquals(c.getZoom(), compare().getZoom());
-        VisualizerToolsTest.press((Button) named(ScreenCompare.SIDE));
+        // Another way of comparing has another room for the pictures, and shows the same part as large.
+        float[] seen = middle(compare());
+        for (String way : new String[]{ScreenCompare.SLIDER, ScreenCompare.OVERLAY, ScreenCompare.SIDE}) {
+            VisualizerToolsTest.press((Button) named(way));
+            float[] now = middle(compare());
+            assertEquals(seen[0], now[0], seen[0] / 100, "as large in " + way);
+            assertEquals(seen[1], now[1], 0.01f, "the same height in the middle in " + way);
+        }
         VisualizerToolsTest.press((Button) named("Show all of it"));
         assertEquals(1f, compare().getZoom());
         VisualizerToolsTest.press((Button) named("Zoom in"));
         assertTrue(compare().getZoom() > 1.2f);
         VisualizerToolsTest.press((Button) named("Show all of it"));
+    }
+
+    /// How wide a picture is drawn, and which part of its height is in the middle.
+    private static float[] middle(ScreenCompare c) throws Exception {
+        return onEdt(() -> {
+            int[] f = c.frame(true);
+            int[] p = c.pane(true);
+            return new float[]{f[2], (p[1] + p[3] / 2 - f[1]) / (float) f[3]};
+        });
+    }
+
+    /// A wide picture has more room by itself than beside another: the zoom that was enough to fill one of two
+    /// panes is another then, and what was looked at has to stay.
+    @Test
+    void aWidePictureStaysWhereItWasInAnotherComparison() throws Exception {
+        com.codename1.ui.Image wide = onEdt(() -> com.codename1.ui.Image.createImage(1200, 300, 0xff336699));
+        ScreenCompare c = onEdt(() -> wide(wide, ScreenCompare.SIDE));
+        ScreenCompare slider = onEdt(() -> {
+            c.refreshLayout();
+            int[] p = c.pane(true);
+            c.zoomBy(5, p[0] + p[2] / 2, p[1] + p[3] / 3);
+            c.scrollTo(c.getOffsetX() + 90, c.getOffsetY());
+            ScreenCompare other = wide(wide, ScreenCompare.OVERLAY);
+            other.like(c);
+            // Changed once more before it was ever laid out.
+            ScreenCompare third = wide(wide, ScreenCompare.SLIDER);
+            third.like(other);
+            third.refreshLayout();
+            return third;
+        });
+        assertTrue(slider.getZoom() < c.getZoom() - 1, slider.getZoom() + " of a wider pane, " + c.getZoom());
+        int[][] at = onEdt(() -> new int[][]{c.frame(true), c.pane(true), slider.frame(true), slider.pane(true)});
+        assertEquals(at[0][2], at[2][2], 2);
+        float was = (at[1][0] + at[1][2] / 2 - at[0][0]) / (float) at[0][2];
+        float is = (at[3][0] + at[3][2] / 2 - at[2][0]) / (float) at[2][2];
+        assertEquals(was, is, 0.01f, "what was in the middle");
+    }
+
+    private static ScreenCompare wide(com.codename1.ui.Image img, String mode) {
+        ScreenCompare c = new ScreenCompare("Wide", img, img, null, java.util.Collections.emptyList(),
+                java.util.Collections.emptySet(), mode, id -> { });
+        c.setWidth(900);
+        c.setHeight(500);
+        return c;
+    }
+
+    /// Two screens asked for at once: the pictures of the first can be there last, and nobody looks at it.
+    @Test
+    void aScreenThatIsNotAskedForAnyMoreIsNotMade() throws Exception {
+        show("CartForm");
+        ScreenCompare first = compare();
+        onEdt(() -> {
+            app.go(new Place("screens", "NewForm", "Screen NewForm"));
+            app.go(new Place("screens", "CartForm", "Screen CartForm"));
+            return null;
+        });
+        until("the last one is shown", () -> compare() != null && compare() != first);
+        Thread.sleep(500);
+        assertEquals("CartForm", compare().describe(0, 0).get("screen"));
     }
 
     /// What is said about the place of the pointer is about what is there after the pictures moved under it.

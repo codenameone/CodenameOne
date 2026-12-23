@@ -220,6 +220,16 @@ class ReviewLoopTest {
                 "codename1.packageName=com.charts\n");
         SourceChangesTest.write(new File(one, "build/codenameone_settings.properties"),
                 "codename1.packageName=com.shop\ncodename1.mainName=Main\n");
+        // Nor is it the application when it has the directory one usually has.
+        SourceChangesTest.write(new File(one, "common/codenameone_settings.properties"),
+                "codename1.packageName=com.widgets\n");
+        assertEquals("shop", new Project(one, "shop").path());
+        File usual = new File(tmp.toFile(), "library-and-app");
+        SourceChangesTest.write(new File(usual, "common/codenameone_settings.properties"),
+                "codename1.packageName=com.widgets\n");
+        application(usual, "app", "shop");
+        assertEquals("app", new Project(usual, null).path());
+        Files.delete(new File(one, "common/codenameone_settings.properties").toPath());
         Project only = new Project(one, null);
         only.requireOnly();
         assertEquals("shop", only.path());
@@ -253,6 +263,14 @@ class ReviewLoopTest {
                 () -> new Project(now, "courier").asOf(was)).getMessage();
         assertTrue(none.contains("com.courier.Main is not in the project at the base") && none.contains("admin, store"),
                 none);
+        // It was moved, and another has the place it is in now.
+        application(was, "shop", "other");
+        assertEquals("store", new Project(now, "shop").asOf(was).path());
+        // Its main class got another name, and nothing else is it.
+        File renamed = new File(tmp.toFile(), "renamed");
+        application(renamed, "shop", "before");
+        application(renamed, "admin", "admin");
+        assertEquals("shop", new Project(now, "shop").asOf(renamed).path());
         // The first one there was is not the second one, however alone it was.
         File one = new File(tmp.toFile(), "one");
         application(one, "admin", "admin");
@@ -384,15 +402,19 @@ class ReviewLoopTest {
     @Test
     void aComparisonThatFailsPutsTheLastResultBack() throws IOException {
         final File out = tmp.toFile();
-        for (String part : new String[]{"report/report.json", "current/a.png", "again/a.png"}) {
+        for (String part : new String[]{"report/report.json", "current/a.png", "again/a.png", "base/tried/a.png",
+            "base/other/a.png"}) {
             SourceChangesTest.write(new File(out, part), "one");
         }
-        for (String part : new String[]{"next/current/a.png", "next/again/a.png"}) {
+        for (String part : new String[]{"next/current/a.png", "next/again/a.png", "next/base/tried/a.png",
+            "next/base/new/a.png"}) {
             SourceChangesTest.write(new File(out, part), "two");
         }
         org.junit.jupiter.api.Assertions.assertThrows(OutOfMemoryError.class, () -> UiDiffRun.replace(out, () -> {
             assertEquals("two two false", read(out, "current/a.png") + " " + read(out, "again/a.png") + " "
                     + new File(out, "report").exists());
+            assertEquals("two two one", read(out, "base/tried/a.png") + " " + read(out, "base/new/a.png") + " "
+                    + read(out, "base/other/a.png"));
             assertTrue(org.junit.jupiter.api.Assertions.assertThrows(IOException.class,
                     () -> UiModelSession.open(out)).getMessage().contains("being compared right now"));
             SourceChangesTest.write(new File(out, "report/half"), "a report");
@@ -400,6 +422,8 @@ class ReviewLoopTest {
         }));
         assertEquals("one one one", read(out, "report/report.json") + " " + read(out, "current/a.png") + " "
                 + read(out, "again/a.png"));
+        assertEquals("one one", read(out, "base/tried/a.png") + " " + read(out, "base/other/a.png"),
+                "the pictures the last report is about");
         assertFalse(new File(out, "report/half").exists() || new File(out, "last").exists());
         for (String part : new String[]{"next/current/a.png", "next/again/a.png"}) {
             SourceChangesTest.write(new File(out, part), "three");
@@ -477,6 +501,99 @@ class ReviewLoopTest {
     }
 
     /// A window and a shell, or two buttons of a window: neither may write into the other's line.
+    /// The computer went down in the middle of a verdict. It is no reason to lose all those before it.
+    @Test
+    void halfAVerdictAtTheEndIsNone() throws IOException {
+        compare("Sum");
+        assertEquals(0, cli("comment", "Cart", "--reason", "look at \u00e4ll of this"));
+        java.nio.file.Path file = tmp.resolve("ui-review.jsonl");
+        byte[] whole = Files.readAllBytes(file);
+        Files.write(file, "{\"verdict\":\"approved\",\"by\":\"d".getBytes("UTF-8"),
+                java.nio.file.StandardOpenOption.APPEND);
+        assertEquals(0, cli("list"), errors);
+        assertEquals("new", cart().getString("review"));
+        assertEquals(0, cli("approve", "Cart"));
+        List<String> lines = Files.readAllLines(file);
+        assertEquals(2, lines.size(), lines.toString());
+        assertEquals(new String(whole, "UTF-8").trim(), lines.get(0));
+        assertEquals("approved", new JSONObject(lines.get(1)).getString("verdict"));
+        // Anywhere else, and of anything else, it is a mistake somebody has to look at.
+        for (String broken : new String[]{"{\"verdict\":\n" + lines.get(0) + "\n", lines.get(0) + "\n<<<<<<< HEAD",
+            lines.get(0) + "\n" + lines.get(1).replace("\"by\":\"", "\"reason\":\"say \"why\" here\",\"by\":\""),
+            lines.get(0) + "\n" + lines.get(1).replace("\"by\":\"", "\"by\":\"\"")}) {
+            assertFalse(broken.equals(lines.get(0) + "\n" + lines.get(1)));
+            Files.write(file, broken.getBytes("UTF-8"));
+            assertEquals(3, cli("list"));
+            assertTrue(errors.contains("is not a review entry"), errors);
+            assertEquals(3, cli("approve", "Cart"));
+            assertEquals(broken, new String(Files.readAllBytes(file), "UTF-8"), "nothing is lost by it");
+        }
+    }
+
+    /// The window read the verdicts before Dana rejected one of those that go with what it approves.
+    @Test
+    void aRejectionGivenMeanwhileIsNotTakenBack() throws IOException {
+        pushed("New row", 20, 0);
+        List<JSONObject> changes = Report.changes(cart());
+        String row = changes.get(0).getString("id");
+        String button = null;
+        for (JSONObject c : changes) {
+            button = c.getString("summary").startsWith("moved Button") ? c.getString("id") : button;
+        }
+        Report report = UiModelSession.open(tmp.resolve("target/cn1-ui-diff").toFile());
+        Review before = UiModelSession.review(report, tmp.toFile());
+        assertEquals(0, cli("reject", button, "--reason", "stays above the fold", "--by", "dana"));
+        UiModelSession.record(report, before, Review.APPROVED, row, "kim", UiModelSession.PERSON, "");
+        assertTrue(before.isRejectedByItself(button), "it knows by now");
+        assertEquals("rejected", cart().getString("review"));
+        assertEquals(0, cli("list"));
+        assertTrue(text.contains(button + " [rejected]") && text.contains(row + " [approved]"), text);
+    }
+
+    /// An agent looks at the screens in one command and decides in the next.
+    @Test
+    void aVerdictInTheShellCanBeOnWhatWasShownOnly() throws IOException {
+        compare("Sum");
+        assertEquals(0, cli("show", "Cart"));
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("--look (\\w+)").matcher(text);
+        assertTrue(m.find(), text);
+        String look = m.group(1);
+        compare("Amount");
+        assertEquals(3, cli("approve", "Cart", "--look", look));
+        assertTrue(errors.contains("compared again"), errors);
+        assertEquals("new", cart().getString("review"));
+        assertEquals(0, cli("approve", "Cart"));
+        assertTrue(text.contains(id() + " ") || text.contains("\"Amount\""), "what was approved is said: " + text);
+        compare("Sum");
+        assertEquals(0, cli("approve", "Cart", "--look", look), errors);
+    }
+
+    /// A browser that reads the page while a verdict writes it once more gets the one or the other.
+    @Test
+    void thePageIsPutInItsPlaceWhole() throws IOException {
+        compare("Sum");
+        page();
+        assertEquals(0, cli("approve", "Cart"));
+        assertTrue(page().contains("</html>"));
+        for (String name : tmp.resolve("target/cn1-ui-diff").toFile().list()) {
+            assertFalse(name.endsWith(".part"), name);
+        }
+    }
+
+    /// One size of the base can have been lost where the other was not.
+    @Test
+    void aBaseThatLacksOnePictureIsMadeAgain() throws IOException {
+        File dir = new File(tmp.toFile(), "sizes");
+        Screens.Side s = new Screens.Side(dir).add("Cart", "form", "needs an argument");
+        for (String mode : new String[]{"phone-light", "phone-dark"}) {
+            SourceChangesTest.write(new File(dir, mode + "/Cart.error.txt"), "needs an argument\n");
+        }
+        assertFalse(new Capture(s.dir).isIncomplete());
+        SourceChangesTest.write(new File(dir, "phone-dark/Cart.error.txt"),
+                "the application is stuck; its EDT is at com.example.Cart.load(Cart.java:9)\n");
+        assertTrue(new Capture(s.dir).isIncomplete());
+    }
+
     @Test
     void verdictsGivenAtOnceAreAllThere() throws Exception {
         compare("Sum");
@@ -866,7 +983,8 @@ class ReviewLoopTest {
 
     @Test
     void aWrongSizeOrModeIsAnErrorBeforeAnythingIsBuilt() throws IOException {
-        for (String[] wrong : new String[][]{{"phone", "light"}, {"phone=390", "light"}, {"phone=390x844", "dim"}}) {
+        for (String[] wrong : new String[][]{{"phone", "light"}, {"phone=390", "light"}, {"phone=390x844", "dim"},
+            {"phone=390x844:web", "light"}, {"phone=390x844@6:iso", "light"}}) {
             UiDiffRun run = new UiDiffRun();
             run.root = tmp.toFile();
             run.out = new File(run.root, "out");

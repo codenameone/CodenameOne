@@ -210,7 +210,8 @@ public class DumpForm {
         final int fw = w, fh = h;
         watch(shotsDir == null ? null : Paths.get(shotsDir));
         working("_start", 0);
-        onEdt(() -> {
+        final java.util.concurrent.CountDownLatch through = new java.util.concurrent.CountDownLatch(1);
+        boolean back = onEdt(() -> {
             try {
                 Object app = Class.forName(mc).getDeclaredConstructor().newInstance();
                 if (app instanceof Lifecycle) {
@@ -225,8 +226,22 @@ public class DumpForm {
             } catch (Throwable t) {
                 System.err.println("[DumpForm] failed to start " + mc + ": " + t);
                 t.printStackTrace();
+                if (t instanceof java.lang.reflect.InvocationTargetException && t.getCause() != null) t = t.getCause();
+                notStarted = "the application failed to start: " + t;
+            } finally {
+                through.countDown();
             }
         });
+        // It waits with invokeAndBlock. For something it loads, what it shows meanwhile is not what it starts
+        // with; for the user, who has to sign in before start() goes on, it is. The watchdog ends this when there is
+        // nothing to see at all.
+        long end = System.currentTimeMillis() + 40_000;
+        while (!back && !through.await(200, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+            step();
+            java.util.Set<Component> usable = controls();
+            back = usable != null && (!usable.isEmpty()
+                    || Display.getInstance().getCurrent() != null && System.currentTimeMillis() > end);
+        }
         settle();
 
         if (flow != null) {
@@ -585,15 +600,14 @@ public class DumpForm {
         // Some editors on Windows put a mark before the first line.
         if (!steps.isEmpty() && steps.get(0).startsWith("\uFEFF")) steps.set(0, steps.get(0).substring(1));
         for (String raw : steps) {
-            if (raw.trim().startsWith("shot ")) shots.add(flow + fileName(raw.trim().substring(5).trim()));
+            String[] step = parts(raw);
+            if (step[0].equals("shot") && !step[1].isEmpty()) shots.add(flow + fileName(step[1]));
         }
         for (String raw : steps) {
             line++;
             String step = raw.trim();
             if (step.isEmpty() || step.startsWith("#")) continue;
-            int sp = step.indexOf(' ');
-            String verb = sp < 0 ? step : step.substring(0, sp);
-            String arg = sp < 0 ? "" : step.substring(sp + 1).trim();
+            String verb = parts(raw)[0], arg = parts(raw)[1];
             if (failure != null) {
                 if (verb.equals("shot")) write(dir.resolve(flow + fileName(arg) + ".error.txt"), failure + "\n");
                 continue;
@@ -625,7 +639,7 @@ public class DumpForm {
                 }
                 case "back": {
                     final boolean[] went = new boolean[1];
-                    onEdt(() -> {
+                    problem = take(() -> {
                         Form f = Display.getInstance().getCurrent();
                         com.codename1.ui.Command c = f == null ? null : f.getBackCommand();
                         if (c != null) { went[0] = true; f.dispatchCommand(c, new com.codename1.ui.events.ActionEvent(c)); }
@@ -656,6 +670,45 @@ public class DumpForm {
         }
     }
 
+    /// The first word of a flow's line and the rest. UiShots.parts does the same.
+    static String[] parts(String line) {
+        String[] p = line.trim().split("\\s+", 2);
+        return new String[]{p[0], p.length < 2 ? "" : p[1]};
+    }
+
+    /// Runs a step of a flow, and says when it did not get anywhere: the next `shot` would be of the screen it
+    /// was taken on. One that never comes back because it goes on behind a screen it has shown is done, and so
+    /// is one that asks something over the same form and waits for the answer.
+    private static String take(Runnable step) throws InterruptedException {
+        Form before = Display.getInstance().getCurrent();
+        java.util.Set<Component> had = controls();
+        if (onEdt(step) || Display.getInstance().getCurrent() != before) return null;
+        java.util.Set<Component> now = controls();
+        if (now != null && had != null) {
+            for (Component c : now) if (!had.contains(c)) return null;
+        }
+        return "it had not come back after 20 seconds, and the same screen is still showing" + whereTheEdtIs();
+    }
+
+    /// What can be tapped or filled in now, or null when the EDT does not answer.
+    private static java.util.Set<Component> controls() throws InterruptedException {
+        final java.util.Set<Component> out = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        final java.util.concurrent.CountDownLatch ran = new java.util.concurrent.CountDownLatch(1);
+        Display.getInstance().callSerially(() -> {
+            try {
+                List<Component> all = new ArrayList<>();
+                Form f = Display.getInstance().getCurrent();
+                if (f != null) collect(f, all);
+                for (Component c : all) {
+                    if (c.isEnabled() && (c instanceof Button || c instanceof TextArea && ((TextArea) c).isEditable())) out.add(c);
+                }
+            } finally {
+                ran.countDown();
+            }
+        });
+        return ran.await(2, java.util.concurrent.TimeUnit.SECONDS) ? out : null;
+    }
+
     /// UiShots.fileName computes the same name.
     static String fileName(String name) {
         String safe = name.replaceAll("[^A-Za-z0-9_-]+", "_");
@@ -665,7 +718,7 @@ public class DumpForm {
     /// Taps the control `label` names, or with `text` replaces what it holds.
     private static String act(String label, String text) throws InterruptedException {
         final String[] problem = new String[1];
-        onEdt(() -> {
+        String late = take(() -> {
             Form f = Display.getInstance().getCurrent();
             if (f == null) { problem[0] = "no form is showing"; return; }
             Component c = find(f, label, text != null);
@@ -690,22 +743,37 @@ public class DumpForm {
                 f.pointerReleased(x, y);
             }
         });
-        return problem[0];
+        return problem[0] == null ? late : problem[0];
     }
 
-    /// An exact match on the name, the text or the label before one that only contains it,
-    /// and a control before a plain label with the same words.
+    /// An exact match on the name, the text or the label before one that only contains it, and a control before a
+    /// plain label or a title with the same words. Of two controls the one the accessibility tree calls that,
+    /// which is what `Sim.java flow` notes down: "Save" and "Save draft" can both be painted as "Save".
     private static Component find(Form f, String label, boolean editable) {
         List<Component> all = new ArrayList<>();
         collect(f, all);
-        for (int pass = 0; pass < 4; pass++) {
+        for (int pass = 0; pass < 6; pass++) {
+            boolean controls = pass < 2 || pass == 4;
             for (Component c : all) {
                 if (editable != (c instanceof TextArea && ((TextArea) c).isEditable())) continue;
-                if (pass % 2 == 0 && !editable && !(c instanceof Button)) continue;
+                if (controls && !editable && !(c instanceof Button) && merged(c) == null) continue;
+                if (pass == 0 || pass == 2) {
+                    if (label.equals(called(c))) return c;
+                    continue;
+                }
                 for (String n : names(c)) {
-                    if (pass < 2 ? n.equals(label) : n.contains(label)) return c;
+                    if (pass < 4 ? n.equals(label) : n.contains(label)) return c;
                 }
             }
+        }
+        return null;
+    }
+
+    /// The one name `Sim.java` has for `c`: its identifier, else its label.
+    private static String called(Component c) {
+        for (String s : new String[]{semantics(c, "getIdentifier"), semantics(c, "getLabel"), accessibility(c),
+                merged(c)}) {
+            if (s != null && !s.isEmpty()) return s.replace('\n', ' ');
         }
         return null;
     }
@@ -795,10 +863,13 @@ public class DumpForm {
         } catch (java.io.IOException ignore) { }
     }
 
+    /// Why the application has not started, or null.
+    private static String notStarted;
+
     /// Writes the current screen's picture and model, the model ending in `extra`, or an
     /// `.error.txt` saying why it has none, which is also returned.
     private static String shoot(Path dir, String name, int fw, int fh, String extra) throws java.io.IOException {
-        String problem = "no form is showing";
+        String problem = notStarted == null ? "no form is showing" : notStarted;
         try {
             String model = capture(fw, fh, dir.resolve(name + ".png").toString());
             if (model != null) {
@@ -1087,8 +1158,15 @@ public class DumpForm {
         String t = null;
         if (c instanceof Button) t = ((Button) c).getText();
         else if (c instanceof Label) t = ((Label) c).getText();
-        else if (c instanceof TextArea) t = ((TextArea) c).getText();
+        else if (c instanceof TextArea) t = shown((TextArea) c);
         return oneLine(t);
+    }
+
+    /// What is typed in, unless the field hides it: a model is kept in files and shown to others. How long
+    /// it is stays in the picture alone.
+    private static String shown(TextArea t) {
+        return (t.getConstraint() & TextArea.PASSWORD) == 0 || t.getText() == null || t.getText().isEmpty()
+                ? t.getText() : "********";
     }
 
     private static String oneLine(String t) {

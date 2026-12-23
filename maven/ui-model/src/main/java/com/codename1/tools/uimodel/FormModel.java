@@ -186,12 +186,17 @@ final class FormModel {
 
     /// Keys come out in tree order, so two alike under one parent are told apart by which
     /// comes first; anything with a name keeps its key wherever it moves.
+    /// What an application chose, as a key has it: the second `row` is `row~2`, and so one called that is not.
+    static String inKey(String own) {
+        return own.replace("~", "~~");
+    }
+
     private void assignKeys() {
         Map<String, Integer> seen = new HashMap<String, Integer>();
         for (Node n : nodes) {
-            String own = n.name.length() > 0 ? "#" + n.name
-                    : (n.parent == null ? "" : n.parent.key + ">") + n.type + "[" + n.uiid + "]"
-                    + (n.children.isEmpty() ? ClockText.maskAll(n.text) : "");
+            String own = n.name.length() > 0 ? "#" + inKey(n.name)
+                    : (n.parent == null ? "" : n.parent.key + ">") + n.type + "[" + inKey(n.uiid) + "]"
+                    + (n.children.isEmpty() ? inKey(ClockText.maskAll(n.text)) : "");
             Integer count = seen.get(own);
             seen.put(own, Integer.valueOf(count == null ? 1 : count.intValue() + 1));
             n.key = count == null ? own : own + "~" + (count.intValue() + 1);

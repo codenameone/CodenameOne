@@ -82,6 +82,9 @@ jobs:
 
       # The install above skips tests, and this is the workflow a change to the engine starts.
       - name: Run the UI diff engine's unit tests (JDK 8)
+        env:
+          # A test that fails is not run again until it passes: only what Maven could not download is.
+          RETRY_ONLY_MATCHING: transient
         run: |
           set -euo pipefail
           export JAVA_HOME="${JAVA_HOME_8}"
@@ -93,6 +96,8 @@ jobs:
       # that holds the two equal needs Java 11 and a display and skips itself without them, which
       # is every other leg that runs this module's tests; here a skip is a failure.
       - name: Hold the two form model writers equal (JDK 17)
+        env:
+          RETRY_ONLY_MATCHING: transient
         run: |
           set -euo pipefail
           export JAVA_HOME="${JAVA_HOME_17}"

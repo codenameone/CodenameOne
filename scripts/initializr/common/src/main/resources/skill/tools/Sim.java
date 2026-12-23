@@ -195,7 +195,7 @@ public class Sim {
             case "find" -> print(callTool("ui_find", "{\"label\":" + q(rest(args, 1)) + "}"));
             case "tap" -> {
                 String node = resolveNode(need(args, 1));
-                String label = stepLabel(node, args.get(1));
+                String label = stepLabel(node, args.get(1), false);
                 print(callTool("ui_activate", "{\"nodeId\":" + node + "}"));
                 if (label != null) {
                     step("tap " + label);
@@ -203,14 +203,20 @@ public class Sim {
             }
             case "type" -> {
                 String node = resolveNode(need(args, 1));
-                String label = stepLabel(node, args.get(1));
-                print(callTool("ui_set_text", "{\"nodeId\":" + node + ",\"text\":" + q(rest(args, 2)) + "}"));
+                String label = stepLabel(node, args.get(1), true);
+                String typed = rest(args, 2);
+                print(callTool("ui_set_text", "{\"nodeId\":" + node + ",\"text\":" + q(typed) + "}"));
                 if (label != null && label.contains(" = ")) {
                     System.err.println("Not noted down: the label \"" + label + "\" has an equals sign, which ends a"
                             + " label in a flow. Give this control getSemantics().setIdentifier(\"...\"), and take the"
                             + " step again.");
+                } else if (label != null && (typed.matches("(?s).*[\\r\\n].*") || !typed.equals(typed.stripTrailing()))
+                        && Files.isRegularFile(flowFile())) {
+                    System.err.println("Not noted down: a step of a flow is one line, and is read without the spaces at"
+                            + " its end, so this text would be another when the flow is played. Take the step again with"
+                            + " a text of one line.");
                 } else if (label != null) {
-                    step("type " + label + " = " + rest(args, 2));
+                    step("type " + label + " = " + typed);
                 }
             }
             case "mark" -> mark(need(args, 1), args.size() > 2 && args.get(2).equals("after"));
@@ -276,9 +282,13 @@ public class Sim {
                 + quoted(side)));
     }
 
-    /** A path as a shell takes it. */
+    /** A path as a shell takes it. No name of a file on Windows has a double quote in it. */
     private static String quoted(Path p) {
-        return p.toString().indexOf(' ') < 0 ? p.toString() : "\"" + p + "\"";
+        String s = p.toString();
+        if (java.io.File.separatorChar == '\\') {
+            return s.matches("[\\w:.\\\\/-]+") ? s : "\"" + s + "\"";
+        }
+        return s.matches("[\\w:.,/@%+=-]+") ? s : "'" + s.replace("'", "'\\''") + "'";
     }
 
     /** UiShots.fileName computes the same name. */
@@ -342,21 +352,26 @@ public class Sim {
     }
 
     /** What a flow calls this node: its identifier if it has one, else its label. Node ids do not last.
-     *  Null, once it has said why, when a flow has no way to call it. */
-    private static String stepLabel(String node, String asked) throws Exception {
+     *  Null, once it has said why, when a flow has no way to call it: DumpForm.find has to take this one. */
+    private static String stepLabel(String node, String asked, boolean field) throws Exception {
         if (!Files.isRegularFile(flowFile())) {
             return asked;
         }
         String first = null;
         String called = null;
         java.util.Map<String, String> nodes = new java.util.LinkedHashMap<>();
+        java.util.Set<String> said = new java.util.HashSet<>();
         for (String own : unwrap(callTool("ui_snapshot", "{}")).split("(?=\"id\":\\d)")) {
             Matcher id = Pattern.compile("^\"id\":(\\d+),").matcher(own);
             if (id.find()) {
                 String name = field(own, "identifier");
-                name = name == null ? field(own, "label") : name;
+                String label = field(own, "label");
+                if (label != null && "control".equals(kind(field(own, "role")))) {
+                    said.add(label);
+                }
+                name = name == null ? label : name;
                 called = id.group(1).equals(node) ? name : called;
-                nodes.put(id.group(1), field(own, "role") + " " + name);
+                nodes.put(id.group(1), kind(field(own, "role")) + " " + name);
             }
         }
         if (called == null) {
@@ -367,16 +382,37 @@ public class Sim {
             }
             return asked;
         }
-        for (var n : nodes.entrySet()) {
-            first = first == null && n.getValue().equals(nodes.get(node)) ? n.getKey() : first;
+        String mine = nodes.get(node);
+        if (!field && mine.startsWith(FIELD)) {
+            System.err.println("Not noted down: a flow fills in a field, with `type`, and does not tap it.");
+            return null;
         }
-        if (!node.equals(first)) {
-            System.err.println("Not noted down: another control before this one is called \"" + called + "\" too, and the"
-                    + " flow would take that. Give this one getSemantics().setIdentifier(\"...\"), and take the step"
+        for (var n : nodes.entrySet()) {
+            first = first == null && n.getValue().equals(mine) ? n.getKey() : first;
+            // A control comes before words that are the same, wherever they are.
+            first = mine.startsWith(WORDS) && n.getValue().equals(CONTROL + called) ? n.getKey() : first;
+        }
+        if (!node.equals(first) || mine.startsWith(WORDS) && said.contains(called)) {
+            System.err.println("Not noted down: another control that a flow comes to first is called \"" + called
+                    + "\" too, and the flow would take that. Give this one getSemantics().setIdentifier(\"...\"), and take the step"
                     + " again.");
             return null;
         }
         return called;
+    }
+
+    private static final String FIELD = "field ";
+    private static final String CONTROL = "control ";
+    private static final String WORDS = "words ";
+
+    /** What DumpForm.find makes of a node with this role: it looks for fields, for buttons, or for anything else. */
+    private static String kind(String role) {
+        return switch (String.valueOf(role)) {
+            case "TEXT_FIELD", "SEARCH_FIELD" -> "field";
+            case "BUTTON", "TOGGLE_BUTTON", "CHECKBOX", "RADIO_BUTTON", "SWITCH", "TAB", "LINK", "MENU_ITEM" ->
+                    "control";
+            default -> "words";
+        };
     }
 
     /** A text in the JSON of a node, or null if it has none. */

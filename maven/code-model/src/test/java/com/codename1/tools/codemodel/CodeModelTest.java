@@ -274,10 +274,14 @@ class CodeModelTest {
         write(repo, "src/p/A.java", "package p;\nclass A {\n}\n");
         write(repo, "l10n/Bundle.properties", "pay=Pay\ntotal=Total\n");
         write(repo, "l10n/Same.properties", "a=b\n");
+        write(repo, "l10n/Gone.properties", "g=h\n");
+        write(repo, "l10n/One [1].properties", "n=1\n");
         git(repo, "init", "-q", "-b", "main");
         git(repo, "add", "-A");
         git(repo, "commit", "-q", "-m", "base");
         write(repo, "l10n/Bundle.properties", "pay=Pay now\ntotal=Total\n");
+        write(repo, "l10n/One [1].properties", "n=2\n");
+        assertTrue(new File(repo, "l10n/Gone.properties").delete());
         write(repo, "l10n/New.properties", "x=y\n");
         write(repo, "l10n/Staged.properties", "x=y\n");
         write(repo, "l10n/picture.bin", "a\0b");
@@ -297,9 +301,15 @@ class CodeModelTest {
         }
         diff = FileDiff.of(model, "l10n/Same.properties");
         assertTrue(diff.contains("\"ch\":\"\"") && diff.contains("[\" \",1,1,\"a=b\"]"), diff);
-        for (String no : new String[]{"../outside.properties", "l10n", "l10n/None.properties", "l10n/picture.bin"}) {
+        for (String no : new String[]{"../outside.properties", "l10n/../../outside.properties",
+            new File(tmp, "outside.properties").getPath(), "", "l10n", "l10n/None.properties", "l10n/picture.bin",
+            ":(top)l10n/Gone.properties", "l10n/G*.properties"}) {
             assertTrue(FileDiff.of(model, no).contains("\"error\""), no);
         }
+        // What names it as it was called is told.
+        assertTrue(FileDiff.of(model, "l10n/Gone.properties").contains("\"ch\":\"D\""));
+        diff = FileDiff.of(model, "l10n/One [1].properties");
+        assertTrue(diff.contains("\"ch\":\"M\"") && diff.contains("[\"+\",0,1,\"n=2\"]"), diff);
     }
 
     /// The screens are compared with a commit whether or not the code was indexed against one.

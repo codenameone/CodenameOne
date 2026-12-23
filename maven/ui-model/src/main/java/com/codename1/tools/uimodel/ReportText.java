@@ -64,6 +64,9 @@ final class ReportText {
     static String show(JSONObject report, JSONObject screen) {
         ReportText t = new ReportText(report);
         t.screen(screen, true);
+        if (screen.optString("look").length() > 0) {
+            t.line("  to decide on what is shown here and on nothing newer: --look " + screen.getString("look"));
+        }
         return t.out.toString();
     }
 

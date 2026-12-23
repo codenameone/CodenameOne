@@ -121,13 +121,34 @@ def audited(report, screens, rejected):
     check(screens["CartForm"]["review"] == "new", "nobody decided on the rest of CartForm")
 
 
+def waits(shots):
+    """The pictures of waits/flows/waits.flow: each has to be of the screen the step before it led to."""
+    for name, expected in (("_start", "Sign in"), ("waits.First", "Sign in"), ("waits.Home", "Basket"),
+                           ("waits.Paid", "Paid"), ("waits.Asked", "Yes"), ("waits.Deleted", "Deleted")):
+        path = os.path.join(shots, name + ".tsv")
+        if not os.path.isfile(path):
+            FAILURES.append(f"{name} was not captured: {sorted(os.listdir(shots))}")
+            continue
+        with open(path, encoding="utf-8") as f:
+            texts = [t for line in f if line.startswith("C\t") for t in line.rstrip("\n").split("\t")]
+        check(expected in texts, f"{name} does not show '{expected}'")
+        check(name != "waits.Deleted" or "Yes" not in texts, "the question is still there after the answer")
+
+
 def main():
     mode, path = sys.argv[1], sys.argv[2]
+    if mode == "waits":
+        waits(path)
+        return done()
     report, screens = load(path)
     if mode == "id":
         print(stable(screens[sys.argv[3]], sys.argv[4])[0]["id"])
         return 0
     {"unchanged": unchanged, "changed": changed, "audited": audited}[mode](report, screens, *sys.argv[3:])
+    return done()
+
+
+def done():
     for f in FAILURES:
         print("FAIL: " + f, file=sys.stderr)
     return 1 if FAILURES else 0

@@ -109,6 +109,8 @@ class UiDiffSupportTest {
         List<String> build = Arrays.asList("--classes", "classes");
         assertFalse(UiDiffSupport.command(Collections.singletonList(new File("e.jar")), ROOT, options, build)
                 .contains("--classes"));
+        assertTrue(UiDiffSupport.isOfCaptures("a", null) && UiDiffSupport.isOfCaptures("", "b"));
+        assertFalse(UiDiffSupport.isOfCaptures(null, " "), "then the project is built");
         // The engine says that the other is missing. Building everything instead would hide it.
         assertTrue(UiDiffSupport.command(Collections.singletonList(new File("e.jar")), ROOT,
                 Collections.singletonMap("before", "a"), build).contains("compare"));

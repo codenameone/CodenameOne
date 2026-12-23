@@ -28,10 +28,10 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
@@ -79,6 +79,7 @@ final class Review {
     }
 
     private final File file;
+    private final Set<String> history;
     private final List<JSONObject> entries = new ArrayList<JSONObject>();
     /// Those of `entries` that decide.
     private final List<JSONObject> current = new ArrayList<JSONObject>();
@@ -90,11 +91,68 @@ final class Review {
     /// @param history the lines the file had at the base revision
     Review(File file, Collection<String> history) throws IOException {
         this.file = file;
+        this.history = new HashSet<String>(history);
         if (!file.isFile()) {
             return;
         }
+        synchronized (WRITING) {
+            try (FileChannel from = FileChannel.open(file.toPath(), StandardOpenOption.READ);
+                    FileLock whole = shared(from)) {
+                load(whole == null || whole.isValid() ? text(bytes(from)) : "");
+            }
+        }
+    }
+
+    /// Keeps whoever adds a verdict from being in the middle of it. Null where files cannot be locked.
+    private static FileLock shared(FileChannel file) {
+        try {
+            return file.lock(LOCKED, 1, true);
+        } catch (IOException noLocks) {
+            return null;
+        }
+    }
+
+    private static byte[] bytes(FileChannel file) throws IOException {
+        ByteBuffer all = ByteBuffer.allocate((int) file.size());
+        file.position(0);
+        while (all.hasRemaining()) {
+            if (file.read(all) < 0) {
+                break;
+            }
+        }
+        return Arrays.copyOf(all.array(), all.position());
+    }
+
+    private static String text(byte[] file) {
+        return new String(file, StandardCharsets.UTF_8);
+    }
+
+    /// Whether `line` breaks off: a program that was ended while it wrote leaves the beginning of an entry, and
+    /// nobody was told that verdict had been recorded. One that somebody edited has its end, whatever is wrong
+    /// before that.
+    private static boolean isHalf(String line) {
+        boolean quoted = false;
+        int open = 0;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (quoted && c == '\\') {
+                i++;
+            } else if (c == '"') {
+                quoted = !quoted;
+            } else if (!quoted) {
+                open += c == '{' || c == '[' ? 1 : c == '}' || c == ']' ? -1 : 0;
+            }
+        }
+        return line.startsWith("{") && !line.trim().endsWith("}") && (quoted || open > 0);
+    }
+
+    /// Takes the entries of `text` for all there are. Returns false when the last line is only half of one.
+    private boolean load(String text) throws IOException {
+        entries.clear();
+        current.clear();
         int n = 0;
-        for (String line : new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8).split("\r?\n")) {
+        String[] lines = text.split("\r?\n", -1);
+        for (String line : lines) {
             n++;
             if (line.trim().length() > 0) {
                 try {
@@ -107,11 +165,17 @@ final class Review {
                         current.add(e);
                     }
                 } catch (JSONException e) {
+                    if (n == lines.length && isHalf(line)) {
+                        System.err.println("ui-diff: " + file + " ends in the middle of an entry, which is left out: "
+                                + line);
+                        return false;
+                    }
                     throw new IOException(file + ":" + n + " is not a review entry (a merge conflict?): "
                             + e.getMessage(), e);
                 }
             }
         }
+        return true;
     }
 
     /// The last verdict on change `id`, against how it looks now in each size and mode.
@@ -230,9 +294,52 @@ final class Review {
         return new ArrayList<JSONObject>(last.values());
     }
 
-    /// Appends an entry about `changes` of `screen`, both as a report has them.
-    void add(String verdict, String by, String role, JSONObject screen, String reason, List<JSONObject> changes)
-            throws IOException {
+    /// Appends an entry about `changes` of `screen`, both as a report has them, and about the `followers` of the
+    /// one change it is on, which are decided with it. Not what somebody has rejected by itself: that one is on
+    /// the list, and approving another does not answer it.
+    void add(String verdict, String by, String role, JSONObject screen, String reason, List<JSONObject> changes,
+            List<JSONObject> followers) throws IOException {
+        File dir = file.getAbsoluteFile().getParentFile();
+        Proc.mkdirs(dir);
+        // The window and a shell can both have something to say, and a verdict on a screen is a long line. The
+        // lock of a file is against other programs: two threads of this one it would fail for. It is on a byte
+        // the file never gets to, because Windows lets nobody read what is locked.
+        synchronized (WRITING) {
+            try (FileChannel to = FileChannel.open(file.toPath(), StandardOpenOption.CREATE, StandardOpenOption.READ,
+                    StandardOpenOption.WRITE); FileLock alone = to.lock(LOCKED, 1, false)) {
+                // As it is now: another can have rejected one of the followers since this was read.
+                byte[] was = bytes(to);
+                int end = was.length;
+                if (!load(text(was))) {
+                    while (end > 0 && was[end - 1] != '\n') {
+                        end--;
+                    }
+                }
+                List<JSONObject> all = new ArrayList<JSONObject>(changes);
+                for (JSONObject c : followers) {
+                    if (!APPROVED.equals(verdict) || !isRejectedByItself(c.getString("id"))) {
+                        all.add(c);
+                    }
+                }
+                String line = entry(verdict, by, role, screen, reason, all);
+                // Somebody edited it and left out the last line's end: this would become part of that line.
+                String start = end == 0 || was[end - 1] == '\n' ? "" : System.lineSeparator();
+                ByteBuffer bytes = ByteBuffer.wrap((start + line + System.lineSeparator())
+                        .getBytes(StandardCharsets.UTF_8));
+                to.truncate(end);
+                to.position(end);
+                while (alone.isValid() && bytes.hasRemaining()) {
+                    to.write(bytes);
+                }
+                JSONObject added = new JSONObject(line);
+                entries.add(added);
+                current.add(added);
+            }
+        }
+    }
+
+    private static String entry(String verdict, String by, String role, JSONObject screen, String reason,
+            List<JSONObject> changes) {
         SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.ROOT);
         iso.setTimeZone(TimeZone.getTimeZone("UTC"));
         JSONWriter w = new JSONStringer().object();
@@ -249,34 +356,7 @@ final class Review {
             }
             w.endObject();
         }
-        String line = w.endArray().endObject().toString();
-        File dir = file.getAbsoluteFile().getParentFile();
-        Proc.mkdirs(dir);
-        // The window and a shell can both have something to say, and a verdict on a screen is a long line. The
-        // lock of a file is against other programs: two threads of this one it would fail for. It is on a byte
-        // the file never gets to, because Windows lets nobody read what is locked.
-        synchronized (WRITING) {
-            try (FileChannel to = FileChannel.open(file.toPath(), StandardOpenOption.CREATE, StandardOpenOption.READ,
-                    StandardOpenOption.WRITE); FileLock alone = to.lock(LOCKED, 1, false)) {
-                // Somebody edited it and left out the last line's end: this would become part of that line.
-                String start = isEnded(to) ? "" : System.lineSeparator();
-                to.position(to.size());
-                ByteBuffer bytes = ByteBuffer.wrap((start + line + System.lineSeparator())
-                        .getBytes(StandardCharsets.UTF_8));
-                while (alone.isValid() && bytes.hasRemaining()) {
-                    to.write(bytes);
-                }
-            }
-        }
-        JSONObject added = new JSONObject(line);
-        entries.add(added);
-        current.add(added);
-    }
-
-    /// Read by the channel that has the lock: closing another one of the same file would end that.
-    private static boolean isEnded(FileChannel file) throws IOException {
-        ByteBuffer last = ByteBuffer.allocate(1);
-        return file.size() == 0 || file.read(last, file.size() - 1) == 1 && last.get(0) == '\n';
+        return w.endArray().endObject().toString();
     }
 
     File getFile() {

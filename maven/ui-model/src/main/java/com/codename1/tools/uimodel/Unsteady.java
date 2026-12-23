@@ -285,13 +285,39 @@ final class Unsteady {
         }
         out.append(ClockText.dated(noise.steady(n, "text", n.text), noise.steady(n, "text", n.steady))).append('\t')
                 .append(sizeOf(n));
-        if (picture != null && n.children.isEmpty()) {
-            out.append('\t').append(pixelsOf(n, n.bounds(), picture));
+        if (picture != null) {
+            out.append('\t').append(n.children.isEmpty() ? pixelsOf(n, n.bounds(), picture) : behind(n, picture));
         }
         out.append('\n');
         for (Node c : n.children) {
+            if (!c.ignored && !noise.comesAndGoes(c)) {
+                out.append(placeIn(c, 0)).append(',').append(placeIn(c, 1)).append('\t');
+            }
             content(c, picture, out);
         }
+    }
+
+    /// Where a part is in what it is a part of. One in the middle or at the end is elsewhere when it is wider,
+    /// as "10:00" is after "9:59".
+    private String placeIn(Node c, int axis) {
+        return varies[axis].contains(c) && !varies[2 + axis].contains(c) ? ANY : place(c, axis);
+    }
+
+    /// What a container paints behind what is in it. Empty where that ends somewhere else every time.
+    private String behind(Node n, BufferedImage picture) {
+        List<int[]> skip = new ArrayList<int[]>();
+        for (Node c : n.children) {
+            for (Set<Node> varying : varies) {
+                if (varying.contains(c) || noise.comesAndGoes(c)) {
+                    return "";
+                }
+            }
+            // Of a long list only what can be seen.
+            if (c.y < picture.getHeight() && c.y + c.h > 0 && c.x < picture.getWidth() && c.x + c.w > 0) {
+                skip.add(c.bounds());
+            }
+        }
+        return isSwaying(n) || isTouched(n) ? "" : PixelDiff.checksum(picture, n.bounds(), skip);
     }
 
     /// Whether the noise is where `n` is: in it, or under it and seen through it.

@@ -41,7 +41,7 @@ final class ClockText {
     private static final String DAY = "(\\d{1,2})(?:st|nd|rd|th)?";
     /// JDK 20 and later put a narrow no-break space before "AM".
     private static final Pattern TIME = Pattern.compile("(?:\\b|(?<=\\dT))(\\d{1,2}):(\\d{2})(?::\\d{2})?"
-            + "(?:[ \\u00a0\\u202f]?[ap]\\.?m\\b\\.?)?", Pattern.CASE_INSENSITIVE);
+            + "(?:[ \\u00a0\\u202f]?([ap])\\.?m\\b\\.?)?", Pattern.CASE_INSENSITIVE);
     /// Three numbers, year first or last, or two of them with a dash or a slash, or as in "21.12.".
     private static final Pattern NUMBERS = Pattern.compile(
                 "\\b(\\d{1,4})([-/.])(\\d{1,2})\\2(\\d{1,4})(?:\\b|(?=T[\\d{]))"
@@ -302,6 +302,9 @@ final class ClockText {
         if (p.equals(TIME)) {
             int hour = number(m.group(1));
             int now = c.get(Calendar.HOUR_OF_DAY);
+            if (m.group(3) != null && "p".equalsIgnoreCase(m.group(3)) != now >= 12) {
+                return false;
+            }
             return number(m.group(2)) == c.get(Calendar.MINUTE) && (hour == now || hour % 12 == now % 12 && hour <= 12);
         }
         if (p.equals(WEEKDAY)) {

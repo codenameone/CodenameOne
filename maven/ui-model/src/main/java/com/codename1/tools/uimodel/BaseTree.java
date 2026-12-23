@@ -166,7 +166,11 @@ final class BaseTree {
     static File export(File root, String sha, File dir) throws IOException {
         File top = new File(Proc.git(root, "rev-parse", "--show-toplevel").trim());
         String prefix = Proc.git(root, "rev-parse", "--show-prefix").trim();
-        String scope = needsRepository(root, top) || readsAbove(root, prefix, sha) || linksAbove(top, prefix, sha)
+        List<String[]> own = entries(top, sha, prefix);
+        if (own.isEmpty()) {
+            throw new IOException("the project is not in git at " + sha.substring(0, 10));
+        }
+        String scope = needsRepository(root, sha) || readsAbove(root, prefix, sha) || linksAbove(top, prefix, own)
                 ? "" : prefix;
         write(top, sha, scope, dir);
         return prefix.length() == 0 ? dir : new File(dir, prefix);
@@ -183,9 +187,6 @@ final class BaseTree {
             } else {
                 files.append(entry[3]).append('\0');
             }
-        }
-        if (files.length() == 0 && modules.isEmpty()) {
-            throw new IOException("the project is not in git at " + sha.substring(0, 10));
         }
         Proc.mkdirs(dir);
         files(top, sha, files.toString(), dir);
@@ -218,12 +219,9 @@ final class BaseTree {
 
     /// Whether something in the project was a link to elsewhere in the repository, such as styles that several
     /// projects have in common.
-    private static boolean linksAbove(File top, String prefix, String sha) throws IOException {
-        if (prefix.length() == 0) {
-            return false;
-        }
-        for (String[] entry : entries(top, sha, prefix)) {
-            if ("120000".equals(entry[0])) {
+    private static boolean linksAbove(File top, String prefix, List<String[]> own) throws IOException {
+        for (String[] entry : own) {
+            if (prefix.length() > 0 && "120000".equals(entry[0])) {
                 Path to = Paths.get(entry[3]).resolveSibling(Proc.git(top, "cat-file", "blob", entry[2])).normalize();
                 if (!to.isAbsolute() && !to.startsWith("..") && !to.startsWith(Paths.get(prefix).normalize())) {
                     return true;
@@ -253,8 +251,13 @@ final class BaseTree {
         }
         File index = new File(dir.getAbsoluteFile().getParentFile(), dir.getName() + ".index");
         try {
-            java.util.Map<String, String> env = Collections.singletonMap("GIT_INDEX_FILE", index.getAbsolutePath());
+            java.util.Map<String, String> env = new java.util.HashMap<String, String>();
+            env.put("GIT_INDEX_FILE", index.getAbsolutePath());
             Proc.git(top, env, null, "read-tree", sha);
+            // git writes files the way the .gitattributes say, and in the project those can be others by now. It
+            // runs in the project all the same, because a filter can be a script of the repository, named by its
+            // path in it. A git before 2.41 does not know this setting and goes by what is in the project.
+            env.put("GIT_ATTR_SOURCE", sha);
             Proc.git(top, env, files.getBytes(StandardCharsets.UTF_8), "checkout-index", "-q", "-f", "-z", "--stdin",
                     "--prefix=" + dir.getAbsolutePath().replace(File.separatorChar, '/') + "/");
         } finally {
@@ -287,14 +290,14 @@ final class BaseTree {
         return false;
     }
 
-    /// Whether the build reads files above the project: a parent pom that is there.
-    private static boolean needsRepository(File root, File top) throws IOException {
-        File pom = new File(root, "pom.xml");
-        if (root.getCanonicalFile().equals(top.getCanonicalFile()) || !pom.isFile()) {
-            return !pom.isFile() && !new File(root, "settings.gradle").isFile()
-                    && !new File(root, "settings.gradle.kts").isFile();
+    /// Whether the build at `sha` read files above the project: a parent pom that was there.
+    private static boolean needsRepository(File root, String sha) {
+        String text;
+        try {
+            text = Proc.git(root, "show", sha + ":./pom.xml");
+        } catch (IOException noPom) {
+            return !was(root, sha, "settings.gradle") && !was(root, sha, "settings.gradle.kts");
         }
-        String text = new String(java.nio.file.Files.readAllBytes(pom.toPath()), StandardCharsets.UTF_8);
         int parent = text.indexOf("<parent>");
         if (parent < 0) {
             return false;
@@ -303,6 +306,15 @@ final class BaseTree {
         int from = block.indexOf("<relativePath>");
         String path = from < 0 ? block.contains("<relativePath/>") ? "" : "../pom.xml"
                 : block.substring(from + 14, block.indexOf("</relativePath>", from)).trim();
-        return path.length() > 0 && new File(root, path).exists();
+        return path.length() > 0 && was(root, sha, path);
+    }
+
+    private static boolean was(File root, String sha, String path) {
+        try {
+            Proc.git(root, "cat-file", "-e", sha + ":./" + path);
+            return true;
+        } catch (IOException notThere) {
+            return false;
+        }
     }
 }

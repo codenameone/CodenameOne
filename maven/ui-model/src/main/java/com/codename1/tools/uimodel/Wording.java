@@ -22,7 +22,10 @@
  */
 package com.codename1.tools.uimodel;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -39,6 +42,10 @@ final class Wording {
     private static final Pattern PART = Pattern.compile("[\\p{L}\\p{M}]+|[^\\s\\p{L}\\p{M}]");
     /// What a plural adds to a word at most.
     private static final int ENDING = 3;
+    /// What it adds in the languages written as English is: "2 carpet" is no form of "1 car".
+    private static final Set<String> ENDINGS = new HashSet<String>(Arrays.asList("s", "es", "e", "en", "er", "n", "nen",
+            "ne", "se", "i", "a", "x", "r", "ar", "or", "y", "ov", "\u00f3w", "\u016f", "ova", "ri", "uri", "ta", "\u00e4",
+            "t\u00e4"));
     /// Units one number can have in place of another as it grows.
     private static final String[] UNITS = {" mm cm m km ", " ft mi ", " B KB kB MB GB TB ", " g kg ",
             " ms s sec m min h hr d w mo y ", " second minute hour day week month year "};
@@ -96,9 +103,11 @@ final class Wording {
         }
         String left = a.substring(same);
         String right = b.substring(same);
+        boolean latin = right.length() > 0 && right.charAt(0) < 0x250;
+        boolean ended = left.length() == 0 && (!latin || ENDINGS.contains(right));
         if (same > 1 && Character.isLetter(a.charAt(0)) && right.length() <= ENDING
-                && (left.length() == 0 || "y".equals(left) && "ies".equals(right) || same > 2 && left.length() == 1
-                && right.length() == 1)) {
+                && (ended || "y".equals(left) && "ies".equals(right)
+                || same > 2 && left.length() == 1 && right.length() == 1)) {
             return true;
         }
         for (String units : UNITS) {

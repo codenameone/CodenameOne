@@ -66,7 +66,7 @@ public final class UiDiffSupport {
     /// @param options values of `OPTIONS`, null or absent for the default
     /// @param build   more options of the engine's `run`: how to build the project
     public static List<String> command(List<File> engine, File root, Map<String, String> options, List<String> build) {
-        boolean marks = isSet(options.get("before")) || isSet(options.get("after"));
+        boolean marks = isOfCaptures(options.get("before"), options.get("after"));
         List<String> cmd = new ArrayList<String>();
         cmd.add(new File(System.getProperty("java.home"), "bin" + File.separator + "java").getPath());
         // Images are compared and written, never shown; the captures are processes of their own.
@@ -97,6 +97,12 @@ public final class UiDiffSupport {
             cmd.addAll(build);
         }
         return cmd;
+    }
+
+    /// Whether the options `before` and `after` ask for a comparison of captures that exist, for which nothing
+    /// is built.
+    public static boolean isOfCaptures(String before, String after) {
+        return isSet(before) || isSet(after);
     }
 
     private static boolean isSet(String s) {

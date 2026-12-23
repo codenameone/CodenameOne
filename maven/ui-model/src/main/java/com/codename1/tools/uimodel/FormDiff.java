@@ -565,8 +565,9 @@ final class FormDiff {
         if (b != null || n.parent == null) {
             return b == null ? n.key : b.key;
         }
-        return n.name.length() > 0 ? "#" + n.name : path(n.parent) + ">" + n.type + "[" + n.uiid + "]"
-                + (n.children.isEmpty() ? ClockText.maskAll(noise.steady(n, "text", n.text)) : "");
+        return n.name.length() > 0 ? "#" + FormModel.inKey(n.name) : path(n.parent) + ">" + n.type + "["
+                + FormModel.inKey(n.uiid) + "]"
+                + (n.children.isEmpty() ? FormModel.inKey(ClockText.maskAll(noise.steady(n, "text", n.text))) : "");
     }
 
     /// Where in what holds it a component is, by the one before it that was there already and how

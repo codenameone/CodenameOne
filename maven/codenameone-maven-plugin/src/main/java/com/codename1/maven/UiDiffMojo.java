@@ -35,7 +35,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/// `mvn cn1:ui-diff [-Dcn1.uidiff.base=master] [-Dcn1.uidiff.expect=Cart,Checkout|none]`: captures
+/// `mvn cn1:ui-diff [-Dcn1.uidiff.base=master] [-Dcn1.uidiff.expect=Cart,Checkout]`: captures
 /// every screen of the application at a base revision and as it is now, and reports what is
 /// different: components added, removed, moved, resized, restyled or reworded, and areas painted
 /// differently, each with the stylesheet rule or the source line behind it.

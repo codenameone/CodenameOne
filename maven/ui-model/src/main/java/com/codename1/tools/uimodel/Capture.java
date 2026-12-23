@@ -186,10 +186,13 @@ final class Capture {
     }
 
     /// Whether a screen is missing for a reason that need not repeat itself.
-    boolean isIncomplete() {
-        for (Screen s : screens.values()) {
-            if (s.isLost() || s.isStuck()) {
-                return true;
+    boolean isIncomplete() throws IOException {
+        for (String screen : screens.keySet()) {
+            for (String variant : variants) {
+                Screen s = in(variant, screen);
+                if (s.isLost() || s.isStuck()) {
+                    return true;
+                }
             }
         }
         return false;

@@ -281,6 +281,10 @@ final class FormModelWriter {
             t = ((Label) c).getText();
         } else if (c instanceof TextArea) {
             t = ((TextArea) c).getText();
+            if (t != null && !t.isEmpty() && (((TextArea) c).getConstraint() & TextArea.PASSWORD) != 0) {
+                // The field hides it, and a model is kept in files and shown to others.
+                t = "********";
+            }
         }
         return oneLine(t);
     }

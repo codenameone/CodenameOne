@@ -230,6 +230,62 @@ class BaseTreeTest {
         }
     }
 
+    /// Whether a build needs what is above it is a question about the base: the parent can be gone by now.
+    @Test
+    void theParentPomTheBaseHadIsThereToo() throws IOException {
+        File repo = new File(tmp, "parent");
+        File project = new File(repo, "shop");
+        SourceChangesTest.write(new File(repo, "pom.xml"), "<project/>");
+        SourceChangesTest.write(new File(project, "pom.xml"), "<project><parent></parent></project>");
+        Proc.git(repo, "init", "-q", "-b", "main");
+        SourceChangesTest.commit(repo, "one");
+        String withParent = head(repo);
+        SourceChangesTest.write(new File(project, "pom.xml"), "<project/>");
+        SourceChangesTest.commit(repo, "two");
+        BaseTree.export(project, withParent, new File(tmp, "with"));
+        assertTrue(new File(tmp, "with/pom.xml").isFile());
+        BaseTree.export(project, head(repo), new File(tmp, "without"));
+        assertFalse(new File(tmp, "without/pom.xml").exists());
+        SourceChangesTest.write(new File(repo, "new/pom.xml"), "<project/>");
+        assertTrue(org.junit.jupiter.api.Assertions.assertThrows(IOException.class, () -> BaseTree.export(
+                new File(repo, "new"), withParent, new File(tmp, "none"))).getMessage().contains("not in git at"));
+    }
+
+    /// The line ends git writes are those the base asks for, and not those asked for since.
+    @Test
+    void theBaseIsWrittenAsItsOwnAttributesSay() throws IOException {
+        File root = repository("main");
+        SourceChangesTest.write(new File(root, "words.txt"), "one\ntwo\n");
+        SourceChangesTest.write(new File(root, "windows.bat"), "one\ntwo\n");
+        SourceChangesTest.write(new File(root, ".gitattributes"), "*.txt text eol=lf\n*.bat text eol=crlf\n");
+        SourceChangesTest.commit(root, "words");
+        SourceChangesTest.write(new File(root, ".gitattributes"), "*.txt text eol=crlf\n*.bat text eol=lf\n");
+        File there = BaseTree.export(root, head(root), new File(tmp, "attributes"));
+        assertEquals("one\ntwo\n", read(new File(there, "words.txt")));
+        assertEquals("one\r\ntwo\r\n", read(new File(there, "windows.bat")));
+        assertFalse(new File(there, ".git").exists());
+    }
+
+    /// Such as one that puts a version into a file, or takes the comments out of it.
+    @Test
+    void aFilterThatIsAScriptOfTheRepositoryIsFound() throws IOException {
+        org.junit.jupiter.api.Assumptions.assumeFalse(Proc.isWindows(), "the script is one of a shell");
+        File root = repository("main");
+        SourceChangesTest.write(new File(root, "tools/smudge.sh"), "#!/bin/sh\nsed s/VERSION/seven/\n");
+        assertTrue(new File(root, "tools/smudge.sh").setExecutable(true));
+        SourceChangesTest.write(new File(root, "app/words.txt"), "this is VERSION\n");
+        SourceChangesTest.write(new File(root, ".gitattributes"), "*.txt filter=version\n");
+        SourceChangesTest.commit(root, "words");
+        Proc.git(root, "config", "filter.version.smudge", "tools/smudge.sh");
+        Proc.git(root, "config", "filter.version.required", "true");
+        File there = BaseTree.export(root, head(root), new File(tmp, "filtered"));
+        assertEquals("this is seven\n", read(new File(there, "app/words.txt")));
+    }
+
+    private static String read(File f) throws IOException {
+        return new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8");
+    }
+
     /// Styles that several projects of a repository have in common.
     @Test
     void whatAProjectLinksToIsThereToo() throws IOException {

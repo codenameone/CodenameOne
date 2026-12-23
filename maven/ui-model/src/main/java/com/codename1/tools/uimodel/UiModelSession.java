@@ -147,14 +147,8 @@ public final class UiModelSession {
                         : Arrays.asList(v.getString("target"));
                 String look = v.optString("look");
                 for (String target : targets) {
-                    JSONObject shown = report.find(target);
-                    if (look.length() > 0 && (shown == null || !look.equals(Report.look(shown)))) {
-                        // A build can have compared again while the window showed the last result.
-                        return error("the screens were compared again since this was shown, and it is not the same "
-                                + "now: look at it once more");
-                    }
                     // All of them or none.
-                    decidable(report, target);
+                    decidable(report, target, look);
                 }
                 // Only the window says it is a person; whoever leaves the role out is not one.
                 String role = v.optString("role", AGENT);
@@ -269,15 +263,7 @@ public final class UiModelSession {
         r.root = root;
         r.base = base;
         r.out = out;
-        if (reportFile(out).isFile()) {
-            try {
-                r.likeLast(open(out).json);
-                r.buildLikeLast();
-            } catch (IOException | JSONException unreadable) {
-                // This run writes another.
-                System.err.println("ui-diff: " + unreadable.getMessage());
-            }
-        }
+        r.again = true;
         synchronized (this) {
             running = r;
         }
@@ -308,8 +294,15 @@ public final class UiModelSession {
     }
 
     /// What a verdict on a screen or a change is on, which is an error if there is nothing.
-    static List<JSONObject> decidable(Report report, String target) throws IOException {
+    ///
+    /// @param look the `look` of the screen when it was looked at, or empty for one who does not say
+    static List<JSONObject> decidable(Report report, String target, String look) throws IOException {
         JSONObject screen = report.find(target);
+        if (look.length() > 0 && (screen == null || !look.equals(Report.look(screen)))) {
+            // A build can have compared again while the window showed the last result.
+            throw new IOException("the screens were compared again since this was shown, and it is not the same "
+                    + "now: look at it once more");
+        }
         if (screen == null) {
             throw new IOException("no screen or change " + target);
         }
@@ -340,19 +333,12 @@ public final class UiModelSession {
         if (reason.trim().length() == 0 && !Review.APPROVED.equals(verdict)) {
             throw new IOException("say why: a rejection or a comment needs a reason");
         }
-        List<JSONObject> changes = decidable(report, target);
+        List<JSONObject> changes = decidable(report, target, "");
         JSONObject screen = report.find(target);
-        JSONObject one = Report.change(screen, target);
-        if (one != null && !Review.COMMENT.equals(verdict)) {
-            // What only follows from a change is decided with it. Not what somebody has rejected by
-            // itself: that one is on the list, and approving another does not answer it.
-            for (JSONObject c : Report.followers(screen, target)) {
-                if (!Review.APPROVED.equals(verdict) || !review.isRejectedByItself(c.getString("id"))) {
-                    changes.add(c);
-                }
-            }
-        }
-        review.add(verdict, by, role, screen, reason, changes);
+        // What only follows from a change is decided with it.
+        boolean withFollowers = Report.change(screen, target) != null && !Review.COMMENT.equals(verdict);
+        review.add(verdict, by, role, screen, reason, changes, withFollowers ? Report.followers(screen, target)
+                : Collections.<JSONObject>emptyList());
         return screen.getString("name");
     }
 }

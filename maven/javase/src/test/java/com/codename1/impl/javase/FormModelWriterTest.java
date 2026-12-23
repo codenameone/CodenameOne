@@ -119,6 +119,8 @@ class FormModelWriterTest {
         assertTrue(borders[0].length() > 1 && borders[1].length() > 1 && !borders[0].equals(borders[1]), written[1]);
         String[] backgrounds = {drawn(written[1], "Off", 12), drawn(written[1], "Rounder", 12)};
         assertTrue("-".equals(backgrounds[0]) && backgrounds[1].length() > 1, written[1]);
+        assertFalse(written[1].contains("s3cret"), "the field does not show it either: " + written[1]);
+        assertTrue(written[1].contains("\t********\n"), written[1]);
         assertFalse(written[1].contains("Hint"), "nobody sees the hint of a field with text: " + written[1]);
         String time = "\nTIME\t\\d{13}\n";
         assertTrue(java.util.regex.Pattern.compile(time).matcher(written[0]).find(), written[0]);
@@ -183,6 +185,8 @@ class FormModelWriterTest {
         hidden.setVisible(false);
         row.add(hidden);
         row.add(new TextField("", "Your\tname"));
+        row.add(new TextField("s3cret", "Password", 10, com.codename1.ui.TextArea.PASSWORD));
+        row.add(new TextField("", "PIN", 10, com.codename1.ui.TextArea.PASSWORD | com.codename1.ui.TextArea.NUMERIC));
         Label quiet = new Label("Quiet") {
             @Override
             public void longPointerPress(int x, int y) {

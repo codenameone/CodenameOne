@@ -107,16 +107,20 @@ final class Project {
     /// moved, the one with the same main class. Never just another one of the project: all of that would be
     /// reported as changed into this.
     Project asOf(File then) throws IOException {
-        if (isApplication(then, path())) {
-            return new Project(then, path());
-        }
         Map<String, String> there = applications(then);
         Map<String, String> here = applications();
+        if (mainClass.equals(there.get(path()))) {
+            return new Project(then, path());
+        }
         for (Map.Entry<String, String> e : there.entrySet()) {
             // One that is still where it was did not move here: this is a copy of it.
             if (e.getValue().equals(mainClass) && !mainClass.equals(here.get(e.getKey()))) {
                 return new Project(then, e.getKey());
             }
+        }
+        if (isApplication(then, path())) {
+            // Its main class was given another name.
+            return new Project(then, path());
         }
         // The only one there was, and it is none of those there are now: it was moved and given another name.
         String only = there.size() == 1 ? there.keySet().iterator().next() : null;
@@ -183,15 +187,7 @@ final class Project {
         File[] children = root.listFiles();
         for (File c : children == null ? new File[0] : children) {
             String name = c.getName();
-            boolean settings = !name.startsWith(".") && !WRITTEN.contains(name) && new File(c, SETTINGS).isFile();
-            boolean library = false;
-            try {
-                library = settings && mainClass(c) == null;
-            } catch (IOException broken) {
-                // It may be one, so it counts.
-                System.err.println("ui-diff: " + broken.getMessage());
-            }
-            if (settings && !library) {
+            if (!name.startsWith(".") && !WRITTEN.contains(name) && isStarted(c)) {
                 all.add(name);
             }
         }
@@ -209,11 +205,22 @@ final class Project {
     private static File mainModule(File root) {
         for (String dir : new String[]{"", "common", "app"}) {
             File m = dir.length() == 0 ? root : new File(root, dir);
-            if (new File(m, SETTINGS).isFile()) {
+            if (isStarted(m)) {
                 return m;
             }
         }
         return null;
+    }
+
+    /// Whether `module` has the settings of an application, and not those of a library.
+    private static boolean isStarted(File module) {
+        try {
+            return new File(module, SETTINGS).isFile() && mainClass(module) != null;
+        } catch (IOException broken) {
+            // It may be one, so it counts.
+            System.err.println("ui-diff: " + broken.getMessage());
+            return true;
+        }
     }
 
     private static File findModule(File root) throws IOException {
