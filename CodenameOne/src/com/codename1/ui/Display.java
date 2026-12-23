@@ -3169,8 +3169,11 @@ public final class Display extends CN1Constants {
 
     // Keys go down and up on the platform's input thread and the EDT empties the list, so
     // every index below comes from one read of the count: a clear in between cannot index
-    // outside the array, and leaves at worst one stale code, as the two codes this replaced
-    // could.
+    // outside the array. It can be undone, though -- the count written back brings back codes
+    // it cleared -- so a release it was meant to drop can still get through. After a form
+    // change that release finds no press recorded (keyPressTargets is forgotten with the form)
+    // and goes nowhere; after an edit starts it reaches the form that saw the key go down, as
+    // the same race let it through the two codes this replaced.
     private void holdKey(int keyCode) {
         int[] held = heldKeyCodes;
         int n = Math.min(heldKeyCount, held.length);
