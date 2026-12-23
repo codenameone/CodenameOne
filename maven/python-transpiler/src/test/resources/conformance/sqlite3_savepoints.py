@@ -123,4 +123,12 @@ print("rollback before a comment", con.in_transaction, con.execute("SELECT count
 con.execute("SAVEPOINT v")
 con.execute("RELEASE SAVEPOINT v /* x */;")
 print("released before a block comment", con.in_transaction)
+
+# executemany() runs DML only, and a transaction control statement is not DML.
+for sql in ("SAVEPOINT m", "RELEASE m", "ROLLBACK TO m", "BEGIN", "COMMIT", "END", "ROLLBACK"):
+    try:
+        con.executemany(sql, [(), ()])
+        print("executemany ran", sql)
+    except sqlite3.ProgrammingError as e:
+        print("executemany", sql, e, con.in_transaction)
 print(sorted(r[0] for r in con.execute("SELECT x FROM t")))

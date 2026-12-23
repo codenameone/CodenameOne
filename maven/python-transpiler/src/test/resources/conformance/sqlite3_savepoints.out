@@ -37,4 +37,11 @@ implicit again True
 and committed False (1,)
 rollback before a comment False (0,)
 released before a block comment False
+executemany SAVEPOINT m executemany() can only execute DML statements. False
+executemany RELEASE m executemany() can only execute DML statements. False
+executemany ROLLBACK TO m executemany() can only execute DML statements. False
+executemany BEGIN executemany() can only execute DML statements. False
+executemany COMMIT executemany() can only execute DML statements. False
+executemany END executemany() can only execute DML statements. False
+executemany ROLLBACK executemany() can only execute DML statements. False
 [0, 1, 2, 10, 30, 40, 50, 72]

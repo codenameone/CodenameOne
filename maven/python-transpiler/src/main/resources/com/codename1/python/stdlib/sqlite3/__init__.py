@@ -582,7 +582,9 @@ class Cursor:
         if not _is_blank(rest):
             raise ProgrammingError("You can only execute one statement at a time.")
         word = _first_word(stmt)
-        if word in _QUERY_WORDS and word != "WITH":
+        # CPython refuses what sqlite3_stmt_readonly() calls read-only: queries,
+        # and the transaction control statements, which change no rows.
+        if (word in _QUERY_WORDS and word != "WITH") or _kind(stmt)[1]:
             raise ProgrammingError("executemany() can only execute DML statements.")
         total = 0
         any_run = False
