@@ -54,6 +54,30 @@ for mode in (L, False):
     c.close()
     print(name(mode), "closed")
 
+# The same through a COMMIT statement: the next INSERT is deferred again.
+for mode in (L, False):
+    c = schema(mode)
+    c.execute("INSERT INTO k VALUES (5)")
+    try:
+        c.execute("COMMIT")
+    except sqlite3.IntegrityError as e:
+        print(name(mode), "failed COMMIT", type(e).__name__)
+    c.rollback()
+    print(name(mode), "rollback after the statement", c.in_transaction, count(c))
+    c.execute("INSERT INTO k VALUES (6)")
+    print(name(mode), "still deferred", c.in_transaction, count(c))
+    c.rollback()
+    c.close()
+
+# And through the autocommit setter, which takes the mode before it commits.
+c = schema(False)
+c.execute("INSERT INTO k VALUES (5)")
+try:
+    c.autocommit = True
+except sqlite3.IntegrityError as e:
+    print("autocommit True", type(e).__name__, c.autocommit)
+c.close()
+
 # isolation_level None commits in every mode.
 for mode in (L, False, True):
     c = sqlite3.connect(":memory:", autocommit=mode)

@@ -193,6 +193,11 @@ public final class Cn1Sql extends PySql {
         }
 
         @Override
+        public boolean inTransaction() {
+            return db.isInTransaction();
+        }
+
+        @Override
         public void close() throws IOException {
             db.close();
             if (deleteOnClose != null) {

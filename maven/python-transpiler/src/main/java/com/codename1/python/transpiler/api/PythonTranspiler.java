@@ -1404,6 +1404,12 @@ public final class PythonTranspiler {
                 + "        public void rollback() throws IOException {\n"
                 + "            db.rollbackTransaction();\n"
                 + "        }\n\n"
+                // The server's Database keeps a transaction whose commit failed,
+                // as SQLite does; it says so without a statement.
+                + "        @Override\n"
+                + "        public boolean inTransaction() {\n"
+                + "            return db.isInTransaction();\n"
+                + "        }\n\n"
                 + "        @Override\n"
                 + "        public void close() {\n"
                 + "            db.close();\n"

@@ -1063,10 +1063,11 @@ class Connection:
         self._check()
         if value not in (True, False, LEGACY_TRANSACTION_CONTROL):
             raise ValueError("autocommit must be True, False, or sqlite3.LEGACY_TRANSACTION_CONTROL")
+        # The mode first, as CPython sets it: a commit that fails leaves it True.
+        self._autocommit = value
         if value is True and self._in_transaction:
             self._commit_raw()
-        self._autocommit = value
-        if value is False and not self._in_transaction:
+        elif value is False and not self._in_transaction:
             self._begin()
 
     def _begin(self):
@@ -1084,32 +1085,30 @@ class Connection:
         try:
             _cn1sql.commit(self._handle)
         except OSError as e:
+            failed = _engine_error(e)
             # Whether the transaction outlives a commit that failed depends on
             # the engine. SQLite keeps it, so a commit refused as locked can be
             # tried again, and the server's Database does too; the device ports
             # roll it back (Database.abandonFailedCommit). Ask, rather than
             # assume either: left True over an ended one, rollback() failed and
-            # the next INSERT got no implicit BEGIN and committed at once.
-            if self._engine_idle():
+            # the next INSERT got no implicit BEGIN and committed at once. Under
+            # autocommit False the next begins, as the mode always has one
+            # open; that is also what CPython shows, the failed one still open.
+            # Every path to the engine's COMMIT comes here: commit(), the
+            # context manager, the autocommit setter and a COMMIT statement.
+            if not _cn1sql.in_transaction(self._handle):
                 self._in_transaction = False
                 self._savepoints = None
-            raise _engine_error(e) from None
+                if self._autocommit is False:
+                    try:
+                        self._begin()
+                    except Error:
+                        # Refused too: in_transaction says none is open, and the
+                        # commit's error is the one raised.
+                        pass
+            raise failed from None
         self._in_transaction = False
         self._savepoints = None
-
-    def _engine_idle(self):
-        # Whether the engine has no transaction open: a BEGIN it accepts says
-        # so, and is rolled back at once. One it refuses says one is open, or
-        # that the engine cannot tell us, and either way the flag stays.
-        try:
-            _cn1sql.begin(self._handle)
-        except OSError:
-            return False
-        try:
-            _cn1sql.rollback(self._handle)
-        except OSError:
-            pass
-        return True
 
     def _rollback_raw(self):
         if not self._in_transaction:
@@ -1215,7 +1214,12 @@ class Connection:
         if self._autocommit is True:
             return
         if self._autocommit is False:
-            self._end(self._commit_raw)
+            # COMMIT and then BEGIN, as CPython runs them. The COMMIT runs even
+            # with no transaction open -- a COMMIT in the SQL ended it -- so that
+            # case raises, and nothing begins (a commit that failed began the
+            # next itself, in _commit_raw).
+            self._commit_raw()
+            self._begin()
         elif self._in_transaction:
             self._commit_raw()
 
@@ -1224,22 +1228,11 @@ class Connection:
         if self._autocommit is True:
             return
         if self._autocommit is False:
-            self._end(self._rollback_raw)
+            # As commit() does: ROLLBACK, refused with none open, then BEGIN.
+            self._rollback_raw()
+            self._begin()
         elif self._in_transaction:
             self._rollback_raw()
-
-    def _end(self, end):
-        # Under autocommit False, CPython runs COMMIT or ROLLBACK and then BEGIN.
-        # The first is run even with no transaction open -- a COMMIT in the SQL
-        # ended it -- so that case raises, and nothing begins. Once the
-        # transaction has ended, the next begins even when ending it raised (a
-        # commit that failed on a device port): the mode always has one open.
-        was_open = self._in_transaction
-        try:
-            end()
-        finally:
-            if was_open and not self._in_transaction:
-                self._begin()
 
     def close(self):
         if self._closed:

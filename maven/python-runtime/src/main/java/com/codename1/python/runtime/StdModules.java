@@ -841,6 +841,15 @@ public final class StdModules {
         sqlControl(m, "commit", 1);
         sqlControl(m, "rollback", 2);
         sqlControl(m, "close", 3);
+        m.setAttr("in_transaction", PyBuiltin.lending("in_transaction", 1, a -> {
+            PySql.Connection c = sqlConnection(a[0]);
+            try {
+                return c.inTransaction() ? Py.TRUE : Py.FALSE;
+            } catch (java.io.IOException e) {
+                // An engine that cannot tell: the flag the module keeps stays as it is.
+                return Py.TRUE;
+            }
+        }));
         return m;
     }
 
