@@ -309,7 +309,10 @@ final class BackendSupport {
             all.add(new File(layout.projectDir(), "src/test/kotlin").getAbsolutePath());
             return all;
         });
-        final File stubs = new File(layout.buildDir(), "generated/sources/cn1-test-stubs");
+        // Read in the configure actions below, not now: the build script runs after the plugin
+        // is applied and can move the build directory.
+        final Provider<File> stubs = project.provider(
+                () -> new File(layout.buildDir(), "generated/sources/cn1-test-stubs"));
         // A mixed Java and Kotlin test set is one hierarchy -- a Kotlin test can
         // extend a Java @BackendTest base -- so the pass reads both outputs at once.
         // Kotlin compiles first and Java after it, against the Kotlin classes: the
@@ -324,7 +327,7 @@ final class BackendSupport {
             mainOutputInputs(compile, main);
             compile.doLast("processCn1TestAnnotations", new ProcessTestAnnotationsAction(
                     main.getOutput().getClassesDirs(), compile.getDestinationDirectory().getAsFile(),
-                    stubs, layout.projectDir(), roots, AppSupport.javaEncoding(project, main),
+                    stubs.get(), layout.projectDir(), roots, AppSupport.javaEncoding(project, main),
                     compile.getClasspath(), kotlinTestClasses, null)
                     .withCompilerJdk(compile.getJavaCompiler().map(c -> c.getMetadata().getInstallationPath().getAsFile())));
         });
@@ -335,7 +338,7 @@ final class BackendSupport {
                     Provider<File> kotlinOut = AppSupport.kotlinDestinationProvider(compile, layout);
                     kotlinTestClasses.from(kotlinOut);
                     compile.doLast("processCn1TestAnnotations", new ProcessTestAnnotationsAction(
-                            main.getOutput().getClassesDirs(), kotlinOut, stubs,
+                            main.getOutput().getClassesDirs(), kotlinOut, stubs.get(),
                             layout.projectDir(), roots, AppSupport.javaEncoding(project, main),
                             test.getCompileClasspath(), null, test.getJava()));
                 }));

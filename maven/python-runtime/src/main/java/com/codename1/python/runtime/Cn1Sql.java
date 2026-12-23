@@ -65,6 +65,8 @@ public final class Cn1Sql extends PySql {
     /// working directory -- goes as the `file://` URL a custom database path
     /// is: every port files any other name under its database directory,
     /// leading `/` included, so `/a/b.db` became `.../database//a/b.db`.
+    /// The port reads that URL as it reads the one `open()` makes of the
+    /// same path, a `%XX` the desktop decodes included, so both name one file.
     private static String localName(String name) {
         if (name.indexOf('/') >= 0 && !Database.isCustomPathSupported()) {
             return name.substring(name.lastIndexOf('/') + 1);
