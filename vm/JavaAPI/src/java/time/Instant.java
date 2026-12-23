@@ -31,7 +31,7 @@ import java.time.temporal.TemporalUnit;
 
 /// A moment on the time line, in seconds and nanoseconds from
 /// 1970-01-01T00:00:00Z.
-public final class Instant implements Temporal, Comparable<Instant> {
+public final class Instant implements Temporal, Comparable<Instant>, java.io.Serializable {
     private static final long MIN_SECOND = -31557014167219200L;
     private static final long MAX_SECOND = 31556889864403199L;
 

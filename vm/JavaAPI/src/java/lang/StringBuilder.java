@@ -24,7 +24,7 @@
 package java.lang;
 
 /** Mutable UTF-16 sequence with compact storage for Latin-1 code units. */
-public final class StringBuilder implements CharSequence, Appendable, Comparable<StringBuilder> {
+public final class StringBuilder implements CharSequence, Appendable, Comparable<StringBuilder>, java.io.Serializable {
     static final int INITIAL_CAPACITY = 16;
     // Private native buffer lock. Explicit initialization also covers no-zero allocation.
     private long cn1AccessOwner = 0;

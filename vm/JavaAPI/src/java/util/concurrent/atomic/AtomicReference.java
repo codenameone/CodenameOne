@@ -22,7 +22,7 @@
  */
 package java.util.concurrent.atomic;
 
-public class AtomicReference<V> {
+public class AtomicReference<V> implements java.io.Serializable {
     private Object lock = new Object();
     V ref;
     

@@ -25,7 +25,7 @@ package java.io;
 import java.net.URI;
 import java.net.URL;
 
-public class File {
+public class File implements java.io.Serializable {
     public static final String pathSeparator = ":";
     public static final char pathSeparatorChar = ':';
     public static final String separator = "/";

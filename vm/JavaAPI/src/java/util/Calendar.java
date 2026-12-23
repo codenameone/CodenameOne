@@ -27,7 +27,7 @@ package java.util;
  * This class has been subset for J2ME based on the JDK 1.3 Calendar class. Many methods and variables have been pruned, and other methods simplified, in an effort to reduce the size of this class.
  * Version: CLDC 1.1 02/01/2002 (based on JDK 1.3) See Also:Date, TimeZone
  */
-public abstract class Calendar{
+public abstract class Calendar implements java.io.Serializable {
     /**
      * This is the total number of fields in this calendar.
      */

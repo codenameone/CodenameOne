@@ -18,7 +18,7 @@
 package java.util;
 
 /** A resizable sequence whose private backing buffer is owned by the VM. */
-public class ArrayList<E> extends AbstractList<E> implements List<E>, RandomAccess {
+public class ArrayList<E> extends AbstractList<E> implements List<E>, RandomAccess, java.io.Serializable {
     private static final long serialVersionUID = 8683452581122892189L;
     /* FIELD ORDER IS LOAD BEARING, and there is no separate capacity field.
      *

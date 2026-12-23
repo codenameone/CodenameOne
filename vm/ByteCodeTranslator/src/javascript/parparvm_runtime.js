@@ -1643,7 +1643,8 @@ const jvm = {
     return cls;
   },
   arrayAssignableTo(componentClass, dimensions) {
-    const out = { java_lang_Object: true };
+    // What every array is, whatever it holds; the native twin is instanceofFunction.
+    const out = { java_lang_Object: true, java_io_Serializable: true, java_lang_Cloneable: true };
     out[this.arrayClassName(componentClass, dimensions)] = true;
     if (this.isPrimitiveComponent(componentClass)) {
       return out;

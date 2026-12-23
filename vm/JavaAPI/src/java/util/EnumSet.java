@@ -22,7 +22,7 @@
  */
 package java.util;
 
-public class EnumSet<E> extends AbstractSet<E> {
+public class EnumSet<E> extends AbstractSet<E> implements java.io.Serializable {
     private HashSet<E> internal = new HashSet<E>();
 
     @Override

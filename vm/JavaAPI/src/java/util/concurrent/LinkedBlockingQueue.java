@@ -6,7 +6,7 @@ import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.NoSuchElementException;
 
-public class LinkedBlockingQueue<E> extends AbstractQueue<E> implements BlockingQueue<E> {
+public class LinkedBlockingQueue<E> extends AbstractQueue<E> implements BlockingQueue<E>, java.io.Serializable {
     private final LinkedList<E> list = new LinkedList<E>();
     private final int capacity;
 

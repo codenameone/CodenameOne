@@ -2521,7 +2521,19 @@ int instanceofFunction(int sourceClass, int destId) {
         // E.g. (new int[0] instanceof Object) ===> sourceClass==Object and destId=int[]
         
         if (sourceClass < cn1_array_start_offset) {
-            return sourceClass == cn1_class_id_java_lang_Object;
+            // The two interfaces every array has, as Object was answered above. Their
+            // ids are defined only when something in the program names them.
+#ifdef cn1_class_id_java_io_Serializable
+            if (sourceClass == cn1_class_id_java_io_Serializable) {
+                return JAVA_TRUE;
+            }
+#endif
+#ifdef cn1_class_id_java_lang_Cloneable
+            if (sourceClass == cn1_class_id_java_lang_Cloneable) {
+                return JAVA_TRUE;
+            }
+#endif
+            return JAVA_FALSE;
         }  else if (destId < cn1_array_start_offset) {
             return JAVA_FALSE;
         }

@@ -35,7 +35,7 @@ package java.util;
  * semantically-identical pure-Java source of truth (also used by the
  * JavaScript port).
  */
-public class HashMap<K, V> extends AbstractMap<K, V> implements Map<K, V> {
+public class HashMap<K, V> extends AbstractMap<K, V> implements Map<K, V>, java.io.Serializable {
 
     private static final long serialVersionUID = 362498820763181265L;
 

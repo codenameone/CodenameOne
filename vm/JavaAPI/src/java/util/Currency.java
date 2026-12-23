@@ -50,7 +50,7 @@ package java.util;
 ///   build time; there is no
 ///   `java.util.currency.data` override, no `CurrencyNameProvider` and no
 ///   serialization.
-public final class Currency {
+public final class Currency implements java.io.Serializable {
 
     // One currency per line: the three letter code, the three digit numeric
     // code, the fraction digits ('-' for none, as for gold), the symbol used

@@ -32,7 +32,7 @@ package java.util;
  * @see java.lang.Object#hashCode
  */
 
-public class Hashtable<K, V> extends Dictionary<K, V> implements Map<K, V> {
+public class Hashtable<K, V> extends Dictionary<K, V> implements Map<K, V>, java.io.Serializable {
     /** slot metadata: empty slot. */
     static final int META_EMPTY = 0;
     /** slot metadata: tombstone (previously occupied). */

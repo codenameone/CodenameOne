@@ -42,7 +42,7 @@ public abstract class AbstractMap<K, V> implements Map<K, V> {
      * 
      * @since 1.6
      */
-    public static class SimpleImmutableEntry<K, V> implements Map.Entry<K, V> {
+    public static class SimpleImmutableEntry<K, V> implements Map.Entry<K, V>, java.io.Serializable {
 
         private static final long serialVersionUID = 7138329143949025153L;
 
@@ -161,7 +161,7 @@ public abstract class AbstractMap<K, V> implements Map<K, V> {
      * 
      * @since 1.6
      */
-    public static class SimpleEntry<K, V> implements Map.Entry<K, V> {
+    public static class SimpleEntry<K, V> implements Map.Entry<K, V>, java.io.Serializable {
 
         private static final long serialVersionUID = -8499721149061103585L;
 

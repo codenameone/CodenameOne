@@ -34,7 +34,7 @@ package java.util;
  * @see java.lang.StringBuffer
  */
 public class Vector<E> extends AbstractList<E> implements List<E>,
-        RandomAccess {
+        RandomAccess, java.io.Serializable {
 
     /**
      * The number of elements or the size of the vector.

@@ -25,7 +25,7 @@ package java.util;
  * @since 1.2
  */
 public class LinkedList<E> extends AbstractSequentialList<E> implements
-		List<E>, Deque<E> {
+		List<E>, Deque<E>, java.io.Serializable {
 
 
     transient int size = 0;
