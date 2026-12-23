@@ -1174,6 +1174,14 @@ public class ArenaView extends GameView {
                 }
             } else if (e.kind == Event.WIPE_OK && e.a == me) {
                 Sfx.wipe();
+                // Back in play, so a replay still waiting for the stamp to land is
+                // dropped now. shown() only looks once the replay is due, which left
+                // replayQueued() -- the stamp -- up over a player already in the match
+                // for most of a second. One already on screen ends in shown(), as before.
+                if (replayShooter >= 0 && System.currentTimeMillis() < replayStartAt) {
+                    replayShooter = -1;
+                    replayVictim = -1;
+                }
             } else if (e.kind == Event.WIPE_CAUGHT) {
                 if (e.a == me) {
                     Sfx.wipe();
