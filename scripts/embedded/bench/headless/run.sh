@@ -12,7 +12,8 @@
 # Needs a privileged container (docker run --privileged) to drop the page cache
 # before a cold start.
 #
-#   start     process start to the first answered GET /json
+#   start     process start to the first answered GET /json, polled for every
+#             half millisecond by a process that forks nothing (see launch)
 #   idle      memory two seconds after that, with nothing to do
 #   steady    a constant 200 requests per second for 10 s, which is a busy
 #             gateway: CPU over the window, memory at its end
@@ -65,6 +66,81 @@ footprint() {
         | awk '{s+=$1; n++} END{printf "%d %d", s/1024, n}'
 }
 
+# Times a start. The poll used to fork curl and then sleep, and on CI's arm64
+# runner one turn of that took about 12 ms, so a start was read in steps of one
+# turn: Rust read 8 (answered at the first try), Codename One 20 (the second) and,
+# now and then, 33 (the third). The performance gate's ceiling, Rust's start
+# times 1.5 plus 20, sat at 32, inside that step, so one late turn failed a job
+# with nothing changed. One job's warm starts read 22, 34 and 35 while the same
+# binary's cold starts in that job read 20 to 22 and every calibration was flat,
+# and the branch before it and the change merged into it had each passed alone.
+#
+# This poller is started once, on the load cores, before anything is timed; it
+# is handed t0 and the server's pid and answers with the milliseconds to the
+# first 2xx answer to GET /json, or "failed" once the server has exited. It
+# tries every half millisecond and forks nothing, so a start is read to under a
+# millisecond and the poll takes no time from the server's cores.
+POLL_PY='
+import socket, sys, time
+port = int(sys.argv[1])
+request = b"GET /json HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
+def answered():
+    s = socket.socket()
+    s.settimeout(1)
+    try:
+        s.connect(("127.0.0.1", port))
+        s.sendall(request)
+        head = b""
+        while b"\r\n" not in head:
+            chunk = s.recv(256)
+            if not chunk:
+                break
+            head += chunk
+        status = head.split(None, 2)
+        return len(status) > 1 and status[1][:1] == b"2"
+    except OSError:
+        return False
+    finally:
+        s.close()
+def running(pid):
+    try:
+        with open("/proc/%d/stat" % pid) as stat:
+            return stat.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except (OSError, IndexError):
+        return False
+print("ready", flush=True)
+for line in sys.stdin:
+    t0, pid = line.split()
+    while not answered():
+        if not running(int(pid)):
+            print("failed", flush=True)
+            break
+        time.sleep(0.0005)
+    else:
+        print("%.1f" % ((time.time() - float(t0)) * 1000), flush=True)
+'
+coproc POLLER { taskset -c $LOAD_CPUS python3 -I -c "$POLL_PY" $PORT; }
+read -r -t 30 poller <&"${POLLER[0]}" && [ "$poller" = ready ] \
+    || { echo "run.sh: the start poller did not start" >&2; exit 2; }
+
+# Starts the server and waits for its first answer: sets pid, and start in ms.
+launch() {
+    local t0
+    t0=$EPOCHREALTIME
+    PORT=$PORT taskset -c $SERVER_CPUS "$@" >/tmp/server.log 2>&1 &
+    pid=$!
+    echo "$t0 $pid" >&"${POLLER[1]}"
+    read -r start <&"${POLLER[0]}" && [ "$start" != failed ]
+}
+
+# Stops a server and everything it started, and waits until it is gone.
+stop_server() {
+    local p
+    for p in $(tree "$1"); do kill -TERM $p 2>/dev/null; done
+    wait "$1" 2>/dev/null
+    while kill -0 "$1" 2>/dev/null; do sleep 0.2; done
+}
+
 cpu_ticks() {
     local p t=0
     for p in "$@"; do t=$((t + $(awk '{print $14 + $15}' /proc/$p/stat 2>/dev/null || echo 0))); done
@@ -78,24 +154,17 @@ run_one() {
     if [ "$mode" = cold ]; then
         drop_caches
         # The harness's own tools were just evicted too. Their first exec would be
-        # billed to the server's start (curl alone pulls in libcurl, TLS and
-        # a dozen more libraries from disk), the same fixed charge for every
-        # arm that hid the real difference between a 3 MB binary and a 130 MB
-        # JDK. Page them back in; the server's files stay cold.
-        curl -s -o /dev/null --max-time 1 "http://127.0.0.1:1/" ; sleep 0.001; date +%s%3N >/dev/null; taskset -c 0 true
+        # billed to what is timed next (taskset starts the server, date times the
+        # calibration), the same fixed charge for every arm. The poller is a
+        # running process and keeps its pages. Page them back in; the server's
+        # files stay cold.
+        sleep 0.001; date +%s%3N >/dev/null; taskset -c 0 true
     fi
     # A fixed bit of CPU work on a server core and on a load core, timed before every
     # run: the host (a laptop VM) is shared, so a run that overlapped other work shows
     # up as a slow calibration, and summary.py drops it rather than average it in.
     echo "# calib $name $mode $(c0=$(now); taskset -c 0 awk 'BEGIN{for(i=0;i<3000000;i++)s+=i}'; echo $(( $(now) - c0 ))) $(c0=$(now); taskset -c $LOAD_CPUS awk 'BEGIN{for(i=0;i<3000000;i++)s+=i}'; echo $(( $(now) - c0 )))"
-    t0=$(now)
-    PORT=$PORT taskset -c $SERVER_CPUS "$@" >/tmp/server.log 2>&1 &
-    pid=$!
-    until curl -sf -o /dev/null --max-time 1 "$URL"; do
-        kill -0 $pid 2>/dev/null || { echo "$name $mode failed: $(tail -3 /tmp/server.log)"; return; }
-        sleep 0.005
-    done
-    start=$(( $(now) - t0 ))
+    launch "$@" || { echo "$name $mode failed: $(tail -3 /tmp/server.log)"; return; }
     sleep 2
     pids=$(tree $pid)
     idle=$(memory $pids)
@@ -126,9 +195,7 @@ run_one() {
     rps=$(python3 -c "import json;print(int(json.load(open('/tmp/peak.json'))['summary']['requestsPerSec']))" 2>/dev/null || echo '?')
     p99=$(python3 -c "import json;print('%.2f' % (json.load(open('/tmp/peak.json'))['latencyPercentiles']['p99'] * 1000))" 2>/dev/null || echo '?')
 
-    for p in $(tree $pid); do kill -TERM $p 2>/dev/null; done
-    wait $pid 2>/dev/null
-    while kill -0 $pid 2>/dev/null; do sleep 0.2; done
+    stop_server $pid
     sleep 2
     echo "$name $mode $start $idle $fp $steady $steadyMem $rps $p99 $peakMem"
 }
@@ -152,3 +219,4 @@ for i in $(seq "$RUNS"); do
         run_one aspnet-core $mode /opt/dotnet/dotnet /bench/aspnet-core/out/aspnetbench.dll
     done
 done
+kill "$POLLER_PID" 2>/dev/null

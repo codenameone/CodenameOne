@@ -43,7 +43,8 @@ MIN_RPS_VS_RUST = 0.97
 # p99 at peak load, against Rust's plus a fixed allowance for the timer's grain.
 MAX_P99_VS_RUST = 1.5
 P99_ALLOWANCE_MS = 0.1
-# Start, against Rust's plus an allowance: both are a few tens of milliseconds.
+# Start, against Rust's plus an allowance: both take milliseconds, so the
+# allowance, not the ratio, is what covers a runner's noise.
 MAX_START_VS_RUST = 1.5
 START_ALLOWANCE_MS = 20.0
 # CPU at a steady 200 requests per second, against Rust's.
@@ -59,13 +60,17 @@ MIN_RUNS = 2
 def warm_start(rows, runtime):
     """The fastest start of the warm runs after the first round, as server_medians skips it.
 
-    The fastest, not the median. A run is one start, timed by a loop that forks
-    curl until the server answers, so each sample is the server's start plus
-    whatever the runner was doing in those milliseconds, and that noise only
-    ever adds. Two such samples are left after the first round, and their median
-    is their mean: 21 and 46 ms judged a server that starts in 20 as 33.5 and
-    failed a master push, in the round where Go's start went from 20 to 45 as
-    well. A start that really got slower moves the fastest sample too.
+    The fastest, not the median. A run is one start, so each sample is the
+    server's start plus whatever the runner was doing in those milliseconds,
+    and that noise only ever adds. Two such samples are left after the first
+    round, and their median is their mean: 21 and 46 ms judged a server that
+    starts in 20 as 33.5 and failed a master push, in the round where Go's start
+    went from 20 to 45 as well. A start that really got slower moves the fastest
+    sample too.
+
+    Those figures, and every start before run.sh's resident poller, were read
+    through a poll that forked curl, in steps of one turn of it (about 12 ms on
+    CI's runner); the poller reads to under a millisecond. See launch in run.sh.
     """
     starts = [charts.number(fields[2]) for fields in rows if fields[0] == runtime][2:]
     modes = [fields[1] for fields in rows if fields[0] == runtime][2:]
