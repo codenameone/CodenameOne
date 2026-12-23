@@ -83,19 +83,25 @@ public class MultiArray extends Instruction {
                     break;
             }
         }
-        ByteCodeClass.addArrayType(actualType, dims);
+        ByteCodeClass.addArrayType(actualType, getRank());
+    }
+
+    /// The rank of the array the instruction makes, from its descriptor: `new int[6][5][]`
+    /// is `[[[I`, rank three, with only two dimensions on the stack. The allocator, the
+    /// array classes and the element size of every level follow the rank, never the count
+    /// of sizes -- read from the sizes, that array was an `int[][]` whose rows held ints, a
+    /// reference stored in one wrote past its end and the collector never saw it.
+    public int getRank() {
+        int rank = 0;
+        while (rank < desc.length() && desc.charAt(rank) == '[') {
+            rank++;
+        }
+        return rank;
     }
 
     @Override
     public void appendInstruction(StringBuilder b, List<Instruction> l) {
-        int actualDim = dims;
-        /*int offset = 0;
-        offset = desc.indexOf('[', offset);
-        while(offset > -1) {
-            actualDim++;
-            offset = desc.indexOf('[', offset);
-        }*/
-        switch(actualDim) {
+        switch(getRank()) {
             case 2:
                 b.append("    SP -= ").append(dims).append("; PUSH_OBJ(alloc2DArray(threadStateData, ");
                 switch(dims) {

@@ -102,6 +102,9 @@ class BulkConformanceIntegrationTest {
         for (String shared : CORE_SOURCES) {
             sources.add(coreSources().resolve(shared));
         }
+        for (String stub : CORE_STUBS) {
+            sources.add(bulkDir.resolve("core-stubs").resolve(stub));
+        }
         Path main = sourceDir.resolve("BulkApp.java");
         Files.write(main, mainSource(groups).getBytes(StandardCharsets.UTF_8));
         sources.add(main);
@@ -320,9 +323,12 @@ class BulkConformanceIntegrationTest {
     /// Core classes compiled into the bulk program, from `CodenameOne/src`
     /// itself: the pure-Java digests a built application's host answers
     /// `MessageDigest` with, and the `com.codename1.crypto` stack over them, so
-    /// the program runs the same code an application does rather than a copy. All are
-    /// `@SharedWithBackend`, i.e. depend on the JDK subset alone. Each is in
-    /// the `paths` of `.github/workflows/parparvm-tests.yml`.
+    /// the program runs the same code an application does rather than a copy. Each
+    /// depends on the JDK subset and this list alone: most are `@SharedWithBackend`,
+    /// and the post-quantum ones (`HybridKem`, `MlDsa65`, `MlKem768`, over `Sha3` and
+    /// `X25519`) are client classes that need nothing else of core but
+    /// [#CORE_STUBS]. The bulk member's `paths` in `.github/ci/ci-members.json`
+    /// cover every one.
     static final String[] CORE_SOURCES = {
         "com/codename1/impl/SharedWithBackend.java",
         "com/codename1/io/CharArrayReader.java",
@@ -434,7 +440,10 @@ class BulkConformanceIntegrationTest {
         "com/codename1/security/Hash.java",
         "com/codename1/security/Hkdf.java",
         "com/codename1/security/Hmac.java",
+        "com/codename1/security/HybridKem.java",
         "com/codename1/security/MessageDigestImpl.java",
+        "com/codename1/security/MlDsa65.java",
+        "com/codename1/security/MlKem768.java",
         "com/codename1/security/NativeCryptoEngine.java",
         "com/codename1/security/NativeCryptoKernels.java",
         "com/codename1/security/Otp.java",
@@ -442,6 +451,17 @@ class BulkConformanceIntegrationTest {
         "com/codename1/security/Schnorr.java",
         "com/codename1/security/Secp256k1.java",
         "com/codename1/security/Secp256k1Math.java",
+        "com/codename1/security/Sha3.java",
+        "com/codename1/security/X25519.java",
+    };
+
+    /// Stand-ins, under the bulk directory's `core-stubs`, for the core classes the
+    /// sources above name and the program cannot compile: `SecureRandom` asks the
+    /// platform through `Util`, which is the rest of core. Every check passes its own
+    /// seeds, so a stand-in only has to compile, and refuses if anything asks it for
+    /// randomness.
+    static final String[] CORE_STUBS = {
+        "com/codename1/security/SecureRandom.java",
     };
 
     /// `CodenameOne/src`: `-Dbulk.repo` names the checkout, otherwise it is
