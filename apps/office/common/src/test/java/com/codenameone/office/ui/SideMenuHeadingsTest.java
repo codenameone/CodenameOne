@@ -39,6 +39,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// A phone has no menu bar, so the menus are in the side menu. Listed whole they were one list
 /// several screens long, so each menu is a row that opens to show its entries, one at a time,
@@ -76,6 +77,25 @@ public class SideMenuHeadingsTest {
         assertEquals(2, sub.getHeadingLevel());
         assertEquals(AccessibilityRole.BUTTON, node(tree, "Document").getRole(), "its entries are buttons");
         assertNotNull(find(tree, "Save"), tree.toJson());
+        // and opens to its full height, not into the closed row's
+        settle(shown[0]);
+        final int[] box = new int[6];
+        CN.callSeriallyAndWait(() -> {
+            Component doc = findLabel(shown[0], "Document");
+            Component save = findLabel(shown[0], "Save");
+            Component sections = ancestor(save, com.codename1.components.Accordion.class);
+            Component list = ancestor(save, null);
+            box[0] = doc.getHeight();
+            box[1] = save.getHeight();
+            box[2] = save.getAbsoluteY() + save.getHeight();
+            box[3] = sections.getAbsoluteY() + sections.getHeight();
+            box[4] = list.getAbsoluteY() + list.getHeight();
+            box[5] = doc.getAbsoluteY();
+        });
+        assertTrue(box[0] > 0 && box[1] > 0, "an open menu's entries have a height: " + box[0] + ", " + box[1]);
+        assertTrue(box[2] <= box[3], "the last entry is inside the menus: " + box[2] + " > " + box[3]);
+        assertTrue(box[2] <= box[4], "and inside the side menu's list: " + box[2] + " > " + box[4]);
+        assertTrue(box[5] + box[0] <= box[2] - box[1], "Document is above Save, not over it");
 
         tap(shown[0], "Edit");
         tree = snapshot(shown[0]);
@@ -83,6 +103,26 @@ public class SideMenuHeadingsTest {
         assertNotNull(find(tree, "Find"), tree.toJson());
         assertEquals(Boolean.FALSE, node(tree, "File").getExpanded(), "opening a menu closes the open one");
         assertNull(find(tree, "Document"), tree.toJson());
+    }
+
+    // the section opens with a 250 ms animation; let it end and lay the form out again
+    private static void settle(Form form) throws Exception {
+        for (int pass = 0; pass < 6; pass++) {
+            Thread.sleep(100);
+            CN.callSeriallyAndWait(form::revalidate);
+        }
+    }
+
+    // the nearest container above `c` of `type`, or with the side menu list's UIID when null
+    private static Component ancestor(Component c, Class<?> type) {
+        Container p = c.getParent();
+        while (p != null) {
+            if (type != null ? type.isInstance(p) : "SideMenuList".equals(p.getUIID())) {
+                return p;
+            }
+            p = p.getParent();
+        }
+        throw new AssertionError("no " + (type != null ? type.getSimpleName() : "SideMenuList") + " above " + c);
     }
 
     private static AccessibilityTreeSnapshot snapshot(Form form) throws Exception {
