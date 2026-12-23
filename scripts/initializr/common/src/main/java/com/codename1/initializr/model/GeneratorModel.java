@@ -883,8 +883,9 @@ public class GeneratorModel {
             return new NextSteps(new String[] {extract,
                     "Install the cn1 command (Python 3.9 or newer; the first run downloads a JDK), start the server "
                             + "from a terminal in server/, then the app from a second terminal in the folder:"},
-                    "pip install codenameone\ncd server && cn1 run\ncn1 run",
-                    "pip install codenameone\ncd server\ncn1 run\ncn1 run", false);
+                    // The server in a subshell, so the app's cn1 run is in the project folder.
+                    "pip install codenameone\n(cd server && cn1 run)\ncn1 run",
+                    "pip install codenameone\ncd server\ncn1 run\ncd ..\ncn1 run", false);
         }
         String open = openInIdeStep(gradle);
         if (template.isFullStack() && !gradle && !backendOnly) {
