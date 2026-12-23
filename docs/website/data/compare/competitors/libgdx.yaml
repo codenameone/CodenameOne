@@ -97,7 +97,7 @@ cells:
     r: win
     src: ev:game-bench-2026-12
   perf.startup:
-    v: 3,971 ms to first frame after a requested page cache drop, against Codename One's 2,088 ms (2D game benchmark, native Linux build,
+    v: 3,971 ms to first frame after a requested, unconfirmed page cache drop, against Codename One's 2,088 ms (2D game benchmark, native Linux build,
       arm64, software GL, loaded VM)
     r: win
     src: ev:game-bench-2026-12
@@ -150,7 +150,7 @@ story:
     charts: [game-step]
   - title: No JVM in the shipped game
     body: |-
-      A libGDX desktop game needs a Java runtime, bundled with it or installed. A Codename One game is a native executable with nothing to install. In the benchmark it was 7.1 MB unpacked against libGDX's 13.1 MB, which does not count the JDK, and after a requested page cache drop it reached its first frame in 2,088 ms against 3,971 ms.
+      A libGDX desktop game needs a Java runtime, bundled with it or installed. A Codename One game is a native executable with nothing to install. In the benchmark it was 7.1 MB unpacked against libGDX's 13.1 MB, which does not count the JDK, and after a requested, unconfirmed page cache drop it reached its first frame in 2,088 ms against 3,971 ms.
 
       Memory follows the same line. With 1,000 to 20,000 moving entities Codename One stayed at **37 to 43 MB** PSS. libGDX on OpenJDK 17 used 154 to 159 MB.
     charts: [game-start-size]

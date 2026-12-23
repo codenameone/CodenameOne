@@ -96,7 +96,7 @@ cells:
     r: win
     src: ev:game-bench-2026-12
   perf.startup:
-    v: 1,547 ms to first frame after a requested page cache drop, against Codename One's 2,088 ms; lower in 3 of 4 rounds, drops not confirmed (2D game benchmark,
+    v: 1,547 ms to first frame after a requested, unconfirmed page cache drop, against Codename One's 2,088 ms; lower in 3 of 4 rounds (2D game benchmark,
       native Linux build, arm64, software GL, loaded VM)
     r: loss
     src: ev:game-bench-2026-12

@@ -99,7 +99,7 @@ cells:
     r: win
     src: ev:game-bench-2026-12
   perf.startup:
-    v: 5,929 ms (C#) to first frame after a requested page cache drop, against Codename One's 2,088 ms (2D game
+    v: 5,929 ms (C#) to first frame after a requested, unconfirmed page cache drop, against Codename One's 2,088 ms (2D game
       benchmark, native Linux build, arm64, software GL, loaded VM)
     r: win
     src: ev:game-bench-2026-12
@@ -126,7 +126,7 @@ edge:
     20k entities, against 0.105, 0.41 and 3.21 ms for C#, lower in every round on a busy host. On a
     quieter host, in an earlier run, C# took 0.035, 0.19 and 1.575 ms, level with these Codename One figures at 1k and 5k.
   src: ev:game-bench-2026-12
-- claim: Cold start. 2,088 ms to the first frame after a requested page cache drop, against 5,929 ms for Godot with C#, lower in every
+- claim: Cold start. 2,088 ms to the first frame after a requested, unconfirmed page cache drop, against 5,929 ms for Godot with C#, lower in every
     round.
   src: ev:game-bench-2026-12
 - claim: Size. 7.1 MB unpacked; Godot was measured on its .NET editor binary (153.8 MB without the .NET runtime), so read that as an upper bound.
@@ -144,7 +144,7 @@ abstract: |-
 story:
   - title: A sixth to a fifth of the memory
     body: |-
-      With 1,000 to 20,000 moving entities, Codename One stayed at **37 to 43 MB** PSS. Godot 4.3 used 212 to 239 MB on the same workload with C#, which adds the .NET runtime. After a requested page cache drop, Codename One reached its first frame in 2,088 ms, against 5,929 ms for Godot, and it was the quicker in every round.
+      With 1,000 to 20,000 moving entities, Codename One stayed at **37 to 43 MB** PSS. Godot 4.3 used 212 to 239 MB on the same workload with C#, which adds the .NET runtime. After a requested, unconfirmed page cache drop, Codename One reached its first frame in 2,088 ms, against 5,929 ms for Godot, and it was the quicker in every round.
 
       Size needs a caveat. Codename One's game is 7.1 MB unpacked. Godot was measured on the .NET editor binary used as the runtime, 153.8 MB without the .NET runtime itself; an export template is smaller, so read that figure as an upper bound. The chart leaves them out for that reason.
 

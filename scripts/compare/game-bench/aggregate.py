@@ -26,7 +26,9 @@ def med(f, n, k, only_cold=None):
          and (only_cold is None or (confirmed_cold(r) if only_cold else not r['cold']))]
     return (statistics.median(v), min(v), max(v), len(v)) if v else None
 unconfirmed = [r for r in rows if r['cold'] and r.get('cache_drop', 'done') != 'done']
-pacing = meta.get('pacing', 'uncapped')
+# A series that does not say how Codename One was paced is not the full series: before bench.py recorded it, the
+# default lock and the uncapped mode left identical rows. The two older series carry it, added by hand.
+pacing = meta.get('pacing', 'not recorded')
 # The full series: every arm, every size, the Codename One arm uncapped. Anything else is a diagnostic run, and the
 # hand-written lead and notes, which describe the full series, are not put in front of it.
 full = (pacing == 'uncapped' and not meta.get('skipped') and tuple(meta.get('ns', (1000, 5000, 20000))) == (1000, 5000, 20000)
@@ -65,7 +67,7 @@ def table(title, k, d=2, scale=1.0):
     return '\n'.join(s) + '\n'
 md = ['# Game benchmark: Codename One vs libGDX vs Godot (C#) vs Bevy', '',
       'Codename One pacing: %s (%s).' % (pacing, 'Display.setNoSleep(true)' if pacing == 'uncapped' else
-                                          "Display's default frame-rate lock, BENCH_CAPPED=1"), '',
+                                          "Display's default frame-rate lock, BENCH_CAPPED=1" if pacing == 'capped' else 'unknown'), '',
       'Median over interleaved rounds. Ratio columns are arm / Codename One: above 1x the arm has the larger value, which is the',
       'worse one in every table except frames rendered.', '']
 for t, k, d, sc in [('Frame interval p99 (ms)', 'f_p99', 2, 1), ('Frame interval max (ms)', 'f_max', 2, 1), ('Frame interval p50 (ms)', 'f_p50', 2, 1),
