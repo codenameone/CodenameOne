@@ -7956,25 +7956,38 @@ public final class HttpServer {
         }
 
         /// Hands what keepBorrowed kept back to the host.
+        ///
+        /// What is unread in it is copied out first, while it is still kept and not
+        /// `borrowed`: the allocation may stop this virtual thread for the collector,
+        /// and the host would then keep the same buffer once more. The way back itself
+        /// allocates nothing, so nothing comes in between.
         void returnKept() {
-            if (kept == null) {
+            List back = kept;
+            if (back == null) {
                 return;
             }
-            for (Object each : kept) {
-                byte[] back = (byte[]) each;
-                if (buffer == back) { //NOPMD CompareObjectsWithEquals - whether it is this very array that went back
-                    borrowed = true;    // what releaseBorrowed copies is what is unread
-                    releaseBorrowed();
+            int count = back.size();
+            for (int iter = 0 ; iter < count ; iter++) {
+                if (buffer == back.get(iter)) { //NOPMD CompareObjectsWithEquals - whether it is this very array that goes back
+                    ownUnread();
                 }
-                ServerSocket.returnThreadBuffer(back);
             }
             kept = null;
+            for (int iter = 0 ; iter < count ; iter++) {
+                ServerSocket.returnThreadBuffer((byte[]) back.get(iter));
+            }
         }
 
         void releaseBorrowed() {
             if (!borrowed) {
                 return;
             }
+            ownUnread();
+            borrowed = false;
+        }
+
+        /// Moves what is unread of `buffer` into an array of this connection's own.
+        private void ownUnread() {
             int keep = available();
             if (keep > 0) {
                 byte[] owned = new byte[keep];
@@ -7984,7 +7997,6 @@ public final class HttpServer {
                 buffer = EMPTY_BODY;
             }
             pos = 0;
-            borrowed = false;
         }
 
         void write(byte[] data) throws IOException {

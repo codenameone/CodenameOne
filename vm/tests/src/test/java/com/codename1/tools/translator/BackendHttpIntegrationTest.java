@@ -966,6 +966,79 @@ class BackendHttpIntegrationTest {
     }
 
     @Test
+    @DisplayName("pipelined requests are answered while their handlers wait for the collector")
+    void pipelinedRequestsSurviveAShortageOfMemory() throws Exception {
+        BackendTestSupport.require(busyServer != null, "virtual threads are not available");
+        // Each handler makes more garbage than a small process has room for, so it is
+        // stopped in the middle, and its request keeps the host's read buffer. So does the
+        // one after it, which is unread in that buffer. Handing the buffer back copies it
+        // out, and that allocation can be stopped as well: the buffer was then kept a second
+        // time, and the server ended with an exception within a few hundred requests.
+        int tightPort = freePort();
+        ProcessBuilder run = new ProcessBuilder(work.resolve("petserver").toString());
+        run.environment().put("CN1_PORT", String.valueOf(tightPort));
+        run.environment().put("CN1_DB_PATH", work.resolve("tight.db").toString());
+        run.environment().put("CN1_WORKERS", "4");
+        run.environment().put("CN1_HTTP_POLL_MODE", "3");
+        run.environment().put("CN1_SIMULATE_PROC_MEMORY_LIMIT", String.valueOf(48L << 20));
+        run.redirectErrorStream(true);
+        run.redirectOutput(work.resolve("tight-server.log").toFile());
+        Process tight = run.start();
+        try {
+            assertTrue(waitForPort(tightPort, 30000), "the server never accepted a connection");
+            List<String> wrong = java.util.Collections.synchronizedList(new ArrayList<String>());
+            Thread[] clients = new Thread[24];
+            for (int i = 0; i < clients.length; i++) {
+                String name = "tight-" + i;
+                clients[i] = new Thread(() -> {
+                    for (int round = 0; round < 30 && wrong.isEmpty(); round++) {
+                        String problem = pipelineSpins(tightPort, name + "-" + round);
+                        if (problem != null) {
+                            wrong.add(problem);
+                        }
+                    }
+                });
+                clients[i].start();
+            }
+            for (Thread client : clients) {
+                client.join();
+            }
+            assertTrue(tight.isAlive() && wrong.isEmpty(), "wrong: " + wrong + "\n" + new String(
+                    Files.readAllBytes(work.resolve("tight-server.log")), StandardCharsets.UTF_8));
+        } finally {
+            tight.destroy();
+            tight.waitFor(30, TimeUnit.SECONDS);
+        }
+    }
+
+    /** Three requests in one write, each named in a header; null when each got its own answer. */
+    private static String pipelineSpins(int port, String name) {
+        StringBuilder requests = new StringBuilder();
+        for (int i = 0; i < 3; i++) {
+            requests.append("GET /spin?ms=0&garbage=3000 HTTP/1.1\r\nHost: x\r\nX-Pad: ")
+                    .append(repeat('p', 1500)).append("\r\nX-Id: ").append(name).append('.').append(i)
+                    .append(i == 2 ? ".\r\nConnection: close\r\n\r\n" : ".\r\n\r\n");
+        }
+        try (Socket s = new Socket()) {
+            s.connect(new InetSocketAddress("127.0.0.1", port), 5000);
+            s.setSoTimeout(60000);
+            s.getOutputStream().write(requests.toString().getBytes(StandardCharsets.UTF_8));
+            s.getOutputStream().flush();
+            String answers = readAll(s);
+            int at = 0;
+            for (int i = 0; i < 3; i++) {
+                at = answers.indexOf("spun " + name + "." + i + ".", at);
+                if (at < 0) {
+                    return name + " got: " + answers;
+                }
+            }
+            return null;
+        } catch (IOException err) {
+            return name + ": " + err;
+        }
+    }
+
+    @Test
     @DisplayName("a stop closes idle connections at once and lets running requests finish")
     void aStopFinishesWhatRunsAndNothingElse() throws Exception {
         BackendTestSupport.require(busyServer != null, "virtual threads are not available");

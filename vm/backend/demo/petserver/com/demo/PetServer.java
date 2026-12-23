@@ -211,7 +211,9 @@ public class PetServer {
                 // another request's. BackendHttpIntegrationTest wants everything else
                 // on the host served meanwhile (see CN1_VT_SLICE_POLL). `pass` puts a
                 // plain loop of that many steps into each round, where nothing asks
-                // whether the turn is over. Answers how many rounds it took.
+                // whether the turn is over. Answers how many rounds it took. `garbage` is
+                // how many KB it allocates and drops first, which waits for the collector
+                // when the process is short of memory, and gives up the host for it.
                 // `as` says where: in the handler, in the rendering of a JSON value or in
                 // the writer of a streamed body, which are the application's code as well.
                 if("/spin".equals(stripQuery(target))) {
@@ -555,6 +557,15 @@ public class PetServer {
         String id = request.getHeader("x-id");
         int rounds = 0;
         long sum = 1;
+        String garbage = request.queryParam("garbage");
+        for(int i = garbage == null ? 0 : Integer.parseInt(garbage) ; i > 0 ; i--) {
+            byte[] piece = new byte[1024];
+            piece[i & 1023] = 1;
+            sum += piece[i / 2 & 1023];
+        }
+        if(!id.equals(request.getHeader("x-id"))) {
+            return id + " became " + request.getHeader("x-id");
+        }
         while(System.currentTimeMillis() < until) {
             if(gate != null) {
                 synchronized(DRIP_GATES) {
