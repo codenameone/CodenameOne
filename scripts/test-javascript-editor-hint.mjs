@@ -36,6 +36,25 @@ async function check(name, body) {
   }
 }
 
+await check('a write meets what was typed meanwhile', async () => {
+  const source = fs.readFileSync(new URL('../vm/ByteCodeTranslator/src/javascript/browser_bridge.js', import.meta.url), 'utf8');
+  const code = source.match(/ {2}function replaceEditorValue[\s\S]*?\n {2}}\n/)[0];
+  const replace = new Function('global', code + 'return replaceEditorValue;')({ Event: class {} });
+  const after = (current, known, value, rewrite, maxLength = -1) => {
+    const el = { value: current, maxLength, dispatchEvent() {} };
+    replace(el, known, value, rewrite);
+    return el.value;
+  };
+  assert.equal(after('yogaa', 'yoga', 'YOGA', true), 'YOGAa');
+  assert.equal(after('12345', '1234', '12-34', true, 5), '12-34');
+  assert.equal(after('123456', '1234', '12-34', true, 6), '12-345');
+  assert.equal(after('hell', 'hello', 'HELLO', true), 'hell');
+  // A text the app sets by itself, while a browser fills the form in or somebody types.
+  assert.equal(after('me@x.com', '', 'me@x.com', false), 'me@x.com');
+  assert.equal(after('J', '', 'John', false), 'John');
+  assert.equal(after('hell', 'hello', '', false), '');
+});
+
 for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
   const browser = await playwright[engine].launch({ headless: true,
     ...(engine === 'chromium' && process.env.CN1_JS_CHROME ? { executablePath: process.env.CN1_JS_CHROME } : {}) });

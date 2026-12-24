@@ -2526,10 +2526,11 @@
   }
 
   // HTMLInputElement.cn1ReplaceValue: the worker replaces ``known``, the value it last knew the
-  // control to hold, with ``value``. Letters typed after ``known`` was read are not the worker's
-  // to erase. Typed behind it, they stay behind the new value; after any other edit the
-  // browser's value wins. Either way an input event tells the worker what the control holds.
-  function replaceEditorValue(el, known, value) {
+  // control to hold, with ``value``. When that is a rewrite of what was typed, letters typed after
+  // ``known`` was read are not the worker's to erase. Typed behind it, they stay behind the new
+  // value; after any other edit the browser's value wins. A text the app sets by itself wins
+  // over both. Either way an input event tells the worker what the control holds.
+  function replaceEditorValue(el, known, value, rewrite) {
     var current = String(el.value);
     value = value == null ? '' : String(value);
     // A control may keep a value in another form than it was given (an <input> drops line
@@ -2537,7 +2538,15 @@
     var written = el.__cn1WrittenValue;
     var stale = known != null && current !== known
       && !(written && written.given === known && written.kept === current);
-    var next = !stale ? value : current.indexOf(known) === 0 ? value + current.substring(known.length) : current;
+    var next = value;
+    if (stale && rewrite) {
+      next = current;
+      if (current.indexOf(known) === 0) {
+        // Setting a value ignores maxlength, which typing did not.
+        var room = el.maxLength >= 0 ? Math.max(0, el.maxLength - value.length) : Infinity;
+        next = value + current.substring(known.length).substring(0, room);
+      }
+    }
     if (next !== current) {
       el.value = next;
     }
@@ -2610,7 +2619,7 @@
       return null;
     }
     if (member === 'cn1ReplaceValue') {
-      return replaceEditorValue(receiver, args[0], args[1]);
+      return replaceEditorValue(receiver, args[0], args[1], !!args[2]);
     }
     var value;
     if (kind === 'getter') {
@@ -7410,6 +7419,8 @@
             var ff = new FontFace(fontName, descriptor);
             ff.load().then(function(loaded) {
               try { document.fonts.add(loaded); } catch (_err) {}
+              // What was painted before now has another font in it.
+              try { global.dispatchEvent(new global.Event('cn1fontloaded')); } catch (_err) {}
               resolve({ loaded: true, path: 'FontFace' });
             }, function(err) {
               if (typeof console !== 'undefined' && typeof console.warn === 'function') {

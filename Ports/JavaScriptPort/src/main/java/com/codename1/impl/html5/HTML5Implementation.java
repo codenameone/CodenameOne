@@ -1160,6 +1160,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
         private String placeholder;
         private String color = "transparent";
         private String font;
+        private String appliedCss;
         private HTMLElement picture;
         // Keeps the surface of the canvas in the page: it is released with its image.
         private Image pictureImage;
@@ -1214,6 +1215,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
 
         /** The same for a control whose CSS properties are written one by one. */
         void applyCss() {
+            String css = css();
+            if (css.equals(appliedCss)) return;
+            appliedCss = css;
             editor.getStyle().setProperty("--cn1-hint-color", color);
             editor.getStyle().setProperty("--cn1-hint-font", font == null ? "inherit" : font);
         }
@@ -1709,10 +1713,10 @@ public class HTML5Implementation extends CodenameOneImplementation {
             if (completingSession && (ta.getConstraint() & 0xffff) == TextArea.NUMERIC
                     && "-".equals(value)) {
                 value = "";
-                writeValue(value);
+                writeValue(value, true);
             }
             if (!acceptsInput(value)) {
-                writeValue(ta.getText());
+                writeValue(ta.getText(), true);
                 return;
             }
             browserEdit = true;
@@ -1730,13 +1734,18 @@ public class HTML5Implementation extends CodenameOneImplementation {
         void updateNativeEditorText(String value) {
             if (value == null) value = "";
             if (!value.equals(lastValue)) {
-                writeValue(value);
+                writeValue(value, browserEdit);
                 ta.repaint(); // The canvas shows the text after a readback took it over.
             }
         }
 
-        private void writeValue(String value) {
-            el.cn1ReplaceValue(lastValue, value);
+        /**
+         * @param rewrite whether value is another form of what the user typed, made while it was
+         *     taken in. Letters typed since then belong behind it. A text the app sets by itself
+         *     replaces whatever is there.
+         */
+        private void writeValue(String value, boolean rewrite) {
+            el.cn1ReplaceValue(lastValue, value, rewrite);
             lastValue = value;
         }
 
@@ -3496,6 +3505,25 @@ public class HTML5Implementation extends CodenameOneImplementation {
         }
         */
         /*
+        // The page loads a font of its own to paint with. A hint drawn before that is there in
+        // another font, and nothing about the field changes when it arrives.
+        window.addEventListener("cn1fontloaded", new EventListener() {
+            @Override
+            public void handleEvent(Event evt) {
+                callSerially(new Runnable() {
+                    @Override
+                    public void run() {
+                        for (SelectionTextOverlay overlay : selectionTextOverlays) {
+                            if (overlay.hint.pictureKey != null) {
+                                overlay.hint.pictureKey = null;
+                                overlay.ta.repaint();
+                            }
+                        }
+                    }
+                });
+            }
+        }, false);
+
         window.addEventListener("touchstart", new EventListener() {
 
             @Override
@@ -7434,6 +7462,8 @@ public class HTML5Implementation extends CodenameOneImplementation {
         if (legacyHint == null || legacyHint.editor != editor) {
             if (legacyHint != null) legacyHint.removePicture();
             legacyHint = new EditorHint(editor);
+            // The control is used again for one field after another.
+            editor.setPlaceholder("");
         }
         Style style = ta.getStyle();
         updateLegacyHint(legacyHint, ta, style.getPadding(ta.isRTL(), Component.LEFT),
