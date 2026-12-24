@@ -35,6 +35,7 @@ import com.codenameone.office.server.quota.QuotaExceededException;
 import com.codenameone.office.server.quota.StorageAccount;
 import com.codenameone.office.server.quota.StorageAccountRepository;
 import com.codenameone.office.server.quota.StoragePlans;
+import com.codenameone.office.server.quota.StorageUsageRepository;
 import com.codenameone.office.server.scim.GroupInfo;
 import com.codenameone.office.server.scim.GroupInfoRepository;
 import com.codenameone.office.server.scim.GroupMember;
@@ -56,6 +57,7 @@ import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -73,6 +75,8 @@ class StorageAccountingTest {
     private StoragePlans plans;
     @Autowired
     private StorageAccountRepository accounts;
+    @Autowired
+    private StorageUsageRepository usage;
     @Autowired
     private ScimGroupRepository scimGroups;
     @Autowired
@@ -313,6 +317,21 @@ class StorageAccountingTest {
         documents.save(owner, old.getId(), new ContentDto("Old", bytes(1500)));
         assertEquals(1500L, plans.used(Payer.FREE + owner));
         assertFalse(plans.accounts().isEmpty() && plans.resolve(owner).getQuotaBytes() < 0);
+    }
+
+    @Test
+    void deletingAnAccountForgetsItsPlanAndCounters() throws Exception {
+        String owner = "leaving@x.test";
+        documents.create(owner, "Free", bytes(100), false);
+        grant(StorageAccount.USER, owner, 5000, 0);
+        // what granting through the admin endpoint does: earlier documents move over
+        documents.recountStorage();
+        documents.create(owner, "Paid", bytes(100), false);
+        assertEquals(200L, plans.used("user:" + owner));
+        documents.deleteAllOf(owner);
+        assertNull(accounts.findById("user:" + owner), "a re-registered address does not inherit the plan");
+        assertNull(usage.findById("user:" + owner));
+        assertNull(usage.findById(Payer.FREE + owner));
     }
 
     private static String officeFile() throws Exception {

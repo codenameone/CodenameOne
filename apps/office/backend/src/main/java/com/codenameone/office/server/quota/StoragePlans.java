@@ -492,6 +492,24 @@ public class StoragePlans {
         stores.clear();
     }
 
+    /// Forgets everything storage accounting holds about `owner`: their own account
+    /// and the counters of it and of their free tier. The end of deleting an account,
+    /// after its documents' charges are gone; an address registered again later starts
+    /// on the free tier, not on the plan the deleted account held.
+    public void forget(String owner) {
+        String key = StorageAccount.key(StorageAccount.USER, owner);
+        if (accounts.existsById(key)) {
+            accounts.deleteById(key);
+        }
+        if (usage.existsById(key)) {
+            usage.deleteById(key);
+        }
+        if (usage.existsById(Payer.FREE + owner)) {
+            usage.deleteById(Payer.FREE + owner);
+        }
+        stores.clear();
+    }
+
     /// The name a person knows an account by.
     public String nameOf(StorageAccount a) throws IOException {
         if (StorageAccount.GROUP.equals(a.getOwnerKind())) {

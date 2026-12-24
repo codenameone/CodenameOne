@@ -487,6 +487,7 @@ public class Documents {
         for (DocumentShare given : shares.findByUsername(owner)) {
             shares.deleteById(given.getId());
         }
+        plans.forget(owner);
         return gone;
     }
 
@@ -1478,6 +1479,7 @@ public class Documents {
 
     /// Counts every document the first time a quota is checked, so an install
     /// upgraded with documents already stored starts from what they hold, not 0.
+    @Transactional(rollbackFor = IOException.class)
     public void ensureCounted() throws IOException {
         if (!plans.isCounted()) {
             recountStorage();
