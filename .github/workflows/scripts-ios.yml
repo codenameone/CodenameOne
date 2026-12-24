@@ -568,7 +568,10 @@ jobs:
           fi
 
       - name: Upload iOS Metal artifacts
-        if: ${{ !cancelled() && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && (steps.build-metal.outcome == 'failure' || steps.metal-tests.outcome == 'success' || steps.metal-tests.outcome == 'failure') }}
+        # A suite step that hits its timeout-minutes ends 'cancelled', not 'failure',
+        # and that is exactly the hang whose device log and sample are needed:
+        # the 2026-12-22 nightly and run 51464625082 both lost theirs here.
+        if: ${{ (!cancelled() || steps.metal-tests.outcome == 'cancelled') && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && (steps.build-metal.outcome == 'failure' || steps.metal-tests.outcome == 'success' || steps.metal-tests.outcome == 'failure' || steps.metal-tests.outcome == 'cancelled') }}
         uses: actions/upload-artifact@v7
         with:
           name: ios-ui-tests-metal-27
@@ -663,7 +666,10 @@ jobs:
           retention-days: 14
 
       - name: Upload watch artifacts
-        if: ${{ !cancelled() && (needs.select.outputs.watch == 'true') && (steps.build-watchtv.outcome == 'failure' || steps.watch-tests.outcome == 'success' || steps.watch-tests.outcome == 'failure') }}
+        # A suite step that hits its timeout-minutes ends 'cancelled', not 'failure',
+        # and that is exactly the hang whose device log and sample are needed:
+        # the 2026-12-22 nightly and run 51464625082 both lost theirs here.
+        if: ${{ (!cancelled() || steps.watch-tests.outcome == 'cancelled') && (needs.select.outputs.watch == 'true') && (steps.build-watchtv.outcome == 'failure' || steps.watch-tests.outcome == 'success' || steps.watch-tests.outcome == 'failure' || steps.watch-tests.outcome == 'cancelled') }}
         uses: actions/upload-artifact@v7
         with:
           name: watch-ui-tests
@@ -779,7 +785,10 @@ jobs:
           retention-days: 14
 
       - name: Upload tv artifacts
-        if: ${{ !cancelled() && (!inputs.watch_only && needs.select.outputs.tv == 'true') && (steps.build-watchtv.outcome == 'failure' || steps.tv-tests.outcome == 'success' || steps.tv-tests.outcome == 'failure') }}
+        # A suite step that hits its timeout-minutes ends 'cancelled', not 'failure',
+        # and that is exactly the hang whose device log and sample are needed:
+        # the 2026-12-22 nightly and run 51464625082 both lost theirs here.
+        if: ${{ (!cancelled() || steps.tv-tests.outcome == 'cancelled') && (!inputs.watch_only && needs.select.outputs.tv == 'true') && (steps.build-watchtv.outcome == 'failure' || steps.tv-tests.outcome == 'success' || steps.tv-tests.outcome == 'failure' || steps.tv-tests.outcome == 'cancelled') }}
         uses: actions/upload-artifact@v7
         with:
           name: tv-ui-tests
@@ -911,7 +920,10 @@ jobs:
           fi
 
       - name: Upload macOS artifacts
-        if: ${{ !cancelled() && (!inputs.watch_only && needs.select.outputs.macos == 'true') && (steps.build-macos-app.outcome == 'failure' || steps.macos-tests.outcome == 'success' || steps.macos-tests.outcome == 'failure') }}
+        # A suite step that hits its timeout-minutes ends 'cancelled', not 'failure',
+        # and that is exactly the hang whose device log and sample are needed:
+        # the 2026-12-22 nightly and run 51464625082 both lost theirs here.
+        if: ${{ (!cancelled() || steps.macos-tests.outcome == 'cancelled') && (!inputs.watch_only && needs.select.outputs.macos == 'true') && (steps.build-macos-app.outcome == 'failure' || steps.macos-tests.outcome == 'success' || steps.macos-tests.outcome == 'failure' || steps.macos-tests.outcome == 'cancelled') }}
         uses: actions/upload-artifact@v7
         with:
           name: macos-ui-tests
@@ -1038,7 +1050,10 @@ jobs:
         run: ./scripts/run-ios-fidelity-tests.sh "${{ steps.fid-simapp.outputs.app_path }}" "${{ steps.fid-sim.outputs.udid }}"
 
       - name: Upload fidelity artifacts
-        if: ${{ !cancelled() && (!inputs.watch_only && needs.select.outputs.fidelity == 'true') && (steps.fid-build.outcome == 'failure' || steps.fid-tests.outcome == 'success' || steps.fid-tests.outcome == 'failure') }}
+        # A suite step that hits its timeout-minutes ends 'cancelled', not 'failure',
+        # and that is exactly the hang whose device log and sample are needed:
+        # the 2026-12-22 nightly and run 51464625082 both lost theirs here.
+        if: ${{ (!cancelled() || steps.fid-tests.outcome == 'cancelled') && (!inputs.watch_only && needs.select.outputs.fidelity == 'true') && (steps.fid-build.outcome == 'failure' || steps.fid-tests.outcome == 'success' || steps.fid-tests.outcome == 'failure' || steps.fid-tests.outcome == 'cancelled') }}
         uses: actions/upload-artifact@v7
         with:
           name: ios-fidelity-27
