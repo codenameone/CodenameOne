@@ -1677,7 +1677,8 @@ workflows of the samples, cn1libs and feature trees; nothing else.
   the iOS and Mac ports once (`_build-ios-port.yml`, `mac_port: true`) and runs
   the suites in TWO jobs, split by the Xcode they need: iOS Metal and iOS
   fidelity on `xcode-27` (their goldens are iOS 27 renders), watchOS, tvOS and
-  macOS on `macos-15` with Xcode 26. Each job **stops at the first failure** --
+  macOS on `macos-15` with Xcode 26 (their goldens come from that job's capture
+  artifacts). Each job **stops at the first failure** --
   do not put `!cancelled()` back on a suite step; only a failed suite's own
   upload steps run after it. xcodebuild
   goes through `cn1_xcodebuild_quiet` (`scripts/lib/xcode.sh`): the full log is
@@ -1694,8 +1695,9 @@ workflows of the samples, cn1libs and feature trees; nothing else.
   build, `native`, `packaging`, the samples, the cn1lib and natives checks --
   runs on `macos-15` with `CN1_XCODE_MAJOR: '26'` and
   `.github/actions/select-xcode`, which pins that Xcode for every step of the
-  job. The two left on `xcode-27` besides the suites are the dispatch-only
-  macOS AppKit reference capture and `purchase-e2e`'s StoreKit 2 leg. A new
+  job. Left on `xcode-27` besides the suites: the dispatch-only macOS legs of
+  `fidelity-desktop-native-ref.yml` and `scripts-fidelity-desktop.yml`, which
+  match the macOS 27 look, and `purchase-e2e`'s StoreKit 2 leg. A new
   macOS job goes on `macos-15` unless it truly needs the newer SDK, simulator
   or look.
 - **One run shares its artifacts.** Inside a member `github.workflow` is `CI`, so each member's concurrency group

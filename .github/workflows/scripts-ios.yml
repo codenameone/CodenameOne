@@ -747,7 +747,10 @@ jobs:
     # image with Xcode 26 (CN1_XCODE_MAJOR below; scripts/lib/xcode.sh defaults
     # to 27). Same rules as the job above: one runner, the shared port bundle,
     # and the job STOPS at the first failure, so do not put `!cancelled()` on a
-    # suite step. The goldens of these three suites are this image's renders.
+    # suite step. Their goldens were rendered on the xcode-27 image (macOS 27,
+    # watchOS and tvOS 27) until this job moved here; a different OS generation
+    # renders different SF glyphs, so they are re-seeded from this job's
+    # cn1ss-capture artifacts, never rendered by hand.
     if: ${{ needs.select.outputs.any == 'true' && needs.build-port.result == 'success' && (needs.select.outputs.watch == 'true' || needs.select.outputs.tv == 'true' || needs.select.outputs.macos == 'true') }}
     needs: [select, build-port]
     permissions:
