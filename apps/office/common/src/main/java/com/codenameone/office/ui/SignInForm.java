@@ -154,9 +154,19 @@ public final class SignInForm {
         st.setMarginTop(mm);
     }
 
-    // An account page: cards in a column that scrolls, kept to a readable width on a wide
-    // window rather than fields 1200 pixels wide. DeviceSetupForm's pages are built the same.
-    static Form page(String title, Container column) {
+    /// An account page: cards in a column that scrolls, kept to a readable width on a wide
+    /// window rather than fields 1200 pixels wide. DeviceSetupForm's and the storage pages
+    /// are built the same.
+    ///
+    /// #### Parameters
+    ///
+    /// - `title`: the page title
+    /// - `column`: the cards
+    ///
+    /// #### Returns
+    ///
+    /// the page, not yet shown
+    public static Form page(String title, Container column) {
         Form form = new Form(title, BoxLayout.y());
         form.getContentPane().setScrollableY(true);
         if (!HomeScreen.isNarrow()) {

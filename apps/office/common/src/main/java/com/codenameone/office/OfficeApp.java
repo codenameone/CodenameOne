@@ -333,6 +333,14 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         com.codenameone.office.ui.CloudOnboarding.setDriveOpener(this::useStorage);
         // signed out, or the account deleted: back to the files on this device
         com.codenameone.office.server.AccountUi.setAfterLeaving(() -> useStorage("local"));
+        // "Free up space" on the storage pages: the file list, and the server's trash
+        com.codenameone.office.server.StoragePage.setPlaces(this::showFiles, () -> {
+            if (storage instanceof ServerStorageProvider) {
+                showTrashOf((ServerStorageProvider) storage);
+            } else {
+                showFiles();
+            }
+        });
         // the server stopped accepting this device's sign-in: say so and offer it again
         OfficeServer.setOnRefused(this::signInEnded);
         // prompts open over the editor like the menus do, in the app's own look, rather
@@ -577,6 +585,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         final Command[] other = new Command[1];
         Command files = new Command("Open your server files");
         Command out = new Command("Sign out");
+        Command space = new Command("Storage");
         com.codename1.ui.Container body = BoxLayout.encloseY(new com.codename1.components.SpanLabel(
                 "Signed in to " + (server == null ? "your server" : server) + ". Your files there sync to"
                 + " every device you sign in on, and people you share with see you as you edit.",
@@ -584,7 +593,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         if (!(storage instanceof ServerStorageProvider)) {
             body.add(otherWay(files, other));
         }
-        Command picked = Dialog.show(OfficeServer.accountName(), body, out, new Command("Close"));
+        Command picked = Dialog.show(OfficeServer.accountName(), body, space, out, new Command("Close"));
         if (other[0] != null) {
             picked = other[0];
         }
@@ -592,6 +601,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             useStorage(SERVER);
         } else if (picked == out) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
             com.codenameone.office.server.AccountUi.signOut();
+        } else if (picked == space) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
+            com.codenameone.office.server.StoragePage.show();
         }
     }
 
@@ -1014,6 +1025,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 try {
                     // the provider also drops the file from the private search index
                     storage.delete(fe.getId());
+                    if (storage instanceof ServerStorageProvider) {
+                        // its space is free now: whatever waited for room tries again
+                        com.codenameone.office.server.StorageSpace.freed();
+                    }
                 } catch (IOException ex) {
                     Trouble.show("Cannot delete", ex);
                 }
@@ -1089,6 +1104,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         com.codenameone.office.ui.TrashView.show(trashed, fe -> {
             try {
                 server.restore(fe.getId());
+            } catch (com.codenameone.office.server.StorageFullException full) {
+                // restoring takes space the account does not have: the guide, every time
+                com.codenameone.office.server.StoragePage.full(full.getFull(), false).show();
+                return;
             } catch (IOException ex) {
                 Trouble.show("Cannot restore", ex);
             }
@@ -2021,7 +2040,17 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             if (session[0] != null) {
                 session[0].prepareSave();
             }
-            fileId[0] = storage.save(fileId[0], file.getTitle(), file.toBytes());
+            try {
+                fileId[0] = storage.save(fileId[0], file.getTitle(), file.toBytes());
+            } catch (com.codenameone.office.server.StorageFullException full) {
+                // kept on this device: later saves go to the same copy, and it syncs when
+                // there is room
+                if (full.getKeptAs() != null) {
+                    fileId[0] = full.getKeptAs();
+                }
+                shell.setSaveStatus("Storage full - " + com.codenameone.office.server.StorageText.KEPT);
+                throw full;
+            }
             // only this file is re-indexed, on the device and sealed under its key
             com.codenameone.office.search.LocalSearch.get().update(fileId[0], file,
                     storage instanceof ServerStorageProvider && ((ServerStorageProvider) storage).isEndToEnd(fileId[0]));

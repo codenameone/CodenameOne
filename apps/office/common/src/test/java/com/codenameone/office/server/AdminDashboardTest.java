@@ -140,6 +140,47 @@ public class AdminDashboardTest {
     }
 
     @Test
+    public void storagePlansGoThroughTheRightEndpoints() throws Exception {
+        final FakeAdmin api = new FakeAdmin();
+        final Container[] c = new Container[1];
+        final long mb = 1024L * 1024L;
+        UserInput.onEdt(() -> {
+            c[0] = AdminDashboard.plans(Arrays.asList(new StorageAccountDto("a1", "group", "design", "Design team",
+                    "Team 50 GB", 50L * 1024 * mb, 0, "hosted", 3 * mb)), 100 * mb, api);
+            Form f = new Form("Admin", BoxLayout.y());
+            f.add(c[0]);
+            f.show();
+        });
+        assertEquals("100", ((com.codename1.ui.TextField) find(c[0], "FreeDefault")).getText());
+        assertNotNull(find(c[0], "Plan-design"), "the account is listed");
+        UserInput.onEdt(() -> press((Button) find(c[0], "Revoke-design")));
+        assertTrue(api.calls.contains("revoke:design"), String.valueOf(api.calls));
+        assertTrue(api.calls.contains("accounts"), "the list is read again after a change");
+        UserInput.onEdt(() -> {
+            ((com.codename1.ui.TextField) find(c[0], "FreeDefault")).setText("200");
+            press((Button) find(c[0], "SaveFreeDefault"));
+        });
+        assertTrue(api.calls.contains("defaults:" + 200 * mb), String.valueOf(api.calls));
+        UserInput.onEdt(() -> {
+            press((Button) find(c[0], "GrantGroup"));
+            ((com.codename1.ui.TextField) find(c[0], "GrantOwner")).setText("sales");
+            ((com.codename1.ui.TextField) find(c[0], "GrantQuota")).setText("10");
+            ((com.codename1.ui.TextField) find(c[0], "GrantLabel")).setText("Sales 10 GB");
+            ((com.codename1.ui.TextField) find(c[0], "GrantUntil")).setText("2027-03-01");
+            press((Button) find(c[0], "GrantSave"));
+        });
+        assertNotNull(api.granted);
+        assertEquals("group", api.granted.ownerKind());
+        assertEquals("sales", api.granted.ownerId());
+        assertEquals(10L * 1024 * mb, api.granted.quotaBytes());
+        assertEquals("Sales 10 GB", api.granted.plan());
+        assertTrue(api.granted.paidUntil() > 0);
+        UserInput.onEdt(() -> press((Button) find(c[0], "Recount")));
+        assertTrue(api.calls.contains("recount"));
+        assertTrue(((Label) find(c[0], "RecountNote")).getText().startsWith("Usage recounted"));
+    }
+
+    @Test
     public void lightAndDarkScreenshots() throws Exception {
         for (final boolean dark : new boolean[] {false, true}) {
             final FakeAdmin api = new FakeAdmin();
@@ -241,6 +282,8 @@ public class AdminDashboardTest {
                 new AdminUserDto("carol@x.test", true, false, 4, 920000L),
                 new AdminUserDto("dan@x.test", false, false, 0, 0L)));
         AdminUserDto updated;
+        final List<String> calls = new ArrayList<String>();
+        StorageAccountDto granted;
 
         @Override
         public void health(OnComplete<Response<ServerHealthDto>> callback) {
@@ -258,27 +301,33 @@ public class AdminDashboardTest {
 
         @Override
         public void storageAccounts(OnComplete<Response<List<StorageAccountDto>>> callback) {
+            calls.add("accounts");
             callback.completed(TestResponses.of(200, (List<StorageAccountDto>) new ArrayList<StorageAccountDto>()));
         }
 
         @Override
         public void grantStorage(StorageAccountDto account, OnComplete<Response<StorageAccountDto>> callback) {
+            calls.add("grant");
+            granted = account;
             callback.completed(TestResponses.of(200, account));
         }
 
         @Override
         public void revokeStorage(StorageAccountDto account,
                 OnComplete<Response<List<StorageAccountDto>>> callback) {
+            calls.add("revoke:" + account.ownerId());
             callback.completed(TestResponses.of(200, (List<StorageAccountDto>) new ArrayList<StorageAccountDto>()));
         }
 
         @Override
         public void storageDefaults(StorageDefaultsDto defaults, OnComplete<Response<StorageDefaultsDto>> callback) {
+            calls.add("defaults:" + defaults.freeQuotaBytes());
             callback.completed(TestResponses.of(200, defaults));
         }
 
         @Override
         public void recountStorage(OnComplete<Response<StorageUsageDto>> callback) {
+            calls.add("recount");
             storage(callback);
         }
 

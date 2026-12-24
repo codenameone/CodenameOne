@@ -304,4 +304,31 @@ public class RelayTransportTest {
         assertEquals(4403, c.ended);
         assertTrue(hub.peers.isEmpty());
     }
+
+    @Test
+    public void fullStorageStopsTheReconnectLoop() throws Exception {
+        Hub hub = new Hub();
+        Client c = new Client(hub, freshDocument(), "c", "editor");
+        final List<Integer> scheduled = new ArrayList<Integer>();
+        c.relay.setScheduler((millis, r) -> scheduled.add(millis));
+        c.relay.start();
+        hub.pump();
+        c.relay.closed(c.peer.gen, 4413);
+        hub.pump();
+        assertTrue(scheduled.isEmpty(), "no reconnect is scheduled for a full account");
+        assertEquals("storage-full", c.relay.getState());
+        assertTrue(c.relay.isPausedForStorage());
+        assertEquals(-1, c.ended, "the channel is paused, not ended");
+
+        // room again: one reconnect, at once, and the loop is not resumed on a timer
+        com.codenameone.office.server.StorageSpace.freed();
+        hub.pump();
+        assertTrue(!c.relay.isPausedForStorage());
+        assertTrue(scheduled.isEmpty());
+
+        // a dropped connection still reconnects on the timer, as before
+        c.relay.closed(c.peer.gen, 1006);
+        assertEquals(1, scheduled.size());
+        c.relay.stop();
+    }
 }

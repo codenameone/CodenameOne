@@ -39,6 +39,8 @@ import com.codename1.ui.layouts.GridLayout;
 import com.codenameone.office.api.AdminApi;
 import com.codenameone.office.api.AdminUserDto;
 import com.codenameone.office.api.ServerHealthDto;
+import com.codenameone.office.api.StorageAccountDto;
+import com.codenameone.office.api.StorageDefaultsDto;
 import com.codenameone.office.api.StorageUsageDto;
 import com.codenameone.office.api.UserUsageDto;
 import com.codenameone.office.commands.Ask;
@@ -341,9 +343,210 @@ public final class AdminDashboard {
                     into.add(health(h.getResponseData())).add(storage(s.getResponseData()))
                             .add(users(u.getResponseData(), "", api));
                     into.revalidate();
+                    final long free = s.getResponseData() == null ? 0 : s.getResponseData().freeQuotaBytes();
+                    api.storageAccounts(a -> {
+                        int code = a.getResponseCode();
+                        if (code >= 200 && code < 300 && a.getResponseData() != null) {
+                            // a server without storage plans has no such section to show
+                            into.add(plans(a.getResponseData(), free, api));
+                            into.revalidate();
+                        }
+                    });
                 });
             });
         });
+    }
+
+    private static final long MB = 1024L * 1024L;
+
+    /// The storage plans: every account with what it holds, granting, changing and
+    /// revoking a plan, the free amount everyone starts with, and a recount.
+    ///
+    /// #### Parameters
+    ///
+    /// - `accounts`: the server's storage accounts
+    /// - `freeDefault`: what every account gets free, in bytes
+    /// - `api`: the client
+    ///
+    /// #### Returns
+    ///
+    /// the card
+    public static Container plans(List<StorageAccountDto> accounts, long freeDefault, final AdminApi api) {
+        final Container card = card("StoragePlans", FontImage.MATERIAL_CLOUD, "Storage plans");
+        card.add(new SpanLabel("Every account gets free storage. Give a person or a team a bigger plan here; "
+                + "revoking a plan returns them to the free amount."));
+
+        Label freeLabel = new Label("Free storage for everyone (MB)", "FieldLabel");
+        final TextField free = new TextField(Long.toString(freeDefault / MB), "MB", 8, TextField.NUMERIC);
+        free.setName("FreeDefault");
+        free.setLabelForComponent(freeLabel);
+        Button saveFree = new Button("Save", "DialogButton");
+        saveFree.setName("SaveFreeDefault");
+        Container freeRow = new Container(new BorderLayout());
+        freeRow.add(BorderLayout.CENTER, free).add(BorderLayout.EAST, saveFree);
+        card.add(freeLabel).add(freeRow);
+
+        final Container rows = new Container(BoxLayout.y());
+        rows.setName("PlanRows");
+        card.add(rows);
+
+        Label grantTitle = new Label("Grant or change a plan", "FieldLabel");
+        final Button forUser = new Button("Person", "DialogButton");
+        forUser.setName("GrantUser");
+        final Button forGroup = new Button("Team", "DialogButton");
+        forGroup.setName("GrantGroup");
+        final String[] kind = {StorageText.USER};
+        final TextField owner = field("Email or team id", "GrantOwner", TextField.ANY);
+        final TextField quota = field("Storage in GB", "GrantQuota", TextField.NUMERIC);
+        final TextField label = field("Plan name, like Team 50 GB", "GrantLabel", TextField.ANY);
+        final TextField until = field("Paid until, YYYY-MM-DD (optional)", "GrantUntil", TextField.ANY);
+        final Label problem = new Label("", "CardMeta");
+        problem.setName("GrantProblem");
+        Button grant = new Button("Save plan", "RaisedButton");
+        grant.setName("GrantSave");
+        Button recount = new Button("Recount usage", "DialogButton");
+        recount.setName("Recount");
+        final Label recounted = new Label("", "CardMeta");
+        recounted.setName("RecountNote");
+        card.add(grantTitle).add(GridLayout.encloseIn(2, forUser, forGroup)).add(owner).add(quota).add(label)
+                .add(until).add(problem).add(grant).add(recount).add(recounted);
+
+        Runnable[] refill = new Runnable[1];
+        refill[0] = () -> api.storageAccounts(r -> {
+            if (!failed(r)) {
+                planRows(rows, r.getResponseData(), api, owner, quota, label, kind, refill[0]);
+                card.revalidate();
+            }
+        });
+        planRows(rows, accounts, api, owner, quota, label, kind, refill[0]);
+        forUser.addActionListener(e -> {
+            kind[0] = StorageText.USER;
+            CN.announceForAccessibility(forUser, "Granting to a person");
+        });
+        forGroup.addActionListener(e -> {
+            kind[0] = StorageText.GROUP;
+            CN.announceForAccessibility(forGroup, "Granting to a team");
+        });
+        saveFree.addActionListener(e -> {
+            long mb = number(free.getText());
+            if (mb < 0) {
+                CN.announceForAccessibility(free, "Type the free storage in megabytes");
+                return;
+            }
+            api.storageDefaults(new StorageDefaultsDto(mb * MB), r -> {
+                if (!failed(r)) {
+                    CN.announceForAccessibility(free, "Free storage saved");
+                }
+            });
+        });
+        grant.addActionListener(e -> {
+            long gb = number(quota.getText());
+            long paid = date(until.getText());
+            String why = owner.getText().trim().length() == 0 ? "Type the person's email or the team's id."
+                    : gb <= 0 ? "Type the storage in GB, like 50."
+                    : paid < 0 ? "Type the date as YYYY-MM-DD, or leave it empty." : null;
+            if (why != null) {
+                problem.setText(why);
+                card.revalidate();
+                CN.announceForAccessibility(problem, why);
+                return;
+            }
+            problem.setText("");
+            api.grantStorage(new StorageAccountDto(null, kind[0], owner.getText().trim(), null,
+                    label.getText().trim(), gb * 1024L * MB, paid, null, 0), r -> {
+                        if (!failed(r)) {
+                            CN.announceForAccessibility(problem, "Plan saved");
+                            refill[0].run();
+                        }
+                    });
+        });
+        recount.addActionListener(e -> api.recountStorage(r -> {
+            if (!failed(r)) {
+                recounted.setText("Usage recounted: " + bytes(r.getResponseData().totalBytes()) + " in all.");
+                card.revalidate();
+                CN.announceForAccessibility(recounted, recounted.getText());
+                refill[0].run();
+            }
+        }));
+        return card;
+    }
+
+    // the plan rows: who, what plan, how full; Change fills the form, Revoke ends the plan
+    private static void planRows(final Container rows, List<StorageAccountDto> accounts, final AdminApi api,
+            final TextField owner, final TextField quota, final TextField label, final String[] kind,
+            final Runnable refill) {
+        rows.removeAll();
+        if (accounts == null || accounts.isEmpty()) {
+            SpanLabel none = new SpanLabel("No plans yet. Everyone is on the free storage.");
+            none.setName("PlansEmpty");
+            rows.add(none);
+            return;
+        }
+        for (final StorageAccountDto a : accounts) {
+            String who = a.ownerName() == null || a.ownerName().length() == 0 ? a.ownerId() : a.ownerName();
+            Label name = new Label(who, "CardTitle");
+            String plan = StorageText.plan(a.plan(), a.paidUntil());
+            Label meta = new Label(StorageText.usage(a.usedBytes(), a.quotaBytes())
+                    + (plan == null ? "" : " - " + plan), "CardMeta");
+            Button change = new Button("Change", "DialogButton");
+            change.setName("Change-" + a.ownerId());
+            change.addActionListener(e -> {
+                kind[0] = a.ownerKind();
+                owner.setText(a.ownerId());
+                quota.setText(a.quotaBytes() < 0 ? "" : Long.toString(a.quotaBytes() / (1024L * MB)));
+                label.setText(a.plan() == null ? "" : a.plan());
+                CN.announceForAccessibility(owner, "Changing the plan of " + who);
+            });
+            Button revoke = new Button("Revoke", "DialogButton");
+            revoke.setName("Revoke-" + a.ownerId());
+            revoke.addActionListener(e -> api.revokeStorage(a, r -> {
+                if (!failed(r)) {
+                    refill.run();
+                }
+            }));
+            Container actions = BoxLayout.encloseX(change, revoke);
+            Container row = BoxLayout.encloseY(name, meta, actions);
+            row.setName("Plan-" + a.ownerId());
+            rows.add(row);
+        }
+    }
+
+    private static TextField field(String hint, String name, int constraint) {
+        TextField t = new TextField("", hint, 30, constraint);
+        t.setName(name);
+        return t;
+    }
+
+    // a whole number typed by a person, or -1
+    private static long number(String s) {
+        try {
+            return Long.parseLong(s.trim());
+        } catch (NumberFormatException ex) {
+            return -1;
+        }
+    }
+
+    // YYYY-MM-DD as the end of that day in UTC milliseconds; 0 for empty, -1 when unreadable
+    static long date(String s) {
+        String t = s == null ? "" : s.trim();
+        if (t.length() == 0) {
+            return 0;
+        }
+        if (t.length() != 10 || t.charAt(4) != '-' || t.charAt(7) != '-') {
+            return -1;
+        }
+        long y = number(t.substring(0, 4));
+        long m = number(t.substring(5, 7));
+        long d = number(t.substring(8, 10));
+        if (y < 1970 || m < 1 || m > 12 || d < 1 || d > 31) {
+            return -1;
+        }
+        java.util.Calendar c = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
+        c.setTime(new java.util.Date(0));
+        c.set(java.util.Calendar.YEAR, (int) y);
+        c.set(java.util.Calendar.MONTH, (int) m - 1);
+        c.set(java.util.Calendar.DAY_OF_MONTH, (int) d);
+        return c.getTime().getTime() + 86400000L - 1;
     }
 
     private static Container card(String name, char icon, String title) {

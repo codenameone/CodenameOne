@@ -193,6 +193,11 @@ public final class Trouble {
     /// - `ex`: the failure
     public static void show(String title, Throwable ex) {
         record(title, ex);
+        if (ex instanceof com.codenameone.office.server.StorageFullException) {
+            // a full account is a limit with next steps, not an error: the guide, once
+            com.codenameone.office.server.StoragePage.guide((com.codenameone.office.server.StorageFullException) ex);
+            return;
+        }
         show(title, explain(ex), details(ex), null);
     }
 
@@ -215,6 +220,10 @@ public final class Trouble {
     /// true when the person chose to try again
     public static boolean show(String title, Throwable ex, String retry) {
         record(title, ex);
+        if (ex instanceof com.codenameone.office.server.StorageFullException) {
+            com.codenameone.office.server.StoragePage.guide((com.codenameone.office.server.StorageFullException) ex);
+            return false;
+        }
         return show(title, explain(ex), details(ex), retry);
     }
 

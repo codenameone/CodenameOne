@@ -131,6 +131,25 @@ public final class RelayTransport implements CollabSession.Transport {
     private static final int BAD_REQUEST = 4400;
     private static final int NOT_SIGNED_IN = 4401;
     private static final int NO_ACCESS = 4403;
+    /// The close code the relay sends when the document's paying account is full.
+    public static final int STORAGE_FULL = 4413;
+    /// The state of a channel paused because the account is full.
+    public static final String STORAGE_FULL_STATE = "storage-full";
+
+    /// Runs work later; a test seam for the reconnect timer.
+    public interface Scheduler {
+        /// Runs `r` on the EDT after `millis`.
+        ///
+        /// #### Parameters
+        ///
+        /// - `millis`: the delay
+        /// - `r`: the work
+        void later(int millis, Runnable r);
+    }
+
+    private Scheduler scheduler = (millis, r) -> CN.setTimeout(millis, () -> CN.callSerially(r));
+    // set while paused for a full account: retried when there may be room, never on a timer
+    private Runnable spaceRetry;
 
     private final Connector connector;
     private final Joiner joiner;
@@ -186,8 +205,42 @@ public final class RelayTransport implements CollabSession.Transport {
         connect();
     }
 
+    /// Replaces the reconnect timer; for tests.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: runs the reconnects
+    public void setScheduler(Scheduler s) {
+        scheduler = s;
+    }
+
+    /// Whether the channel is paused because the document's account is full.
+    ///
+    /// #### Returns
+    ///
+    /// true until [#retry], or until there is room again
+    public boolean isPausedForStorage() {
+        return spaceRetry != null;
+    }
+
+    /// Connects again a channel paused because the account was full: the person freed
+    /// space, got more, or asked to try again. Does nothing otherwise.
+    public void retry() {
+        if (spaceRetry == null || !wanted) {
+            return;
+        }
+        StorageSpace.forget(spaceRetry);
+        spaceRetry = null;
+        attempts = 0;
+        connect();
+    }
+
     /// Closes the channel. The session, if any, is the caller's to close.
     public void stop() {
+        if (spaceRetry != null) {
+            StorageSpace.forget(spaceRetry);
+            spaceRetry = null;
+        }
         wanted = false;
         generation++;
         drop();
@@ -444,6 +497,16 @@ public final class RelayTransport implements CollabSession.Transport {
             failed(gen);
             return;
         }
+        if (code == STORAGE_FULL) {
+            // the account is full: reconnecting every few seconds would only be refused
+            // again. The edits stay in the local log; the channel waits for room.
+            generation++;
+            drop();
+            spaceRetry = this::retry;
+            StorageSpace.whenFreed(spaceRetry);
+            state(STORAGE_FULL_STATE);
+            return;
+        }
         if (code == BAD_REQUEST || code == NOT_SIGNED_IN || code == NO_ACCESS) {
             wanted = false;
             generation++;
@@ -472,11 +535,11 @@ public final class RelayTransport implements CollabSession.Transport {
         int delay = 1000 << Math.min(attempts++, 5);
         // only if nothing happened to the channel meanwhile: stopped and started again,
         // it has a connection of its own, and connecting here would take its place
-        CN.setTimeout(delay, () -> CN.callSerially(() -> {
+        scheduler.later(delay, () -> {
             if (waiting == generation) {
                 connect();
             }
-        }));
+        });
     }
 
     private void drop() {

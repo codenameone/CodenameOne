@@ -126,6 +126,13 @@ public final class ServerStorageProvider implements StorageProvider {
     /// The plaintext title of each end-to-end document, to re-seal on key rotation.
     private final Map<String, String> plainTitles = new HashMap<String, String>();
     private boolean published;
+    /// Asked for the account's plan when the server refuses a write as too large; null
+    /// means [OfficeServer]'s client.
+    private com.codenameone.office.api.StorageApi storageApi;
+    // true while kept documents are being sent: a refusal then leaves them where they are
+    private boolean draining;
+    // the provider whose kept saves go up when there is room again; one at a time
+    private static Runnable retryKept;
 
     /// A provider over the server [OfficeServer] is connected to.
     public ServerStorageProvider() {
@@ -202,6 +209,12 @@ public final class ServerStorageProvider implements StorageProvider {
     /// Never unsealed: with no secure storage at all it goes up as any new document would.
     /// Until then it is a file on this device like any local one.
     static final String OUTBOX = "office-outbox-";
+
+    /// A save of a document already on the server that found its account full, kept on
+    /// this device under this prefix and the document's id, in the outbox's format, and
+    /// sent when there is room ([StorageSpace]) or on the next start. Opening the document
+    /// meanwhile opens this copy, so no edit is lost.
+    static final String PENDING = "office-pending-";
 
     /// Whether this device's end-to-end keys are still being read or made. Never waits.
     public boolean keysPending() {
@@ -336,14 +349,15 @@ public final class ServerStorageProvider implements StorageProvider {
                 continue;
             }
             uploading.add(entry);
+            draining = true;
             try {
-                String id = save(null, k.title, k.data);
+                String id = saveNow(null, k.title, k.data);
                 // saved again while it was on its way: that is the newer one, sent until
                 // what is kept is what the server has
                 Kept later = readKept(entry);
                 while (later != null && (!later.title.equals(k.title) || !java.util.Arrays.equals(later.data, k.data))) {
                     k = later;
-                    id = save(id, k.title, k.data);
+                    id = saveNow(id, k.title, k.data);
                     later = readKept(entry);
                 }
                 sent(entry, id, k.data);
@@ -352,12 +366,119 @@ public final class ServerStorageProvider implements StorageProvider {
                 Log.e(ex);
             } finally {
                 uploading.remove(entry);
+                draining = false;
             }
         }
+        drainPending();
+        listenForSpace(() -> {
+            if (!e2eeLoading) {
+                drainOutbox();
+            }
+        });
         Runnable[] waiting = keysReady.toArray(new Runnable[keysReady.size()]);
         keysReady.clear();
         for (Runnable r : waiting) {
             r.run();
+        }
+    }
+
+    // the current provider's kept saves are the ones retried; a provider signed out of is not
+    private static void listenForSpace(Runnable r) {
+        StorageSpace.forget(retryKept);
+        retryKept = r;
+        StorageSpace.whenFreed(r);
+    }
+
+    // saves that found the account full go up, oldest first, until one is refused again
+    private void drainPending() {
+        String[] all = Storage.getInstance().listEntries();
+        List<String> mine = new ArrayList<String>();
+        for (int i = 0; all != null && i < all.length; i++) {
+            if (all[i].startsWith(PENDING)) {
+                mine.add(all[i]);
+            }
+        }
+        java.util.Collections.sort(mine);
+        for (String entry : mine) {
+            Kept k = readKept(entry);
+            if (k == null || !k.account.equals(account == null ? "" : account)) {
+                continue;
+            }
+            try {
+                saveNow(entry.substring(PENDING.length()), k.title, k.data);
+                Storage.getInstance().deleteStorageFile(entry);
+            } catch (IOException ex) {
+                // still no room, or no connection: kept for the next try
+                Log.e(ex);
+                return;
+            }
+        }
+    }
+
+    /// Whether a save of `id` is kept on this device because its account was full.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the document
+    ///
+    /// #### Returns
+    ///
+    /// true while the server does not have the latest save
+    public boolean isPendingForSpace(String id) {
+        return id != null && Storage.getInstance().exists(PENDING + id);
+    }
+
+    void storageApi(com.codenameone.office.api.StorageApi a) {
+        storageApi = a;
+    }
+
+    // A 413 from the server: the account is full, or the write was too large. The body
+    // says which, but a mapped response does not carry it to the client (only the status
+    // line does), so the status line is read first and the plan second: full when the
+    // write would take the account past its quota.
+    private StorageFull classify(TooLarge ex, long requested) {
+        StorageFull full = StorageFull.parse(ex.getBody());
+        if (full != null) {
+            return full;
+        }
+        com.codenameone.office.api.StorageApi a = storageApi != null ? storageApi : OfficeServer.storageApi();
+        if (a == null) {
+            return null;
+        }
+        try {
+            com.codenameone.office.api.StoragePlanDto p = await(a, (x, d) -> x.storage(d));
+            return StorageFull.fromPlan(p, requested);
+        } catch (IOException err) {
+            Log.e(err);
+            return null;
+        }
+    }
+
+    // keeps what the full account refused: under the id it was saved as, or a new outbox
+    // entry for a new document; answers the id it is kept under
+    private String keepRefused(String id, String title, byte[] data) throws IOException {
+        if (id == null) {
+            if (draining) {
+                return null;
+            }
+            String entry = newOutboxEntry();
+            keep(entry, title, data);
+            return entry;
+        }
+        if (isOutboxId(id)) {
+            keep(id, title, data);
+            return id;
+        }
+        keep(PENDING + id, title, data);
+        return id;
+    }
+
+    /// The server refused a write with 413 (the account full, or the write too large).
+    static final class TooLarge extends CloudException {
+        private static final long serialVersionUID = 1L;
+
+        TooLarge(String statusLine) {
+            super(413, "The document is larger than the server accepts", statusLine);
         }
     }
 
@@ -537,6 +658,13 @@ public final class ServerStorageProvider implements StorageProvider {
 
     @Override
     public byte[] load(final String id) throws IOException {
+        if (id != null && !isOutboxId(id)) {
+            Kept pending = readKept(PENDING + id);
+            if (pending != null) {
+                // saved here after the account was full: newer than the server's copy
+                return pending.data;
+            }
+        }
         if (isOutboxId(id)) {
             String sentAs = uploaded.get(id);
             if (sentAs != null) {
@@ -782,6 +910,26 @@ public final class ServerStorageProvider implements StorageProvider {
 
     @Override
     public String save(final String id, final String title, byte[] data) throws IOException {
+        try {
+            String saved = saveNow(id, title, data);
+            if (id != null && !isOutboxId(id) && Storage.getInstance().exists(PENDING + id)) {
+                // the server has the latest now
+                Storage.getInstance().deleteStorageFile(PENDING + id);
+            }
+            return saved;
+        } catch (TooLarge ex) {
+            StorageFull full = classify(ex, ((data.length + 2L) / 3L) * 4L);
+            if (full == null) {
+                // too large rather than full: handled as any 413 was
+                throw ex;
+            }
+            StorageFullException refused = new StorageFullException(full, keepRefused(id, title, data));
+            refused.initCause(ex);
+            throw refused;
+        }
+    }
+
+    private String saveNow(final String id, final String title, byte[] data) throws IOException {
         if (isOutboxId(id)) {
             String sentAs = uploaded.get(id);
             if (sentAs != null) {
@@ -791,7 +939,7 @@ public final class ServerStorageProvider implements StorageProvider {
                 keep(id, title, data);
                 return id;
             }
-            String nid = save(null, title, data);
+            String nid = saveNow(null, title, data);
             sent(id, nid, data);
             return nid;
         }
@@ -1240,6 +1388,9 @@ public final class ServerStorageProvider implements StorageProvider {
 
     @Override
     public void delete(final String id) throws IOException {
+        if (id != null && Storage.getInstance().exists(PENDING + id)) {
+            Storage.getInstance().deleteStorageFile(PENDING + id);
+        }
         if (isOutboxId(id)) {
             String sentAs = uploaded.get(id);
             if (sentAs != null) {
@@ -1286,7 +1437,18 @@ public final class ServerStorageProvider implements StorageProvider {
     ///
     /// - `IOException`: when it cannot be restored
     public void restore(final String id) throws IOException {
-        DocumentDto doc = this.<DocumentDto>await((a, d) -> a.restore(id, d));
+        DocumentDto doc;
+        try {
+            doc = this.<DocumentDto>await((a, d) -> a.restore(id, d));
+        } catch (TooLarge ex) {
+            StorageFull full = classify(ex, -1);
+            if (full == null) {
+                throw ex;
+            }
+            StorageFullException refused = new StorageFullException(full, null);
+            refused.initCause(ex);
+            throw refused;
+        }
         remember(doc);
     }
 
@@ -1323,6 +1485,9 @@ public final class ServerStorageProvider implements StorageProvider {
             // the sign-in this device holds is no longer accepted (expired, revoked, or issued
             // by a server that has since been reset): the app shows itself signed out
             OfficeServer.refused();
+        }
+        if (code == 413) {
+            throw new TooLarge(resp.getResponseErrorMessage());
         }
         if (code < 200 || code >= 300) {
             throw new IOException(code == 0 ? "Could not reach the server"

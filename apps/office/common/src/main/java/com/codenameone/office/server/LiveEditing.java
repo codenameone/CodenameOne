@@ -60,6 +60,8 @@ public final class LiveEditing implements RelayTransport.Listener {
     private final Form form;
     private final PartEditor editor;
     private final Label status = new Label("Connecting...");
+    // the channel is paused because the account is full
+    private boolean storageFull;
     private final Container people = new Container(new FlowLayout());
     private final Map<String, Map<String, Object>> others = new LinkedHashMap<String, Map<String, Object>>();
     private final CollabSession[] session; //NOPMD UnusedPrivateField - written through the array in joined
@@ -93,6 +95,12 @@ public final class LiveEditing implements RelayTransport.Listener {
         Container bar = new Container(new BorderLayout());
         bar.setUIID("LiveBar");
         status.setUIID("LiveStatus");
+        // "Not syncing: storage full" leads to the guide
+        status.addPointerReleasedListener(e -> {
+            if (storageFull) {
+                StoragePage.showFull();
+            }
+        });
         bar.add(BorderLayout.WEST, status);
         bar.add(BorderLayout.EAST, people);
         slot.add(bar);
@@ -282,6 +290,7 @@ public final class LiveEditing implements RelayTransport.Listener {
 
     @Override
     public void state(String state) {
+        storageFull = false;
         if ("live".equals(state)) {
             everLive = true;
             unblock();
@@ -290,6 +299,15 @@ public final class LiveEditing implements RelayTransport.Listener {
             block("Waiting for the owner to open this document...");
         } else if ("syncing".equals(state) && everLive) {
             block("Reconnecting...");
+        } else if (RelayTransport.STORAGE_FULL_STATE.equals(state)) {
+            // editing goes on: the edits wait on the device until there is room
+            unblock();
+            storageFull = true;
+            status.setText(StorageText.NOT_SYNCING);
+            status.getParent().revalidateLater();
+            CN.announceForAccessibility(status, StorageText.NOT_SYNCING + ". " + StorageText.KEPT
+                    + " Tap for help.");
+            return;
         } else if ("offline".equals(state)) {
             // offline editing goes on: the edits wait on the device
             if (everLive) {
