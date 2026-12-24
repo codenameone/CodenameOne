@@ -16087,7 +16087,7 @@ static void cn1RequestDownloadableFont(NSString *name) {
     if (name == nil || [name length] == 0 || [name hasPrefix:@"native:"]) {
         return;
     }
-    @synchronized ([CN1Font class]) {
+    @synchronized ([CN1Font class]) { // cn1-blocking: guards the set of names already asked for; holders test and add one name, never wait
         if (tried == nil) {
             tried = [[NSMutableSet alloc] init];
         }
