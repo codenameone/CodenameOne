@@ -2454,8 +2454,8 @@ def _hands(arg, name):
 
 def _pointer_distance(arg):
     """Whether arg is a number made of the distance between two pointers: an integer cast of a
-    group that is one name less another and nothing else, with arithmetic after it (`(int)(p - out)`,
-    `(int)(p - out) + 1`, `(int)((p - out))`). Without types `(long)(p - n)` cannot be told from it,
+    group that is one name less another and nothing else, with arithmetic on constants after it
+    (`(int)(p - out)`, `(int)(p - out) + 1`, `(int)((p) - out)`). Without types `(long)(p - n)` cannot be told from it,
     so anything more -- `(long)(p + (n - m))`, `(int)(p + n - out)` -- is taken as the address."""
     m = INTEGER_CAST.match(arg)
     if m is None:
@@ -2464,8 +2464,10 @@ def _pointer_distance(arg):
     inner = arg[m.end():close].strip()
     while inner.startswith('(') and _close_paren(inner, 0) == len(inner) - 1:
         inner = inner[1:-1].strip()
+    inner = re.sub(r'\(\s*([A-Za-z_][\w.]*(?:\s*->\s*\w+)*)\s*\)', r'\1', inner)   # `(p) - out`
     return re.match(r'[A-Za-z_][\w.]*(?:\s*->\s*\w+)*\s*-(?!>)\s*[A-Za-z_][\w.]*(?:\s*->\s*\w+)*$', inner) is not None \
-        and re.match(r'\s*(?:[-+*/%]\s*[\w.]+\s*)*$', arg[close + 1:]) is not None
+        and re.match(r'\s*(?:[-+*/%]\s*(?:\d[\w.]*|sizeof\s*\([^()]*\))\s*)*$', arg[close + 1:]) is not None
+    # only numbers after it: `(long)(p - out) + p` is the address again
 
 
 # `(int)(p - out)`: a cast of the address itself (`(long)p`, `(uintptr_t)p`) still holds
@@ -4774,6 +4776,12 @@ def self_test():
         ('rule 8: a distance between fields is a number', False, False,
          'void f(JAVA_OBJECT a, Sink* sink, Buf* b) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n'
          ' set_len(sink, (int)(p - b->start));\n CN1_PARKED(sink_flush(sink));\n}\n'),
+        ('rule 8: the address added back to a distance is the address', [2], False,
+         'void f(JAVA_OBJECT a, Sink* sink, char* out) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n'
+         ' keep_ptr(sink, (long)(p - out) + p);\n CN1_PARKED(sink_flush(sink));\n}\n'),
+        ('rule 8: a distance with one side in parentheses is a number', False, False,
+         'void f(JAVA_OBJECT a, Sink* sink, char* out) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n'
+         ' set_len(sink, (long)((p) - out) * sizeof(int));\n CN1_PARKED(sink_flush(sink));\n}\n'),
     ]
     for case in rule8:
         label, want, sq, src = case[:4]
