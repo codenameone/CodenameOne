@@ -93,7 +93,7 @@ public final class JavaInteropGenerator {
     }
 
     /// Functions that take an attribute's name as a value.
-    private static final Set<String> LOOKUPS = new HashSet<String>(java.util.Arrays.asList("getattr", "hasattr",
+    private static final Set<String> LOOKUPS = new HashSet<String>(Arrays.asList("getattr", "hasattr",
             "attrgetter", "__getattribute__", "eval", "exec"));
     /// Whether the program may read an attribute whose name it does not
     /// spell: `getattr(FontImage, "MATERIAL_" + icon)`.
