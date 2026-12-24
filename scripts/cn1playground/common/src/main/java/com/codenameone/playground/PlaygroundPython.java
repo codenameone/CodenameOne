@@ -29,6 +29,7 @@ import com.codename1.tools.javac.JavaCompiler;
 import com.codename1.tools.javac.StubLibrary;
 import com.codename1.ui.CN;
 import com.codename1.ui.Display;
+import com.codename1.ui.Form;
 import com.codename1.ui.util.UITimer;
 
 import java.io.ByteArrayOutputStream;
@@ -88,7 +89,7 @@ final class PlaygroundPython {
     }
 
     /** Loads the tool chain, once; every caller hears the outcome on the EDT. */
-    static void load(LoadListener listener) {
+    static void load(Form form, LoadListener listener) {
         if (toolchain != null) {
             listener.loaded(null);
             return;
@@ -103,18 +104,19 @@ final class PlaygroundPython {
             return;
         }
         PlaygroundJs.startChunk("playground-python.chunk");
-        awaitChunk();
+        awaitChunk(form);
     }
 
-    private static void awaitChunk() {
-        UITimer.timer(POLL_MILLIS, false, CN.getCurrentForm(), () -> {
+    /** The application's own form carries the timer: one on a dialog ends with the dialog. */
+    private static void awaitChunk(Form form) {
+        UITimer.timer(POLL_MILLIS, false, form, () -> {
             int state = PlaygroundJs.chunkState();
             if (state == CHUNK_LOADED) {
                 initialize();
             } else if (state == CHUNK_FAILED) {
                 finish("Could not download Python: " + PlaygroundJs.chunkError());
             } else {
-                awaitChunk();
+                awaitChunk(form);
             }
         });
     }

@@ -219,6 +219,14 @@ public final class BuildPythonToolchain {
 
     /** The adapter, compiled for the release the application's own classes are. */
     private static void compileAdapter(Path sources, Path work, Path playground, String... jars) throws IOException {
+        // A class whose source is gone must not reach the chunk from the last build's output.
+        if (Files.exists(work)) {
+            try (Stream<Path> old = Files.walk(work)) {
+                for (Path f : (Iterable<Path>) old.filter(x -> x.toString().endsWith(".class"))::iterator) {
+                    Files.delete(f);
+                }
+            }
+        }
         Files.createDirectories(work);
         List<String> options = new ArrayList<>(Arrays.asList("-nowarn", "-source", "8", "-target", "8", "-Xlint:-options",
                 "-encoding", "US-ASCII", "-d", work.toString(), "-cp",

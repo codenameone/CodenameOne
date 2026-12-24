@@ -144,7 +144,8 @@ final class PlaygroundProjectExporter {
         try (ZipInputStream zis = new ZipInputStream(getResourceAsStream(resourcePath))) {
             ZipEntry entry = zis.getNextEntry();
             while (entry != null) {
-                if (!entry.isDirectory()) {
+                // The backend module is for projects that asked the Initializr for a server.
+                if (!entry.isDirectory() && !entry.getName().startsWith("backend/")) {
                     entries.put(entry.getName(), readToBytesNoClose(zis));
                 }
                 zis.closeEntry();

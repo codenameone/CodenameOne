@@ -798,10 +798,9 @@ public class CN1Playground extends Lifecycle {
             return;
         }
         persistCurrentState();
-        PlaygroundExamples.Sample sample = PlaygroundExamples.findByScript(currentScript, language);
-        String script = sample == null ? null : sample.in(selected);
+        String script = PlaygroundStateStore.scriptAfterSwitch(currentScript, language, selected);
         applyLanguage(selected);
-        setScript(script == null ? PlaygroundStateStore.loadCurrentScript(selected) : script, true);
+        setScript(script, true);
     }
 
     private void applyLanguage(PlaygroundLanguage selected) {
@@ -846,19 +845,18 @@ public class CN1Playground extends Lifecycle {
         if (language == PlaygroundLanguage.PYTHON && !PlaygroundPython.isLoaded()) {
             topBar.showBusy("Loading Python");
             final int ticket = ++pythonLoadSequence;
-            PlaygroundPython.load(error -> {
-                // Edits and samples picked while it loads each ask for a run; the last one gets it.
-                if (ticket != pythonLoadSequence) {
+            PlaygroundPython.load(appForm, error -> {
+                // Edits and samples picked while it loads each ask for a run; the last one gets
+                // it. A program in Java, picked meanwhile, has run already.
+                if (ticket != pythonLoadSequence || language != PlaygroundLanguage.PYTHON) {
                     return;
                 }
                 if (error == null) {
                     executeRunScript(form);
-                } else if (language == PlaygroundLanguage.PYTHON) {
+                } else {
                     showRunResult(new PlaygroundRunner.RunResult(null,
                             errorAtStart(error), new ArrayList<PlaygroundRunner.InlineMessage>()),
                             errorMessage(error));
-                } else {
-                    executeRunScript(form);
                 }
             });
             return;
@@ -1022,8 +1020,7 @@ public class CN1Playground extends Lifecycle {
             Object source = evt.getSource();
             if (source instanceof Throwable && PlaygroundContext.getActive() != null) {
                 Throwable t = (Throwable) source;
-                String m = t.getMessage();
-                reportLambdaRuntimeError(t.getClass().getName() + (m == null ? "" : ": " + m), t);
+                reportLambdaRuntimeError(PlaygroundRunner.describe(t), t);
                 evt.consume();
             }
         });
@@ -1038,6 +1035,8 @@ public class CN1Playground extends Lifecycle {
         if (message == null || message.isEmpty()) {
             return;
         }
+        // Read now: the next event may raise another.
+        final int line = PlaygroundPythonLine.of(cause);
         CN.callSerially(() -> {
             // Dedup so a listener that keeps firing (e.g. text-field
             // keystrokes) doesn't append the same message dozens of times.
@@ -1047,7 +1046,7 @@ public class CN1Playground extends Lifecycle {
                 }
             }
             PlaygroundRunner.InlineMessage entry =
-                    new PlaygroundRunner.InlineMessage(0, "Runtime error: " + message, "error");
+                    new PlaygroundRunner.InlineMessage(line, "Runtime error: " + message, "error");
             currentRuntimeErrors.add(entry);
             currentMessages.add(entry);
             if (editor != null) {
@@ -1134,14 +1133,20 @@ public class CN1Playground extends Lifecycle {
         String href = browserHref();
         String lang = href == null ? null : queryParam(href, "lang");
         if (lang != null) {
-            return PlaygroundLanguage.of(lang);
+            PlaygroundLanguage asked = PlaygroundLanguage.of(lang);
+            // The site's own language links; one that opens somebody's code decides for that code alone.
+            if (!inlineMode && queryParam(href, "code") == null && queryParam(href, "sample") == null) {
+                PlaygroundStateStore.saveLanguage(asked);
+            }
+            return asked;
         }
         if (inlineMode || href != null && (queryParam(href, "code") != null || queryParam(href, "sample") != null)) {
             PlaygroundExamples.Sample sample = href == null ? null
                     : PlaygroundExamples.findBySlug(queryParam(href, "sample"));
             return sample != null && sample.script == null ? PlaygroundLanguage.PYTHON : PlaygroundLanguage.JAVA;
         }
-        return PlaygroundStateStore.loadLanguage();
+        // The website's language setting is where a visitor starts; a choice made here stays.
+        return PlaygroundStateStore.loadLanguage(href == null ? null : queryParam(href, "track"));
     }
 
     /// Resolves the host-page URL. ``CN.getProperty("browser.window.location.href")``

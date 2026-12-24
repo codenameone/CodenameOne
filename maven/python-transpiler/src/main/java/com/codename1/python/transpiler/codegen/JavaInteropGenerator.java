@@ -75,6 +75,23 @@ public final class JavaInteropGenerator {
     /// Python module (`java.com.codename1.ui`) to its imported names.
     private final Map<String, Map<String, String>> modules = new TreeMap<String, Map<String, String>>();
     private final Set<String> names = new HashSet<String>();
+
+    /// The attributes a format string reads: `"{0.CENTER}".format(Component)`.
+    private void formatFields(String text) {
+        for (int open = text.indexOf('{'); open >= 0; open = text.indexOf('{', open + 1)) {
+            int end = text.indexOf('}', open);
+            for (int dot = text.indexOf('.', open); dot >= 0 && dot < end; dot = text.indexOf('.', dot + 1)) {
+                int stop = dot + 1;
+                while (stop < end && Character.isJavaIdentifierPart(text.charAt(stop))) {
+                    stop++;
+                }
+                if (stop > dot + 1) {
+                    names.add(text.substring(dot + 1, stop));
+                }
+            }
+        }
+    }
+
     /// Functions that take an attribute's name as a value.
     private static final Set<String> LOOKUPS = new HashSet<String>(java.util.Arrays.asList("getattr", "hasattr",
             "attrgetter", "__getattribute__", "eval", "exec"));
@@ -297,6 +314,8 @@ public final class JavaInteropGenerator {
                     if (bare != null) {
                         names.add(bare);
                     }
+                } else if (n instanceof Node.Constant && ((Node.Constant) n).kind == Node.Constant.Kind.STR) {
+                    formatFields(((Node.Constant) n).text);
                 } else if (n instanceof Node.Name) {
                     looksUpNames |= LOOKUPS.contains(((Node.Name) n).id);
                 } else if (n instanceof Node.Import) {

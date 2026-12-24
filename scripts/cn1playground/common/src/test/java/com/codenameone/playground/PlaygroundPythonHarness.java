@@ -94,10 +94,31 @@ public final class PlaygroundPythonHarness {
         expectError("an exception after a handled one",
                 "def f():\n    raise ValueError('a')\ntry:\n    f()\nexcept ValueError:\n    pass\nraise KeyError('b')\n", 7);
 
+        checkLanguageSwitch();
+
         System.out.println(FAILURES.isEmpty() ? "All Python checks passed." : "FAILURES: " + FAILURES);
         System.out.flush();
         // The EDT is not a daemon thread.
         System.exit(FAILURES.isEmpty() ? 0 : 1);
+    }
+
+    /// A look at the other language keeps the program on both sides; a sample nobody
+    /// changed is shown in the language picked.
+    private static void checkLanguageSwitch() {
+        PlaygroundLanguage java = PlaygroundLanguage.JAVA;
+        PlaygroundLanguage python = PlaygroundLanguage.PYTHON;
+        String welcome = PlaygroundExamples.defaultScript(java);
+        PlaygroundStateStore.saveCurrentState(python, "mine = 1\n", "", "");
+        PlaygroundStateStore.saveCurrentState(java, welcome, "", "");
+        check("a program survives a look at the other language",
+                "mine = 1\n".equals(PlaygroundStateStore.scriptAfterSwitch(welcome, java, python)), "replaced by a sample");
+        for (PlaygroundExamples.Sample sample : PlaygroundExamples.SAMPLES) {
+            if (sample.python != null && sample.script != null) {
+                PlaygroundStateStore.saveCurrentState(python, sample.python, "", "");
+                check(sample.title + " is shown in the other language", sample.script.equals(
+                        PlaygroundStateStore.scriptAfterSwitch(sample.python, python, java)), "another script");
+            }
+        }
     }
 
     private static void expectError(String name, String script, int line) {

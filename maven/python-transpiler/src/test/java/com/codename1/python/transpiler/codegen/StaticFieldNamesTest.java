@@ -59,6 +59,13 @@ class StaticFieldNamesTest {
                 .contains("Constants.SECOND"), "attrgetter");
     }
 
+    @Test
+    void theOnesAFormatStringReads() throws Exception {
+        String out = generate("print('{{x}} {0.SECOND:>4}'.format(Constants))\n");
+        assertTrue(out.contains("Constants.SECOND"), "the field in the format string");
+        assertEquals(-1, out.indexOf("Constants.FIRST"), "the one it does not name");
+    }
+
     private static String generate(String program) throws Exception {
         File classes = new File(Constants.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         ClassPathReader cp = new ClassPathReader(JvmClassSource.of(Collections.singletonList(classes)));

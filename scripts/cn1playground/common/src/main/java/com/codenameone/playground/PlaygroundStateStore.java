@@ -57,13 +57,24 @@ final class PlaygroundStateStore {
                 : PlaygroundExamples.defaultScript(language);
     }
 
+    /**
+     * What to show after a switch of language: the same sample when both sides hold one
+     * nobody changed, else the script kept for {@code selected}.
+     */
+    static String scriptAfterSwitch(String script, PlaygroundLanguage language, PlaygroundLanguage selected) {
+        String kept = loadCurrentScript(selected);
+        PlaygroundExamples.Sample sample = PlaygroundExamples.findByScript(script, language);
+        String same = sample == null ? null : sample.in(selected);
+        return same != null && PlaygroundExamples.findByScript(kept, selected) != null ? same : kept;
+    }
+
     private static String scriptKey(PlaygroundLanguage language) {
         return language == PlaygroundLanguage.PYTHON ? PYTHON_SCRIPT_KEY : CURRENT_SCRIPT_KEY;
     }
 
-    static PlaygroundLanguage loadLanguage() {
+    static PlaygroundLanguage loadLanguage(String defaultLanguage) {
         Object value = Storage.getInstance().readObject(LANGUAGE_KEY);
-        return PlaygroundLanguage.of(value instanceof String ? (String) value : null);
+        return PlaygroundLanguage.of(value instanceof String ? (String) value : defaultLanguage);
     }
 
     static void saveLanguage(PlaygroundLanguage language) {

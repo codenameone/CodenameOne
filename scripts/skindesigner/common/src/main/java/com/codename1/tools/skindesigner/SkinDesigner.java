@@ -167,6 +167,7 @@ public class SkinDesigner extends Lifecycle {
         form.show();
 
         // Follows the website's theme switch: the page around the app says which one is on.
+        // An idle session was measured at this rate: neither side's heap grows.
         UITimer.timer(1000, true, form, () -> {
             boolean dark = readWebsiteTheme();
             if (dark != websiteDarkMode) {
@@ -386,7 +387,7 @@ public class SkinDesigner extends Lifecycle {
         } else {
             statusName.setText(skin.name + ".skin");
             statusSpec.setText(device.resolutionW + " × " + device.resolutionH
-                    + " · " + device.ppi + " ppi" + (isNarrow() ? "" : " · Saved locally"));
+                    + " · " + device.ppi + " ppi" + (isNarrow() ? "" : " \u00b7 Saved locally"));
         }
         if (statusName.getComponentForm() != null) {
             statusName.getParent().revalidate();

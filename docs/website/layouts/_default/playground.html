@@ -11,7 +11,8 @@
 {{ partial "app-frame.html" (dict "id" "playground" "src" "/playground-app/" "label" "Loading the Playground" "title" "Codename One Playground" "facts" $facts) }}
 <script>
 (function () {
-  // A visitor on the site's Python track starts in Python, unless the link says what to open.
+  // A visitor on the site's Python track starts in Python, unless the link says what to open
+  // or they chose a language in the Playground before.
   // The app reads its own query before this page's.
   var frame = document.getElementById("cn1-playground-frame");
   var track = null;
@@ -21,7 +22,7 @@
     track = null;
   }
   if (frame && track === "python" && !/[?&](lang|code|css|sample|mode)=/.test(window.location.search)) {
-    frame.setAttribute("data-src", frame.getAttribute("data-src") + "?lang=python");
+    frame.setAttribute("data-src", frame.getAttribute("data-src") + "?track=python");
   }
   cn1AppFrame({ id: "playground" });
 })();

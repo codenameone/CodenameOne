@@ -221,10 +221,9 @@ try {
   // The next program in the same page uses other Java classes, numbered from 0 again.
   log.length = 0;
   await setCode('from java.com.codename1.ui import Container, Label\nfrom java.com.codename1.ui.layouts import BoxLayout\n'
-      + 'root = Container(BoxLayout.y())\nroot.add(Label("second"))\nprint("PG-PY", root.getComponentCount())\n');
+      + 'root = Container(BoxLayout.y())\nroot.add(Label("second"))\nassert root.getComponentCount() == 1\n');
   r = await waitFor(l => l.startsWith('[playground]'), 60000);
-  check('a second Python program gets its own Java classes', r?.includes('preview updated')
-      && log.includes('PG-PY 1'), [r, ...log].join(' | '));
+  check('a second Python program gets its own Java classes', r?.includes('preview updated'), r);
   await page.close();
 } finally {
   await browser.close();
