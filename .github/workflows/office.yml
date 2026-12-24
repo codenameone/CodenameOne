@@ -258,6 +258,20 @@ jobs:
       # verify runs the tests, the bytecode compliance check against the device
       # runtime, SpotBugs and Checkstyle; PMD only writes its report, which the
       # quality script below judges.
+      # StorageMinioTest connects a bucket of the account's own on a real S3-compatible
+      # server; without one it skips, and the skip check below fails the job.
+      - name: Start MinIO for the own-bucket test
+        run: |
+          docker run -d --name minio-office-it -p 127.0.0.1:9000:9000 \
+            -e MINIO_ROOT_USER=office-it -e MINIO_ROOT_PASSWORD=office-it-password \
+            cgr.dev/chainguard/minio@sha256:c993248207127cc1e7d551822093bfc1c23b11b23fa27dea9b97544de95571b7 \
+            server /data
+          for i in $(seq 1 60); do
+            curl -sf http://127.0.0.1:9000/minio/health/live && exit 0
+            sleep 1
+          done
+          docker logs minio-office-it
+          exit 1
       - name: Build the suite and run its tests
         working-directory: apps/office
         # The app's tests boot the simulator, which needs a display: with
@@ -299,6 +313,8 @@ jobs:
           python3 scripts/check-test-skips.py common/target/surefire-reports \
             common/src/test/environment-skips.txt
           mvn -B -Dcodename1.platform=backend -pl shared,backend -am verify \
+            -Doffice.minio.url=http://127.0.0.1:9000 -Doffice.minio.user=office-it \
+            -Doffice.minio.password=office-it-password \
             -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
           python3 scripts/check-test-skips.py backend/target/surefire-reports \
             backend/src/test/environment-skips.txt
