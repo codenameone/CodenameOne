@@ -140,19 +140,36 @@ try {
     // An application that switches without asking, on a page the worker leaves to the server. Such
     // a page is newer than its worker after a deployment, and must not reload for ever.
     version = 1;
-    const eager = await browser.newContext(), first = await eager.newPage();
-    await first.goto(origin + '/cn1test/');
-    await waitForControl(first);
-    await eager.addInitScript(() => {
+    const eagerly = () => {
         sessionStorage.setItem('loads', Number(sessionStorage.getItem('loads')) + 1);
         window.addEventListener('load', () => window.cn1AppUpdate.check().then(ready => ready && window.cn1AppUpdate.start()));
-    });
-    version = 2;
-    const deep = await eager.newPage();
-    await deep.goto(origin + '/cn1test/deep');
-    await deep.waitForTimeout(4000);
-    assert.ok(await loads(deep) <= 3, 'reloaded ' + await loads(deep) + ' times');
-    assert.equal(await deep.evaluate(async () => (await (await fetch('assets/theme.res')).text())), 'theme-v2', 'and it has switched');
+    };
+    for (const [address, cleared] of [['deep', false], ['', true]]) {
+        version = 1;
+        const eager = await browser.newContext(), first = await eager.newPage();
+        await first.goto(origin + '/cn1test/');
+        await waitForControl(first);
+        if (cleared) await first.evaluate(async () => { for (const key of await caches.keys()) await caches.delete(key); });
+        await eager.addInitScript(eagerly);
+        version = 2;
+        const tab = await eager.newPage();
+        await tab.goto(origin + '/cn1test/' + address);
+        // The page may reload under any of these questions.
+        const until = Date.now() + 15000;
+        let switched = false, count = 0;
+        while (!switched && count <= 5 && Date.now() < until) {
+            await new Promise(resolve => setTimeout(resolve, 100));
+            count = await loads(tab).catch(() => count);
+            switched = await tab.evaluate(async () => (await (await fetch('assets/theme.res')).text()) === 'theme-v2' &&
+                !(await navigator.serviceWorker.ready).waiting).catch(() => false);
+        }
+        assert.ok(count <= 5, 'it keeps reloading');
+        assert.ok(switched, 'it switches');
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        count = await loads(tab).catch(() => 99);
+        assert.ok(count <= 3, 'reloaded ' + count + ' times');
+        await eager.close();
+    }
     console.log('PASS: update event, switch on request, one reload, other tabs keep their version');
     console.log('PASS: manifest/installability, subpath offline reload, chunks/resources, API exclusion, waiting update, cache isolation');
 } finally {

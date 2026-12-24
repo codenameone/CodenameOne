@@ -160,6 +160,23 @@
             });
         });
     }
+    // Whether this version took over from the one of a page, and answers when that page reloads.
+    function replaced(page) {
+        var url = navigated(page.url).href;
+        if (!assets.has(url)) return Promise.resolve(false);
+        return caches.open(cacheName).then(function (cache) {
+            return Promise.all([cache.match(url), readList(cache, olderCaches), otherCaches()]);
+        }).then(function (known) {
+            if (!known[0]) return false;
+            return Promise.all(known[2].filter(function (key) {
+                return known[1].indexOf(key) >= 0;
+            }).map(function (key) {
+                return caches.open(key).then(function (cache) {
+                    return cache.match(shell.href);
+                }).then(function (response) { return response ? response.text() : ''; }).then(stampOf);
+            })).then(function (versions) { return versions.indexOf(page.version) >= 0; });
+        });
+    }
     function stampOf(html) {
         var stamp = /data-cn1-app-version\s*=\s*["']([^"']*)["']/.exec(html);
         return stamp ? stamp[1] : null;
@@ -241,8 +258,10 @@
         // before those URLs gets this version's files.
         if (event.data.command === 'cn1ActivateUpdate') event.waitUntil(self.skipWaiting());
         if (event.data.command === 'cn1Version') {
-            var served = !event.data.page || assets.has(navigated(event.data.page).href);
-            event.ports[0].postMessage(served ? self.cn1Pwa.bundle : null);
+            var page = event.data.page;
+            event.waitUntil((page ? replaced(page) : Promise.resolve(true)).catch(function () {
+                return false;
+            }).then(function (yes) { event.ports[0].postMessage(yes ? self.cn1Pwa.bundle : null); }));
         }
     });
     self.addEventListener('fetch', function (event) {

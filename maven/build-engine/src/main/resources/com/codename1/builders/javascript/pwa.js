@@ -47,8 +47,8 @@
         return worker && worker.scriptURL === script ? worker : null;
     }
 
-    // A worker of a version that does not know the question never answers. With a page, one that
-    // does not serve it answers null.
+    // A worker of a version that does not know the question never answers. Asked about
+    // a page, one that did not replace the version of it answers null.
     function askVersion(worker, page, answered) {
         var channel = new MessageChannel();
         channel.port1.onmessage = function (answer) {
@@ -59,14 +59,14 @@
     }
 
     // Another tab may have switched to a newer version while this page was loading, or before a
-    // worker claimed it: then none of the workers is this page's own. A page the worker does not
-    // serve comes from the server and may be the newer one: reloading it would change nothing.
+    // worker claimed it: then none of the workers is this page's own. A page of a version the worker did
+    // not replace comes from the server and is the newer one: reloading it would change nothing.
     function adopt(worker) {
         ownWorker = worker === newer ? {} : worker;
         if (!ownVersion || ownWorker !== worker) return;
         adopted = new Promise(function (resolve) {
             var limit = setTimeout(resolve, 3000);
-            askVersion(worker, window.location.href, function (version) {
+            askVersion(worker, {url: window.location.href, version: ownVersion}, function (version) {
                 clearTimeout(limit);
                 if (version && version !== ownVersion) {
                     ownWorker = {};

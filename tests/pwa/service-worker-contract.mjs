@@ -298,7 +298,16 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
     pages = [{id: 'tab'}];
     await b.install();
     await b.activate();
+    const outdated = (version, path = '') => b.say({command: 'cn1Version', page: {url: scope + path, version}});
+    assert.equal(await outdated('a', '?from=mail#top'), 'b', 'a page of the version it replaced');
+    assert.equal(await outdated('a', 'deep/link'), null, 'a page the server answers');
+    assert.equal(await outdated('c'), null, 'a page of a newer version');
     await c.install();
+    assert.equal(await outdated('c'), null, 'which waits');
+    const kept = stores.get(prefix+'b').get(scope+'index.html');
+    stores.get(prefix+'b').delete(scope+'index.html');
+    assert.equal(await outdated('a'), null, 'without its shell the server would answer the reload');
+    stores.get(prefix+'b').set(scope+'index.html', kept);
     await b.navigate();
     assert.equal(names(), 'a,b,c', 'the older page is still open');
     pages = [{id: 'reloaded'}];
@@ -327,8 +336,6 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
     assert.equal(names(), 'a,b', 'and none of its own');
     assert.equal(await b.say({command: 'cn1Version'}), 'b');
 
-    assert.equal(await b.say({command: 'cn1Version', page: scope + '?from=mail#top'}), 'b');
-    assert.equal(await b.say({command: 'cn1Version', page: scope + 'deep/link'}), null, 'a page of the server\'s');
 
     // The running version deletes that cache while it is being filled again. What is written to
     // it from then on is lost, although nothing fails.
@@ -429,7 +436,7 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
     assert.equal(during.window.cn1AppUpdate.start(), true);
     assert.equal(during.window.reloads, 1);
 
-    // The worker answers null: this page came from the server, and reloading it changes nothing.
+    // The worker did not replace the version of this page, which came from the server, and reloading it changes nothing.
     const served = await load(worker('activated', null), registrationOf({active:old}));
     served.start();
     assert.equal(await served.window.cn1AppUpdate.check(), false);
