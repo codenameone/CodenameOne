@@ -10,7 +10,9 @@ Writes into <output-dir> (the website build passes docs/website/static/agents):
                             Codename One core and JavaSE jars it runs against
                             are fetched by create-app.sh at the version below.
   cn1-create.properties     cn1.version=<the release those jars come from>,
-                            kit.build and template.<name>=<hash> cache keys.
+                            kit.build and template.<name>=<hash> cache keys,
+                            and python.layouts, the --build layouts a Python
+                            edition comes in.
   templates/<name>.jar      One per complete-app template (SAVOR, WAYLINE, ...):
                             its resources, added to the class path by
                             create-app only when --template names it.
@@ -130,7 +132,10 @@ def main() -> int:
         # (keyed on both) never keeps an old jar under an unchanged release.
         import hashlib
         kit = hashlib.sha256(jar.read_bytes()).hexdigest()[:12]
-        props = [f'cn1.version={version}', f'kit.build={kit}']
+        props = [f'cn1.version={version}', f'kit.build={kit}',
+                 # The layouts CreateProject --build makes a Python edition in; the cn1
+                 # command asks for pip only where this lists it.
+                 'python.layouts=maven,pip']
         (out / 'templates').mkdir(exist_ok=True)
         for t in SPLIT_TEMPLATES:
             tjar = out / 'templates' / f'{t}.jar'

@@ -22,6 +22,8 @@ const server = http.createServer(async (req, res) => {
         if (relative.split('/').includes('..')) { res.writeHead(400).end(); return; }
         let body = await fs.readFile(path.join(fixture, relative));
         if (version === 2 && prefix === '/cn1test/') {
+            // The worker checks each precached file against the hash its build recorded, so
+            // the second build's worker has to record the second build's theme.
             if (relative === 'sw.js') body = Buffer.from(body.toString().replace(/"version":\s*"[a-f0-9]+"/, '"version":"second-build"')
                 .replace(hash('theme-v1'), hash('theme-v2')).replaceAll(bundle, 'second-build'));
             if (relative === 'index.html') body = Buffer.from(body.toString().replace(`data-cn1-app-version="${bundle}"`, 'data-cn1-app-version="second-build"'));
@@ -46,6 +48,9 @@ const eventually = async (page, what, answers) => {
     }
 };
 const waitForControl = async page => {
+    // cn1-pwa.js registers the worker only once the port has marked the application started
+    // (or half a minute after load); this fixture has no port, so the test marks it.
+    await page.evaluate(() => document.documentElement.setAttribute('data-cn1-started', ''));
     await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, {timeout:15000});
 };
 try {

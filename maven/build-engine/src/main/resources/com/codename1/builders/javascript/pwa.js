@@ -20,8 +20,8 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-// Registers the service worker, independently of push subscription and Java application startup,
-// and tells the application about a new version of it. A new version never takes over by itself:
+// Registers the service worker, independently of push subscription but after the application has
+// started, and tells the application about a new version of it. A new version never takes over by itself:
 // it waits until the application asks (AppUpdates.startUpdate) or its last tab closes.
 (function () {
     'use strict';
@@ -176,17 +176,53 @@
         });
     }
 
-    var registered = workers.register('sw.js', {scope: './', updateViaCache: 'none'}).then(function (registration) {
+    // Installing the worker downloads the whole bundle again for the offline cache; started with
+    // the page, that download competed with the scripts the application was waiting for and made
+    // a first visit measurably slower (6.5 s to the first form instead of 3.7 s at 20 Mbit/s).
+    // The port marks the start on <html data-cn1-started>; a port or an application that never
+    // does still gets its offline cache, half a minute after the page loaded.
+    var registering = new Promise(function (resolve) {
+        var root = document.documentElement;
+        function started() {
+            if (!root.hasAttribute('data-cn1-started')) return false;
+            // A few seconds for what the first form fetches right after it shows.
+            setTimeout(resolve, 3000);
+            return true;
+        }
+        if (!started() && typeof MutationObserver === 'function') {
+            var observer = new MutationObserver(function () {
+                if (started()) observer.disconnect();
+            });
+            observer.observe(root, {attributes: true, attributeFilter: ['data-cn1-started']});
+        }
+        window.addEventListener('load', function () { setTimeout(resolve, 30000); });
+    }).then(function () {
+        return workers.register('sw.js', {scope: './', updateViaCache: 'none'});
+    });
+    registering.catch(function (error) { console.warn('PWA offline setup failed', error); });
+
+    function follow(registration) {
+        if (current === registration) return;
         current = registration;
         registration.addEventListener('updatefound', function () { watch(registration.installing); });
         watch(registration.installing);
         announceWaiting();
-    });
-    registered.catch(function (error) { console.warn('PWA offline setup failed', error); });
+    }
+
+    // An earlier visit's registration is there at once, and reading it downloads nothing: a
+    // version that waits since then is known before register() is called. The one found can be
+    // of another application, whose scope this one's is part of.
+    var scope = new URL('./', document.baseURI).href;
+    var registered = workers.getRegistration(scope).catch(function () { return null; }).then(function (found) {
+        return found && found.scope === scope ? found : registering;
+    }).then(follow);
+    registered.catch(function () { /* reported above */ });
+    registering.then(follow, function () { /* reported above */ });
 
     // AppUpdates reaches this through browser_bridge.js.
     window.cn1AppUpdate = {
-        // Whether a new version is ready; asks the server when none is known yet.
+        // Whether a new version is ready; asks the server when none is known yet. On a first
+        // visit it answers once the worker is registered, which it does not hurry.
         check: function () {
             return registered.then(function () { return adopted; }).then(newVersionWaits).then(function (waits) {
                 if (waits || outdated()) return true;

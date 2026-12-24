@@ -73,7 +73,7 @@ def _has_dependencies(root):
     return bool(deps) or os.path.isfile(os.path.join(root, "requirements.txt"))
 
 
-def run_tasks(tasks, args, properties=None, resolve_dependencies=True):
+def run_tasks(tasks, args, properties=None, resolve_dependencies=True, environment=None):
     proj = project.Project(project.find_root())
     out = proj.generate(_repository())
     java_home = jdk.resolve(quiet=args.quiet)
@@ -97,7 +97,8 @@ def run_tasks(tasks, args, properties=None, resolve_dependencies=True):
         # matches, or restoring that list would skip the repair.
         if os.path.isfile(stamp):
             os.remove(stamp)
-    status = gradle.run(out, java_home, tasks, props, quiet=args.quiet, extra_args=args.gradle_args)
+    status = gradle.run(out, java_home, tasks, props, quiet=args.quiet, extra_args=args.gradle_args,
+                        environment=environment)
     # Gradle succeeds without running anything under --dry-run, and skips a
     # task -x names: neither has resolved the packages.
     skipped = any(a in ("--dry-run", "-m", "-x", "--exclude-task") or a.startswith("--exclude-task=")
@@ -157,18 +158,32 @@ def cmd_new(args):
 
 
 def _new_full_stack(args, target, package):
-    """The Python edition of a full-stack template: an app, its server and the contract they share."""
-    fullstack.create(args.template, project.class_name(os.path.basename(args.name)), package, target,
-                     quiet=args.quiet)
+    """The Python edition of a full-stack template: an app, its server and the
+    contract they share. pip projects (the app, and its server in server/) when
+    the site's generator writes them, a Maven project when it writes only that."""
+    layout = fullstack.create(args.template, project.class_name(os.path.basename(args.name)), package, target,
+                              quiet=args.quiet)
     print("Created %s" % target)
     print("")
     shown = os.path.relpath(target)
-    print("  cd %s" % (target if shown.startswith("..") else shown))
-    print("  ./run-server.sh      # the server (run-server.bat on Windows)")
-    print("  ./run.sh             # the app, in the simulator, in a second terminal")
+    shown = target if shown.startswith("..") else shown
+    if layout == "pip":
+        # The server first, as the project's README and the Initializr's steps
+        # have it: the app's first screen asks it for something.
+        print("  cd %s" % os.path.join(shown, "server"))
+        print("  cn1 run              # the server")
+        print("")
+        print("  cd %s" % shown)
+        print("  cn1 run              # the app, in the simulator, in a second terminal")
+        return 0
+    print("  cd %s" % shown)
+    print("  ./run-server.sh      # the server (.\\run-server.bat on Windows)")
+    print("  ./run.sh             # the app, in the simulator, in a second terminal (.\\run.bat on Windows)")
     if os.path.isdir(os.path.join(target, "python-backend")):
         print("")
-        print("  python-backend/ is the same server written in Python; see its PORTING.md.")
+        porting = os.path.isfile(os.path.join(target, "python-backend", "PORTING.md"))
+        print("  python-backend/ is the same server written in Python"
+              + ("; see its PORTING.md." if porting else "."))
     return 0
 
 
@@ -217,7 +232,17 @@ def cmd_run(args):
         props["cn1.backend.args"] = _shell_quote(program_args)
     if args.debug:
         props["cn1.backend.jvmArgs"] = "-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=*:5005"
-    return run_tasks(["runBackend"], args, props)
+    environment = server_environment(os.environ) if proj.kind == "server" else {}
+    return run_tasks(["runBackend"], args, props, environment=environment)
+
+
+def server_environment(environ):
+    """What ``cn1 run`` adds for a server: the dev profile, unless CN1_PROFILE
+    names one. A server's settings are its profile, and a template's server
+    without one starts as a deployment and refuses the keys it ships with;
+    dev needs nothing installed. The Maven edition's run-server.sh defaults
+    to it the same way. ``cn1 build`` makes what is deployed and sets none."""
+    return {} if environ.get("CN1_PROFILE", "").strip() else {"CN1_PROFILE": "dev"}
 
 
 def cmd_build(args):

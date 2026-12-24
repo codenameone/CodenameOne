@@ -2812,6 +2812,23 @@
     var kind = payload.kind;
     var member = payload.member;
     var args = mapHostArgs(payload.args || []);
+    // A focus the semantic overlay gives back after a native picker's list closed
+    // (JavaScriptSemanticOverlay.focusReleased). Removing the list left focus on the body,
+    // and only then is it the overlay's to give: a list also closes because the user
+    // clicked another field, a BrowserComponent's frame or the page around an embedding
+    // iframe, and taking focus from there would pull the caret out of what they type in.
+    // Ahead of every other test, so the marker is gone whichever way this call ends: left
+    // on the element, it would hold back a later focus the application really asks for.
+    if (member === 'focus' && kind !== 'getter' && kind !== 'setter' && receiver.getAttribute
+        && receiver.getAttribute('data-cn1-focus-restore') === 'true') {
+      receiver.removeAttribute('data-cn1-focus-restore');
+      var restoreDoc = receiver.ownerDocument;
+      var holder = restoreDoc ? restoreDoc.activeElement : null;
+      if (!restoreDoc || (typeof restoreDoc.hasFocus === 'function' && !restoreDoc.hasFocus())
+          || (holder && holder !== restoreDoc.body && holder !== restoreDoc.documentElement)) {
+        return null;
+      }
+    }
     // A semantic snapshot may have been queued before the user's native focus
     // gesture. Do not let its late focus request steal the editor's first input
     // or selection. An intentional CN1 focus change blurs the editor first via

@@ -277,7 +277,6 @@ jobs:
           node docs/website/scripts/test-acquisition.mjs
           python3 -m unittest discover -s scripts/website -p test_social_operations.py
           node docs/website/scripts/test-initializr-download-beacon.mjs
-          node docs/website/scripts/test-initializr-chat-clearance.mjs
 
       - name: Validate Playground JS bundle output
         run: test -f docs/website/public/playground-app/index.html

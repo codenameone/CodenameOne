@@ -4071,6 +4071,18 @@
         "url": "https://dev.to/codenameone/photo-and-video-editing-your-users-can-describe-in-words-27nj",
         "syndicated_at": "2026-12-23T14:03:43+00:00"
       }
+    },
+    "build-linux-servers-on-a-mac": {
+      "hashnode": {
+        "url": "https://debugagent.com/build-a-static-linux-server-binary-on-your-mac",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b2c6e9faf22357fbbc88e38",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-24T01:01:10+00:00"
+      }
     }
   }
 }

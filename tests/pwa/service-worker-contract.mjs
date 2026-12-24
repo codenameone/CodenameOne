@@ -361,17 +361,26 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
         else this.asked.push(message.command);
     }});
     const become = (w, state) => { w.state = state; w.dispatchEvent(new Event('statechange')); };
-    async function load(controller, registration, limit = 3000, stored = new Map()) {
+    async function load(controller, registration, limit = 3000, stored = new Map(), visit = {}) {
         const window = Object.assign(new EventTarget(), {told:[], reloads:0, sessionStorage:{
             getItem: key => stored.get(key), setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key)}, location:{href: scope, reload() { window.reloads++; }}});
-        const serviceWorker = Object.assign(new EventTarget(), {controller, register: async () => registration});
+        const serviceWorker = Object.assign(new EventTarget(), {controller, registrations:0,
+            register: async () => { serviceWorker.registrations++; return registration; },
+            getRegistration: async () => 'found' in visit ? visit.found : registration});
+        const attributes = new Set(visit.starting ? [] : ['data-cn1-started']), observers = new Set();
+        class MutationObserver {
+            constructor(changed) { this.changed = changed; }
+            observe() { observers.add(this); }
+            disconnect() { observers.delete(this); }
+        }
         window.addEventListener('cn1inbox', event => window.told.push(event.detail + ' ' + event.code));
-        const document = {baseURI: scope, documentElement:{getAttribute: name => name === 'data-cn1-app-version' ? 'a' : null}};
-        vm.runInNewContext(page, {window, document, navigator:{serviceWorker}, CustomEvent, MessageChannel, Promise, URL, setTimeout: work => setTimeout(work, limit), clearTimeout, console:{warn() {}}});
+        const document = {baseURI: scope, documentElement:{getAttribute: name => name === 'data-cn1-app-version' ? 'a' : null, hasAttribute: name => attributes.has(name)}};
+        vm.runInNewContext(page, {window, document, navigator:{serviceWorker}, CustomEvent, MessageChannel, MutationObserver, Promise, URL, setTimeout: work => setTimeout(work, limit), clearTimeout, console:{warn() {}}});
         await settle();
-        return {window, serviceWorker, start: () => window.dispatchEvent(new Event('aftercn1start'))};
+        return {window, serviceWorker, start: () => window.dispatchEvent(new Event('aftercn1start')),
+            formShows: () => { attributes.add('data-cn1-started'); observers.forEach(observer => observer.changed()); }};
     }
-    const registrationOf = parts => Object.assign(new EventTarget(), {active:null, waiting:null, installing:null, update: async () => {}}, parts);
+    const registrationOf = parts => Object.assign(new EventTarget(), {scope, active:null, waiting:null, installing:null, update: async () => {}}, parts);
     const install = (registration, w) => { registration.installing = w; registration.dispatchEvent(new Event('updatefound')); };
     const installed = (registration, w) => { registration.installing = null; registration.waiting = w; become(w, 'installed'); };
 
@@ -508,6 +517,41 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
     await new Promise(resolve => setTimeout(resolve, 150));
     assert.deepEqual(patient.window.told, ['cn1-update-ready 428'], 'told once it has answered, and once');
     assert.equal(patient.window.cn1AppUpdate.start(), true);
+
+    // The bundle is not downloaded a second time while the application loads.
+    const loading = await load(null, registrationOf({}), 10, new Map(), {starting:true, found:undefined});
+    let checked = null;
+    loading.window.cn1AppUpdate.check().then(ready => { checked = ready; });
+    await new Promise(resolve => setTimeout(resolve, 40));
+    assert.equal(loading.serviceWorker.registrations, 0, 'not before the first form');
+    assert.equal(checked, null, 'and a check does not hurry it');
+    loading.formShows();
+    await settle();
+    assert.equal(loading.serviceWorker.registrations, 0, 'nor right after it');
+    await new Promise(resolve => setTimeout(resolve, 40));
+    assert.equal(loading.serviceWorker.registrations, 1);
+    assert.equal(checked, false);
+
+    // An application that never shows a form still gets its offline cache.
+    const formless = await load(null, registrationOf({}), 10, new Map(), {starting:true, found:undefined});
+    formless.window.dispatchEvent(new Event('load'));
+    await new Promise(resolve => setTimeout(resolve, 40));
+    assert.equal(formless.serviceWorker.registrations, 1);
+
+    // A version that waits since an earlier visit is known before that.
+    const returning = await load(old, registrationOf({active:old, waiting:worker('installed')}), 3000, new Map(), {starting:true});
+    returning.start();
+    assert.equal(await returning.window.cn1AppUpdate.check(), true);
+    assert.deepEqual(returning.window.told, ['cn1-update-ready 428']);
+    assert.equal(returning.serviceWorker.registrations, 0);
+
+    // The registration found is of the application around this one.
+    const enclosing = registrationOf({scope:'https://example.com/', active:outer, waiting:worker('installed', 'z')});
+    const nested = await load(outer, registrationOf({}), 10, new Map(), {starting:true, found:enclosing});
+    nested.start();
+    nested.formShows();
+    assert.equal(await nested.window.cn1AppUpdate.check(), false);
+    assert.deepEqual(nested.window.told, []);
 
     // The message reaches the application's worker as text.
     const bridge = fs.readFileSync(new URL('../../vm/ByteCodeTranslator/src/javascript/browser_bridge.js', import.meta.url), 'utf8');

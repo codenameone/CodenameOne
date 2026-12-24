@@ -138,7 +138,18 @@ public final class JvmSql extends PySql {
 
         @Override
         public void commit() throws IOException {
-            exec("COMMIT");
+            // As the device ports commit (Database.abandonFailedCommit): one that
+            // fails rolls the transaction back, where SQLite would keep it open.
+            try {
+                exec("COMMIT");
+            } catch (IOException e) {
+                try {
+                    exec("ROLLBACK");
+                } catch (IOException ignored) {
+                    // The commit's failure is the one to report.
+                }
+                throw e;
+            }
         }
 
         @Override
