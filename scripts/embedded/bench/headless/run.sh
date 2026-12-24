@@ -31,6 +31,10 @@ PORT=8080
 URL="http://127.0.0.1:$PORT/json"
 SERVER_CPUS=0-1
 LOAD_CPUS=2-$(( $(nproc) - 1 ))
+# Codename One prints when it reaches main, the constant pool, listening, its first
+# accept, read and write, each with the wall clock; run_one prints them against the
+# start's t0. Each is one line to stderr, once per process. Other servers ignore it.
+export CN1_STARTUP_PHASES=1
 
 # Read from the container's own disk, not a bind mount (see ../run.sh).
 mkdir -p /opt/cn1 && cp "$1" /opt/cn1/server
@@ -70,10 +74,15 @@ footprint() {
 # runner one turn of that took about 12 ms, so a start was read in steps of one
 # turn: Rust read 8 (answered at the first try), Codename One 20 (the second) and,
 # now and then, 33 (the third). The performance gate's ceiling, Rust's start
-# times 1.5 plus 20, sat at 32, inside that step, so one late turn failed a job
-# with nothing changed. One job's warm starts read 22, 34 and 35 while the same
-# binary's cold starts in that job read 20 to 22 and every calibration was flat,
-# and the branch before it and the change merged into it had each passed alone.
+# times 1.5 plus 20, sat at 32, inside that step, so a start that took one more
+# turn than usual failed a job.
+#
+# The step did not explain everything it was blamed for. One job's warm starts
+# read 22, 34 and 35 while its cold starts read 20 to 22, and with this poller
+# the same shape came back as 12.6, 37.4 and 37.1 against cold starts of 15 to
+# 18: a real delay in the warm starts after the first round, not a late turn.
+# CN1_STARTUP_PHASES (below) is set for that reason, so such a start says where
+# it spent the time.
 #
 # This poller is started once, on the load cores, before anything is timed; it
 # is handed a sequence number, t0 and the server's pid and answers with that
@@ -145,6 +154,7 @@ poll_answer() {
 launch() {
     local t0
     t0=$EPOCHREALTIME
+    launch_t0=$t0
     PORT=$PORT taskset -c $SERVER_CPUS "$@" >/tmp/server.log 2>&1 &
     pid=$!
     POLL_SEQ=$((POLL_SEQ + 1))
@@ -201,6 +211,11 @@ run_one() {
         awk '/^[0-9a-f]+-[0-9a-f]+ /{m=$6; if(m=="") m="[anon " $1 "]"} /^Pss:/{p[m]+=$2} END{for(k in p) if(p[k]>=64) print p[k], k}' /proc/$pid/smaps 2>/dev/null \
             | sort -rn | head -12 | sed "s/^/# $mode smaps_kb /" >&2
         echo "# $mode threads=$(ls /proc/$pid/task 2>/dev/null | wc -l)" >&2
+        awk -v t0="$launch_t0" -v mode="$mode" '/^BENCH:PHASE-AT / {
+            for (i = 3; i <= NF; i++) if ($i ~ /^epoch_ms=/) {
+                printf "# %s phase %s %.2f ms\n", mode, $2, substr($i, 10) - t0 * 1000
+            }
+        }' /tmp/server.log >&2
     fi
     fp=$(footprint $pids)
 
