@@ -306,7 +306,7 @@ public abstract class AbstractCN1Mojo extends AbstractMojo {
      * command line reaches the build.
      */
     @Parameter(defaultValue = "${session}", readonly = true)
-    protected MavenSession session;
+    private MavenSession session;
 
     /// The modules this build is running over, for resolving which one produced
     /// a classpath element.

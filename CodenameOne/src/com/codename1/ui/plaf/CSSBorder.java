@@ -514,16 +514,16 @@ public class CSSBorder extends Border {
 
         if (stroke != null) {
             if (stroke[TOP] != null) {
-                paddingTop += Math.ceil(stroke[TOP].width() / 2);
+                paddingTop += (int) Math.ceil(stroke[TOP].width() / 2);
             }
             if (stroke[LEFT] != null) {
-                paddingLeft += Math.ceil(stroke[LEFT].width() / 2);
+                paddingLeft += (int) Math.ceil(stroke[LEFT].width() / 2);
             }
             if (stroke[RIGHT] != null) {
-                paddingRight += Math.ceil(stroke[RIGHT].width() / 2);
+                paddingRight += (int) Math.ceil(stroke[RIGHT].width() / 2);
             }
             if (stroke[BOTTOM] != null) {
-                paddingBottom += Math.ceil(stroke[BOTTOM].width() / 2);
+                paddingBottom += (int) Math.ceil(stroke[BOTTOM].width() / 2);
             }
         }
 
