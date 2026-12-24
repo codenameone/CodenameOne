@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026, Codename One and/or its affiliates. Licensed under GPLv2 with the Classpath exception. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quantum Office: Docs, Sheets, Slides and Draw on every device</title>
+<meta name="description" content="Quantum Office is a free, open-source office suite for phones, tablets, desktops and the web. It opens and saves Word, Excel, PowerPoint, Keynote and OpenDocument files in place, with real-time collaboration and end-to-end encryption.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+<script>try{var t=localStorage.getItem("qo-theme");if(t==="dark"||t==="light"){document.documentElement.setAttribute("data-theme",t);}}catch(e){}document.documentElement.className+=" js";</script>
+<script src="theme.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="icon.svg" alt="" width="32" height="32">Quantum Office</a>
+    <nav class="site-nav" aria-label="Main">
+      <ul>
+        <li><a href="index.html" aria-current="page">Home</a></li>
+        <li><a href="storage.html">Storage</a></li>
+        <li><a href="self-host.html">Self-host</a></li>
+        <li><a href="privacy.html">Privacy</a></li>
+      </ul>
+    </nav>
+    <button class="theme-toggle" type="button" aria-label="Switch theme">
+      <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <ul class="apps" aria-label="Apps in the suite">
+          <li class="chip docs">Docs</li>
+          <li class="chip sheets">Sheets</li>
+          <li class="chip slides">Slides</li>
+          <li class="chip draw">Draw</li>
+        </ul>
+        <h1>An office suite that works on your phone, not just on your desk.</h1>
+        <p class="lead">Quantum Office is a free, open-source suite of Docs, Sheets, Slides and Draw in one app. Write a report on your phone, finish it on your laptop, and send it as a Word file. It opens and saves Word, Excel, PowerPoint, Keynote and OpenDocument files in place.</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="#get">Get Quantum Office</a>
+          <a class="btn btn-secondary" href="self-host.html">Self-host for your organization</a>
+        </div>
+        <p class="fineprint">Free and open source under the GPL with the Classpath Exception. Built with Codename One.</p>
+      </div>
+      <div>
+        <svg class="illustration" viewBox="0 0 560 400" role="img" aria-labelledby="hero-t">
+          <title id="hero-t">The same document open on a laptop and on a phone</title>
+          <rect class="p-surface" x="20" y="30" width="420" height="280" rx="16"/>
+          <rect class="k-border" x="20" y="30" width="420" height="280" rx="16"/>
+          <rect class="p-alt" x="20" y="30" width="420" height="36" rx="16"/>
+          <circle class="p-slide" cx="44" cy="48" r="5"/><circle class="p-sheet" cx="62" cy="48" r="5"/><circle class="p-accent" cx="80" cy="48" r="5"/>
+          <rect class="p-text" x="60" y="92" width="200" height="14" rx="4"/>
+          <rect class="p-line" x="60" y="122" width="320" height="8" rx="4"/>
+          <rect class="p-line" x="60" y="140" width="300" height="8" rx="4"/>
+          <rect class="p-line" x="60" y="158" width="330" height="8" rx="4"/>
+          <rect class="p-soft" x="60" y="182" width="150" height="96" rx="8"/>
+          <path class="k-accent" d="M74 260l34-34 24 20 30-36 34 50"/>
+          <rect class="p-line" x="228" y="186" width="150" height="8" rx="4"/>
+          <rect class="p-line" x="228" y="204" width="130" height="8" rx="4"/>
+          <rect class="p-line" x="228" y="222" width="145" height="8" rx="4"/>
+          <rect class="p-line" x="228" y="240" width="110" height="8" rx="4"/>
+          <rect class="p-line" x="0" y="310" width="460" height="14" rx="7"/>
+          <rect class="p-surface" x="380" y="110" width="160" height="280" rx="24"/>
+          <rect class="k-border" x="380" y="110" width="160" height="280" rx="24"/>
+          <rect class="p-line" x="435" y="122" width="50" height="6" rx="3"/>
+          <rect class="p-text" x="400" y="150" width="90" height="10" rx="3"/>
+          <rect class="p-line" x="400" y="172" width="120" height="6" rx="3"/>
+          <rect class="p-line" x="400" y="186" width="110" height="6" rx="3"/>
+          <rect class="p-line" x="400" y="200" width="118" height="6" rx="3"/>
+          <rect class="p-soft" x="400" y="220" width="120" height="70" rx="6"/>
+          <path class="k-accent" d="M410 278l22-22 16 12 20-24 22 32"/>
+          <rect class="p-line" x="400" y="304" width="100" height="6" rx="3"/>
+          <rect class="p-line" x="400" y="318" width="116" height="6" rx="3"/>
+          <circle class="p-accent" cx="498" cy="356" r="18"/>
+          <path d="M490 356h16M498 348v16" stroke="var(--on-accent)" stroke-width="3" stroke-linecap="round"/>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <section class="alt" id="mobile" aria-labelledby="mobile-h">
+    <div class="wrap feature">
+      <div>
+        <span class="eyebrow">Truly mobile</span>
+        <h2 id="mobile-h">The phone is an editor, not a viewer.</h2>
+        <p>Docs, Sheets, Slides and Draw all edit on a phone. You write, format, fix a formula or reorder slides on the device in your pocket, and pick up on a laptop where you left off.</p>
+        <ul>
+          <li><strong>The camera is an input.</strong> Scan a printed page, a whiteboard or a receipt straight into a document or a sheet.</li>
+          <li><strong>Share with people in the room.</strong> Send a file over Bluetooth or to a nearby device.</li>
+          <li><strong>Built for a classroom.</strong> A teacher hands out a worksheet, and students fill it in and hand it back from their phones.</li>
+        </ul>
+      </div>
+      <div class="art">
+        <svg class="illustration" viewBox="0 0 440 300" role="img" aria-labelledby="scan-t">
+          <title id="scan-t">A phone camera scanning a receipt into a spreadsheet</title>
+          <rect class="p-alt" x="20" y="40" width="130" height="220" rx="6"/>
+          <rect class="k-border" x="20" y="40" width="130" height="220" rx="6"/>
+          <rect class="p-muted" x="40" y="64" width="70" height="8" rx="3"/>
+          <rect class="p-line" x="40" y="90" width="90" height="6" rx="3"/>
+          <rect class="p-line" x="40" y="108" width="90" height="6" rx="3"/>
+          <rect class="p-line" x="40" y="126" width="90" height="6" rx="3"/>
+          <rect class="p-line" x="40" y="144" width="90" height="6" rx="3"/>
+          <rect class="p-muted" x="40" y="176" width="90" height="8" rx="3"/>
+          <path class="k-muted" d="M155 150h40"/>
+          <rect class="p-surface" x="200" y="20" width="150" height="260" rx="22"/>
+          <rect class="k-border" x="200" y="20" width="150" height="260" rx="22"/>
+          <path class="k-accent" d="M222 70v-20h20M328 70v-20h-20M222 220v20h20M328 220v20h-20"/>
+          <g transform="translate(232 82)">
+            <rect class="p-soft" width="86" height="126" rx="4"/>
+            <rect class="p-sheet" x="0" y="0" width="86" height="18" rx="4"/>
+            <rect class="p-line" x="8" y="30" width="40" height="8" rx="2"/><rect class="p-line" x="56" y="30" width="22" height="8" rx="2"/>
+            <rect class="p-line" x="8" y="48" width="40" height="8" rx="2"/><rect class="p-line" x="56" y="48" width="22" height="8" rx="2"/>
+            <rect class="p-line" x="8" y="66" width="40" height="8" rx="2"/><rect class="p-line" x="56" y="66" width="22" height="8" rx="2"/>
+            <rect class="p-line" x="8" y="84" width="40" height="8" rx="2"/><rect class="p-line" x="56" y="84" width="22" height="8" rx="2"/>
+            <rect class="p-sheet" x="56" y="104" width="22" height="10" rx="2"/>
+          </g>
+          <path class="k-muted" d="M355 150h30"/>
+          <circle class="p-soft" cx="408" cy="150" r="22"/>
+          <path class="k-accent" d="M398 150l7 7 13-14"/>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <section id="workflow" aria-labelledby="workflow-h">
+    <div class="wrap feature flip">
+      <div>
+        <span class="eyebrow">Workflow built in</span>
+        <h2 id="workflow-h">Hand work in from the editor, not from your inbox.</h2>
+        <p>The steps that usually happen in email happen in the document instead.</p>
+        <ul>
+          <li><strong>Assignments.</strong> A student submits a finished assignment from the editor directly to the school's system.</li>
+          <li><strong>Approvals.</strong> An expense report goes up an approval chain, one approver after the next. Nobody forwards attachments back and forth.</li>
+        </ul>
+      </div>
+      <div class="art">
+        <svg class="illustration" viewBox="0 0 440 240" role="img" aria-labelledby="flow-t">
+          <title id="flow-t">An expense report moving through three approvers in turn</title>
+          <rect class="p-soft" x="14" y="80" width="90" height="80" rx="10"/>
+          <rect class="p-sheet" x="30" y="96" width="58" height="10" rx="3"/>
+          <rect class="p-line" x="30" y="114" width="58" height="6" rx="3"/>
+          <rect class="p-line" x="30" y="126" width="46" height="6" rx="3"/>
+          <rect class="p-line" x="30" y="138" width="52" height="6" rx="3"/>
+          <text class="svg-small" x="59" y="184" text-anchor="middle">Expenses</text>
+          <path class="k-accent" d="M110 120h40M142 112l8 8-8 8"/>
+          <circle class="p-surface" cx="190" cy="120" r="30"/><circle class="k-border" cx="190" cy="120" r="30"/>
+          <path class="k-accent" d="M178 120l8 8 16-16"/>
+          <text class="svg-small" x="190" y="176" text-anchor="middle">Manager</text>
+          <path class="k-accent" d="M226 120h30M248 112l8 8-8 8"/>
+          <circle class="p-surface" cx="294" cy="120" r="30"/><circle class="k-border" cx="294" cy="120" r="30"/>
+          <path class="k-accent" d="M282 120l8 8 16-16"/>
+          <text class="svg-small" x="294" y="176" text-anchor="middle">Finance</text>
+          <path class="k-muted" d="M330 120h30"/>
+          <circle class="p-soft" cx="396" cy="120" r="30"/>
+          <circle class="p-accent" cx="384" cy="120" r="3"/><circle class="p-accent" cx="396" cy="120" r="3"/><circle class="p-accent" cx="408" cy="120" r="3"/>
+          <text class="svg-small" x="396" y="176" text-anchor="middle">Next step</text>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <section class="alt" id="versions" aria-labelledby="versions-h">
+    <div class="wrap feature">
+      <div>
+        <span class="eyebrow">Versions you can follow</span>
+        <h2 id="versions-h">See what changed, who changed it, and when.</h2>
+        <p>Version tracking in Word or Excel leaves you comparing files named <code>final-v3-edited.docx</code>. Quantum Office keeps the history with the document. Open any earlier version, see the changes since then and who made them, and go back to it if you need to.</p>
+      </div>
+      <div class="art">
+        <svg class="illustration" viewBox="0 0 440 240" role="img" aria-labelledby="ver-t">
+          <title id="ver-t">A version timeline with the author and time of each change</title>
+          <path class="k-border" d="M40 30v190"/>
+          <circle class="p-accent" cx="40" cy="44" r="9"/>
+          <rect class="p-text" x="64" y="36" width="120" height="10" rx="3"/>
+          <rect class="p-line" x="64" y="52" width="200" height="6" rx="3"/>
+          <rect class="p-soft" x="300" y="34" width="110" height="26" rx="6"/>
+          <text class="svg-small" x="355" y="52" text-anchor="middle">Restore</text>
+          <circle class="p-surface" cx="40" cy="114" r="9"/><circle class="k-border" cx="40" cy="114" r="9"/>
+          <rect class="p-text" x="64" y="106" width="96" height="10" rx="3"/>
+          <rect class="p-sheet" x="64" y="124" width="150" height="6" rx="3"/>
+          <rect class="p-slide" x="64" y="136" width="90" height="6" rx="3"/>
+          <circle class="p-surface" cx="40" cy="184" r="9"/><circle class="k-border" cx="40" cy="184" r="9"/>
+          <rect class="p-text" x="64" y="176" width="140" height="10" rx="3"/>
+          <rect class="p-line" x="64" y="194" width="170" height="6" rx="3"/>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <section id="layout" aria-labelledby="layout-h">
+    <div class="wrap feature flip">
+      <div>
+        <span class="eyebrow">Publishing-grade layout</span>
+        <h2 id="layout-h">Fix a document that looks bad, without starting over.</h2>
+        <p>Templates help when you start from nothing. Most documents already exist. The bespoke layout wizard takes the document you have and applies established layout and typography practice to it, instead of pouring it into a rigid template that barely changes it.</p>
+      </div>
+      <div class="art">
+        <svg class="illustration" viewBox="0 0 440 240" role="img" aria-labelledby="lay-t">
+          <title id="lay-t">A cluttered page beside the same page after the layout wizard</title>
+          <rect class="p-surface" x="20" y="20" width="160" height="200" rx="6"/><rect class="k-border" x="20" y="20" width="160" height="200" rx="6"/>
+          <rect class="p-slide" x="30" y="34" width="140" height="18" rx="2"/>
+          <rect class="p-line" x="26" y="62" width="150" height="10" rx="2"/>
+          <rect class="p-muted" x="40" y="78" width="70" height="5" rx="2"/>
+          <rect class="p-line" x="26" y="90" width="146" height="10" rx="2"/>
+          <rect class="p-draw" x="110" y="104" width="62" height="14" rx="2"/>
+          <rect class="p-line" x="26" y="124" width="150" height="10" rx="2"/>
+          <rect class="p-line" x="34" y="142" width="138" height="10" rx="2"/>
+          <rect class="p-muted" x="26" y="162" width="148" height="5" rx="2"/>
+          <rect class="p-line" x="26" y="176" width="120" height="10" rx="2"/>
+          <path class="k-accent" d="M196 120h46M234 112l8 8-8 8"/>
+          <rect class="p-surface" x="260" y="20" width="160" height="200" rx="6"/><rect class="k-border" x="260" y="20" width="160" height="200" rx="6"/>
+          <rect class="p-text" x="282" y="44" width="96" height="12" rx="3"/>
+          <rect class="p-line" x="282" y="70" width="116" height="5" rx="2"/>
+          <rect class="p-line" x="282" y="82" width="110" height="5" rx="2"/>
+          <rect class="p-line" x="282" y="94" width="116" height="5" rx="2"/>
+          <rect class="p-accent" x="282" y="116" width="64" height="8" rx="2"/>
+          <rect class="p-line" x="282" y="136" width="116" height="5" rx="2"/>
+          <rect class="p-line" x="282" y="148" width="104" height="5" rx="2"/>
+          <rect class="p-line" x="282" y="160" width="116" height="5" rx="2"/>
+          <rect class="p-line" x="282" y="172" width="90" height="5" rx="2"/>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <section class="alt" id="forms" aria-labelledby="forms-h">
+    <div class="wrap feature">
+      <div>
+        <span class="eyebrow">Forms and apps on a sheet</span>
+        <h2 id="forms-h">Turn a spreadsheet into an app by configuring it.</h2>
+        <p>Start from a sheet and configure a form-driven app on top of it. It works like Google Forms with more room to grow, and the answers land in a spreadsheet you can sort, filter and calculate on. You build it by configuration, not code. Agents are optional.</p>
+      </div>
+      <div class="art">
+        <svg class="illustration" viewBox="0 0 440 240" role="img" aria-labelledby="form-t">
+          <title id="form-t">A phone form filling rows of a spreadsheet</title>
+          <rect class="p-surface" x="20" y="20" width="120" height="200" rx="18"/><rect class="k-border" x="20" y="20" width="120" height="200" rx="18"/>
+          <rect class="p-text" x="36" y="44" width="60" height="9" rx="3"/>
+          <rect class="k-border" x="36" y="66" width="88" height="22" rx="5"/>
+          <rect class="k-border" x="36" y="98" width="88" height="22" rx="5"/>
+          <rect class="k-border" x="36" y="130" width="88" height="22" rx="5"/>
+          <rect class="p-accent" x="36" y="170" width="88" height="26" rx="6"/>
+          <path class="k-accent" d="M156 120h50M198 112l8 8-8 8"/>
+          <g transform="translate(222 40)">
+            <rect class="p-surface" width="200" height="160" rx="6"/><rect class="k-border" width="200" height="160" rx="6"/>
+            <rect class="p-sheet" width="200" height="26" rx="6"/>
+            <path class="k-border" d="M0 58h200M0 90h200M0 122h200M66 26v134M133 26v134"/>
+            <rect class="p-line" x="10" y="38" width="44" height="8" rx="2"/><rect class="p-line" x="76" y="38" width="44" height="8" rx="2"/><rect class="p-line" x="143" y="38" width="44" height="8" rx="2"/>
+            <rect class="p-line" x="10" y="70" width="44" height="8" rx="2"/><rect class="p-line" x="76" y="70" width="44" height="8" rx="2"/><rect class="p-line" x="143" y="70" width="44" height="8" rx="2"/>
+            <rect class="p-soft" x="1" y="123" width="198" height="36"/>
+            <rect class="p-accent" x="10" y="134" width="44" height="8" rx="2"/><rect class="p-accent" x="76" y="134" width="44" height="8" rx="2"/><rect class="p-accent" x="143" y="134" width="44" height="8" rx="2"/>
+          </g>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <section id="storage" aria-labelledby="storage-h">
+    <div class="wrap feature flip">
+      <div>
+        <span class="eyebrow">Your storage, your costs</span>
+        <h2 id="storage-h">Start free. Grow on storage you control.</h2>
+        <p>Every account starts with 100 MB of free hosted storage. When you need more, connect your own S3-compatible storage. Cloudflare R2's free tier gives you 10 GB and charges nothing for downloads. Backblaze, Wasabi, Linode/Akamai, AWS, MinIO, Azure and Google Cloud work too.</p>
+        <ul>
+          <li>The app walks you through connecting a provider in about three minutes.</li>
+          <li>Move your files to another provider whenever you want. You are not locked in.</li>
+          <li>Files stay end-to-end encrypted, so the storage company can't read them.</li>
+          <li>A team or an organization can pay for pooled storage for everyone in it.</li>
+        </ul>
+        <p><a href="storage.html">How storage works</a></p>
+      </div>
+      <div class="art">
+        <svg class="illustration" viewBox="0 0 440 240" role="img" aria-labelledby="store-t">
+          <title id="store-t">Encrypted files moving between two storage providers</title>
+          <rect class="p-soft" x="20" y="70" width="130" height="100" rx="14"/>
+          <text class="svg-label" x="85" y="114" text-anchor="middle">Provider A</text>
+          <text class="svg-small" x="85" y="136" text-anchor="middle">S3-compatible</text>
+          <rect class="p-soft" x="290" y="70" width="130" height="100" rx="14"/>
+          <text class="svg-label" x="355" y="114" text-anchor="middle">Provider B</text>
+          <text class="svg-small" x="355" y="136" text-anchor="middle">S3-compatible</text>
+          <path class="k-accent" d="M160 104h120M270 96l10 8-10 8"/>
+          <path class="k-accent" d="M280 140H160M170 132l-10 8 10 8"/>
+          <g transform="translate(200 20)">
+            <rect class="p-accent" x="6" y="18" width="28" height="22" rx="4"/>
+            <path class="k-text" d="M12 18v-6a8 8 0 0 1 16 0v6"/>
+          </g>
+          <text class="svg-small" x="220" y="210" text-anchor="middle">Encrypted on your device</text>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <section class="alt" id="privacy" aria-labelledby="privacy-h">
+    <div class="wrap">
+      <span class="eyebrow">Private by design</span>
+      <h2 id="privacy-h">Your documents are readable on your devices and nowhere else.</h2>
+      <div class="cards">
+        <div class="card">
+          <svg class="icon" viewBox="0 0 36 36" aria-hidden="true"><rect x="7" y="16" width="22" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M12 16v-4a6 6 0 0 1 12 0v4" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+          <h3>End-to-end encryption</h3>
+          <p>Each edit is encrypted on the device before it leaves. The server stores and relays data it can't read.</p>
+        </div>
+        <div class="card">
+          <svg class="icon" viewBox="0 0 36 36" aria-hidden="true"><rect x="5" y="6" width="16" height="24" rx="3" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="21" y="12" width="10" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+          <h3>Keys per device</h3>
+          <p>Every phone, tablet and computer you sign in on has keys of its own. The private key never leaves the device.</p>
+        </div>
+        <div class="card">
+          <svg class="icon" viewBox="0 0 36 36" aria-hidden="true"><rect x="6" y="6" width="24" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="6" y="21" width="24" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="11" cy="10.5" r="1.5" fill="currentColor"/><circle cx="11" cy="25.5" r="1.5" fill="currentColor"/></svg>
+          <h3>Self-hosting</h3>
+          <p>Run the open-source server on your own infrastructure, with your own sign-in.</p>
+        </div>
+      </div>
+      <p style="margin-top:1.5rem"><a href="privacy.html">Read the privacy summary</a></p>
+    </div>
+  </section>
+
+  <section id="platforms" aria-labelledby="platforms-h">
+    <div class="wrap">
+      <span class="eyebrow">Everywhere you work</span>
+      <h2 id="platforms-h">One app on every device.</h2>
+      <p class="lead">Docs, Sheets, Slides and Draw run on phones, tablets, desktops and in the browser. Real-time collaboration and offline editing work on all of them: edits you make offline are sent when you reconnect.</p>
+      <ul class="platforms" aria-label="Supported platforms">
+        <li>iPhone</li><li>iPad</li><li>Android</li><li>Mac</li><li>Windows</li><li>Linux</li><li>Web</li>
+      </ul>
+      <p class="fineprint">Files open and save in place as Word, Excel, PowerPoint, Keynote and OpenDocument.</p>
+    </div>
+  </section>
+
+  <section id="get" aria-labelledby="get-h">
+    <div class="wrap">
+      <div class="cta">
+        <h2 id="get-h">Get Quantum Office</h2>
+        <p class="lead">Quantum Office is free. Store and download links for each platform will be listed here. Until then, your organization can run its own server, which also serves the web version of the app at its own address.</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="self-host.html">Self-host for your organization</a>
+          <a class="btn btn-secondary" href="https://github.com/codenameone/CodenameOne">Get the source</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="alt" id="org" aria-labelledby="org-h">
+    <div class="wrap feature">
+      <div>
+        <span class="eyebrow">For organizations</span>
+        <h2 id="org-h">Run it on your own servers, with your own sign-in.</h2>
+        <p>The Quantum Office server is open source and self-hostable. It connects to your identity provider over OpenID Connect or SAML, provisions accounts with SCIM, and can limit new accounts to invitations or to your e-mail domains.</p>
+        <p><a class="btn btn-secondary" href="self-host.html">Self-hosting overview</a></p>
+      </div>
+      <div class="art">
+        <svg class="illustration" viewBox="0 0 440 220" role="img" aria-labelledby="org-t">
+          <title id="org-t">Devices connecting to a server inside an organization's network</title>
+          <rect class="k-muted" x="150" y="20" width="270" height="180" rx="16"/>
+          <text class="svg-small" x="285" y="44" text-anchor="middle">Your network</text>
+          <rect class="p-soft" x="190" y="66" width="90" height="34" rx="6"/><circle class="p-accent" cx="206" cy="83" r="4"/>
+          <rect class="p-soft" x="190" y="108" width="90" height="34" rx="6"/><circle class="p-accent" cx="206" cy="125" r="4"/>
+          <text class="svg-small" x="235" y="164" text-anchor="middle">Office server</text>
+          <rect class="p-surface" x="310" y="80" width="90" height="50" rx="8"/><rect class="k-border" x="310" y="80" width="90" height="50" rx="8"/>
+          <text class="svg-small" x="355" y="110" text-anchor="middle">Sign-in</text>
+          <path class="k-accent" d="M284 104h24"/>
+          <rect class="p-surface" x="24" y="56" width="40" height="70" rx="8"/><rect class="k-border" x="24" y="56" width="40" height="70" rx="8"/>
+          <rect class="p-surface" x="76" y="86" width="64" height="46" rx="6"/><rect class="k-border" x="76" y="86" width="64" height="46" rx="6"/>
+          <path class="k-accent" d="M64 90h12M140 104h48"/>
+        </svg>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Quantum Office, by <a href="https://www.codenameone.com/">Codename One</a>. Open source under the GPL with the Classpath Exception.</p>
+    <ul>
+      <li><a href="storage.html">Storage</a></li>
+      <li><a href="self-host.html">Self-host</a></li>
+      <li><a href="privacy.html">Privacy</a></li>
+    </ul>
+  </div>
+</footer>
+</body>
+</html>

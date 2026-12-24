@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026, Codename One and/or its affiliates. Licensed under GPLv2 with the Classpath exception. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Storage in Quantum Office</title>
+<meta name="description" content="Every Quantum Office account starts with 100 MB of free hosted storage. Connect your own S3-compatible storage to grow, move between providers any time, and keep files end-to-end encrypted.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+<script>try{var t=localStorage.getItem("qo-theme");if(t==="dark"||t==="light"){document.documentElement.setAttribute("data-theme",t);}}catch(e){}document.documentElement.className+=" js";</script>
+<script src="theme.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="icon.svg" alt="" width="32" height="32">Quantum Office</a>
+    <nav class="site-nav" aria-label="Main">
+      <ul>
+        <li><a href="index.html">Home</a></li>
+        <li><a href="storage.html" aria-current="page">Storage</a></li>
+        <li><a href="self-host.html">Self-host</a></li>
+        <li><a href="privacy.html">Privacy</a></li>
+      </ul>
+    </nav>
+    <button class="theme-toggle" type="button" aria-label="Switch theme">
+      <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="main">
+  <div class="wrap page">
+    <article class="prose">
+      <span class="eyebrow">Storage</span>
+      <h1>Your storage, your costs</h1>
+      <p class="lead">Quantum Office keeps your files where you choose. Start on free hosted storage, then grow on storage you own.</p>
+
+      <h2 id="free">Free to start</h2>
+      <p>Every account starts with <strong>100 MB</strong> of free hosted storage. You don't need a card or a plan to start writing.</p>
+
+      <h2 id="byo">Connect your own storage</h2>
+      <p>When you need more room, connect any S3-compatible storage. These providers work:</p>
+      <ul class="vendors" aria-label="Supported storage providers">
+        <li>Cloudflare R2</li><li>Backblaze</li><li>Wasabi</li><li>Linode/Akamai</li><li>AWS</li><li>MinIO</li><li>Azure</li><li>Google Cloud</li>
+      </ul>
+      <div class="callout">
+        <p><strong>A low-cost place to start:</strong> Cloudflare R2's free tier gives you 10 GB and charges nothing for downloads, so opening your files from every device costs nothing extra.</p>
+      </div>
+      <p>The app walks you through connecting a provider. It takes about three minutes:</p>
+      <ol class="steps">
+        <li>Create a storage bucket with the provider you picked.</li>
+        <li>Create an access key for that bucket.</li>
+        <li>Enter the bucket and the key in Quantum Office.</li>
+      </ol>
+
+      <h2 id="teams">Storage for teams and organizations</h2>
+      <p>A team or an organization can pay for pooled storage that everyone in it shares, so members don't each manage their own. Paid plans are coming soon. To talk about one now, <a href="https://www.codenameone.com/">contact Codename One</a>.</p>
+
+      <h2 id="move">Move whenever you want</h2>
+      <p>You are never locked in to a provider, including ours. Move your files from one provider to another at any time, from inside the app.</p>
+
+      <h2 id="encryption">The storage company can't read your files</h2>
+      <p>Files are end-to-end encrypted on your device before they are uploaded. Whichever provider holds them stores encrypted bytes it can't open. That holds after a move too: the files travel encrypted and arrive encrypted.</p>
+      <p>See the <a href="privacy.html">privacy summary</a> for how keys work.</p>
+    </article>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Quantum Office, by <a href="https://www.codenameone.com/">Codename One</a>. Open source under the GPL with the Classpath Exception.</p>
+    <ul>
+      <li><a href="storage.html">Storage</a></li>
+      <li><a href="self-host.html">Self-host</a></li>
+      <li><a href="privacy.html">Privacy</a></li>
+    </ul>
+  </div>
+</footer>
+</body>
+</html>

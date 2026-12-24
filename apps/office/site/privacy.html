@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026, Codename One and/or its affiliates. Licensed under GPLv2 with the Classpath exception. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy in Quantum Office</title>
+<meta name="description" content="How Quantum Office protects your documents: end-to-end encryption, keys per device, storage you choose, self-hosting, and no trackers on this site.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+<script>try{var t=localStorage.getItem("qo-theme");if(t==="dark"||t==="light"){document.documentElement.setAttribute("data-theme",t);}}catch(e){}document.documentElement.className+=" js";</script>
+<script src="theme.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="icon.svg" alt="" width="32" height="32">Quantum Office</a>
+    <nav class="site-nav" aria-label="Main">
+      <ul>
+        <li><a href="index.html">Home</a></li>
+        <li><a href="storage.html">Storage</a></li>
+        <li><a href="self-host.html">Self-host</a></li>
+        <li><a href="privacy.html" aria-current="page">Privacy</a></li>
+      </ul>
+    </nav>
+    <button class="theme-toggle" type="button" aria-label="Switch theme">
+      <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="main">
+  <div class="wrap page">
+    <article class="prose">
+      <span class="eyebrow">Privacy</span>
+      <h1>Privacy</h1>
+      <p class="lead">A short, factual summary of what Quantum Office does with your documents.</p>
+
+      <h2 id="e2ee">End-to-end encryption</h2>
+      <p>Documents are encrypted on your device. Edits are encrypted before they are sent, so the server that relays and stores them, and the storage provider that holds your files, see only encrypted data.</p>
+
+      <h2 id="keys">Keys per device</h2>
+      <p>Each phone, tablet and computer you sign in on has keys of its own. The private key never leaves the device. A new device has to be approved before it can read your documents. Your devices are anchored by a recovery key that you keep, and that neither the app nor the server stores.</p>
+
+      <h2 id="files">Protected files on any storage</h2>
+      <p>A password-protected file is encrypted before it reaches any storage provider, and saving it writes the encrypted bytes in place, with no readable temporary copy, backup or thumbnail for a sync client to pick up.</p>
+
+      <h2 id="storage">You choose where files live</h2>
+      <p>Use our hosted storage or connect your own. You can move between providers at any time. See <a href="storage.html">Storage</a>.</p>
+
+      <h2 id="selfhost">Self-hosting</h2>
+      <p>An organization can run the server itself, with its own sign-in. See <a href="self-host.html">Self-host</a>.</p>
+
+      <h2 id="site">This website</h2>
+      <p>This site has no trackers, no analytics, no cookies and no third-party scripts or fonts. Its only script switches between light and dark themes and remembers your choice in your own browser.</p>
+
+      <h2 id="source">Open source</h2>
+      <p>The app and the server are open source under the GPL with the Classpath Exception, so anyone can check these statements against the code.</p>
+    </article>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Quantum Office, by <a href="https://www.codenameone.com/">Codename One</a>. Open source under the GPL with the Classpath Exception.</p>
+    <ul>
+      <li><a href="storage.html">Storage</a></li>
+      <li><a href="self-host.html">Self-host</a></li>
+      <li><a href="privacy.html">Privacy</a></li>
+    </ul>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026, Codename One and/or its affiliates. Licensed under GPLv2 with the Classpath exception. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Self-host Quantum Office</title>
+<meta name="description" content="Run the open-source Quantum Office server on your own infrastructure, with your own sign-in over OpenID Connect or SAML and accounts provisioned with SCIM.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+<script>try{var t=localStorage.getItem("qo-theme");if(t==="dark"||t==="light"){document.documentElement.setAttribute("data-theme",t);}}catch(e){}document.documentElement.className+=" js";</script>
+<script src="theme.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="icon.svg" alt="" width="32" height="32">Quantum Office</a>
+    <nav class="site-nav" aria-label="Main">
+      <ul>
+        <li><a href="index.html">Home</a></li>
+        <li><a href="storage.html">Storage</a></li>
+        <li><a href="self-host.html" aria-current="page">Self-host</a></li>
+        <li><a href="privacy.html">Privacy</a></li>
+      </ul>
+    </nav>
+    <button class="theme-toggle" type="button" aria-label="Switch theme">
+      <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="main">
+  <div class="wrap page">
+    <article class="prose">
+      <span class="eyebrow">For organizations</span>
+      <h1>Self-host Quantum Office</h1>
+      <p class="lead">The Quantum Office server is open source, like the app. Run it on your own infrastructure and connect it to the identity provider you already use.</p>
+
+      <h2 id="what">What you run</h2>
+      <ul>
+        <li>One server, built with the Codename One Backend. It stores documents, relays real-time edits between collaborators and keeps each document's history.</li>
+        <li>A container image that runs the server and also serves the web version of the app at the server's own address. People can use Quantum Office in a browser with nothing installed.</li>
+        <li>The server can also be compiled to a native binary.</li>
+        <li>Its database and secrets are read from the environment.</li>
+      </ul>
+<pre><code>cd apps/office
+backend/server.sh build --jvm --web
+docker build -t cn1-office backend</code></pre>
+
+      <h2 id="signin">Your sign-in</h2>
+      <ul>
+        <li>Add any OpenID Connect or OAuth 2 provider, or a SAML identity provider. The configuration ships with commented examples for Google, Microsoft Entra ID, Okta and SAML.</li>
+        <li>Provision and deactivate accounts, and keep group membership current, with SCIM.</li>
+        <li>Registration can be open, by invitation, or closed, and new accounts can be limited to your e-mail domains.</li>
+        <li>The apps offer <strong>Organization sign-in</strong>, which opens your server's sign-in page in the system browser.</li>
+      </ul>
+
+      <h2 id="privacy">Encryption stays on</h2>
+      <p>Documents are end-to-end encrypted with keys that stay on each person's devices, so the server, and whoever operates it, stores data it can't read.</p>
+
+      <h2 id="guide">The implementor's guide</h2>
+      <p>Configuration, deployment, collaboration and storage internals are documented in the <a href="https://www.codenameone.com/developer-guide/office-implementors-guide/">Quantum Office internals chapter</a> of the Codename One Developer Guide. Its source is <code>docs/website/content/developer-guide/chapters/office-implementors-guide.md</code> in the Codename One repository.</p>
+      <p class="actions"><a class="btn btn-primary" href="https://www.codenameone.com/developer-guide/office-implementors-guide/">Read the implementor's guide</a> <a class="btn btn-secondary" href="https://github.com/codenameone/CodenameOne">Get the source</a></p>
+    </article>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Quantum Office, by <a href="https://www.codenameone.com/">Codename One</a>. Open source under the GPL with the Classpath Exception.</p>
+    <ul>
+      <li><a href="storage.html">Storage</a></li>
+      <li><a href="self-host.html">Self-host</a></li>
+      <li><a href="privacy.html">Privacy</a></li>
+    </ul>
+  </div>
+</footer>
+</body>
+</html>

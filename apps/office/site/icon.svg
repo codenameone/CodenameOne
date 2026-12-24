@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6470e6"/>
+      <stop offset="1" stop-color="#3a45b8"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#000" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+  <!-- Big Sur grid: 824x824 body centred in 1024, corner radius ~185 -->
+  <!-- soft shadow, stacked (filters are not universally rasterized) -->
+  <rect x="98" y="111" width="828" height="828" rx="187" fill="#000" fill-opacity="0.035"/>
+  <rect x="95" y="109" width="834" height="834" rx="190" fill="#000" fill-opacity="0.035"/>
+  <rect x="92" y="108" width="840" height="840" rx="193" fill="#000" fill-opacity="0.035"/>
+  <rect x="89" y="106" width="846" height="846" rx="196" fill="#000" fill-opacity="0.035"/>
+  <rect x="86" y="105" width="852" height="852" rx="199" fill="#000" fill-opacity="0.035"/>
+  <rect x="83" y="103" width="858" height="858" rx="202" fill="#000" fill-opacity="0.035"/>
+  <rect x="80" y="102" width="864" height="864" rx="205" fill="#000" fill-opacity="0.035"/>
+  <rect x="77" y="100" width="870" height="870" rx="208" fill="#000" fill-opacity="0.035"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  <!-- white card holding the four editors, the mosaic of the in-app BrandMark -->
+  <rect x="222" y="222" width="580" height="580" rx="96" fill="#ffffff"/>
+  <!-- documents -->
+  <rect x="262" y="262" width="236" height="236" rx="56" fill="#2f6bff"/>
+  <rect x="306" y="320" width="148" height="26" rx="13" fill="#fff"/>
+  <rect x="306" y="367" width="148" height="26" rx="13" fill="#fff"/>
+  <rect x="306" y="414" width="96" height="26" rx="13" fill="#fff"/>
+  <!-- sheets -->
+  <rect x="526" y="262" width="236" height="236" rx="56" fill="#14a35a"/>
+  <rect x="572" y="308" width="144" height="144" rx="18" fill="#fff"/>
+  <path d="M572 380h144M644 308v144" stroke="#14a35a" stroke-width="18"/>
+  <!-- slides -->
+  <rect x="262" y="526" width="236" height="236" rx="56" fill="#f08a24"/>
+  <rect x="306" y="580" width="148" height="100" rx="16" fill="#fff"/>
+  <rect x="356" y="696" width="48" height="22" rx="11" fill="#fff"/>
+  <!-- drawings -->
+  <rect x="526" y="526" width="236" height="236" rx="56" fill="#a052f0"/>
+  <circle cx="610" cy="610" r="44" fill="#fff"/>
+  <path d="M600 716 L668 606 L720 716 Z" fill="#fff" stroke="#fff" stroke-width="14" stroke-linejoin="round"/>
+</svg>
