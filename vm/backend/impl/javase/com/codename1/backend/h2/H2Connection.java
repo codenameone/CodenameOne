@@ -457,6 +457,13 @@ public final class H2Connection {
         }
     }
 
+    /// Whether a stream is under way.
+    ///
+    /// @return false when the connection is idle
+    public boolean hasOpenStreams() {
+        return active > 0;
+    }
+
     /// Ids of streams that closed since the last call.
     ///
     /// @return the ids

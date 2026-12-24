@@ -1084,21 +1084,74 @@ class BackendHttpIntegrationTest {
     void anIdleHttp2ConnectionIsClosed() throws Exception {
         int idlePort = freePort();
         Process server = startTight(idlePort, "idle-h2", 1, 0, "CN1_HTTP_TIMEOUT_MS", "1000");
-        try (Socket h2 = connect(idlePort, false)) {
-            ByteArrayOutputStream block = new ByteArrayOutputStream();
-            hpackLiteral(block, ":method", "GET");
-            hpackLiteral(block, ":path", "/healthz");
-            hpackLiteral(block, ":scheme", "http");
-            hpackLiteral(block, ":authority", "x");
-            OutputStream out = h2.getOutputStream();
-            out.write("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".getBytes(StandardCharsets.UTF_8));
-            out.write(frame(4, 0, 0, new byte[0]));
-            out.write(frame(1, 0x05, 1, block.toByteArray()));
-            out.flush();
-            assertTrue(readAll(h2).length() > 0);   // to the end, or its timeout throws
+        try {
+            // After nothing but the preface, after an answer, and after a PING that follows
+            // it: a turn that runs no handler never leaves the poller.
+            for (int said = 0; said < 3; said++) {
+                try (Socket h2 = connect(idlePort, false)) {
+                    openHttp2(h2, 65535);
+                    if (said > 0) {
+                        getHttp2(h2, "/healthz");
+                    }
+                    if (said > 1) {
+                        Thread.sleep(300);
+                        h2.getOutputStream().write(frame(6, 0, 0, new byte[8]));
+                        h2.getOutputStream().flush();
+                    }
+                    assertTrue(readAll(h2).length() > 0);   // to the end, or its timeout throws
+                }
+            }
         } finally {
             stopTight(server);
         }
+    }
+
+    @Test
+    @DisplayName("an HTTP/2 answer that waits for its client's window is not an idle connection")
+    void aHeldHttp2AnswerIsNotIdle() throws Exception {
+        int heldPort = freePort();
+        Process server = startTight(heldPort, "held-h2", 1, 0, "CN1_HTTP_TIMEOUT_MS", "1000");
+        try (Socket h2 = connect(heldPort, false)) {
+            openHttp2(h2, 1000);
+            getHttp2(h2, "/bulk?size=20000");
+            Thread.sleep(3500);
+            h2.getOutputStream().write(frame(8, 0, 1, new byte[] {0, 1, 0, 0}));
+            h2.getOutputStream().flush();
+            int received = 0;
+            boolean ended = false;
+            while (!ended) {
+                byte[] head = readExactly(h2.getInputStream(), 9);
+                assertTrue(head != null, "closed after " + received + " bytes");
+                int length = (head[0] & 0xff) << 16 | (head[1] & 0xff) << 8 | head[2] & 0xff;
+                assertTrue(readExactly(h2.getInputStream(), length) != null);
+                if (head[3] == 0) {
+                    received += length;
+                    ended = (head[4] & 1) != 0;
+                }
+            }
+            assertTrue(received >= 20000, received + " bytes");
+        } finally {
+            stopTight(server);
+        }
+    }
+
+    /** The preface, and SETTINGS with this window for each stream. */
+    private static void openHttp2(Socket h2, int window) throws IOException {
+        OutputStream out = h2.getOutputStream();
+        out.write("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".getBytes(StandardCharsets.UTF_8));
+        out.write(frame(4, 0, 0, new byte[] {0, 4, 0, 0, (byte) (window >> 8), (byte) window}));
+        out.flush();
+    }
+
+    /** A GET on stream 1. */
+    private static void getHttp2(Socket h2, String path) throws IOException {
+        ByteArrayOutputStream block = new ByteArrayOutputStream();
+        hpackLiteral(block, ":method", "GET");
+        hpackLiteral(block, ":path", path);
+        hpackLiteral(block, ":scheme", "http");
+        hpackLiteral(block, ":authority", "x");
+        h2.getOutputStream().write(frame(1, 0x05, 1, block.toByteArray()));
+        h2.getOutputStream().flush();
     }
 
     @Test

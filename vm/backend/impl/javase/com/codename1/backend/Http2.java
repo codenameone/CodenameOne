@@ -353,6 +353,10 @@ public final class Http2 {
         return connection.closedStreams();
     }
 
+    public boolean hasOpenStreams() {
+        return connection.hasOpenStreams();
+    }
+
     public long pendingBodyBytes() {
         return 0;
     }

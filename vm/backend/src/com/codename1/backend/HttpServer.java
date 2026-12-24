@@ -5365,6 +5365,7 @@ public final class HttpServer {
                 timeout = Math.min(timeout, STOPPING_POLL_MILLIS);
             }
             int n;
+            boolean sweep = false;
             try {
                 n = me.poller.await(ready, timeout);
                 takeFresh(me);          // before a descriptor of theirs is looked up
@@ -5384,7 +5385,7 @@ public final class HttpServer {
                 long now = System.currentTimeMillis();
                 if ((n == 0 && timeout > 0) || now - me.lastSweep >= SWEEP_INTERVAL_MILLIS) {
                     me.lastSweep = now;
-                    sweepDeadlines(me);
+                    sweep = true;
                 }
             } catch (IOException err) {
                 if (running) {
@@ -5441,6 +5442,11 @@ public final class HttpServer {
                     continue;           // moved to another host; see moveFresh
                 }
                 advance(me, fd, handle);
+            }
+            // After what was ready: a request that came in time is not late because this
+            // host was busy when its connection's deadline passed.
+            if (sweep) {
+                sweepDeadlines(me);
             }
         }
     }
@@ -5531,13 +5537,19 @@ public final class HttpServer {
             // The thread handed its connection back (armConnection) and has now
             // really finished: watch it for the next request. drop() clears the
             // request, so a closed or reused number is never registered here.
-            if (me.handleFor(fd) == handle && me.takeRearm(fd) && !me.isArmed(fd)) {
+            if (me.handleFor(fd) == handle && me.takeRearm(fd)) {
                 try {
-                    me.poller.add(fd, CONN_EVENTS);
-                    me.setArmed(fd, true);
-                    // Idle from here, as armConnection counts it for the pool: an HTTP/2
-                    // client that said nothing more kept its connection for ever.
-                    me.setDeadline(fd, System.currentTimeMillis() + SOCKET_TIMEOUT_MILLIS);
+                    if (!me.isArmed(fd)) {
+                        me.poller.add(fd, CONN_EVENTS);
+                        me.setArmed(fd, true);
+                    }
+                    // An HTTP/2 client that said nothing more kept its connection for ever.
+                    // Only with no stream under way: one that reads a large answer slowly
+                    // owes nothing until it has used up its window.
+                    Object h2 = http2Sessions.get(Integer.valueOf(fd));
+                    if (h2 == null || !((Http2) h2).hasOpenStreams()) {
+                        me.setDeadline(fd, System.currentTimeMillis() + SOCKET_TIMEOUT_MILLIS);
+                    }
                 } catch (IOException err) {
                     System.err.println("could not re-arm fd=" + fd
                             + " after its turn, so the connection was dropped: " + err);
