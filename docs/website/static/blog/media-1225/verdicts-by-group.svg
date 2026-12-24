@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="406" viewBox="0 0 860 406" font-family="Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="20.0" y="26.0" font-size="17" text-anchor="start" fill="#202124" font-weight="bold">Every verdict against 116 competitors, by group</text>
+<rect x="20.0" y="40.0" width="12.0" height="12.0" fill="#1a73e8"/>
+<text x="38.0" y="51.0" font-size="12" text-anchor="start" fill="#202124">Codename One ahead</text>
+<rect x="190.0" y="40.0" width="12.0" height="12.0" fill="#c4c9cf"/>
+<text x="208.0" y="51.0" font-size="12" text-anchor="start" fill="#202124">Level</text>
+<rect x="360.0" y="40.0" width="12.0" height="12.0" fill="#d93025"/>
+<text x="378.0" y="51.0" font-size="12" text-anchor="start" fill="#202124">Codename One behind</text>
+<text x="245.0" y="87.0" font-size="12" text-anchor="end" fill="#202124">Cross-platform mobile (16)</text>
+<rect x="255.0" y="70.0" width="314.7" height="24.0" fill="#1a73e8"/>
+<text x="412.4" y="86.0" font-size="12" text-anchor="middle" fill="#ffffff">145</text>
+<rect x="569.7" y="70.0" width="245.3" height="24.0" fill="#c4c9cf"/>
+<text x="692.4" y="86.0" font-size="12" text-anchor="middle" fill="#202124">113</text>
+<rect x="815.0" y="70.0" width="0.0" height="24.0" fill="#d93025"/>
+<text x="245.0" y="120.0" font-size="12" text-anchor="end" fill="#202124">Platform-native toolkits (6)</text>
+<rect x="255.0" y="103.0" width="405.9" height="24.0" fill="#1a73e8"/>
+<text x="457.9" y="119.0" font-size="12" text-anchor="middle" fill="#ffffff">79</text>
+<rect x="660.9" y="103.0" width="138.7" height="24.0" fill="#c4c9cf"/>
+<text x="730.2" y="119.0" font-size="12" text-anchor="middle" fill="#202124">27</text>
+<rect x="799.6" y="103.0" width="15.4" height="24.0" fill="#d93025"/>
+<text x="819.0" y="119.0" font-size="12" text-anchor="start" fill="#d93025">3</text>
+<text x="245.0" y="153.0" font-size="12" text-anchor="end" fill="#202124">Desktop UI (16)</text>
+<rect x="255.0" y="136.0" width="348.2" height="24.0" fill="#1a73e8"/>
+<text x="429.1" y="152.0" font-size="12" text-anchor="middle" fill="#ffffff">166</text>
+<rect x="603.2" y="136.0" width="209.7" height="24.0" fill="#c4c9cf"/>
+<text x="708.0" y="152.0" font-size="12" text-anchor="middle" fill="#202124">100</text>
+<rect x="812.9" y="136.0" width="2.1" height="24.0" fill="#d93025"/>
+<text x="819.0" y="152.0" font-size="12" text-anchor="start" fill="#d93025">1</text>
+<text x="245.0" y="186.0" font-size="12" text-anchor="end" fill="#202124">Server frameworks (21)</text>
+<rect x="255.0" y="169.0" width="245.0" height="24.0" fill="#1a73e8"/>
+<text x="377.5" y="185.0" font-size="12" text-anchor="middle" fill="#ffffff">84</text>
+<rect x="500.0" y="169.0" width="297.5" height="24.0" fill="#c4c9cf"/>
+<text x="648.8" y="185.0" font-size="12" text-anchor="middle" fill="#202124">102</text>
+<rect x="797.5" y="169.0" width="17.5" height="24.0" fill="#d93025"/>
+<text x="806.2" y="185.0" font-size="12" text-anchor="middle" fill="#ffffff">6</text>
+<text x="245.0" y="219.0" font-size="12" text-anchor="end" fill="#202124">Game engines (8)</text>
+<rect x="255.0" y="202.0" width="255.3" height="24.0" fill="#1a73e8"/>
+<text x="382.6" y="218.0" font-size="12" text-anchor="middle" fill="#ffffff">62</text>
+<rect x="510.3" y="202.0" width="263.5" height="24.0" fill="#c4c9cf"/>
+<text x="642.1" y="218.0" font-size="12" text-anchor="middle" fill="#202124">64</text>
+<rect x="773.8" y="202.0" width="41.2" height="24.0" fill="#d93025"/>
+<text x="794.4" y="218.0" font-size="12" text-anchor="middle" fill="#ffffff">10</text>
+<text x="245.0" y="252.0" font-size="12" text-anchor="end" fill="#202124">Web and hybrid (13)</text>
+<rect x="255.0" y="235.0" width="412.4" height="24.0" fill="#1a73e8"/>
+<text x="461.2" y="251.0" font-size="12" text-anchor="middle" fill="#ffffff">162</text>
+<rect x="667.4" y="235.0" width="147.6" height="24.0" fill="#c4c9cf"/>
+<text x="741.2" y="251.0" font-size="12" text-anchor="middle" fill="#202124">58</text>
+<rect x="815.0" y="235.0" width="0.0" height="24.0" fill="#d93025"/>
+<text x="245.0" y="285.0" font-size="12" text-anchor="end" fill="#202124">Python application frameworks (13)</text>
+<rect x="255.0" y="268.0" width="320.0" height="24.0" fill="#1a73e8"/>
+<text x="415.0" y="284.0" font-size="12" text-anchor="middle" fill="#ffffff">120</text>
+<rect x="575.0" y="268.0" width="240.0" height="24.0" fill="#c4c9cf"/>
+<text x="695.0" y="284.0" font-size="12" text-anchor="middle" fill="#202124">90</text>
+<rect x="815.0" y="268.0" width="0.0" height="24.0" fill="#d93025"/>
+<text x="245.0" y="318.0" font-size="12" text-anchor="end" fill="#202124">Java to native toolchains (9)</text>
+<rect x="255.0" y="301.0" width="361.5" height="24.0" fill="#1a73e8"/>
+<text x="435.8" y="317.0" font-size="12" text-anchor="middle" fill="#ffffff">102</text>
+<rect x="616.5" y="301.0" width="184.3" height="24.0" fill="#c4c9cf"/>
+<text x="708.7" y="317.0" font-size="12" text-anchor="middle" fill="#202124">52</text>
+<rect x="800.8" y="301.0" width="14.2" height="24.0" fill="#d93025"/>
+<text x="819.0" y="317.0" font-size="12" text-anchor="start" fill="#d93025">4</text>
+<text x="245.0" y="351.0" font-size="12" text-anchor="end" fill="#202124">Embedded and kiosk UI (9)</text>
+<rect x="255.0" y="334.0" width="413.3" height="24.0" fill="#1a73e8"/>
+<text x="461.7" y="350.0" font-size="12" text-anchor="middle" fill="#ffffff">93</text>
+<rect x="668.3" y="334.0" width="142.2" height="24.0" fill="#c4c9cf"/>
+<text x="739.4" y="350.0" font-size="12" text-anchor="middle" fill="#202124">32</text>
+<rect x="810.6" y="334.0" width="4.4" height="24.0" fill="#d93025"/>
+<text x="819.0" y="350.0" font-size="12" text-anchor="start" fill="#d93025">1</text>
+<text x="245.0" y="384.0" font-size="12" text-anchor="end" fill="#202124">Low-code and app builders (5)</text>
+<rect x="255.0" y="367.0" width="388.3" height="24.0" fill="#1a73e8"/>
+<text x="449.1" y="383.0" font-size="12" text-anchor="middle" fill="#ffffff">52</text>
+<rect x="643.3" y="367.0" width="171.7" height="24.0" fill="#c4c9cf"/>
+<text x="729.1" y="383.0" font-size="12" text-anchor="middle" fill="#202124">23</text>
+<rect x="815.0" y="367.0" width="0.0" height="24.0" fill="#d93025"/>
+</svg>

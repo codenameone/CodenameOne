@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="326" viewBox="0 0 860 326" font-family="Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="20.0" y="26.0" font-size="17" text-anchor="start" fill="#202124" font-weight="bold">Orders service: 128 MB, 8 connections, 2 cores unless noted</text>
+<text x="20.0" y="60.0" font-size="13" text-anchor="start" fill="#202124" font-weight="bold">Read one order</text>
+<text x="20.0" y="76.0" font-size="11" text-anchor="start" fill="#5f6368">higher is better, req/s</text>
+<text x="165.0" y="99.0" font-size="11" text-anchor="end" fill="#202124" font-weight="bold">Codename One</text>
+<rect x="171.0" y="86.0" width="180.0" height="17.0" fill="#1a73e8"/>
+<text x="356.0" y="99.0" font-size="11" text-anchor="start" fill="#202124" font-weight="bold">252,772</text>
+<text x="165.0" y="121.0" font-size="11" text-anchor="end" fill="#202124">Actix Web</text>
+<rect x="171.0" y="108.0" width="107.8" height="17.0" fill="#c4c9cf"/>
+<text x="283.8" y="121.0" font-size="11" text-anchor="start" fill="#202124">151,403</text>
+<text x="165.0" y="143.0" font-size="11" text-anchor="end" fill="#202124">ASP.NET Core (native AOT)</text>
+<rect x="171.0" y="130.0" width="85.5" height="17.0" fill="#c4c9cf"/>
+<text x="261.5" y="143.0" font-size="11" text-anchor="start" fill="#202124">120,014</text>
+<text x="165.0" y="165.0" font-size="11" text-anchor="end" fill="#202124">Go net/http</text>
+<rect x="171.0" y="152.0" width="71.3" height="17.0" fill="#c4c9cf"/>
+<text x="247.3" y="165.0" font-size="11" text-anchor="start" fill="#202124">100,170</text>
+<text x="450.0" y="60.0" font-size="13" text-anchor="start" fill="#202124" font-weight="bold">List 100 orders</text>
+<text x="450.0" y="76.0" font-size="11" text-anchor="start" fill="#5f6368">higher is better, req/s</text>
+<text x="595.0" y="99.0" font-size="11" text-anchor="end" fill="#202124" font-weight="bold">Codename One</text>
+<rect x="601.0" y="86.0" width="180.0" height="17.0" fill="#1a73e8"/>
+<text x="786.0" y="99.0" font-size="11" text-anchor="start" fill="#202124" font-weight="bold">9,939</text>
+<text x="595.0" y="121.0" font-size="11" text-anchor="end" fill="#202124">Actix Web</text>
+<rect x="601.0" y="108.0" width="148.5" height="17.0" fill="#c4c9cf"/>
+<text x="754.5" y="121.0" font-size="11" text-anchor="start" fill="#202124">8,202</text>
+<text x="595.0" y="143.0" font-size="11" text-anchor="end" fill="#202124">Go net/http</text>
+<rect x="601.0" y="130.0" width="128.1" height="17.0" fill="#c4c9cf"/>
+<text x="734.1" y="143.0" font-size="11" text-anchor="start" fill="#202124">7,076</text>
+<text x="595.0" y="165.0" font-size="11" text-anchor="end" fill="#202124">ASP.NET Core (native AOT)</text>
+<rect x="601.0" y="152.0" width="78.2" height="17.0" fill="#c4c9cf"/>
+<text x="684.2" y="165.0" font-size="11" text-anchor="start" fill="#202124">4,319</text>
+<text x="20.0" y="202.0" font-size="13" text-anchor="start" fill="#202124" font-weight="bold">Create an order</text>
+<text x="20.0" y="218.0" font-size="11" text-anchor="start" fill="#5f6368">higher is better, req/s</text>
+<text x="165.0" y="241.0" font-size="11" text-anchor="end" fill="#202124">Actix Web</text>
+<rect x="171.0" y="228.0" width="180.0" height="17.0" fill="#c4c9cf"/>
+<text x="356.0" y="241.0" font-size="11" text-anchor="start" fill="#202124">179,199</text>
+<text x="165.0" y="263.0" font-size="11" text-anchor="end" fill="#202124" font-weight="bold">Codename One</text>
+<rect x="171.0" y="250.0" width="94.5" height="17.0" fill="#1a73e8"/>
+<text x="270.5" y="263.0" font-size="11" text-anchor="start" fill="#202124" font-weight="bold">94,094</text>
+<text x="165.0" y="285.0" font-size="11" text-anchor="end" fill="#202124">ASP.NET Core (native AOT)</text>
+<rect x="171.0" y="272.0" width="63.3" height="17.0" fill="#c4c9cf"/>
+<text x="239.3" y="285.0" font-size="11" text-anchor="start" fill="#202124">62,995</text>
+<text x="165.0" y="307.0" font-size="11" text-anchor="end" fill="#202124">Go net/http</text>
+<rect x="171.0" y="294.0" width="50.6" height="17.0" fill="#c4c9cf"/>
+<text x="226.6" y="307.0" font-size="11" text-anchor="start" fill="#202124">50,358</text>
+<text x="450.0" y="202.0" font-size="13" text-anchor="start" fill="#202124" font-weight="bold">Create an order, with a third core</text>
+<text x="450.0" y="218.0" font-size="11" text-anchor="start" fill="#5f6368">higher is better, req/s</text>
+<text x="595.0" y="241.0" font-size="11" text-anchor="end" fill="#202124" font-weight="bold">Codename One</text>
+<rect x="601.0" y="228.0" width="180.0" height="17.0" fill="#1a73e8"/>
+<text x="786.0" y="241.0" font-size="11" text-anchor="start" fill="#202124" font-weight="bold">133,217</text>
+<text x="595.0" y="263.0" font-size="11" text-anchor="end" fill="#202124">Actix Web</text>
+<rect x="601.0" y="250.0" width="175.2" height="17.0" fill="#c4c9cf"/>
+<text x="781.2" y="263.0" font-size="11" text-anchor="start" fill="#202124">129,635</text>
+<text x="595.0" y="285.0" font-size="11" text-anchor="end" fill="#202124">ASP.NET Core (native AOT)</text>
+<rect x="601.0" y="272.0" width="121.6" height="17.0" fill="#c4c9cf"/>
+<text x="727.6" y="285.0" font-size="11" text-anchor="start" fill="#202124">89,970</text>
+<text x="595.0" y="307.0" font-size="11" text-anchor="end" fill="#202124">Go net/http</text>
+<rect x="601.0" y="294.0" width="91.0" height="17.0" fill="#c4c9cf"/>
+<text x="697.0" y="307.0" font-size="11" text-anchor="start" fill="#202124">67,355</text>
+</svg>

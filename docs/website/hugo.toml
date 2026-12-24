@@ -186,6 +186,12 @@ name = "Skin Designer"
 url = "/skindesigner/"
 weight = 33
 
+[[menu.main]]
+parent = "tools"
+name = "Review Tools"
+url = "/review-tools/"
+weight = 35
+
 # Demos has one entry per track, each with its own identifier: Hugo keys a
 # menu entry by identifier, which defaults to the name, so two entries named
 # "Demos" would be one.
@@ -204,6 +210,43 @@ name = "Demos"
 url = "/python/demos/"
 params = { track = "python" }
 weight = 34
+
+# Everything after the code works: testing the idea, being found, releasing.
+[[menu.main]]
+identifier = "grow"
+name = "Grow"
+url = "#"
+weight = 35
+
+[[menu.main]]
+parent = "grow"
+name = "Launch Pages"
+url = "/launchpad/"
+weight = 36
+
+[[menu.main]]
+parent = "grow"
+name = "Search Ranks"
+url = "/app-store-optimization/"
+weight = 37
+
+[[menu.main]]
+parent = "grow"
+name = "Store Funnel"
+url = "/store-funnel/"
+weight = 38
+
+[[menu.main]]
+parent = "grow"
+name = "Distribution"
+url = "/app-distribution/"
+weight = 39
+
+[[menu.main]]
+parent = "grow"
+name = "Browser Extensions"
+url = "/browser-extensions/"
+weight = 40
 
 [[menu.main]]
 identifier = "resources"

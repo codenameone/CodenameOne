@@ -1,0 +1,4 @@
+{{- /* The capability table the comparison pages are built from. */ -}}
+{{ partial "product/head.html" . }}
+{{ with .s.visual }}{{ partial "product/visual.html" (dict "v" . "page" $.page) }}{{ end }}
+<details class="cn1-product-detail"><summary>{{ .s.matrix_title }}</summary><div>{{ "{{< capability-matrix >}}" | .page.RenderString (dict "display" "block") }}</div></details>

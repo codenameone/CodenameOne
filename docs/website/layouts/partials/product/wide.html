@@ -1,0 +1,4 @@
+{{- /* A claim over a picture that needs the whole width. */ -}}
+{{ partial "product/head.html" . }}
+{{ partial "product/visual.html" (dict "v" .s.visual "page" .page) }}
+{{ with .s.body }}<div class="cn1-product-text">{{ . | $.page.RenderString (dict "display" "block") }}</div>{{ end }}

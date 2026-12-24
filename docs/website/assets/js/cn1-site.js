@@ -242,4 +242,63 @@
     });
   });
 
+  // Tabs of captures (partials/cn1-tabs.html).
+  document.querySelectorAll("[data-cn1-capture-tabs]").forEach((box, n) => {
+    const list = box.querySelector("[role=tablist]");
+    const tabs = Array.from(list.querySelectorAll("[role=tab]"));
+    const panels = Array.from(box.querySelectorAll("[role=tabpanel]"));
+    const select = (index, focus) => {
+      tabs.forEach((tab, i) => {
+        tab.setAttribute("aria-selected", i === index ? "true" : "false");
+        tab.tabIndex = i === index ? 0 : -1;
+        panels[i].hidden = i !== index;
+      });
+      if (focus) tabs[index].focus();
+    };
+    tabs.forEach((tab, i) => {
+      tab.addEventListener("click", () => select(i, false));
+      tab.addEventListener("keydown", (event) => {
+        const target = {
+          ArrowRight: (i + 1) % tabs.length,
+          ArrowLeft: (i - 1 + tabs.length) % tabs.length,
+          Home: 0,
+          End: tabs.length - 1
+        }[event.key];
+        if (target === undefined) return;
+        event.preventDefault();
+        select(target, true);
+      });
+    });
+    tabs.forEach((tab, i) => {
+      panels[i].id = `cn1-capture-${n}-${i}`;
+      tab.setAttribute("aria-controls", panels[i].id);
+    });
+    list.hidden = false;
+    select(0, false);
+  });
+
+  // The home page's row of applications (partials/home/templates.html).
+  document.querySelectorAll("[data-cn1-carousel]").forEach((box) => {
+    const nav = box.querySelector(".cn1-carousel__nav");
+    const track = box.querySelector(".cn1-carousel__track");
+    const buttons = Array.from(nav.querySelectorAll("button"));
+    const update = () => {
+      const end = track.scrollWidth - track.clientWidth - 2;
+      if (!track.clientWidth) return; // the hidden language pane
+      // aria-disabled, not disabled: a disabled button drops the keyboard focus it has.
+      buttons[0].setAttribute("aria-disabled", track.scrollLeft <= 2);
+      buttons[1].setAttribute("aria-disabled", track.scrollLeft >= end);
+    };
+    buttons.forEach((button) => {
+      button.addEventListener("click", () => {
+        if (button.getAttribute("aria-disabled") === "true") return;
+        const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        track.scrollBy({ left: Number(button.dataset.dir) * track.clientWidth * 0.9, behavior: still ? "auto" : "smooth" });
+      });
+    });
+    track.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    nav.hidden = false;
+    update();
+  });
 })();

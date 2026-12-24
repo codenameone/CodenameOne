@@ -12,5 +12,10 @@
     <div class="cn1-home-flow"><div><small>01 · Edit</small><strong>{{ .s.source }}</strong></div><span aria-hidden="true">→</span><div><small>02 · Verify</small><strong>Compiler + tests</strong></div><span aria-hidden="true">→</span><div><small>03 · Inspect</small><strong>Live UI via MCP</strong></div></div>
     <figcaption>↶ UI state and test results inform the next edit.</figcaption>
   </figure>
+  <div class="cn1-home-agent-review">
+    <h3>Then review what it changed, in minutes.</h3>
+    {{ partial "cn1-tabs.html" (dict "label" "Review tools" "tabs" (index hugo.Data "review_tools").tabs) }}
+    <div class="cn1-action-row">{{ partial "cn1-cta.html" (dict "label" "See the review tools" "href" "/review-tools/" "event" (printf "%s-review-tools" .events) "variant" "text") }}</div>
+  </div>
   <p class="cn1-v2-agent__scope">MCP also connects to native development builds on ports with server sockets, including Linux. Device connections need forwarding; release builds block access by default.</p>
 </section>

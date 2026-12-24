@@ -259,6 +259,9 @@ def validate():
                 continue
             if cell.get("r") not in VERDICTS:
                 errors.append("%s %s: verdict must be one of %s" % (w, dim, sorted(VERDICTS)))
+            if dim == "ui.model" and cell.get("r") == "loss":
+                # Drawing our own UI is the design, and native views embed in it.
+                errors.append("%s ui.model: a design decision, never a loss" % w)
             if cell.get("r") != "na":
                 check_src("%s %s" % (w, dim), cell)
             want = rule_verdict(dim, cell.get("v", ""), c.get("category"))

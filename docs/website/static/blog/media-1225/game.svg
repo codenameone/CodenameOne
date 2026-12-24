@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="326" viewBox="0 0 860 326" font-family="Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="20.0" y="26.0" font-size="17" text-anchor="start" fill="#202124" font-weight="bold">2D game loop: 20,000 moving rectangles</text>
+<text x="20.0" y="60.0" font-size="13" text-anchor="start" fill="#202124" font-weight="bold">Median simulation step</text>
+<text x="20.0" y="76.0" font-size="11" text-anchor="start" fill="#5f6368">lower is better, ms</text>
+<text x="165.0" y="99.0" font-size="11" text-anchor="end" fill="#202124" font-weight="bold">Codename One</text>
+<rect x="171.0" y="86.0" width="78.6" height="17.0" fill="#1a73e8"/>
+<text x="254.6" y="99.0" font-size="11" text-anchor="start" fill="#202124" font-weight="bold">1.40</text>
+<text x="165.0" y="121.0" font-size="11" text-anchor="end" fill="#202124">Bevy</text>
+<rect x="171.0" y="108.0" width="126.9" height="17.0" fill="#c4c9cf"/>
+<text x="302.9" y="121.0" font-size="11" text-anchor="start" fill="#202124">2.26</text>
+<text x="165.0" y="143.0" font-size="11" text-anchor="end" fill="#202124">libGDX</text>
+<rect x="171.0" y="130.0" width="173.5" height="17.0" fill="#c4c9cf"/>
+<text x="349.5" y="143.0" font-size="11" text-anchor="start" fill="#202124">3.09</text>
+<text x="165.0" y="165.0" font-size="11" text-anchor="end" fill="#202124">Godot (C#)</text>
+<rect x="171.0" y="152.0" width="180.0" height="17.0" fill="#c4c9cf"/>
+<text x="356.0" y="165.0" font-size="11" text-anchor="start" fill="#202124">3.21</text>
+<text x="450.0" y="60.0" font-size="13" text-anchor="start" fill="#202124" font-weight="bold">Slowest simulation step</text>
+<text x="450.0" y="76.0" font-size="11" text-anchor="start" fill="#5f6368">lower is better, ms</text>
+<text x="595.0" y="99.0" font-size="11" text-anchor="end" fill="#202124">Bevy</text>
+<rect x="601.0" y="86.0" width="101.5" height="17.0" fill="#c4c9cf"/>
+<text x="707.5" y="99.0" font-size="11" text-anchor="start" fill="#202124">84.03</text>
+<text x="595.0" y="121.0" font-size="11" text-anchor="end" fill="#202124">Godot (C#)</text>
+<rect x="601.0" y="108.0" width="102.0" height="17.0" fill="#c4c9cf"/>
+<text x="708.0" y="121.0" font-size="11" text-anchor="start" fill="#202124">84.48</text>
+<text x="595.0" y="143.0" font-size="11" text-anchor="end" fill="#202124">libGDX</text>
+<rect x="601.0" y="130.0" width="144.4" height="17.0" fill="#c4c9cf"/>
+<text x="750.4" y="143.0" font-size="11" text-anchor="start" fill="#202124">119.58</text>
+<text x="595.0" y="165.0" font-size="11" text-anchor="end" fill="#202124" font-weight="bold">Codename One</text>
+<rect x="601.0" y="152.0" width="180.0" height="17.0" fill="#1a73e8"/>
+<text x="786.0" y="165.0" font-size="11" text-anchor="start" fill="#202124" font-weight="bold">149.05</text>
+<text x="20.0" y="202.0" font-size="13" text-anchor="start" fill="#202124" font-weight="bold">Cold start</text>
+<text x="20.0" y="218.0" font-size="11" text-anchor="start" fill="#5f6368">lower is better, ms</text>
+<text x="165.0" y="241.0" font-size="11" text-anchor="end" fill="#202124">Bevy</text>
+<rect x="171.0" y="228.0" width="47.0" height="17.0" fill="#c4c9cf"/>
+<text x="223.0" y="241.0" font-size="11" text-anchor="start" fill="#202124">1,547</text>
+<text x="165.0" y="263.0" font-size="11" text-anchor="end" fill="#202124" font-weight="bold">Codename One</text>
+<rect x="171.0" y="250.0" width="63.4" height="17.0" fill="#1a73e8"/>
+<text x="239.4" y="263.0" font-size="11" text-anchor="start" fill="#202124" font-weight="bold">2,088</text>
+<text x="165.0" y="285.0" font-size="11" text-anchor="end" fill="#202124">libGDX</text>
+<rect x="171.0" y="272.0" width="120.6" height="17.0" fill="#c4c9cf"/>
+<text x="296.6" y="285.0" font-size="11" text-anchor="start" fill="#202124">3,971</text>
+<text x="165.0" y="307.0" font-size="11" text-anchor="end" fill="#202124">Godot (C#)</text>
+<rect x="171.0" y="294.0" width="180.0" height="17.0" fill="#c4c9cf"/>
+<text x="356.0" y="307.0" font-size="11" text-anchor="start" fill="#202124">5,929</text>
+<text x="450.0" y="202.0" font-size="13" text-anchor="start" fill="#202124" font-weight="bold">Unpacked size</text>
+<text x="450.0" y="218.0" font-size="11" text-anchor="start" fill="#5f6368">lower is better, MB</text>
+<text x="595.0" y="241.0" font-size="11" text-anchor="end" fill="#202124" font-weight="bold">Codename One</text>
+<rect x="601.0" y="228.0" width="31.9" height="17.0" fill="#1a73e8"/>
+<text x="638.0" y="241.0" font-size="11" text-anchor="start" fill="#202124" font-weight="bold">7.1</text>
+<text x="595.0" y="263.0" font-size="11" text-anchor="end" fill="#202124">libGDX</text>
+<rect x="601.0" y="250.0" width="59.0" height="17.0" fill="#c4c9cf"/>
+<text x="665.0" y="263.0" font-size="11" text-anchor="start" fill="#202124">13.1</text>
+<text x="595.0" y="285.0" font-size="11" text-anchor="end" fill="#202124">Bevy</text>
+<rect x="601.0" y="272.0" width="180.0" height="17.0" fill="#c4c9cf"/>
+<text x="786.0" y="285.0" font-size="11" text-anchor="start" fill="#202124">40.0</text>
+</svg>

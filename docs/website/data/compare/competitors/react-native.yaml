@@ -73,7 +73,7 @@ cells:
     at: 2026-12-16
   ui.model:
     v: 'Native views: at run time React Native creates the Android and iOS views for its components'
-    r: loss
+    r: win
     src: https://reactnative.dev/docs/intro-react-native-components
     at: 2026-12-16
   ui.stability:

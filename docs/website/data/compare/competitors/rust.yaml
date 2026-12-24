@@ -103,7 +103,7 @@ cells:
     src: ev:rust-commonworkloads-2026-12
   perf.runtime:
     v: Native code; memory is returned when the owning variable goes out of scope, as the Rust book describes ownership
-    r: loss
+    r: par
     src: https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html
     at: 2026-12-16
   build.ios_without_mac:

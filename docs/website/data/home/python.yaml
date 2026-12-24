@@ -47,6 +47,8 @@ hero:
       form.add(button).add(out)
       form.show()
 sections:
+- kind: agent
+  source: Python source
 - kind: templates
   id: python-templates
   intro:
@@ -287,8 +289,6 @@ sections:
     text: <code>cn1 build ios</code> or <code>cn1 build android</code> returns a signed, installable app, so you need neither a Mac nor the Android SDK.
     href: /python/developer-guide/python-getting-started/#_building_for_devices
     link: Submit your first native build
-- kind: agent
-  source: Python source
 - kind: platforms
   title: One Python project. Every screen.
   backend: Flask &amp; FastAPI servers

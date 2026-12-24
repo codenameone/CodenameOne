@@ -62,7 +62,7 @@ dimensions:
   - {id: lang.python, group: lang, label: Python applications, cn1: {v: "Yes: Python apps on the same targets", src: "ev:doc-python"}, by_category: {backend: {v: "Yes: a Flask or FastAPI application builds into the same native server executable", src: "ev:doc-python-backend"}}}
   - {id: lang.static_typing, group: lang, label: Static typing checked at build time, cn1: {v: "Yes (Java, Kotlin)", src: "ev:cap-index"}}
 
-  - {id: ui.model, group: ui, label: How the UI is drawn, cn1: {v: "Own renderer, statically linked into the app", src: "ev:doc-ios"}, by_category: {web: {v: "Web pages: HTML rendered on the server by compiled templates, updated in place by htmx fragments. A whole app: the JavaScript port runs the Java app and its own renderer in the browser, on a canvas", src: "ev:doc-backend-views"}}}
+  - {id: ui.model, group: ui, label: How the UI is drawn, cn1: {v: "Own renderer, linked into the app, so the design is yours on every device. Native views embed as components where you want them", src: "ev:doc-ios"}, by_category: {web: {v: "Web pages: HTML rendered on the server by compiled templates, updated in place by htmx fragments. A whole app: the JavaScript port runs the Java app and its own renderer in the browser, on a canvas", src: "ev:doc-backend-views"}}}
   - {id: ui.stability, group: ui, label: OS update can restyle the shipped UI, cn1: {v: "No: the UI ships inside the app, so an OS update cannot restyle it", src: "ev:doc-ios"}}
   - {id: ui.native_embed, group: ui, label: "Embeds native views (maps, web, video)", cn1: {v: "Yes: native maps, browser and video as peer components", src: "ev:cap-index"}}
   - {id: ui.styling, group: ui, label: Styling, cn1: {v: "CSS, compiled at build time", src: "ev:doc-css"}}

@@ -41,6 +41,8 @@ hero:
       app.add(SOUTH, buildTabs());
       app.show();
 sections:
+- kind: agent
+  source: Java source
 - kind: templates
   id: full-stack-templates
   intro:
@@ -305,7 +307,6 @@ sections:
     <p class="cn1-home-caveat">Simulator CPU work, not device frame rates. Check the supported composables and modifiers before porting.</p>
     <p><a href="/developer-guide/kotlin-multiplatform-interop/" data-cn1-conversion="home-kmp-import">Import Kotlin and Compose code →</a></p>
     <a href="/developer-guide/kotlin-multiplatform-interop/#_motivation_2" data-cn1-conversion="home-performance-kmp">Inspect the benchmark and harness →</a>
-  note: 'Also available: experimental <a href="/developer-guide/unity-interop/" data-cn1-conversion="home-unity-import">Unity 2D compatibility</a>, with documented API and behavior limits.'
 - kind: grid
   id: performance
   intro:
@@ -390,8 +391,6 @@ sections:
     text: Generate platform projects or use the cloud service to build app-store binaries, including iOS builds without a Mac.
     href: /getting-started/#build
     link: Submit your first native build
-- kind: agent
-  source: Java source
 - kind: platforms
   title: One Java project. Every screen.
   backend: Java services &amp; serverless
