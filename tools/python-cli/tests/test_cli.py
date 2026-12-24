@@ -18,11 +18,13 @@
 
 import ast
 import contextlib
+import http.server
 import io
 import os
 import sys
 import tarfile
 import tempfile
+import threading
 import unittest
 import zipfile
 from unittest import mock
@@ -368,7 +370,7 @@ class ExtractTest(unittest.TestCase):
 
 
 class JdkReleaseTest(unittest.TestCase):
-    """Where the JDK comes from; nothing here touches the network."""
+    """Where the JDK comes from; nothing here leaves this machine."""
 
     TAG = "https://github.com/adoptium/temurin25-binaries/releases/tag/"
     SHA = "ab" * 32
@@ -395,11 +397,34 @@ class JdkReleaseTest(unittest.TestCase):
 
     def test_github_answers_while_the_api_is_down(self):
         base = "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/"
-        for api in (None, "<html>blocked</html>", "[]"):
+        for api in (None, "<html>blocked</html>", "[]", "[{}]", '{"error": 1}'):
             self.assertEqual(("jdk-25.0.5.1+2", base + "OpenJDK25U-jdk_x64_linux_hotspot_25.0.5.1_2.tar.gz",
                               self.SHA), self.release(api))
         self.assertEqual(base + "OpenJDK25U-jdk_x64_windows_hotspot_25.0.5.1_2.zip",
                          self.release(None, system="windows")[1])
+
+    def test_a_redirect_is_followed_to_its_target(self):
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                known = self.path in ("/latest", "/tag/jdk-25%2B36")
+                self.send_response(302 if self.path == "/latest" else 200 if known else 404)
+                if self.path == "/latest":
+                    self.send_header("Location", "/tag/jdk-25%2B36")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        with http.server.HTTPServer(("127.0.0.1", 0), Handler) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                base = "http://127.0.0.1:%d" % server.server_address[1]
+                self.assertEqual(base + "/tag/jdk-25%2B36", download.redirect_target(base + "/latest"))
+                with self.assertRaises(download.DownloadError):
+                    download.redirect_target(base + "/missing")
+            finally:
+                server.shutdown()
 
     def test_an_unverifiable_download_is_refused(self):
         with self.assertRaises(download.DownloadError):

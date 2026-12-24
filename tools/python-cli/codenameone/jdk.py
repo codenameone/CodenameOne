@@ -135,7 +135,9 @@ def _release_from_github():
 
     The API is one service in front of files that live on GitHub: when it is
     down, the latest release's tag gives the names of the archive and of the
-    checksum Adoptium publishes beside it.
+    checksum Adoptium publishes beside it. Nothing new is trusted here: the
+    API's own checksum is read from that same release (its digest, metadata
+    or checksum file), so either way the archive and its SHA-256 come from it.
     """
     releases = RELEASES % FEATURE_RELEASE
     tag = urllib.parse.unquote(download.redirect_target(releases + "/latest").rstrip("/").rsplit("/", 1)[-1])
@@ -160,9 +162,11 @@ def _release_from_api():
     if not assets:
         raise download.DownloadError("Adoptium lists no JDK %d for %s/%s"
                                      % (FEATURE_RELEASE, host_os(), host_arch()))
-    asset = assets[0]
-    package = asset["binary"]["package"]
-    return asset["release_name"], package["link"], package["checksum"]
+    try:
+        package = assets[0]["binary"]["package"]
+        return assets[0]["release_name"], package["link"], package["checksum"]
+    except (KeyError, TypeError, IndexError) as e:
+        raise download.DownloadError("Unexpected answer from %s: %r" % (url, e))
 
 
 def install(update=False, quiet=False):
