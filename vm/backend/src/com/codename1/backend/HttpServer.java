@@ -5365,7 +5365,7 @@ public final class HttpServer {
                 timeout = Math.min(timeout, STOPPING_POLL_MILLIS);
             }
             int n;
-            boolean sweep = false;
+            long sweepAt = 0;
             try {
                 n = me.poller.await(ready, timeout);
                 takeFresh(me);          // before a descriptor of theirs is looked up
@@ -5385,7 +5385,7 @@ public final class HttpServer {
                 long now = System.currentTimeMillis();
                 if ((n == 0 && timeout > 0) || now - me.lastSweep >= SWEEP_INTERVAL_MILLIS) {
                     me.lastSweep = now;
-                    sweep = true;
+                    sweepAt = now;
                 }
             } catch (IOException err) {
                 if (running) {
@@ -5444,9 +5444,10 @@ public final class HttpServer {
                 advance(me, fd, handle);
             }
             // After what was ready: a request that came in time is not late because this
-            // host was busy when its connection's deadline passed.
-            if (sweep) {
-                sweepDeadlines(me);
+            // host was busy when its connection's deadline passed. And as of the poll: one
+            // that passed since may have a request waiting that no poll has seen.
+            if (sweepAt != 0) {
+                sweepDeadlines(me, sweepAt);
             }
         }
     }
@@ -5653,12 +5654,11 @@ public final class HttpServer {
     /// Swept on the poll timeout rather than per event: a connection making
     /// progress is resumed by readability long before this runs, so the only
     /// descriptors it ever finds are the silent ones.
-    private void sweepDeadlines(VtHost me) {
+    private void sweepDeadlines(VtHost me, long now) {
         // A descriptor whose close was deferred for a writer that had not left
         // yet. Swept here because both modes already run one of these
         // periodically, and neither needs a thread of its own to do it.
         sweepDeferredCloses();
-        long now = System.currentTimeMillis();
         long[] deadlines = me.deadlineByFd;
         for (int fd = 0 ; fd < deadlines.length ; fd++) {
             long at = deadlines[fd];
