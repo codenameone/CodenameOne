@@ -1135,17 +1135,198 @@ public class HTML5Implementation extends CodenameOneImplementation {
             NativeOverlay o = (NativeOverlay)c.getNativeOverlay();
             o.updateNativeEditorText(text);
         }
-        if (!(c.getNativeOverlay() instanceof SelectionTextOverlay)) {
-            // The legacy editor is a transparent <input> over the canvas, and the hint
-            // (nativeEditorPaintsHint() is false) is painted on the canvas beneath it.
-            // TextArea.setText() skips its own repaint while native editing, so without
-            // this the hint painted for the empty field stays under the typed text.
-            c.repaint();
-        }
     }
     
     
     
+    /**
+     * The hint of a field whose text is in a browser control.
+     *
+     * <p>The control is in the page and Java is in a worker. A hint on the canvas below the
+     * control therefore stayed under the typed letters until the input event had reached the
+     * worker, the model had changed and a repaint had come back. Here the browser shows the
+     * hint and drops it itself, in the frame that shows the first letter: it is the control's
+     * {@code placeholder}, in the hint label's colour and font (the
+     * {@code --cn1-hint-*} properties, see style.css).</p>
+     *
+     * <p>A placeholder is a line of text at the place of the typed text. A hint label that is
+     * more than that -- it has an icon or a decoration, or its own padding or alignment puts
+     * it elsewhere -- is drawn into a small canvas instead. That "picture" follows the control
+     * directly in the document, and style.css shows it only while
+     * the control matches {@code :placeholder-shown}, so it goes away just as early.</p>
+     */
+    private final class EditorHint {
+        private final HTMLInputElement editor;
+        private String placeholder;
+        private String color = "transparent";
+        private String font;
+        private HTMLElement picture;
+        // Keeps the surface of the canvas in the page: it is released with its image.
+        private Image pictureImage;
+        private String pictureKey;
+        private String pictureCss;
+
+        EditorHint(HTMLInputElement editor) {
+            this.editor = editor;
+        }
+
+        /**
+         * @param textLeft space between the control's left edge and its text, in device pixels
+         * @param textRight the same on the right
+         * @param textTop the same above
+         * @param textBottom the same below
+         * @param onCanvas the canvas paints this field, hint included; the browser must not
+         * @param box CSS that puts an element on the field's bounds
+         * @param batched whether CSS travels with the frame being painted
+         */
+        void update(TextArea ta, int textLeft, int textRight, int textTop, int textBottom,
+                boolean onCanvas, String box, boolean batched) {
+            Label hint = Accessor.getNativeEditorHint(ta);
+            String text = hint == null || hint.getText() == null ? "" : hint.getText();
+            boolean empty = hint == null || text.length() == 0 && hint.getIcon() == null;
+            boolean fits = !empty && fitsPlaceholder(ta, hint, text, textLeft, textRight, textTop, textBottom);
+            // An icon without text still needs a placeholder for :placeholder-shown to match.
+            String shown = empty ? "" : text.length() == 0 ? " " : text;
+            if (!shown.equals(placeholder)) {
+                if (placeholder != null || shown.length() > 0) editor.setPlaceholder(shown);
+                placeholder = shown;
+            }
+            color = "transparent";
+            font = null;
+            if (fits) {
+                Style style = hint.getStyle();
+                font = resolveNativeFont(style.getFont().getNativeFont()).getScaledCSS();
+                if (!onCanvas) {
+                    color = HTML5Graphics.colorWithAlpha((style.getFgAlpha() << 24) | (style.getFgColor() & 0xffffff));
+                }
+            }
+            if (empty || fits || onCanvas) {
+                hidePicture(batched);
+            } else {
+                showPicture(ta, hint, box, batched);
+            }
+        }
+
+        /** The style.css properties of the placeholder, for a control whose whole CSS is written at once. */
+        String css() {
+            return "--cn1-hint-color:" + color + ";" + (font == null ? "" : "--cn1-hint-font:" + font + ";");
+        }
+
+        /** The same for a control whose CSS properties are written one by one. */
+        void applyCss() {
+            editor.getStyle().setProperty("--cn1-hint-color", color);
+            editor.getStyle().setProperty("--cn1-hint-font", font == null ? "inherit" : font);
+        }
+
+        private boolean fitsPlaceholder(TextArea ta, Label hint, String text,
+                int textLeft, int textRight, int textTop, int textBottom) {
+            Style style = hint.getStyle();
+            Font f = style.getFont();
+            if (hint.getIcon() != null || style.getTextDecoration() != 0 || Accessor.isBitmapFont(f)
+                    || hint.getBadgeText() != null || text.indexOf('\n') >= 0) {
+                return false;
+            }
+            int align = DefaultLookAndFeel.reverseAlignForBidi(hint, style.getAlignment());
+            if (align != DefaultLookAndFeel.reverseAlignForBidi(ta, ta.getStyle().getAlignment())
+                    || hint.isRTL() != ta.isRTL()) {
+                return false;
+            }
+            // Within one CSS pixel the two are the same place.
+            int tolerance = Math.max(1, unscaleCoord(1));
+            int left = style.getPadding(hint.isRTL(), Component.LEFT);
+            int right = style.getPadding(hint.isRTL(), Component.RIGHT);
+            if (align == Component.CENTER ? Math.abs(left - right - textLeft + textRight) > 2 * tolerance
+                    : align == Component.RIGHT ? Math.abs(right - textRight) > tolerance
+                    : Math.abs(left - textLeft) > tolerance) {
+                return false;
+            }
+            int top = style.getPadding(Component.TOP), bottom = style.getPadding(Component.BOTTOM);
+            // A label centres its line, whatever its vertical alignment; TOP keeps it one line high
+            // (Component.paintHint).
+            int height = f.getHeight();
+            int y = hint.getVerticalAlignment() == Component.TOP ? top
+                    : top + (ta.getHeight() - top - bottom - height) / 2;
+            if (!ta.isSingleLineTextArea()) {
+                // A textarea starts at its top padding and wraps; the hint label is one line.
+                return Math.abs(y - textTop) <= tolerance
+                        && f.stringWidth(text) <= ta.getWidth() - textLeft - textRight;
+            }
+            // An input centres its line between its paddings.
+            return Math.abs(2 * y + height - textTop - ta.getHeight() + textBottom) <= 2 * tolerance;
+        }
+
+        private void showPicture(TextArea ta, Label hint, String box, boolean batched) {
+            int w = ta.getWidth(), h = ta.getHeight();
+            if (w <= 0 || h <= 0) {
+                hidePicture(batched);
+                return;
+            }
+            Style style = hint.getStyle();
+            Image icon = hint.getIcon();
+            String key = w + "|" + h + "|" + style.getFgColor() + "|" + style.getFgAlpha()
+                    + "|" + resolveNativeFont(style.getFont().getNativeFont()).getScaledCSS()
+                    + "|" + style.getTextDecoration() + "|" + style.getAlignment() + "|" + hint.getVerticalAlignment()
+                    + "|" + style.getPadding(Component.TOP) + "|" + style.getPadding(Component.LEFT)
+                    + "|" + style.getPadding(Component.BOTTOM) + "|" + style.getPadding(Component.RIGHT)
+                    + "|" + hint.isRTL() + "|" + hint.getTextPosition() + "|" + hint.getGap()
+                    + "|" + (icon == null ? "" : System.identityHashCode(icon) + "," + icon.isAnimation() + "," + icon.getWidth() + "," + icon.getHeight())
+                    + "|" + hint.getBadgeText() + "|" + hint.getText();
+            if (!key.equals(pictureKey)) {
+                Image image = Image.createImage(w, h, 0);
+                hint.setX(0);
+                hint.setY(0);
+                hint.setWidth(w);
+                hint.setHeight(hint.getVerticalAlignment() == Component.TOP ? hint.getPreferredH() : h);
+                hint.paint(image.getGraphics());
+                HTMLElement next = (HTMLElement) doc().createElement("span");
+                next.setAttribute("class", "cn1-editor-hint");
+                next.setAttribute("aria-hidden", "true");
+                attachImageToElement((NativeImage) image.getImage(), next,
+                        scaleCoord((double) w) + "px", scaleCoord((double) h) + "px");
+                // Directly after the control, which is where style.css looks for it. The one
+                // it replaces stops matching at that moment.
+                editor.getParentNode().insertBefore(next, editor.getNextSibling());
+                removePicture();
+                picture = next;
+                pictureImage = image;
+                pictureKey = key;
+                pictureCss = null;
+            }
+            String css = box + "visibility:visible;";
+            if (!css.equals(pictureCss)) {
+                writePictureCss(css, batched);
+                pictureCss = css;
+            }
+        }
+
+        /** Has an icon that changes its pixels (a GIF, an image still loading) drawn again. */
+        void invalidateAnimatedPicture(TextArea ta) {
+            if (pictureKey == null || ta.getText().length() > 0) return;
+            Image icon = ta.getHintIcon();
+            if (icon != null && icon.isAnimation()) pictureKey = null;
+        }
+
+        void hidePicture(boolean batched) {
+            if (pictureCss != null) {
+                writePictureCss("", batched);
+                pictureCss = null;
+            }
+        }
+
+        private void writePictureCss(String css, boolean batched) {
+            if (batched) graphics.recordTextLayerOp(SurfaceCommandRecorder.OP_TEXT_RUN_CSS, picture, null, css);
+            else picture.getStyle().setCssText(css);
+        }
+
+        void removePicture() {
+            if (picture != null && picture.getParentNode() != null) picture.getParentNode().removeChild(picture);
+            picture = null;
+            pictureImage = null;
+            pictureKey = null;
+            pictureCss = null;
+        }
+    }
+
     // Persistent native controls are required for selection to begin in the browser's
     // original event dispatch. Creating an editor after a worker round trip loses
     // the first drag, right click and mobile long press.
@@ -1293,6 +1474,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
         int paintedPass = -1;
         int coverLeft, coverTop, coverRight, coverBottom;
         final boolean singleLine;
+        final EditorHint hint;
         String lastValue;
         String lastCss;
         Boolean lastReadOnly;
@@ -1313,6 +1495,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             el.setAttribute("data-cn1-native-selection", "true");
             el.setAttribute("data-cn1-single-line", ta.isSingleLineTextArea() ? "true" : "false");
             el.setAttribute("data-cn1-enter-next", isPhoneOrTablet_() ? "true" : "false");
+            hint = new EditorHint(el);
             el.setTabIndex(-1); // updated with visibility and CN1 focusability
             updateConstraints();
             el.getStyle().setProperty("display", "none");
@@ -1517,24 +1700,26 @@ public class HTML5Implementation extends CodenameOneImplementation {
         }
 
         private void commit(String value, boolean completingSession) {
+            // What the browser holds, whatever becomes of it here: every write below is made
+            // against this value.
+            lastValue = value;
             if (!completingSession && (!ta.isEditable() || !ta.isEnabled())) return;
             // A lone sign is an unfinished numeric draft. Clear it on completion
             // before validation, including when input already copied it to the model.
             if (completingSession && (ta.getConstraint() & 0xffff) == TextArea.NUMERIC
                     && "-".equals(value)) {
                 value = "";
-                el.setValue(value);
+                writeValue(value);
             }
             if (!acceptsInput(value)) {
-                el.setValue(ta.getText());
+                writeValue(ta.getText());
                 return;
             }
             browserEdit = true;
             try {
-                lastValue = value;
                 if (!value.equals(ta.getText())) {
                     ta.setText(value);
-                    ta.repaint(); // Native editing otherwise skips hint/alignment painting.
+                    ta.repaint(); // Native editing otherwise skips painting and alignment.
                 }
             } finally {
                 browserEdit = false;
@@ -1545,10 +1730,14 @@ public class HTML5Implementation extends CodenameOneImplementation {
         void updateNativeEditorText(String value) {
             if (value == null) value = "";
             if (!value.equals(lastValue)) {
-                el.setValue(value);
-                lastValue = value;
-                ta.repaint(); // Hints still belong to the canvas beneath this editor.
+                writeValue(value);
+                ta.repaint(); // The canvas shows the text after a readback took it over.
             }
+        }
+
+        private void writeValue(String value) {
+            el.cn1ReplaceValue(lastValue, value);
+            lastValue = value;
         }
 
         void recordPaintContext() {
@@ -1622,9 +1811,13 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     lastCss = null;
                     lastScrollY = Integer.MIN_VALUE;
                 }
+                hint.hidePicture(true);
                 return;
             }
-            if (el.getParentNode() == null) selectionEditorContainer.appendChild(el);
+            if (el.getParentNode() == null) {
+                hint.removePicture(); // It has to follow the control, wherever that goes.
+                selectionEditorContainer.appendChild(el);
+            }
             updateConstraints();
             Style style = ta.getStyle();
             NativeFont font = resolveNativeFont(style.getFont().getNativeFont());
@@ -1651,19 +1844,22 @@ public class HTML5Implementation extends CodenameOneImplementation {
             // for browser selection, caret and editing without painting text twice.
             String textColor = textLayerDisabledByReadback ? "transparent"
                     : HTML5Graphics.colorWithAlpha((style.getFgAlpha() << 24) | (style.getFgColor() & 0xffffff));
+            String box = "left:" + scaleCoord(x) + "px;top:" + scaleCoord(y)
+                    + "px;width:" + scaleCoord(ta.getWidth()) + "px;height:" + scaleCoord(ta.getHeight())
+                    + "px;clip-path:inset(" + scaleCoord(top - y) + "px " + scaleCoord(x + ta.getWidth() - right)
+                    + "px " + scaleCoord(y + ta.getHeight() - bottom) + "px " + scaleCoord(left - x) + "px);";
+            hint.update(ta, paddingLeft, paddingRight, pt, pb, textLayerDisabledByReadback,
+                    "z-index:2147483644;" + box, true);
             String css = "position:absolute;box-sizing:border-box;border:0;margin:0;outline:0;resize:none;"
                     + "background:transparent;overflow:hidden;pointer-events:auto;user-select:text;cursor:text;"
-                    + "z-index:2147483644;display:block;left:" + scaleCoord(x) + "px;top:" + scaleCoord(y)
-                    + "px;width:" + scaleCoord(ta.getWidth()) + "px;height:" + scaleCoord(ta.getHeight())
-                    + "px;padding:" + scaleCoord(pt) + "px " + scaleCoord(paddingRight)
+                    + "z-index:2147483644;display:block;" + box
+                    + "padding:" + scaleCoord(pt) + "px " + scaleCoord(paddingRight)
                     + "px " + scaleCoord(pb) + "px " + scaleCoord(paddingLeft)
                     + "px;font:" + font.getScaledCSS() + ";line-height:" + scaleCoord(font.fontHeight() + ta.getRowsGap())
                     + "px;color:" + textColor + ";caret-color:" + HTML5Graphics.color(style.getFgColor())
                     + ";direction:" + (ta.isRTL() ? "rtl" : "ltr")
                     + ";text-align:" + (alignment == Component.CENTER ? "center"
-                        : alignment == Component.RIGHT ? "right" : "left")
-                    + ";clip-path:inset(" + scaleCoord(top - y) + "px " + scaleCoord(x + ta.getWidth() - right)
-                    + "px " + scaleCoord(y + ta.getHeight() - bottom) + "px " + scaleCoord(left - x) + "px);";
+                        : alignment == Component.RIGHT ? "right" : "left") + ";" + hint.css();
             if (!css.equals(lastCss)) {
                 graphics.recordTextLayerOp(SurfaceCommandRecorder.OP_TEXT_RUN_CSS, el, null, css);
                 lastCss = css;
@@ -1710,6 +1906,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             ta.removeDataChangedListener(changes);
             ta.removeFocusListener(focus);
             selectionTextOverlays.remove(this);
+            hint.removePicture();
             if (el.getParentNode() != null) el.getParentNode().removeChild(el);
         }
     }
@@ -1720,9 +1917,11 @@ public class HTML5Implementation extends CodenameOneImplementation {
         DataChangedListener dataChangedListener;
         boolean donePressed;
         Thread monitorThread;
+        EditorHint hint;
 
         @Override
         void uninstall() {
+            hint.removePicture();
             super.uninstall();
             if (focusListener != null) {
                 ta.removeFocusListener(focusListener);
@@ -1772,6 +1971,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             }
             
             el = inputEl;
+            hint = new EditorHint(inputEl);
                 
             inputEl.setAttribute("class", "cn1-edit-string");
             inputEl.getStyle().setProperty("outline", "none");  // for chrome
@@ -2016,6 +2216,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             s.setProperty("height", scaleCoord((double)cmp.getHeight())+"px");
             s.setProperty("border", "none");
             s.setProperty("margin", "0");
+            updateLegacyHint(hint, ta, paddingLeft, paddingRight, paddingTop, paddingBottom);
         }
         
         
@@ -2080,6 +2281,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             NativeOverlay no = (NativeOverlay)overlay;
             if (no instanceof SelectionTextOverlay) {
                 if (isDisplayGraphics(g)) {
+                    ((SelectionTextOverlay) no).hint.invalidateAnimatedPicture((TextArea) c);
                     // Keep this decision until the next display paint. At flush time
                     // the parent may already have restored its graphics state.
                     ((SelectionTextOverlay) no).recordPaintContext();
@@ -7212,8 +7414,31 @@ public class HTML5Implementation extends CodenameOneImplementation {
     
     @Override
     public boolean nativeEditorPaintsHint() {
-        // Keep themed hint text and icons on the canvas beneath the transparent editor.
-        return false;
+        // Every editor of this port has an EditorHint.
+        return true;
+    }
+
+    private void updateLegacyHint(EditorHint hint, TextArea ta, int left, int right, int top, int bottom) {
+        hint.update(ta, left, right, top, bottom, false, "z-index:1000;left:"
+                + scaleCoord((double) (ta.getAbsoluteX() + ta.getScrollX())) + "px;top:"
+                + scaleCoord((double) (ta.getAbsoluteY() + ta.getScrollY())) + "px;width:"
+                + scaleCoord((double) ta.getWidth()) + "px;height:"
+                + scaleCoord((double) ta.getHeight()) + "px;", false);
+        hint.applyCss();
+    }
+
+    /** The hint of the editor that editString() shows. */
+    private EditorHint legacyHint;
+
+    private void updateLegacyHint(HTMLInputElement editor, TextArea ta) {
+        if (legacyHint == null || legacyHint.editor != editor) {
+            if (legacyHint != null) legacyHint.removePicture();
+            legacyHint = new EditorHint(editor);
+        }
+        Style style = ta.getStyle();
+        updateLegacyHint(legacyHint, ta, style.getPadding(ta.isRTL(), Component.LEFT),
+                style.getPadding(ta.isRTL(), Component.RIGHT),
+                style.getPadding(Component.TOP), style.getPadding(Component.BOTTOM));
     }
 
     @Override
@@ -7309,6 +7534,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 lastEditorWidth = newWidth;
                 lastEditorHeight = newHeight;
             }
+            if (legacyHint != null && legacyHint.editor == inputEl) updateLegacyHint(inputEl, ta);
         }
     }
     
@@ -7896,6 +8122,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     // remove it due to bug in Chrome
                     // https://github.com/shannah/cn1-teavm-port/issues/31
                     inputEl.getStyle().setProperty("display", "none");
+                    if (legacyHint != null) legacyHint.removePicture();
                     if ("password".equalsIgnoreCase(inputEl.getAttribute("type"))) {
                         inputEl.setAttribute("type", "text");
                     }
@@ -8119,6 +8346,11 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 paddingTop = taStyle.getPadding(false, Component.TOP);
             }
 
+            // Where the canvas puts the text, and so the hint.
+            int alignment = DefaultLookAndFeel.reverseAlignForBidi(ta, taStyle.getAlignment());
+            inputEl.getStyle().setProperty("direction", ta.isRTL() ? "rtl" : "ltr");
+            inputEl.getStyle().setProperty("text-align", alignment == Component.CENTER ? "center"
+                    : alignment == Component.RIGHT ? "right" : "left");
             inputEl.getStyle().setProperty("padding-top", scaleCoord((double)paddingTop)+"px");
             inputEl.getStyle().setProperty("padding-left", scaleCoord((double)paddingLeft)+"px");
             inputEl.getStyle().setProperty("padding-bottom", scaleCoord((double)paddingBottom)+"px");
@@ -8182,6 +8414,8 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     ta.requestFocus();
                 }
             }
+            // After the focus change: a floating label takes the hint over with it.
+            updateLegacyHint(inputEl, ta);
             
             final HTMLInputElement focusedInputEl = inputEl;
             final FocusListener focusListener = new FocusListener() {

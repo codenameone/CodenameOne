@@ -1466,6 +1466,23 @@ public class TextArea extends Component implements ActionSource, TextHolder {
         if (Display.impl.isNativeEditorVisible(this, g) && Display.impl.nativeEditorPaintsHint()) {
             return;
         }
+        if (!isHintPainted()) {
+            return;
+        }
+        alignHintLabel();
+        super.paintHint(g);
+    }
+
+    /// Whether this field draws its own hint while it is empty. A component that
+    /// moves the hint elsewhere, the floating label of a text component, answers
+    /// false for as long as it does. A port whose native editor paints the hint
+    /// asks this too, so both agree.
+    boolean isHintPainted() {
+        return true;
+    }
+
+    /// Gives the hint label the vertical alignment it is painted with.
+    void alignHintLabel() {
         // For multi-row text areas, keep the hint vertically aligned with where
         // the text will actually be rendered/edited so it doesn't sit in the
         // middle while the cursor is on the first line (issue #5345). Single-line
@@ -1475,7 +1492,6 @@ public class TextArea extends Component implements ActionSource, TextHolder {
         if (hint != null && !isSingleLineTextArea() && getActualRows() > 1) {
             hint.setVerticalAlignment(getVerticalAlignment());
         }
-        super.paintHint(g);
     }
 
     /// {@inheritDoc}

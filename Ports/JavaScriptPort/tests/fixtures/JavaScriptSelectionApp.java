@@ -32,6 +32,12 @@ public class JavaScriptSelectionApp extends Lifecycle {
         JavaScriptPortBootstrap.bootstrap(new JavaScriptSelectionApp());
     }
 
+    private static <T extends TextArea> T hintField(T field, String name) {
+        field.setName(name);
+        field.getHintLabel().getAllStyles().setFgColor(0xff0000);
+        return field;
+    }
+
     @Override
     public void init(Object context) {
         String query = Display.getInstance().getProperty("browser.window.location.search", "");
@@ -833,6 +839,60 @@ public class JavaScriptSelectionApp extends Lifecycle {
                 rtl.getAllStyles().setAlignment(align);
                 form.add(rtl);
             }
+        } else if (query.indexOf("review=editorhint") >= 0) {
+            // scripts/test-javascript-editor-hint.mjs. A hint is the only red thing on the page.
+            TextField plain = hintField(new TextField("", "Search classes"), "hintPlain");
+            TextField icon = hintField(new TextField("", "Pick a time"), "hintIcon");
+            Image dot = Image.createImage(24, 24, 0xffff0000);
+            icon.setHint("Pick a time", dot);
+            TextField iconOnly = hintField(new TextField("", ""), "hintIconOnly");
+            iconOnly.setHint("", dot);
+            TextArea area = new TextArea("", 3, 20);
+            area.setHint("Tell us more");
+            hintField(area, "hintArea");
+            TextField rtl = hintField(new TextField("", "Search classes"), "hintRtl");
+            // Showing the form gives every component the direction of the look and feel.
+            form.addShowListener(e -> {
+                rtl.setRTL(true);
+                rtl.getHintLabel().setRTL(true);
+                form.repaint();
+            });
+            TextField padded = hintField(new TextField("", "Search classes"), "hintPadded");
+            padded.getHintLabel().getAllStyles().setPaddingUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_PIXELS);
+            padded.getHintLabel().getAllStyles().setPadding(0, 0, 60, 0);
+            // An application that rewrites what is typed, as a formatted number field does.
+            TextField upper = new TextField();
+            upper.setName("upper");
+            upper.addDataChangedListener((type, index) -> {
+                String text = upper.getText(), wanted = text.replace('y', 'Y').replace('o', 'O')
+                        .replace('g', 'G').replace('a', 'A');
+                if (!wanted.equals(text)) upper.setText(wanted);
+            });
+            Button change = new Button("Change hint");
+            change.addActionListener(e -> {
+                plain.setHint("Find a teacher");
+                plain.getHintLabel().getAllStyles().setFgColor(0xcc0000);
+            });
+            Button read = new Button("Read back");
+            read.addActionListener(e -> Display.getInstance().screenshot(image -> {
+                int red = 0;
+                int[] pixels = image.getRGB();
+                for (int y = plain.getAbsoluteY(); y < plain.getAbsoluteY() + plain.getHeight(); y++) {
+                    for (int x = plain.getAbsoluteX(); x < plain.getAbsoluteX() + plain.getWidth(); x++) {
+                        int p = pixels[y * image.getWidth() + x];
+                        if (((p >> 16) & 255) > 150 && ((p >> 8) & 255) < 110) red++;
+                    }
+                }
+                status.setText("Red pixels " + red);
+                form.revalidate();
+            }));
+            Button report = new Button("Report models");
+            report.addActionListener(e -> {
+                status.setText("Models " + plain.getText() + "," + icon.getText() + "," + area.getText()
+                        + "," + upper.getText() + ".");
+                form.revalidate();
+            });
+            form.addAll(status, change, read, report, plain, icon, iconOnly, area, rtl, padded, upper);
         } else if (query.indexOf("review=exclusions") >= 0) {
             TextField.setUseNativeTextInput(false);
             TextField lightweight = new TextField("Lightweight value");
