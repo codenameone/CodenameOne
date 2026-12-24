@@ -814,6 +814,29 @@ public class StoragePlans {
         return new String[] {rest, ""};
     }
 
+    /// The bucket a stub tail after [#ACCOUNT_TAIL] names, as `account/tag`: equal
+    /// for two tails exactly when [#accountStore] opens the same bucket for both, ""
+    /// when it answers the server's own store or cannot open one. Compares stores
+    /// without opening them, which object identity cannot: [#forgetStores] makes a
+    /// bucket a new instance.
+    public String storeKey(String tail) throws IOException {
+        String[] parts = splitTail(tail);
+        StorageAccount target = target(accounts.findById(parts[0]), parts[0], parts[1]);
+        return target == null ? "" : parts[0] + "/" + tagOf(target);
+    }
+
+    /// The account whose bucket a tail of `accountId` and `tag` names: `a` while
+    /// connected to that bucket, else the bucket a move is leaving; null for none.
+    private StorageAccount target(StorageAccount a, String accountId, String tag) throws IOException {
+        boolean connected = a != null && !StorageAccount.HOSTED.equals(a.getBackend());
+        StorageAccount target = connected && (tag.isEmpty() || tag.equals(tagOf(a))) ? a : null;
+        StorageBackendOpener o = opener.get();
+        if (target == null && !tag.isEmpty() && o != null) {
+            target = o.source(accountId, tag);
+        }
+        return target;
+    }
+
     /// Forgets every store opened for an account: credentials or a bucket changed.
     public void forgetStores() {
         stores.clear();
@@ -841,10 +864,7 @@ public class StoragePlans {
         StorageAccount a = accounts.findById(accountId);
         boolean connected = a != null && !StorageAccount.HOSTED.equals(a.getBackend());
         StorageBackendOpener o = opener.get();
-        StorageAccount target = connected && (tag.isEmpty() || tag.equals(tagOf(a))) ? a : null;
-        if (target == null && !tag.isEmpty() && o != null) {
-            target = o.source(accountId, tag);
-        }
+        StorageAccount target = target(a, accountId, tag);
         if (target == null) {
             if (tag.isEmpty() && !connected) {
                 return null;
