@@ -28,6 +28,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import com.codename1.backend.ByteSink;
+import com.codename1.backend.WebSocket;
+import com.codename1.backend.WebSocketSession;
 import com.codename1.backend.Db;
 import com.codename1.backend.DbPool;
 import com.codename1.backend.HttpServer;
@@ -504,7 +506,11 @@ public class PetServer {
                 }
                 return HttpServer.Response.json(200, Json.write(result));
             }
-        }, tls);
+        }, tls, new HttpServer.WebSocketRoutes() {
+            public void register(HttpServer.WebSocketRegistry registry) {
+                registry.route("/abort", new AbortedLater());
+            }
+        });
         serverRef[0] = server;
         System.out.println("listening on port " + server.getPort()
                 + " with " + workers + " workers"
@@ -571,6 +577,29 @@ public class PetServer {
                 }
             }
             return spinUntil(request, "asleep".equals(held));
+        }
+    }
+
+    /// A websocket that another thread aborts a moment after it opened, whether or not
+    /// its client is still there.
+    private static final class AbortedLater implements WebSocket {
+        public void onOpen(final WebSocketSession session) {
+            new Thread(new Runnable() {
+                public void run() {
+                    try {
+                        Thread.sleep(150);
+                    } catch (InterruptedException err) {
+                        Thread.currentThread().interrupt();
+                    }
+                    session.abort();
+                }
+            }).start();
+        }
+
+        public void onText(WebSocketSession session, String message) {
+        }
+
+        public void onBinary(WebSocketSession session, byte[] message, int offset, int length) {
         }
     }
 

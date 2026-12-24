@@ -1030,6 +1030,47 @@ class BackendHttpIntegrationTest {
     }
 
     @Test
+    @DisplayName("a websocket another thread aborts does not cost the next client its answer")
+    void anAbortedWebSocketSparesTheNextConnection() throws Exception {
+        // Aborted while its virtual thread is parked, and again when its client has left and
+        // the next connection has the number: the session is not that connection's.
+        int abortPort = freePort();
+        Process server = startTight(abortPort, "abort", 1, 0);
+        try {
+            for (int round = 0; round < 10; round++) {
+                boolean late = round % 2 == 1;
+                try (Socket ws = new Socket()) {
+                    ws.connect(new InetSocketAddress("127.0.0.1", abortPort), 5000);
+                    ws.setSoTimeout(10000);
+                    ws.getOutputStream().write(("GET /abort HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\n"
+                            + "Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\n"
+                            + "Sec-WebSocket-Key: eHh4eHh4eHh4eHh4eHh4eA==\r\n\r\n")
+                            .getBytes(StandardCharsets.UTF_8));
+                    if (late) {
+                        assertTrue(new String(readExactly(ws.getInputStream(), 12), StandardCharsets.UTF_8)
+                                .endsWith(" 101"));
+                    } else {
+                        assertTrue(readAll(ws).contains(" 101 "));
+                    }
+                }
+                Thread.sleep(50);
+                String answer;
+                try (Socket s = sendGet(abortPort, "/sleep?ms=400")) {
+                    s.setSoTimeout(10000);
+                    answer = new String(readExactly(s.getInputStream(), 12), StandardCharsets.UTF_8);
+                }
+                assertEquals("HTTP/1.1 200", answer, "round " + round + "\n" + tightLog("abort"));
+            }
+            assertTrue(server.isAlive(), tightLog("abort"));
+        } finally {
+            server.destroy();
+            if (!server.waitFor(30, TimeUnit.SECONDS)) {
+                server.destroyForcibly();
+            }
+        }
+    }
+
+    @Test
     @DisplayName("a connection that ends leaves nothing behind")
     void manyShortConnectionsFitInALittleMemory() throws Exception {
         // Each used to leave a read buffer of 10 KB, so the 8000 here left 80 MB. Measured from

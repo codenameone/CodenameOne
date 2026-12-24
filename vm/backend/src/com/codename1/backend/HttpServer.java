@@ -4953,8 +4953,9 @@ public final class HttpServer {
         /// this host's lock: another thread can end a websocket.
         private boolean[] leftByFd = new boolean[0];
 
-        /// Leaves the closing of `fd` to whoever frees its virtual thread. False when it
-        /// has none, and the caller closes it.
+        /// Shuts `fd` down and leaves the closing to whoever frees its virtual thread.
+        /// False when it has none, and the caller closes it. Both under the lock: once
+        /// left it can be closed at any moment, and the number be another connection's.
         synchronized boolean leave(int fd) {
             if (handleFor(fd) == 0) {
                 return false;
@@ -4965,6 +4966,7 @@ public final class HttpServer {
                 leftByFd = grown;
             }
             leftByFd[fd] = true;
+            ServerSocket.shutdown(fd);
             return true;
         }
 
@@ -5172,8 +5174,9 @@ public final class HttpServer {
             if (conn != null && conn.awaitingRequest) {
                 me.setHandle(fd, 0);
                 VirtualThread.free(handle);
-                closeLeft(me, fd);
-                drop(fd);
+                if (!closeLeft(me, fd)) {
+                    drop(fd);
+                }
             } else {
                 serving++;              // in the middle of reading a request
             }
@@ -5609,8 +5612,9 @@ public final class HttpServer {
                     + "response: " + err);
             me.setHandle(fd, 0);
             VirtualThread.free(handle);
-            closeLeft(me, fd);
-            drop(fd);
+            if (!closeLeft(me, fd)) {
+                drop(fd);
+            }
         }
     }
 
@@ -5639,9 +5643,11 @@ public final class HttpServer {
                 Conn conn = me.connOf(fd);
                 me.setHandle(fd, 0);
                 VirtualThread.free(handle);
-                closeLeft(me, fd);
                 if (conn != null) {
                     conn.returnKept();
+                }
+                if (closeLeft(me, fd)) {
+                    continue;
                 }
             }
             drop(fd);
@@ -5917,6 +5923,26 @@ public final class HttpServer {
             trace("drop fd=" + fd + " (not live)");
             return;
         }
+        dropClaimed(fd);
+    }
+
+    /// Ends the connection of `socket`, if it still has one. The application can hold a
+    /// session long after the peer left, and end it when the number is another client's.
+    ///
+    /// One step under the lock drop() claims a connection with: while the session is in
+    /// the map its descriptor is open, so the connection claimed here is its own.
+    private void dropSession(int fd, WebSocketSession socket) {
+        synchronized (liveConnections) {
+            if (webSockets.get(Integer.valueOf(fd)) != socket //NOPMD CompareObjectsWithEquals - identity of the session
+                    || liveConnections.remove(Integer.valueOf(fd)) == null) {
+                return;
+            }
+        }
+        dropClaimed(fd);
+    }
+
+    /// The rest of drop(), for whoever took `fd` out of liveConnections.
+    private void dropClaimed(int fd) {
         trace("drop fd=" + fd);
         // Before anything else: a descriptor number is reused as soon as it is
         // closed, so an entry left behind here would time out the NEXT connection
@@ -5980,7 +6006,6 @@ public final class HttpServer {
         // virtual thread resumed and freed by two owners. Shut down, the client sees the
         // end now and a parked reader wakes; closeLeft() closes the number after it.
         if (vtHosts != null && ownerOf(fd).leave(fd)) {
-            ServerSocket.shutdown(fd);
             return;
         }
         ServerSocket.closeFd(fd);
@@ -5988,11 +6013,15 @@ public final class HttpServer {
     }
 
     /// Closes what drop() left open because the virtual thread that is now gone had it.
-    private void closeLeft(VtHost me, int fd) {
-        if (me.takeLeft(fd)) {
-            ServerSocket.closeFd(fd);
-            openConnections.decrementAndGet();
+    /// True when it did: the number may be another connection's from here on.
+    private boolean closeLeft(VtHost me, int fd) {
+        if (!me.takeLeft(fd)) {
+            return false;
         }
+        me.forget(fd);      // the virtual thread went on after drop() did this
+        ServerSocket.closeFd(fd);
+        openConnections.decrementAndGet();
+        return true;
     }
 
     // ------------------------------------------------------------------------
@@ -6573,9 +6602,7 @@ public final class HttpServer {
         }
         // Only while the number still means this session: an abort may have
         // dropped it while onClose was queued, and the kernel reuses numbers.
-        if (webSockets.get(Integer.valueOf(fd)) == socket) { //NOPMD CompareObjectsWithEquals - identity of the session
-            drop(fd);
-        }
+        dropSession(fd, socket);
     }
 
     private void reportWebSocketError(WebSocketSession socket, Exception err) {
@@ -6755,20 +6782,22 @@ public final class HttpServer {
     }
 
     /// Closes the descriptor behind a session, called from the session itself.
-    void dropWebSocket(int fd) {
+    void dropWebSocket(int fd, WebSocketSession socket) {
         // A parked session aborted from outside (a send that failed elsewhere)
         // has no worker to deliver its onClose; the abort claims it and ends it
         // through the one exit. Not parked: the turn running it finishes it.
-        if (parkedWebSockets.remove(Integer.valueOf(fd)) != null) {
-            Object socket = webSockets.get(Integer.valueOf(fd));
-            if (socket != null) {
-                reactor.remove(fd);
-                pooledDeadlines.remove(Integer.valueOf(fd));
-                finishClaimedWebSocket(fd, (WebSocketSession) socket);
-                return;
-            }
+        boolean parked;
+        synchronized (liveConnections) {        // see dropSession
+            parked = webSockets.get(Integer.valueOf(fd)) == socket //NOPMD CompareObjectsWithEquals - identity of the session
+                    && parkedWebSockets.remove(Integer.valueOf(fd)) != null;
         }
-        drop(fd);
+        if (parked) {
+            reactor.remove(fd);
+            pooledDeadlines.remove(Integer.valueOf(fd));
+            finishClaimedWebSocket(fd, socket);
+            return;
+        }
+        dropSession(fd, socket);
     }
 
     /// Descriptors whose close is waiting for a writer to leave.

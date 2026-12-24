@@ -267,7 +267,7 @@ public final class WebSocketSession {
     /// Drops the connection with no closing handshake. For a peer already lost.
     public void abort() {
         finished = true;
-        server.dropWebSocket(fd);
+        server.dropWebSocket(fd, this);
     }
 
     // ------------------------------------------------------------- the send path
