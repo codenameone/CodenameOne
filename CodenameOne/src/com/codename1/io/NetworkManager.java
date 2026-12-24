@@ -877,7 +877,10 @@ public final class NetworkManager {
             @Override
             public void actionPerformed(NetworkEvent e) {
                 if (e.getError() != null) {
-
+                    if (e.getConnectionRequest() != request) { //NOPMD CompareObjectsWithEquals
+                        // another request failed; this one is still under way
+                        return;
+                    }
                     removeProgressListener(this);
                     removeErrorListener(this);
                     if (!out.isDone()) {
@@ -943,6 +946,10 @@ public final class NetworkManager {
             @Override
             public void actionPerformed(NetworkEvent e) {
                 if (e.getError() != null) {
+                    if (e.getConnectionRequest() != request) { //NOPMD CompareObjectsWithEquals
+                        // another request failed; this one is still under way
+                        return;
+                    }
                     finishedWaiting = true;
                     removeProgressListener(this);
                     removeErrorListener(this);

@@ -868,8 +868,8 @@ public final class OfficeServer {
             // only logs the IOException of a refused connection, a failed lookup or a plain
             // http address iOS will not load, and postResponse() never runs -- the sign-in
             // page then said "Signing in..." for good. Failing silently still keeps the
-            // failure out of the global error listeners, where addToQueueAndWait() takes any
-            // request's error for the end of its own wait. So the step learns it is over
+            // failure away from the global error listeners and the framework's retry dialog:
+            // the page says what went wrong in its own words. So the step learns it is over
             // from its own completion event, which NetworkManager fires for every request,
             // answered or not, and on the EDT after an answered one's postResponse().
             network.addProgressListener(new ActionListener<NetworkEvent>() {
