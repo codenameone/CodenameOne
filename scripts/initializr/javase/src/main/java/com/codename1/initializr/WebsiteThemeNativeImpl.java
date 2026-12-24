@@ -42,10 +42,6 @@ public class WebsiteThemeNativeImpl implements com.codename1.initializr.WebsiteT
         return false;
     }
 
-    public int chatLauncherClearance() {
-        return 0;
-    }
-
     /** No embedding website in the simulator; answers false so nothing claims it was sent. */
     public boolean canRequestSteps() {
         return false;

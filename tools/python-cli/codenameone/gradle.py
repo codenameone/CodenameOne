@@ -117,10 +117,12 @@ def _install(target, quiet):
     return target
 
 
-def run(project_dir, java_home, tasks, properties=None, quiet=False, extra_args=None):
-    """Runs ``tasks`` in the generated build; returns the exit status."""
+def run(project_dir, java_home, tasks, properties=None, quiet=False, extra_args=None, environment=None):
+    """Runs ``tasks`` in the generated build; returns the exit status.
+    ``environment`` is added to this process's for the build and what it runs."""
     gradle_dir = install(quiet=quiet)
     env = dict(os.environ)
+    env.update(environment or {})
     env["JAVA_HOME"] = java_home
     # Gradle's own caches live with the rest of cn1's downloads, not in the
     # developer's ~/.gradle, unless they point GRADLE_USER_HOME elsewhere.

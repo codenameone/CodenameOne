@@ -65,6 +65,10 @@ final class ExtensionPages {
         // plain references, so the version comes off here: after the inline scripts have moved
         // out, whose text is not markup and stays as it was written.
         html = unversion(externalize(html, app), app);
+        // The prefetches the packaging adds for what the worker imports fill the HTTP cache the
+        // worker reads. An extension loads from its package and has none, and they name the
+        // versioned URLs.
+        html = JavaScriptCacheBusting.withoutPrefetches(html);
         // The web application's offline support: a service worker and a web app manifest, which
         // an extension page neither needs nor may register (the extension has its own worker).
         html = html.replace("<script src=\"cn1-pwa.js\"></script>", "")

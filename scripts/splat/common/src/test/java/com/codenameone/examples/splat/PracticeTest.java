@@ -78,9 +78,11 @@ public class PracticeTest extends E2e {
         // and no longer, or it would wipe the paint off and the ref would see.
         // The autopilot is switched off one 100 ms poll after the hit, and in that
         // window it can still wipe. A wipe the ref misses (Match.wipe, WIPE_OK)
-        // puts you back in play, and ArenaView.shown() then drops the queued
-        // replay before it ever plays -- the game working as designed, so get
-        // painted again. A replay that vanishes while you are still out is the
+        // puts you back in play, and the view drops the queued replay at the
+        // wipe, before it ever plays -- the game working as designed, so get
+        // painted again. (It once waited for the replay to fall due, so the
+        // clock read as a replay playing and this test failed on a wipe.)
+        // A replay that vanishes while you are still out is the
         // opposite: the feature failing (a gap in the recorded history), and it
         // fails the test, as does never seeing a replay at all.
         boolean replayed = false;

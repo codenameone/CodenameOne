@@ -7666,6 +7666,20 @@ public class HTML5Implementation extends CodenameOneImplementation {
     }
 
     private NativePicker activePicker;
+
+    /// The `<select>` of the native picker `c` has open, or null. Focus belongs there while
+    /// it is open: a blur closes the list as cancelled. `c` is the Picker itself, or the
+    /// container it leads -- a row with a label, which takes the focus for its lead.
+    static HTMLElement openPickerElement(Component c) {
+        HTML5Implementation impl = getInstance();
+        NativePicker picker = impl == null ? null : impl.activePicker;
+        if (picker == null || c == null) {
+            return null;
+        }
+        boolean owner = picker.source == c
+                || c instanceof Container && ((Container) c).getLeadComponent() == picker.source;
+        return owner ? picker.el : null;
+    }
     
     @Override
     public Object showNativePicker(int type, Component source, Object currentValue, Object data) {
@@ -7680,6 +7694,14 @@ public class HTML5Implementation extends CodenameOneImplementation {
             return activePicker.show();
         } finally {
             activePicker = null;
+            if (semanticOverlay != null) {
+                // The list held DOM focus, and removing it left focus on the page body: Tab
+                // started over from the top and a screen reader lost its place. The overlay's
+                // next update then focuses the Picker's element again, after a choice and after
+                // a cancel alike -- unless the list closed because the user focused something
+                // else, which keeps focus (test-javascript-composited-rendering.mjs, picker screen).
+                semanticOverlay.focusReleased();
+            }
         }
         
     }

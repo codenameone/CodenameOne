@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import http from 'node:http';
+import {createHash} from 'node:crypto';
 import {createRequire} from 'node:module';
 const require = createRequire(new URL('../../scripts/package.json', import.meta.url));
 const {chromium} = require(process.env.CN1_PLAYWRIGHT_MODULE || 'playwright');
@@ -19,7 +20,12 @@ const server = http.createServer(async (req, res) => {
         if (relative.split('/').includes('..')) { res.writeHead(400).end(); return; }
         let body = await fs.readFile(path.join(fixture, relative));
         if (version === 2 && prefix === '/cn1test/') {
-            if (relative === 'sw.js') body = Buffer.from(body.toString().replace(/"version":\s*"[a-f0-9]+"/, '"version":"second-build"'));
+            // The worker checks each precached file against the hash its build recorded, so
+            // the second build's worker has to record the second build's theme.
+            if (relative === 'sw.js') body = Buffer.from(body.toString()
+                .replace(/"version":\s*"[a-f0-9]+"/, '"version":"second-build"')
+                .replace(/("assets\/theme\.res":\s*")[a-f0-9]{12}"/,
+                    (_, key) => key + createHash('sha256').update('theme-v2').digest('hex').slice(0, 12) + '"'));
             if (relative === 'assets/theme.res') body = Buffer.from('theme-v2');
         }
         const ext = path.extname(relative);
@@ -32,6 +38,9 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch({headless:true});
 const context = await browser.newContext();
 const waitForControl = async page => {
+    // cn1-pwa.js registers the worker only once the port has marked the application started
+    // (or half a minute after load); this fixture has no port, so the test marks it.
+    await page.evaluate(() => document.documentElement.setAttribute('data-cn1-started', ''));
     await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, {timeout:15000});
 };
 try {

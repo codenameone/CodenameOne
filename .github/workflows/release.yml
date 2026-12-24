@@ -511,17 +511,19 @@ jobs:
           [ "$code" = "200" ] || { echo "MISSING on R2: codenameone-db-studio (HTTP $code)" >&2; exit 1; }
           echo "ok: codenameone-db-studio ${GITHUB_REF_NAME} on R2"
 
-      # --- Flutter runtime and Dart runtime -----------------------------------
-      # codenameone-dart-runtime and codenameone-flutter-runtime compile at
-      # release 17, so the maven/ reactor only includes them on JDK 17 (the
-      # flutter-modules profile) and the JDK 8 core pass above never builds them.
-      # Without this pass a project that declares codenameone-flutter-runtime at a
-      # released version -- as the archetype documentation says to -- cannot
-      # resolve it. The transpiler itself builds on JDK 8 and ships with the core.
-      # This runs on JDK 17, so the profile IS active and -pl finds both modules:
+      # --- Flutter, Dart and Python runtimes ---------------------------------
+      # codenameone-dart-runtime, codenameone-flutter-runtime and
+      # codenameone-python-runtime compile at release 17, so the maven/ reactor
+      # only includes them on JDK 17 (the flutter-modules profile) and the JDK 8
+      # core pass above never builds them. Without this pass a project that
+      # declares one at a released version cannot resolve it: every Python
+      # project's pom does (the archetype's python profile and the Initializr's
+      # Python editions). The transpilers themselves build on JDK 8 and ship
+      # with the core.
+      # This runs on JDK 17, so the profile IS active and -pl finds all three modules:
       # "Set up JDK 17 for the editors" above switched the job's JAVA_HOME under the
       # same condition as this step, and nothing switches back to 8 in between.
-      - name: Build and stage the Flutter runtimes
+      - name: Build and stage the Flutter and Python runtimes
         id: deploy_flutter
         continue-on-error: true
         if: >-
@@ -534,20 +536,20 @@ jobs:
           # the local repository at this version; re-staging them here would
           # produce new signatures for artifacts that are already immutable on R2.
           # With -pl the plugin stages under the FIRST reactor module's target --
-          # maven/dart-runtime/target/central-staging, holding both runtimes --
+          # maven/dart-runtime/target/central-staging, holding all three runtimes --
           # not under maven/target, so the core tree is left untouched.
           xvfb-run -a mvn deploy -Psign-artifacts -Dgpg.passphrase=$MAVEN_GPG_PASSPHRASE \
-            -pl dart-runtime,flutter-runtime -DskipTests -DskipPublishing=true
+            -pl dart-runtime,flutter-runtime,python-runtime -DskipTests -DskipPublishing=true
         env:
           MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
 
-      - name: Publish Flutter runtimes to R2
+      - name: Publish Flutter and Python runtimes to R2
         id: r2_flutter
         continue-on-error: true
         if: always() && steps.deploy_flutter.conclusion != 'skipped'
         run: |
           bash maven/scripts/r2/publish-staging-to-r2.sh maven/dart-runtime/target/central-staging
-          for artifact in codenameone-dart-runtime codenameone-flutter-runtime; do
+          for artifact in codenameone-dart-runtime codenameone-flutter-runtime codenameone-python-runtime; do
             url="${R2_BASE_URL}/com/codenameone/${artifact}/${GITHUB_REF_NAME}/${artifact}-${GITHUB_REF_NAME}.pom?cb=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
             code=$(curl -s -o /dev/null -w "%{http_code}" "$url")
             [ "$code" = "200" ] || { echo "MISSING on R2: $artifact (HTTP $code)" >&2; exit 1; }
@@ -645,7 +647,7 @@ jobs:
           bad "${{ steps.deploy_settings.outcome }}" && fail "Settings build"
           bad "${{ steps.deploy_guibuilder.outcome }}" && fail "GUI Builder build"
           bad "${{ steps.deploy_codevisualizer.outcome }}" && fail "Code Visualizer build"
-          bad "${{ steps.deploy_flutter.outcome }}" && fail "Flutter runtimes build"
+          bad "${{ steps.deploy_flutter.outcome }}" && fail "Flutter and Python runtimes build"
           bad "${{ steps.r2_core.outcome }}" && fail "core reactor -> R2"
           bad "${{ steps.r2_core_confirm.outcome }}" && fail "core artifacts missing on R2"
           bad "${{ steps.r2_gamebuilder.outcome }}" && fail "Game Builder -> R2"
@@ -653,7 +655,7 @@ jobs:
           bad "${{ steps.r2_settings.outcome }}" && fail "Settings -> R2"
           bad "${{ steps.r2_guibuilder.outcome }}" && fail "GUI Builder -> R2"
           bad "${{ steps.r2_codevisualizer.outcome }}" && fail "Code Visualizer -> R2"
-          bad "${{ steps.r2_flutter.outcome }}" && fail "Flutter runtimes -> R2"
+          bad "${{ steps.r2_flutter.outcome }}" && fail "Flutter and Python runtimes -> R2"
           bad "${{ steps.r2_mark_complete.outcome }}" && fail "marking the R2 release complete"
           bad "${{ steps.r2_metadata.outcome }}" && fail "R2 metadata regeneration"
           # A skipped marker is not a legitimate skip: it is how a release ends up
