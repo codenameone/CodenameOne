@@ -514,7 +514,6 @@ int cn1VirtualThreadYieldReason(struct cn1VirtualThread* vt) {
 
 void (*cn1VirtualThreadNapHook)(void* threadStateData, long long untilMillis) = 0;
 void (*cn1VirtualThreadOffloadHook)(void (*fn)(void* arg), void* arg) = 0;
-void (*cn1VirtualThreadHostStopHook)(void) = 0;
 
 int* cn1VirtualThreadWaitNap(void) {
     struct cn1VirtualThread* vt = cn1CurrentVirtualThread;
@@ -596,6 +595,13 @@ void cn1VirtualThreadGcStopIfVirtual(void) {
     }
 }
 
+void cn1VirtualThreadLetCollectorIn(void) {
+    if(cn1CurrentVirtualThread != 0) {
+        cn1VirtualThreadLetHostStop();
+        cn1VirtualThreadGcStopIfVirtual();
+    }
+}
+
 int cn1VirtualThreadYieldIfVirtual(void) {
     /* Pinned: answered as "not virtual", so the caller waits the way a platform
      * thread does, holding the host -- see cn1VirtualThreadPinned. A GC block is
@@ -605,9 +611,7 @@ int cn1VirtualThreadYieldIfVirtual(void) {
     }
     if(cn1CurrentVirtualThread->monitors > 0) {
         struct cn1VirtualThread* co = cn1CurrentVirtualThread;
-        if(cn1VirtualThreadHostStopHook != 0) {
-            cn1VirtualThreadHostStopHook();
-        }
+        cn1VirtualThreadLetHostStop();
         if(co->vmState != 0 && cn1GcStateBlockedByGc(co->vmState)) {
             /* Answered as a yield: the caller re-tests its condition, as it would
              * after any resume. */

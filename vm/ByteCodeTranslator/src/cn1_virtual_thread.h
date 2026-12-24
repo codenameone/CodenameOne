@@ -176,11 +176,24 @@ extern void (*cn1VirtualThreadNapHook)(void* threadStateData, long long untilMil
  * without the backend's native sources. */
 extern void (*cn1VirtualThreadOffloadHook)(void (*fn)(void* arg), void* arg);
 
-/* Lets a collection that waits for the HOST have it, called where a pinned virtual thread
- * waits. The host has a thread state of its own, which nothing the virtual thread runs looks
- * at, so a pinned one waiting for memory held up the collection that would have freed it.
- * The backend installs it, as it owns the hosts; NULL without one. */
-extern void (*cn1VirtualThreadHostStopHook)(void);
+/*
+ * LETTING A COLLECTION IN WITHOUT GIVING UP THE HOST.
+ *
+ * The collector waits for the host and for the virtual thread on it, each through a state of
+ * its own, and nothing a virtual thread runs looks at the host's. One that stays on its host
+ * for long -- it computes or waits inside `synchronized`, or for a client that reads slowly --
+ * therefore calls this now and then, on whichever thread it is. Otherwise the collector gives
+ * up on them, after 250 ms and 50 ms, and skips its sweep: nothing is freed until that thread
+ * is done, and in a process short of memory whoever allocates waits for it, on every host.
+ *
+ * Never switches: a caller may hold a monitor, or be where its turn must not end.
+ */
+void cn1VirtualThreadLetCollectorIn(void);
+/* The longest a virtual thread should wait between two of those calls. */
+#define CN1_VT_LET_IN_MILLIS 20
+/* The host's half of it, in nativeMethods.m, and the state of the calling thread as a host. */
+void cn1VirtualThreadLetHostStop(void);
+void cn1VirtualThreadHostState(void* threadStateData);
 
 /* The running virtual thread's nap backoff for Object.wait (ms), or 0 off one. */
 int* cn1VirtualThreadWaitNap(void);
@@ -362,6 +375,8 @@ static inline int   cn1VirtualThreadIsRunning(struct cn1VirtualThread* co) { (vo
  */
 static inline int   cn1VirtualThreadGcClaim(struct cn1VirtualThread* co) { (void)co; return 0; }
 static inline void  cn1VirtualThreadGcStopIfVirtual(void) { }
+static inline void  cn1VirtualThreadLetCollectorIn(void) { }
+#define CN1_VT_LET_IN_MILLIS 20
 static inline void  cn1VirtualThreadGcRelease(struct cn1VirtualThread* co) { (void)co; }
 static inline void  cn1VirtualThreadSpinHint(void) { }
 static inline void  cn1VirtualThreadStackBounds(struct cn1VirtualThread* co, void** lo, void** hi) {

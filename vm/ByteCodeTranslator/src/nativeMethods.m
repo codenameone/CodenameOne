@@ -3349,8 +3349,9 @@ void cn1RetireVirtualThread(struct cn1VirtualThread* vt) {
  * another shares that one's carrier.
  *
  * Nothing here needs the collector's cooperation. The carrier is inside a native
- * call with threadActive raised for the whole of the run, so it is never held while
- * the virtual thread allocates on its behalf; and the virtual thread's own array is
+ * call with threadActive raised for as long as the virtual thread runs, so it is never
+ * held while that allocates on its behalf (cn1VirtualThreadLetHostStop lowers it, but does
+ * not return before it is raised again); and the virtual thread's own array is
  * never written, so the collector, which reads only own arrays, sees nothing move.
  */
 void cn1ResumeVirtualThreadOn(CODENAME_ONE_THREAD_STATE, struct cn1VirtualThread* vt) {
@@ -3362,6 +3363,35 @@ void cn1ResumeVirtualThreadOn(CODENAME_ONE_THREAD_STATE, struct cn1VirtualThread
                 ? threadStateData->rtSavedBibopCur : threadStateData->bibopCur;
     }
     cn1VirtualThreadResume(vt);
+}
+
+static __thread struct ThreadLocalData* cn1VtHostState = 0;
+
+void cn1VirtualThreadHostState(void* threadStateData) {
+    cn1VtHostState = (struct ThreadLocalData*)threadStateData;
+}
+
+/*
+ * See cn1VirtualThreadLetCollectorIn. The capture is taken on the virtual thread's stack,
+ * which the scan of a host knows: it reads that one and the host's own below the resume.
+ *
+ * Not CN1_RESUME_THREAD_TS: that switches a virtual thread out if it can, to a host which is
+ * marked as stopped. This one stays and answers the collector for both of them. Returns at
+ * once when the host is stopped already, which is how the wait below can come back here.
+ */
+void cn1VirtualThreadLetHostStop(void) {
+    struct ThreadLocalData* host = cn1VtHostState;
+    if(host == 0 || !host->threadBlockedByGC || !host->threadActive) {
+        return;
+    }
+    CN1_YIELD_THREAD_TS(host);
+    do {
+        while(__atomic_load_n(&host->threadBlockedByGC, __ATOMIC_ACQUIRE)) {
+            cn1VirtualThreadGcStopIfVirtual();
+            usleep(50);
+        }
+    } while(!cn1GcTryResumeActive(host));
+    CN1_GC_PARK_RELEASE(host);
 }
 #endif /* CN1_VIRTUAL_THREADS -- see the capability gate in cn1_virtual_thread.h */
 
@@ -4413,12 +4443,11 @@ JAVA_VOID java_lang_Thread_sleepImpl___long(CODENAME_ONE_THREAD_STATE, JAVA_LONG
         if(remainMicros > 50000) {
             remainMicros = 50000;
         }
+        // Asleep inside `synchronized`, a virtual thread keeps its host.
         if(cn1VirtualThreadPinned()) {
-            // Asleep inside `synchronized`: it keeps its host, and a collection waits for
-            // both for no longer than 50 ms. This lets it in, and does not switch.
-            cn1VirtualThreadYieldIfVirtual();
-            if(remainMicros > 20000) {
-                remainMicros = 20000;
+            cn1VirtualThreadLetCollectorIn();
+            if(remainMicros > CN1_VT_LET_IN_MILLIS * 1000) {
+                remainMicros = CN1_VT_LET_IN_MILLIS * 1000;
             }
         }
         // JAVA_INT cast, not useconds_t: the MSVC/clang-cl target's cn1_win_compat

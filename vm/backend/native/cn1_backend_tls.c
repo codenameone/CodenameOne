@@ -495,6 +495,8 @@ static int cn1TlsSocketTimeout(int fd, int option) {
  * send gives in cn1AwaitWritable: the poller watches connections for READ
  * only, so a thread parked on writability would never be resumed.
  */
+int cn1BackendPoll(struct pollfd* fds, int count, long long timeoutMillis);
+
 static int cn1TlsAwait(int fd, int wantRead) {
     struct pollfd p;
     int rc;
@@ -507,7 +509,7 @@ static int cn1TlsAwait(int fd, int wantRead) {
     p.events = wantRead ? POLLIN : POLLOUT;
     p.revents = 0;
     do {
-        rc = poll(&p, 1, cn1TlsSocketTimeout(fd, wantRead ? SO_RCVTIMEO : SO_SNDTIMEO));
+        rc = cn1BackendPoll(&p, 1, cn1TlsSocketTimeout(fd, wantRead ? SO_RCVTIMEO : SO_SNDTIMEO));
     } while(rc < 0 && errno == EINTR);
     if(rc < 0) {
         return -1;

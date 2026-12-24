@@ -36,6 +36,7 @@ import com.codename1.backend.Signals;
 import com.codename1.backend.FileIo;
 import com.codename1.backend.StaticFiles;
 import com.codename1.backend.Tls;
+import com.codename1.backend.WebClient;
 
 /**
  * The same contract, the same service, a different front end.
@@ -550,13 +551,25 @@ public class PetServer {
 
     /// The computing of /spin: "spun", unless another request's bytes turned up in this one.
     /// `held` has it done inside `synchronized`, where a turn cannot end, by a handler that
-    /// computes ("computing") or sleeps ("asleep").
+    /// computes ("computing"), sleeps ("asleep") or waits for the answer of `url` ("calling").
     private static String spin(HttpServer.Request request) {
         String held = request.queryParam("held");
         if(held == null) {
             return spinUntil(request, false);
         }
         synchronized(PetServer.class) {
+            if("calling".equals(held)) {
+                WebClient client = new WebClient().setReadTimeoutMillis(300000)
+                        .setRequestTimeoutMillis(300000);
+                try {
+                    return "spun " + request.getHeader("x-id") + " status="
+                            + client.get(request.queryParam("url")).getStatus();
+                } catch(IOException err) {
+                    return "failed: " + err;
+                } finally {
+                    client.close();
+                }
+            }
             return spinUntil(request, "asleep".equals(held));
         }
     }

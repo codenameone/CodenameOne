@@ -94,30 +94,29 @@ int cn1BackendCanPark(void) {
     return 1;
 }
 
-#ifdef CN1_VIRTUAL_THREADS
-/*
- * A virtual thread that holds a monitor keeps its host, and still has to let a collection in.
- * The collector waits for the host and for the virtual thread, each through its own state,
- * and a handler that computed or waited inside `synchronized` came to no place that looks at
- * the host's. The collector then stopped the host by force, found it on a stack that is not
- * the host's, and skipped its sweep: nothing was freed until the monitor was, and in a
- * process short of memory whoever allocated waited for that, on every host.
- */
-static __thread struct ThreadLocalData* cn1VtThisHostState = 0; /* the host's, not its virtual threads' */
+#ifndef _WIN32
+long long cn1BackendNowMillis(void);
 
-/* The host's half; cn1VirtualThreadHostStopHook. Not while the host is stopped already: the
- * wait in CN1_RESUME_THREAD_TS comes back here. */
-static void cn1VtLetHostStop(void) {
-    struct ThreadLocalData* host = cn1VtThisHostState;
-    if(host != 0 && host->threadBlockedByGC && host->threadActive) {
-        CN1_YIELD_THREAD_TS(host);
-        CN1_RESUME_THREAD_TS(host);
+/*
+ * poll() for a wait that keeps its thread; every wait in the backend that does not park goes
+ * through here. On a virtual thread that is its host as well, so it lets collections in
+ * meanwhile. Call it inside CN1_YIELD_THREAD, as poll().
+ */
+int cn1BackendPoll(struct pollfd* fds, int count, long long timeoutMillis) {
+    long long until = timeoutMillis < 0 ? 0 : cn1BackendNowMillis() + timeoutMillis;
+    if(cn1VirtualThreadCurrent() == 0) {
+        return poll(fds, (nfds_t)count, timeoutMillis > 0x7fffffffLL ? 0x7fffffff : (int)timeoutMillis);
+    }
+    for(;;) {
+        long long left = timeoutMillis < 0 ? CN1_VT_LET_IN_MILLIS : until - cn1BackendNowMillis();
+        int last = timeoutMillis >= 0 && left <= CN1_VT_LET_IN_MILLIS;
+        int rc = poll(fds, (nfds_t)count, last ? (left < 0 ? 0 : (int)left) : CN1_VT_LET_IN_MILLIS);
+        if(rc != 0 || last) {
+            return rc;
+        }
+        cn1VirtualThreadLetCollectorIn();
     }
 }
-
-/* The longest a pinned virtual thread waits without looking: the collector gives up on one
- * after 50 ms. */
-#define CN1_VT_PINNED_WAIT_MS 20
 #endif
 
 /* Mirrors the Java side; keep in sync with Reactor. */
@@ -743,7 +742,7 @@ JAVA_INT com_codename1_backend_ServerSocket_awaitReadableImpl___int_int_R_int(CO
         int pollErrno;
         p.revents = 0;
         CN1_YIELD_THREAD;
-        rc = poll(&p, 1, timeoutMillis);
+        rc = cn1BackendPoll(&p, 1, timeoutMillis);
         /* CAPTURED HERE, before CN1_RESUME_THREAD. The resume is a GC safepoint: it
            can park this thread on a timed condition wait, and that leaves errno set
            to ETIMEDOUT. Reading errno after it therefore reported the WAIT's outcome
@@ -879,7 +878,7 @@ static int cn1AwaitWritable(int fd) {
     waiting.events = POLLOUT;
     waiting.revents = 0;
     do {
-        rc = poll(&waiting, 1, timeout);
+        rc = cn1BackendPoll(&waiting, 1, timeout);
     } while(rc < 0 && errno == EINTR);
     if(rc < 0) {
         return -1;
@@ -1633,8 +1632,8 @@ static int cn1VtWatchAsleep = 0;
 #define CN1_VT_IDLE_LOOKS 10
 /* The most looks before the supervisor goes back to Java, to see whether the server stops. */
 #define CN1_VT_LOOKS 10
-/* How many looks pass before a turn that could not end is asked again. The collector waits
- * 50 ms for a virtual thread, and one that holds a monitor sees it only when asked. */
+/* How many looks pass before a turn that could not end is asked again: a collection waits
+ * 50 ms for it, and it only lets one in when asked. */
 #define CN1_VT_ASK_AGAIN 2
 /* After this many, a turn that never answered is asked half the time. */
 #define CN1_VT_SILENT_LOOKS 100
@@ -1652,8 +1651,7 @@ static __attribute__((noinline)) void cn1VtWakeWatch(void) {
 /* The calling thread is host `index` from here on. */
 JAVA_VOID com_codename1_backend_VirtualThread_enterHostImpl___int(CODENAME_ONE_THREAD_STATE, JAVA_INT index) {
     cn1VtThisHost = index >= 0 && index < CN1_VT_MAX_HOSTS ? &cn1VtHosts[index] : 0;
-    cn1VtThisHostState = threadStateData;
-    cn1VirtualThreadHostStopHook = cn1VtLetHostStop;
+    cn1VirtualThreadHostState(threadStateData);
     /* On from where the slot's last thread stopped, in a process that starts a second
      * server: what the supervisor noted about a turn must never fit another one. */
     cn1VtThisTurn = cn1VtThisHost == 0 ? 0
@@ -1805,13 +1803,9 @@ void cn1VtSliceEnd(void) {
         return;
     }
     a = (struct cn1BackendVtArg*)cn1VirtualThreadArg(vt);
-    if(cn1VirtualThreadPinned()) {
+    if(a == 0 || !a->sliced || cn1VirtualThreadPinned()) {
         __atomic_store_n(&h->refused, h->turn, __ATOMIC_RELAXED);
-        cn1VirtualThreadYieldIfVirtual(); /* pinned: it only lets a collection in */
-        return;
-    }
-    if(a == 0 || !a->sliced) {
-        __atomic_store_n(&h->refused, h->turn, __ATOMIC_RELAXED);
+        cn1VirtualThreadLetCollectorIn();
         return;
     }
     CN1_YIELD_THREAD;
@@ -2064,16 +2058,7 @@ int cn1BackendAwaitFd(int fd, int events, long long deadline) {
             cn1BackendVtWait(1, &fd, &events, remaining);
             continue;
         }
-#ifdef CN1_VIRTUAL_THREADS
-        if(cn1VirtualThreadPinned() && (remaining < 0 || remaining > CN1_VT_PINNED_WAIT_MS)) {
-            rc = poll(&p, 1, CN1_VT_PINNED_WAIT_MS);
-            if(rc == 0) {
-                cn1VirtualThreadYieldIfVirtual(); /* pinned: it only lets a collection in */
-                continue;
-            }
-        } else
-#endif
-        rc = poll(&p, 1, remaining > 0x7fffffffLL ? 0x7fffffff : (int)remaining);
+        rc = cn1BackendPoll(&p, 1, remaining);
         if(rc > 0) {
             return 1;
         }

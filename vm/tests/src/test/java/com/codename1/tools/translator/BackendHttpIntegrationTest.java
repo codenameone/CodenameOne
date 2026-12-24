@@ -993,24 +993,67 @@ class BackendHttpIntegrationTest {
         // every other request that allocated waited until the handler was done. The others
         // here make several times the memory there is; the handler goes on until told to
         // stop, so a slow machine only takes longer.
-        for (String how : new String[] {"computing", "asleep"}) {
+        for (String how : new String[] {"computing", "asleep", "calling"}) {
             int heldPort = freePort();
             Process server = startTight(heldPort, "held-" + how, 2);
-            try (Socket holder = sendSpin(heldPort, "ms=300000&gate=held&held=" + how, "holder")) {
+            // What "calling" waits for: it is connected to, and answers when the rest is done.
+            try (ServerSocket called = new ServerSocket(0);
+                    Socket holder = sendSpin(heldPort, "ms=300000&gate=held&held=" + how
+                            + "&url=http://127.0.0.1:" + called.getLocalPort() + "/", "holder")) {
                 Thread.sleep(500);
-                List<String> wrong = pipelineFromManyClients(heldPort, "beside", 6, 12);
-                assertTrue(server.isAlive() && wrong.isEmpty(),
-                        how + ", wrong: " + wrong + "\n" + tightLog("held-" + how));
+                othersGetTheirMemory(heldPort, server, how);
                 assertEquals(0, holder.getInputStream().available(),
                         "the handler was done before the others, so this shows nothing");
                 getWithTimeout(heldPort, "/drip-release?gate=held", 20000);
-                String answer = readAll(holder);
-                assertTrue(answer.contains("spun holder "), how + ", got: " + answer);
+                if ("calling".equals(how)) {
+                    called.setSoTimeout(20000);
+                    try (Socket call = called.accept()) {
+                        call.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"
+                                .getBytes(StandardCharsets.US_ASCII));
+                        String answer = readAll(holder);
+                        assertTrue(answer.contains("spun holder status=200"), "got: " + answer);
+                    }
+                } else {
+                    String answer = readAll(holder);
+                    assertTrue(answer.contains("spun holder rounds="), how + ", got: " + answer);
+                }
             } finally {
                 server.destroy();
                 server.waitFor(30, TimeUnit.SECONDS);
             }
         }
+    }
+
+    @Test
+    @DisplayName("memory is freed while a client reads its answer slowly")
+    void aSlowReaderDoesNotHoldUpTheCollector() throws Exception {
+        // No monitor here: a write that has to wait keeps the host as well.
+        int size = 12 << 20;
+        int slowPort = freePort();
+        Process server = startTight(slowPort, "held-answering", 2);
+        try (Socket slow = new Socket()) {
+            slow.setReceiveBufferSize(4096);
+            slow.connect(new InetSocketAddress("127.0.0.1", slowPort), 5000);
+            slow.setSoTimeout(60000);
+            slow.getOutputStream().write(("GET /bulk?size=" + size
+                    + " HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+                    .getBytes(StandardCharsets.UTF_8));
+            Thread.sleep(500);
+            othersGetTheirMemory(slowPort, server, "answering");
+            String answer = readAll(slow);
+            assertEquals(size, answer.length() - answer.indexOf("\r\n\r\n") - 4,
+                    "the answer has to be complete, however late it is read");
+        } finally {
+            server.destroy();
+            server.waitFor(30, TimeUnit.SECONDS);
+        }
+    }
+
+    /** Requests that make several times the memory `server` has, beside one that keeps a host. */
+    private static void othersGetTheirMemory(int port, Process server, String how) throws Exception {
+        List<String> wrong = pipelineFromManyClients(port, "beside", 6, 12);
+        assertTrue(server.isAlive() && wrong.isEmpty(),
+                how + ", wrong: " + wrong + "\n" + tightLog("held-" + how));
     }
 
     /** A server on virtual threads that believes it has 48 MB; it logs to `name`-server.log. */
@@ -1021,6 +1064,7 @@ class BackendHttpIntegrationTest {
         run.environment().put("CN1_DB_PATH", work.resolve(name + ".db").toString());
         run.environment().put("CN1_WORKERS", String.valueOf(hosts));
         run.environment().put("CN1_HTTP_POLL_MODE", "3");
+        run.environment().put("CN1_HTTP_TIMEOUT_MS", "300000");
         run.environment().put("CN1_SIMULATE_PROC_MEMORY_LIMIT", String.valueOf(48L << 20));
         run.redirectErrorStream(true);
         run.redirectOutput(work.resolve(name + "-server.log").toFile());

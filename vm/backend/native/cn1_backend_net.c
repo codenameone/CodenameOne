@@ -70,6 +70,9 @@ typedef socklen_t cn1_socklen;
 #define CN1_NET_EVENT_READ  1
 #define CN1_NET_EVENT_WRITE 2
 int cn1BackendAwaitFd(int fd, int events, long long deadline);
+#ifndef _WIN32
+int cn1BackendPoll(struct pollfd* fds, int count, long long timeoutMillis);
+#endif
 long long cn1BackendDeadline(long long millis);
 #endif
 
@@ -210,7 +213,7 @@ static int cn1ConnectWithTimeout(int fd, const struct sockaddr* addr, cn1_sockle
             waiting.events = POLLOUT;
             waiting.revents = 0;
             do {
-                rc = poll(&waiting, 1, timeoutMillis);
+                rc = cn1BackendPoll(&waiting, 1, timeoutMillis);
             } while(rc < 0 && errno == EINTR);
         }
 #endif
