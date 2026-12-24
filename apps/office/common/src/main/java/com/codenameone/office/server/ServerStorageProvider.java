@@ -374,11 +374,7 @@ public final class ServerStorageProvider implements StorageProvider {
             }
         }
         drainPending();
-        listenForSpace(() -> {
-            if (!e2eeLoading) {
-                drainOutbox();
-            }
-        });
+        waitForRoom();
         Runnable[] waiting = keysReady.toArray(new Runnable[keysReady.size()]);
         keysReady.clear();
         for (Runnable r : waiting) {
@@ -386,11 +382,39 @@ public final class ServerStorageProvider implements StorageProvider {
         }
     }
 
+    // this provider's kept saves are the ones retried when there may be room, and the ones the
+    // guide asks about: both together, or a retry of one storage was judged by another's
+    private void waitForRoom() {
+        listenForSpace(() -> {
+            if (!e2eeLoading) {
+                drainOutbox();
+            }
+        });
+        StorageSpace.keptBy(this::keptForRoom);
+    }
+
     // the current provider's kept saves are the ones retried; a provider signed out of is not
     private static void listenForSpace(Runnable r) {
         StorageSpace.forget(retryKept);
         retryKept = r;
         StorageSpace.whenFreed(r);
+    }
+
+    // whether this account still has a save kept on this device: a new file or an edit
+    private boolean keptForRoom() {
+        if (!keptEntries().isEmpty()) {
+            return true;
+        }
+        String[] all = Storage.getInstance().listEntries();
+        for (int i = 0; all != null && i < all.length; i++) {
+            if (all[i].startsWith(PENDING)) {
+                Kept k = readKept(all[i]);
+                if (k != null && k.account.equals(account == null ? "" : account)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     // saves that found the account full go up, oldest first, until one is refused again
@@ -461,6 +485,9 @@ public final class ServerStorageProvider implements StorageProvider {
     // keeps what the full account refused: under the id it was saved as, or a new outbox
     // entry for a new document; answers the id it is kept under
     private String keepRefused(String id, String title, byte[] data) throws IOException {
+        // this storage now holds a save for want of room: room coming back retries it, and the
+        // guide's "Try again" asks it whether anything is still waiting
+        waitForRoom();
         if (id == null) {
             if (draining) {
                 return null;

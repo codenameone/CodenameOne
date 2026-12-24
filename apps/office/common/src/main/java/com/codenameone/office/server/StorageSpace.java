@@ -31,6 +31,17 @@ import java.util.List;
 /// on a timer. EDT only, like the rest of the app.
 public final class StorageSpace {
     private static final List<Runnable> WAITING = new ArrayList<Runnable>();
+    private static Kept kept;
+
+    /// What answers whether saves are still kept on this device for want of room.
+    public interface Kept {
+        /// Whether anything is still waiting for room.
+        ///
+        /// #### Returns
+        ///
+        /// true while a save is kept on this device
+        boolean waiting();
+    }
 
     private StorageSpace() {
     }
@@ -53,6 +64,25 @@ public final class StorageSpace {
     /// - `r`: a retry given to [#whenFreed]
     public static void forget(Runnable r) {
         WAITING.remove(r);
+    }
+
+    /// Names what answers [#stillWaiting]: the storage in use, whose kept saves these are.
+    ///
+    /// #### Parameters
+    ///
+    /// - `k`: the answer, or null for none
+    public static void keptBy(Kept k) {
+        kept = k;
+    }
+
+    /// Whether saves are still kept on this device after [#freed]: the guide's "Try again"
+    /// stays with the person while they are, and leaves once everything went up.
+    ///
+    /// #### Returns
+    ///
+    /// true while something is waiting for room
+    public static boolean stillWaiting() {
+        return kept != null && kept.waiting();
     }
 
     /// There may be room: every paused piece of work tries again.

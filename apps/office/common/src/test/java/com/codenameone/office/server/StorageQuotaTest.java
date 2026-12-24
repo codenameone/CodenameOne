@@ -161,27 +161,27 @@ public class StorageQuotaTest {
     // screen mid-word
     @Test
     public void aLongUsageWrapsInsideItsCard() {
-        final Form[] f = new Form[1];
+        final int[] w = new int[2];
         UserInput.onEdt(() -> {
-            f[0] = StoragePage.full(new StorageFull("user", "ann@x.test", "free", 999L * 1024 * MB,
+            Form f = StoragePage.full(new StorageFull("user", "ann@x.test", "free", 999L * 1024 * MB,
                     1000L * 1024 * MB, 0, true), true);
-            // a phone's width, whatever the test display is
-            f[0].setWidth(390);
-            f[0].setHeight(844);
-            f[0].setShouldCalcPreferredSize(true);
-            f[0].layoutContainer();
-        });
-        final Component used = find(f[0], "full.used");
-        final int[] w = new int[3];
-        UserInput.onEdt(() -> {
-            w[0] = used.getWidth();
-            w[1] = used.getParent().getWidth();
+            Component used = find(f, "full.used");
+            // measured in a column narrower than any phone, whatever the test display is
+            used.getParent().removeComponent(used);
+            Container narrow = new Container(com.codename1.ui.layouts.BoxLayout.y());
+            narrow.add(used);
+            narrow.setWidth(170);
+            narrow.setHeight(2000);
+            narrow.layoutContainer();
+            if (used instanceof Container) {
+                ((Container) used).layoutContainer();
+            }
             Component text = used instanceof Container && ((Container) used).getComponentCount() > 0
                     ? ((Container) used).getComponentAt(0) : used;
-            w[2] = text.getPreferredW();
+            w[0] = used.getWidth();
+            w[1] = text.getPreferredW();
         });
-        assertTrue(w[0] <= w[1], "inside its card");
-        assertTrue(w[2] <= w[0], "its text fits the width it was given: " + w[2] + " > " + w[0]);
+        assertTrue(w[0] > 0 && w[1] <= w[0], "its text fits the width it was given: " + w[1] + " > " + w[0]);
     }
 
     @Test

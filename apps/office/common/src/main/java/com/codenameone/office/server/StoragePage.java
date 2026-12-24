@@ -392,7 +392,25 @@ public final class StoragePage {
             next.add(text(StorageText.askWho(kind), "full.ask"));
         }
         Button again = secondary("Try again", "full.retry");
-        again.addActionListener(e -> StorageSpace.freed());
+        final boolean[] said = new boolean[1];
+        again.addActionListener(e -> {
+            StorageSpace.freed();
+            if (StorageSpace.stillWaiting()) {
+                // the guide stays: it said nothing before, and kept showing "full" either way
+                if (!said[0]) {
+                    said[0] = true;
+                    next.add(text("There is still not enough room. Free up space or get more storage, then "
+                            + "try again.", "full.still"));
+                    f.revalidate();
+                }
+                return;
+            }
+            // everything kept went up: the guide's "full" is no longer true
+            if (f.getBackCommand() != null) {
+                f.getBackCommand().actionPerformed(null);
+            }
+            com.codename1.components.ToastBar.showInfoMessage("There is room again. Your changes are saved.");
+        });
         next.add(again);
         announce(head, spoken.toString());
         return f;

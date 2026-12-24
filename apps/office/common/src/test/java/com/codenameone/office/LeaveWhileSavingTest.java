@@ -300,4 +300,32 @@ public class LeaveWhileSavingTest {
                 + CN.getCurrentForm().getTitle());
         use(new LocalStorageProvider());
     }
+
+    // found on the phone: with room again, "Try again" sent every kept file up and the guide
+    // stayed, still saying "Your storage is full"; with no room it said nothing at all
+    @Test
+    public void tryAgainSaysWhenThereIsStillNoRoomAndLeavesOnceTheEditWentUp() throws Exception {
+        final String user = "retry-" + System.nanoTime() + "@example.com";
+        final OfficeTestServer server = new OfficeTestServer();
+        final ServerStorageProvider[] p = new ServerStorageProvider[1];
+        UserInput.onEdt(() -> p[0] = server.full(user));
+        use(p[0]);
+        UserInput.onEdt(OfficeTestServer::resetStorageGuide);
+        final Form doc = newSheetWithAnEdit("Retried");
+        assertTrue(within(6000, () -> StoragePage.FULL_TITLE.equals(CN.getCurrentForm().getTitle())),
+                "the guide: " + CN.getCurrentForm().getTitle());
+        final Form guide = CN.getCurrentForm();
+        int[] retry = UserInput.centre(UserInput.byName("full.retry"));
+        UserInput.click(retry[0], retry[1]);
+        UserInput.settle();
+        assertTrue(CN.getCurrentForm() == guide, "still full: the guide stays, not " + CN.getCurrentForm().getTitle()); //NOPMD CompareObjectsWithEquals - the form shown
+        assertNotNull(UserInput.byName("full.still"), "and says there is still no room");
+
+        server.room();
+        retry = UserInput.centre(UserInput.byName("full.retry"));
+        UserInput.click(retry[0], retry[1]);
+        assertTrue(within(5000, () -> CN.getCurrentForm() == doc), "room again: back to the file, not " //NOPMD CompareObjectsWithEquals - the form shown
+                + CN.getCurrentForm().getTitle());
+        assertEquals(1, server.documents(), "the kept edit went up");
+    }
 }

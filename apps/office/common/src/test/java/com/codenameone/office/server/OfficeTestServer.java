@@ -88,6 +88,11 @@ public final class OfficeTestServer {
         return p;
     }
 
+    /// The account has room again: saves are accepted from now on.
+    public void room() {
+        full = false;
+    }
+
     /// Forgets that the storage-full guide was shown, as room coming back does.
     public static void resetStorageGuide() {
         StoragePage.resetGuide();
