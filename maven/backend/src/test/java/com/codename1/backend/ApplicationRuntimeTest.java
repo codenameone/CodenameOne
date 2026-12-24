@@ -3519,11 +3519,6 @@ class ApplicationRuntimeTest {
     }
 
     private static int freePort() throws IOException {
-        ServerSocket s = new ServerSocket(0);
-        try {
-            return s.getLocalPort();
-        } finally {
-            s.close();
-        }
+        return TestPorts.free();
     }
 }
