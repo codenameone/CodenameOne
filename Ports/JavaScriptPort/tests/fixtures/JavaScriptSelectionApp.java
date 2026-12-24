@@ -944,9 +944,10 @@ public class JavaScriptSelectionApp extends Lifecycle {
                     com.codename1.ui.Font.createTrueTypeFont("Handlee", "Handlee-Regular.ttf").derive(40, 0));
             form.add(lettered);
         } else if (query.indexOf("review=composed") >= 0) {
-            // An image is drawn into another one, which is shown long after the first was let go of.
+            // Images are drawn into another one, which is shown long after they were let go of: one
+            // from a file, and one that is itself drawn into, from a picture larger than it is.
             Label shown = new Label(" ");
-            Image all = Image.createImage(120, 120, 0xffffffff);
+            Image all = Image.createImage(120, 230, 0xffffffff);
             Button compose = new Button("Compose");
             compose.addActionListener(e -> {
                 byte[] file = com.codename1.util.Base64.decode(
@@ -955,21 +956,26 @@ public class JavaScriptSelectionApp extends Lifecycle {
                 com.codename1.ui.EncodedImage part = com.codename1.ui.EncodedImage.create(file);
                 part.getRGB();
                 all.getGraphics().drawImage(part, 10, 10, 100, 100);
+                Image thumb = Image.createImage(6, 6, 0xffffffff);
+                thumb.getGraphics().drawImage(part, 0, 0, 6, 6);
+                all.getGraphics().drawImage(thumb, 10, 120, 100, 100);
                 status.setText("Composed");
                 form.revalidate();
             });
+            int[] littered = new int[1];
             Button litter = new Button("Litter");
             litter.addActionListener(e -> {
                 int kept = 0;
                 for (int i = 0; i < 40; i++) {
                     kept += new int[1 << 20].length;
                 }
-                status.setText("Littered " + kept);
+                status.setText(kept > 0 ? "Littered " + ++littered[0] : "");
                 form.revalidate();
             });
             Button show = new Button("Show");
             show.addActionListener(e -> {
                 shown.setIcon(all);
+                status.setText("Shown");
                 form.revalidate();
             });
             form.addAll(status, compose, litter, show, shown);

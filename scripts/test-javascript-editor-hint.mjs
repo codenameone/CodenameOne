@@ -327,22 +327,32 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
     const context = await browser.newContext(), page = await context.newPage();
     await page.goto(base + '?review=composed');
     await page.waitForSelector('html[data-cn1-started]', { state: 'attached', timeout: 60000 });
+    // Each step is over before the next: a slow machine must not be taken for a lost picture.
+    const says = text => page.waitForFunction(text => [...document.querySelectorAll('#cn1-accessibility-tree *')]
+      .some(el => el.getAttribute('aria-label') === text || el.textContent === text), text, { timeout: 60000 });
     await press(page, 'Compose');
-    // Have the browser collect the picture nobody holds: at once where it can be told to, and
-    // by leaving it garbage elsewhere.
-    for (let i = 0; i < 8; i++) {
+    await says('Composed');
+    // Have the browser collect the pictures nobody holds. Chromium can be told to. Firefox can
+    // only be left garbage, so there this shows that the picture is right, not that it was held.
+    for (let i = 1; i <= 4; i++) {
       await press(page, 'Litter');
+      await says('Littered ' + i);
       if (engine === 'chromium') {
+        assert.ok(page.workers().length > 0);
         for (const worker of page.workers()) {
           assert.equal(await worker.evaluate(() => (typeof gc === 'function' && gc(), typeof gc)), 'function');
         }
       }
-      await page.waitForTimeout(250);
+      await page.waitForTimeout(200);
     }
     await press(page, 'Show');
-    await page.waitForTimeout(700);
-    const seen = await green(await page.screenshot({ path: `${artifacts}/${engine}-composed.png` }));
-    assert.ok(seen > 9000, 'the picture is missing: ' + seen);
+    await says('Shown');
+    let seen = 0;
+    for (let i = 0; i < 40 && seen < 19000; i++) {
+      await page.waitForTimeout(250);
+      seen = await green(await page.screenshot({ path: `${artifacts}/${engine}-composed.png` }));
+    }
+    assert.ok(seen >= 19000, 'a picture is missing: ' + seen);
     await context.close();
   });
   await check(`${engine}: a hint is painted again when its font arrives`, async () => {
