@@ -38,4 +38,33 @@ public class ResourcesCoverageTest extends UITestBase {
 
         assertTrue(theme.containsKey("myKeyColor"));
     }
+
+    // a theme sizing the default font, read where native font names are not supported
+    // (the headless CSS compiler merging an earlier theme) dereferenced the null font
+    @FormTest
+    public void testDefaultFontSizeWithoutNativeFonts() throws IOException {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        DataOutputStream dos = new DataOutputStream(baos);
+        dos.writeShort(1);
+        dos.writeByte(0xF2);
+        dos.writeUTF("sized");
+        dos.writeShort(3);
+        dos.writeUTF("@defaultFontSizeInt");
+        dos.writeUTF("14");
+        dos.writeUTF("@defaultTabletFontSizeInt");
+        dos.writeUTF("16");
+        dos.writeUTF("@defaultDesktopFontSizeInt");
+        dos.writeUTF("13");
+        dos.close();
+
+        com.codename1.ui.Font before = com.codename1.ui.Font.getDefaultFont();
+        implementation.setNativeFontSchemeSupported(false);
+        try {
+            Resources res = Resources.open(new ByteArrayInputStream(baos.toByteArray()), 160);
+            assertTrue("14".equals(res.getTheme("sized").get("@defaultFontSizeInt")), "the constant is read");
+            assertSame(before, com.codename1.ui.Font.getDefaultFont(), "the default font is kept");
+        } finally {
+            implementation.setNativeFontSchemeSupported(true);
+        }
+    }
 }
