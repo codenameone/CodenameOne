@@ -471,6 +471,12 @@ class NetworkManagerTest extends com.codename1.junit.UITestBase {
         timeoutField.setAccessible(true);
         timeoutField.setInt(manager, 300000);
 
+        // two tests run two network threads; NetworkManager is a singleton, so without
+        // this every later test class in the fork would start two as well
+        Field threadCountField = NetworkManager.class.getDeclaredField("threadCount");
+        threadCountField.setAccessible(true);
+        threadCountField.setInt(manager, 1);
+
         getPendingQueue().clear();
     }
 
