@@ -3890,12 +3890,13 @@ JAVA_INT com_codename1_impl_ios_IOSNative_writeToFile___byte_1ARRAY_java_lang_St
     NSData* d = [NSData dataWithBytes:data length:length];
     NSError *error = nil;
     CN1_PARKED([d writeToFile:ns options:NSAtomicWrite error:&error]);
-    CN1_KEEP_ALIVE(path);
     if(error != nil) {
         CN1Log(@"Error writeToFile: %@ for the file %@", [error localizedDescription], ns);
+        CN1_KEEP_ALIVE(path);
         POOL_END();
         return 1;
     }
+    CN1_KEEP_ALIVE(path);
     POOL_END();
     return 0;
 }
@@ -3937,10 +3938,10 @@ JAVA_INT com_codename1_impl_ios_IOSNative_getFileSize___java_lang_String(CN1_THR
     NSError *error = nil;
     NSDictionary *attrs = nil;
     CN1_PARKED(attrs = [man attributesOfItemAtPath:ns error:&error]);
-    CN1_KEEP_ALIVE(path);
     if(error != nil) {
         CN1Log(@"Error getFileSize: %@ for the file %@", [error localizedDescription], ns);
     }
+    CN1_KEEP_ALIVE(path);
     UInt32 result = (UInt32)[attrs fileSize];
 #ifndef CN1_USE_ARC
     [man release];
@@ -3960,10 +3961,10 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_getFileLastModified___java_lang_Strin
     NSError *error = nil;
     NSDictionary *attrs = nil;
     CN1_PARKED(attrs = [man attributesOfItemAtPath:ns error:&error]);
-    CN1_KEEP_ALIVE(path);
     if(error != nil) {
         CN1Log(@"Error getFileLastModified: %@ for the file %@", [error localizedDescription], ns);
     }
+    CN1_KEEP_ALIVE(path);
     NSDate* modDate = [attrs fileModificationDate];
     //[modDate timeIntervalSince1970];
     //NSTimeZone *tzone = [NSTimeZone timeZoneWithName:@"GMT"];
@@ -4030,10 +4031,10 @@ void com_codename1_impl_ios_IOSNative_deleteFile___java_lang_String(CN1_THREAD_S
     }
     NSError *error = nil;
     CN1_PARKED([fm removeItemAtPath:ns error:&error]);
-    CN1_KEEP_ALIVE(file);
     if(error != nil) {
         CN1Log(@"Error in deleteFile: %@ for the file %@", [error localizedDescription], ns);
     }
+    CN1_KEEP_ALIVE(file);
 #ifndef CN1_USE_ARC
     [fm release];
 #endif
@@ -4134,10 +4135,10 @@ void com_codename1_impl_ios_IOSNative_createDirectory___java_lang_String(CN1_THR
     BOOL made = NO;
     CN1_PARKED(made = [fm createDirectoryAtPath:ns withIntermediateDirectories:YES
                         attributes:nil error:&mkdirError]);
-    CN1_KEEP_ALIVE(dir);
     if (!made) {
         CN1Log(@"Failed to create directory %@: %@", ns, mkdirError);
     }
+    CN1_KEEP_ALIVE(dir);
 #ifndef CN1_USE_ARC
     [fm release];
 #endif
@@ -4421,6 +4422,7 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_canExecute___java_lang_String(CN1_
         POOL_END();
     });
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(url);
     return result;
 #else
     // watchOS has no UIApplication openURL pipeline.
@@ -5376,6 +5378,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createPeerImage___long_int_1ARRAY(CN1
         POOL_END();
     });
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(arr);
     return (JAVA_LONG)(uintptr_t)((BRIDGE_CAST void*)g);
 #else
 #if !TARGET_OS_WATCH
@@ -5404,6 +5407,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createPeerImage___long_int_1ARRAY(CN1
         POOL_END();
     });
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(arr);
     return (JAVA_LONG)((BRIDGE_CAST void*)g);
 #else
     // watchOS has no CN1View peer components.
@@ -5644,6 +5648,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudio___java_lang_String_java_l
         POOL_END();
     });
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(uri);
     if (error != nil) {
         JAVA_OBJECT ex = __NEW_java_io_IOException(CN1_THREAD_STATE_PASS_SINGLE_ARG);
         java_io_IOException___INIT_____java_lang_String(CN1_THREAD_STATE_PASS_ARG ex, fromNSString(CN1_THREAD_GET_STATE_PASS_ARG [error localizedDescription]));
@@ -7009,6 +7014,7 @@ JAVA_LONG createVideoComponentFromStringMP(JAVA_OBJECT str, JAVA_INT onCompletio
             POOL_END();
         });
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(str);
     cn1BindVideoObserver(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
@@ -7063,6 +7069,7 @@ JAVA_LONG createVideoComponentFromStringAV(JAVA_OBJECT str, JAVA_INT onCompletio
         POOL_END();
     });
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(str);
     cn1BindVideoObserver(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
     return (JAVA_LONG)(uintptr_t)((BRIDGE_CAST void*)moviePlayerInstance);
 #elif defined(CN1_USE_AVKIT)
@@ -7099,6 +7106,7 @@ JAVA_LONG createVideoComponentFromStringAV(JAVA_OBJECT str, JAVA_INT onCompletio
             POOL_END();
         });
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(str);
     cn1BindVideoObserver(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
@@ -7148,6 +7156,7 @@ JAVA_LONG createNativeVideoComponentFromStringMP(JAVA_OBJECT str, JAVA_INT onCom
             POOL_END();
         });
         CN1_RESUME_THREAD;
+        CN1_KEEP_ALIVE(str);
         cn1BindVideoObserver(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
@@ -7182,6 +7191,7 @@ JAVA_LONG createNativeVideoComponentFromStringAV(JAVA_OBJECT str, JAVA_INT onCom
             POOL_END();
         });
         CN1_RESUME_THREAD;
+        CN1_KEEP_ALIVE(str);
         cn1BindVideoObserver(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
@@ -13567,6 +13577,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioUnit___java_lang_String_in
             POOL_END();
         });
         CN1_RESUME_THREAD;
+        CN1_KEEP_ALIVE(path);
         return (JAVA_LONG)((BRIDGE_CAST void*)recorder);
 #elif defined(INCLUDE_MICROPHONE_USAGE) && !TARGET_OS_TV && !TARGET_OS_WATCH
         __block CN1AudioUnit* recorder = nil;
@@ -13604,6 +13615,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioUnit___java_lang_String_in
             POOL_END();
         });
         CN1_RESUME_THREAD;
+        CN1_KEEP_ALIVE(path);
         if (exStr != nil) {
             JAVA_OBJECT ex = __NEW_java_io_IOException(CN1_THREAD_STATE_PASS_SINGLE_ARG);
             java_io_IOException___INIT_____java_lang_String(CN1_THREAD_STATE_PASS_ARG ex, fromNSString(CN1_THREAD_GET_STATE_PASS_ARG exStr));
@@ -13703,6 +13715,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioRecorder___java_lang_Strin
         POOL_END();
     });
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(destinationFile);
     if (cn1RecorderCreated) {
         com_codename1_impl_ios_IOSImplementation_finishedCreatingAudioRecorder___java_io_IOException( CN1_THREAD_GET_STATE_PASS_ARG JAVA_NULL);
     }
@@ -13787,6 +13800,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioRecorder___java_lang_Strin
         POOL_END();
     });
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(destinationFile);
     if (exStr != nil) {
         JAVA_OBJECT ex = __NEW_java_io_IOException(CN1_THREAD_STATE_PASS_SINGLE_ARG);
         java_io_IOException___INIT_____java_lang_String(CN1_THREAD_STATE_PASS_ARG ex, fromNSString(CN1_THREAD_GET_STATE_PASS_ARG exStr));
@@ -13952,9 +13966,32 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSImplementation_instanceofDoubleArrayI___j
  * Errors are raised as java.io.IOException carrying sqlite3_errmsg, on every path.
  */
 
+/*
+ * Every call below that takes the connection's mutex is made parked, not only the ones that read
+ * the file. Connections are SQLITE_OPEN_FULLMUTEX, so a bind, a column read, a reset, a finalize
+ * or sqlite3_errmsg waits while another thread is inside a call on the same connection -- and that
+ * thread may be in a SQL function written in Java (cn1JavaSqlFunction), which goes active again
+ * for the call and can wait out a collection there. A waiter still active is one the collector
+ * waits for, so the three would wait on each other. Parked, the waiter is not counted. The calls
+ * that read a field and take no mutex (sqlite3_column_count, sqlite3_bind_parameter_count,
+ * sqlite3_db_handle, sqlite3_errstr) are left active. sqlite3_changes, sqlite3_last_insert_rowid
+ * and sqlite3_get_autocommit read a field too but take the mutex to do it, so they are parked.
+ * scripts/check-ios-native-blocking-ir.py and rule 8 of check-native-blocking-calls.py hold the
+ * split.
+ */
+
+/** Copies the connection's last error message out, parked (it takes the connection's mutex). */
+static void cn1SqlErrmsgCopy(CODENAME_ONE_THREAD_STATE, sqlite3* db, char* out, size_t size) {
+    CN1_PARKED_TS(threadStateData, {
+        const char* m = db != NULL ? sqlite3_errmsg(db) : NULL;
+        strlcpy(out, m != NULL ? m : "unknown SQLite error", size);
+    });
+}
+
 /** Throws java.io.IOException carrying the database's last error message. */
 static void cn1ThrowSqlError(CODENAME_ONE_THREAD_STATE, sqlite3* db, const char* context) {
-    const char* detail = db != NULL ? sqlite3_errmsg(db) : "unknown SQLite error";
+    char detail[512];
+    cn1SqlErrmsgCopy(CN1_THREAD_STATE_PASS_ARG db, detail, sizeof(detail));
     NSString* message = [NSString stringWithFormat:@"%s: %s", context, detail];
     JAVA_OBJECT ex = __NEW_java_io_IOException(CN1_THREAD_STATE_PASS_SINGLE_ARG);
     java_io_IOException___INIT_____java_lang_String(CN1_THREAD_STATE_PASS_ARG ex,
@@ -14004,15 +14041,16 @@ void com_codename1_impl_ios_IOSNative_sqlDbDelete___java_lang_String(CN1_THREAD_
         NSError* err = nil;
         BOOL removed = NO;
         CN1_PARKED(removed = [files removeItemAtPath:nsPath error:&err]);
-        CN1_KEEP_ALIVE(path);
         if (!removed) {
             NSString* failure = [NSString stringWithFormat:@"The database %@ could not be "
                     "deleted: %@", nsPath, err != nil ? [err localizedDescription] : @"unknown error"];
+            CN1_KEEP_ALIVE(path);
             cn1ThrowSqlMessage(CN1_THREAD_STATE_PASS_ARG [failure UTF8String]);
             POOL_END();
             return;
         }
     }
+    CN1_KEEP_ALIVE(path);
     POOL_END();
 }
 
@@ -14112,15 +14150,18 @@ static JAVA_LONG cn1SqlOpen(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT path, JAVA_OB
     int rc;
     CN1_PARKED_TS(threadStateData, rc = sqlite3_open_v2(nativePath, &db,
             SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, NULL));
+    // nativePath is the String's cached NSString's bytes: `path` holds them through the open on
+    // every path, not only the failing one.
+    CN1_KEEP_ALIVE(path);
     if (rc != SQLITE_OK) {
         // Copy the message out and close before raising. throwException longjmps, so nothing
         // after it runs, and SQLite hands back a usable handle even from a failed open -- which
         // then leaks a connection and its descriptor once per caught failure.
-        NSString* failure = [NSString stringWithFormat:@"Failed to open the database: %s",
-                db != NULL ? sqlite3_errmsg(db) : "unknown SQLite error"];
+        char detail[512];
+        cn1SqlErrmsgCopy(CN1_THREAD_STATE_PASS_ARG db, detail, sizeof(detail));
+        NSString* failure = [NSString stringWithFormat:@"Failed to open the database: %s", detail];
         if (db != NULL) {
             CN1_PARKED_TS(threadStateData, sqlite3_close_v2(db));
-            CN1_KEEP_ALIVE(path);
         }
         cn1ThrowSqlMessage(CN1_THREAD_STATE_PASS_ARG [failure UTF8String]);
         POOL_END();
@@ -14219,15 +14260,21 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_sqlDbInTransaction___long(CN1_THRE
     // The engine's own answer. After a script fails partway SQLite stops at the failing statement,
     // and nothing outside can see which one that was, so reading the script cannot tell an
     // unexecuted trailing COMMIT from an executed one.
-    return sqlite3_get_autocommit((sqlite3*)dbPeer) ? JAVA_FALSE : JAVA_TRUE;
+    int autocommit;
+    CN1_PARKED_TS(threadStateData, autocommit = sqlite3_get_autocommit((sqlite3*)dbPeer));
+    return autocommit ? JAVA_FALSE : JAVA_TRUE;
 }
 
 JAVA_LONG com_codename1_impl_ios_IOSNative_sqlDbChanges___long_R_long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG dbPeer) {
-    return (JAVA_LONG)sqlite3_changes((sqlite3*)dbPeer);
+    JAVA_LONG changes;
+    CN1_PARKED_TS(threadStateData, changes = (JAVA_LONG)sqlite3_changes((sqlite3*)dbPeer));
+    return changes;
 }
 
 JAVA_LONG com_codename1_impl_ios_IOSNative_sqlDbLastInsertRowid___long_R_long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG dbPeer) {
-    return (JAVA_LONG)sqlite3_last_insert_rowid((sqlite3*)dbPeer);
+    JAVA_LONG rowid;
+    CN1_PARKED_TS(threadStateData, rowid = (JAVA_LONG)sqlite3_last_insert_rowid((sqlite3*)dbPeer));
+    return rowid;
 }
 
 void com_codename1_impl_ios_IOSNative_sqlDbExecScript___long_java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG dbPeer, JAVA_OBJECT sql) {
@@ -14283,15 +14330,29 @@ JAVA_INT com_codename1_impl_ios_IOSNative_sqlStmtParameterCount___long(CN1_THREA
     return sqlite3_bind_parameter_count((sqlite3_stmt*)statementPeer);
 }
 
+/** Binds SQL NULL, parked. */
+static int cn1SqlBindNull(CODENAME_ONE_THREAD_STATE, sqlite3_stmt* stmt, int index) {
+    int rc;
+    CN1_PARKED_TS(threadStateData, rc = sqlite3_bind_null(stmt, index));
+    return rc;
+}
+
+/** Binds a C string, parked. stringToUTF8's buffer is this thread's own native memory. */
+static int cn1SqlBindUtf8(CODENAME_ONE_THREAD_STATE, sqlite3_stmt* stmt, int index, const char* utf8) {
+    int rc;
+    CN1_PARKED_TS(threadStateData, rc = sqlite3_bind_text(stmt, index, utf8, -1, SQLITE_TRANSIENT));
+    return rc;
+}
+
 void com_codename1_impl_ios_IOSNative_sqlStmtBindNull___long_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG statementPeer, JAVA_INT index) {
     cn1CheckSqlBind(CN1_THREAD_STATE_PASS_ARG
-            sqlite3_bind_null((sqlite3_stmt*)statementPeer, index), index);
+            cn1SqlBindNull(CN1_THREAD_STATE_PASS_ARG (sqlite3_stmt*)statementPeer, index), index);
 }
 
 void com_codename1_impl_ios_IOSNative_sqlStmtBindText___long_int_byte_1ARRAY(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG statementPeer, JAVA_INT index, JAVA_OBJECT value) {
     if (value == JAVA_NULL) {
         cn1CheckSqlBind(CN1_THREAD_STATE_PASS_ARG
-                sqlite3_bind_null((sqlite3_stmt*)statementPeer, index), index);
+                cn1SqlBindNull(CN1_THREAD_STATE_PASS_ARG (sqlite3_stmt*)statementPeer, index), index);
         return;
     }
     // The caller encodes, and the length is the array's rather than "up to the first zero byte":
@@ -14302,36 +14363,49 @@ void com_codename1_impl_ios_IOSNative_sqlStmtBindText___long_int_byte_1ARRAY(CN1
     // zero -- and sqlite3_bind_text reads a null pointer as SQL NULL whatever length it is given.
     // So "" would arrive as NULL: read back as null, and rejected outright by a NOT NULL column.
     // Any non-null pointer with a length of zero is an empty string to SQLite.
-    cn1CheckSqlBind(CN1_THREAD_STATE_PASS_ARG
-            sqlite3_bind_text((sqlite3_stmt*)statementPeer, index,
-                    arr->length > 0 ? (const char*)CN1_ARRAY_DATA(arr) : "",
-                    arr->length, SQLITE_TRANSIENT), index);
+    //
+    // SQLITE_TRANSIENT copies the bytes inside the call, which runs parked: the array's storage is
+    // read there but never moved or freed while the array is reachable, and CN1_KEEP_ALIVE keeps
+    // it reachable from this frame until the copy is done.
+    const char* bytes = arr->length > 0 ? (const char*)CN1_ARRAY_DATA(arr) : "";
+    int length = arr->length;
+    int rc;
+    CN1_PARKED_TS(threadStateData, rc = sqlite3_bind_text((sqlite3_stmt*)statementPeer, index,
+            bytes, length, SQLITE_TRANSIENT));
+    CN1_KEEP_ALIVE(value);
+    cn1CheckSqlBind(CN1_THREAD_STATE_PASS_ARG rc, index);
 }
 
 void com_codename1_impl_ios_IOSNative_sqlStmtBindBlob___long_int_byte_1ARRAY(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG statementPeer, JAVA_INT index, JAVA_OBJECT value) {
     if (value == JAVA_NULL) {
         cn1CheckSqlBind(CN1_THREAD_STATE_PASS_ARG
-                sqlite3_bind_null((sqlite3_stmt*)statementPeer, index), index);
+                cn1SqlBindNull(CN1_THREAD_STATE_PASS_ARG (sqlite3_stmt*)statementPeer, index), index);
         return;
     }
     JAVA_ARRAY byteArray = (JAVA_ARRAY)value;
     JAVA_ARRAY_BYTE* data = (JAVA_ARRAY_BYTE*)CN1_ARRAY_DATA(byteArray);
     // Same as the text bind above: a zero length array carries a null pointer, and that is how
     // SQL NULL is spelled to sqlite3_bind_blob. An empty blob is a pointer that is not null.
-    cn1CheckSqlBind(CN1_THREAD_STATE_PASS_ARG
-            sqlite3_bind_blob((sqlite3_stmt*)statementPeer, index,
-                    byteArray->length > 0 ? (const void*)data : (const void*)"",
-                    byteArray->length, SQLITE_TRANSIENT), index);
+    // Copied inside the parked call, kept reachable as in the text bind above.
+    const void* bytes = byteArray->length > 0 ? (const void*)data : (const void*)"";
+    int length = byteArray->length;
+    int rc;
+    CN1_PARKED_TS(threadStateData, rc = sqlite3_bind_blob((sqlite3_stmt*)statementPeer, index,
+            bytes, length, SQLITE_TRANSIENT));
+    CN1_KEEP_ALIVE(value);
+    cn1CheckSqlBind(CN1_THREAD_STATE_PASS_ARG rc, index);
 }
 
 void com_codename1_impl_ios_IOSNative_sqlStmtBindLong___long_int_long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG statementPeer, JAVA_INT index, JAVA_LONG value) {
-    cn1CheckSqlBind(CN1_THREAD_STATE_PASS_ARG
-            sqlite3_bind_int64((sqlite3_stmt*)statementPeer, index, value), index);
+    int rc;
+    CN1_PARKED_TS(threadStateData, rc = sqlite3_bind_int64((sqlite3_stmt*)statementPeer, index, value));
+    cn1CheckSqlBind(CN1_THREAD_STATE_PASS_ARG rc, index);
 }
 
 void com_codename1_impl_ios_IOSNative_sqlStmtBindDouble___long_int_double(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG statementPeer, JAVA_INT index, JAVA_DOUBLE value) {
-    cn1CheckSqlBind(CN1_THREAD_STATE_PASS_ARG
-            sqlite3_bind_double((sqlite3_stmt*)statementPeer, index, value), index);
+    int rc;
+    CN1_PARKED_TS(threadStateData, rc = sqlite3_bind_double((sqlite3_stmt*)statementPeer, index, value));
+    cn1CheckSqlBind(CN1_THREAD_STATE_PASS_ARG rc, index);
 }
 
 JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_sqlStmtStep___long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG statementPeer) {
@@ -14352,12 +14426,12 @@ void com_codename1_impl_ios_IOSNative_sqlStmtReset___long(CN1_THREAD_STATE_MULTI
     // sqlite3_reset reports the error of the *previous* step, which has already been reported, so
     // its return value is deliberately ignored here. Bindings survive a reset, which is what makes
     // re-stepping a parameterized query for a backward seek work.
-    sqlite3_reset(stmt);
+    CN1_PARKED_TS(threadStateData, sqlite3_reset(stmt));
 }
 
 void com_codename1_impl_ios_IOSNative_sqlStmtFinalize___long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG statementPeer) {
     if (statementPeer != 0) {
-        sqlite3_finalize((sqlite3_stmt*)statementPeer);
+        CN1_PARKED_TS(threadStateData, sqlite3_finalize((sqlite3_stmt*)statementPeer));
     }
 }
 
@@ -14373,14 +14447,20 @@ extern void com_codename1_impl_ios_DatabaseImpl_sqlFunctionCall___long_int_int_l
 // reaches the function through a pointer -- so it is held here by hand.
 //
 // The resume can wait out a collection while SQLite holds the connection's mutex (connections are
-// SQLITE_OPEN_FULLMUTEX). A second Java thread sharing the connection and blocked, still active, on
-// that mutex is then a thread the collector waits for, and it is waiting for this one: the
-// collector's forced stop (CN1_GC_SAFEPOINT_WAIT_MAX_US) takes it after 250ms, so the cost is a
-// bounded stall in that one shape -- a Java SQL function, a shared connection and a collection
-// landing inside the call -- not a deadlock.
+// SQLITE_OPEN_FULLMUTEX). A second Java thread sharing the connection that waits for that mutex
+// still active would be one the collector waits for, while it waits for this one. So every native
+// here that can take the mutex takes it parked (see cn1SqlErrmsgCopy above), and the collector
+// never waits for such a thread. The arguments and results the function reads and sets go
+// through sqlite3_value_* and sqlite3_result_*, which only assert the mutex this thread holds.
 static void cn1JavaSqlFunction(sqlite3_context* c, int argc, sqlite3_value** v) {
     struct ThreadLocalData* ts = getThreadLocalData();
     JAVA_BOOLEAN parked = !ts->threadActive;
+    // Too deep to be sure SqlFunctionBridge.call can report what the function throws: reported
+    // here instead, with no Java run (see cn1JavaCallbackHasRoom).
+    if (!cn1JavaCallbackHasRoom(ts)) {
+        sqlite3_result_error(c, "SQL function called too deep in the stack", -1);
+        return;
+    }
     if (parked) {
         CN1_RESUME_THREAD_TS(ts); // cn1-parking-helper: called inside a parked step; the Java call runs active
     }
@@ -14401,8 +14481,10 @@ JAVA_INT com_codename1_impl_ios_IOSNative_sqlDbCreateFunction___long_byte_1ARRAY
     int n = arr->length < 255 ? arr->length : 255;
     memcpy(buf, CN1_ARRAY_DATA(arr), n);
     buf[n] = 0;
-    return sqlite3_create_function_v2((sqlite3*)(intptr_t)dbPeer, buf, argc, SQLITE_UTF8,
-            (void*)(intptr_t)fid, fid < 0 ? NULL : cn1JavaSqlFunction, NULL, NULL, NULL);
+    int rc;
+    CN1_PARKED_TS(threadStateData, rc = sqlite3_create_function_v2((sqlite3*)(intptr_t)dbPeer, buf, argc,
+            SQLITE_UTF8, (void*)(intptr_t)fid, fid < 0 ? NULL : cn1JavaSqlFunction, NULL, NULL, NULL));
+    return rc;
 }
 
 JAVA_INT com_codename1_impl_ios_IOSNative_sqlValueType___long_int_R_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG argv, JAVA_INT i) {
@@ -14468,11 +14550,11 @@ void com_codename1_impl_ios_IOSNative_sqlStmtExecuteAndFinalize___long(CN1_THREA
     });
     if (rc != SQLITE_DONE) {
         sqlite3* db = sqlite3_db_handle(stmt);
-        sqlite3_finalize(stmt);
+        CN1_PARKED_TS(threadStateData, sqlite3_finalize(stmt));
         cn1ThrowSqlError(CN1_THREAD_STATE_PASS_ARG db, "Failed to execute the statement");
         return;
     }
-    sqlite3_finalize(stmt);
+    CN1_PARKED_TS(threadStateData, sqlite3_finalize(stmt));
 }
 
 void com_codename1_impl_ios_IOSNative_sqlDbExec___long_java_lang_String_java_lang_String_1ARRAY(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG dbPeer, JAVA_OBJECT sql, JAVA_OBJECT args) {
@@ -14510,10 +14592,10 @@ void com_codename1_impl_ios_IOSNative_sqlDbExec___long_java_lang_String_java_lan
     for (int iter = 0; iter < count; iter++) {
         JAVA_OBJECT str = (JAVA_OBJECT)data[iter];
         if (str == JAVA_NULL) {
-            sqlite3_bind_null(addStmt, iter + 1);
+            cn1SqlBindNull(CN1_THREAD_STATE_PASS_ARG addStmt, iter + 1);
         } else {
-            sqlite3_bind_text(addStmt, iter + 1,
-                    stringToUTF8(CN1_THREAD_STATE_PASS_ARG str), -1, SQLITE_TRANSIENT);
+            cn1SqlBindUtf8(CN1_THREAD_STATE_PASS_ARG addStmt, iter + 1,
+                    stringToUTF8(CN1_THREAD_STATE_PASS_ARG str));
         }
     }
     int rc;
@@ -14521,11 +14603,11 @@ void com_codename1_impl_ios_IOSNative_sqlDbExec___long_java_lang_String_java_lan
         // discard
     });
     if (rc != SQLITE_DONE) {
-        sqlite3_finalize(addStmt);
+        CN1_PARKED_TS(threadStateData, sqlite3_finalize(addStmt));
         cn1ThrowSqlError(CN1_THREAD_STATE_PASS_ARG db, "Failed to execute the statement");
         return;
     }
-    sqlite3_finalize(addStmt);
+    CN1_PARKED_TS(threadStateData, sqlite3_finalize(addStmt));
 }
 
 JAVA_LONG com_codename1_impl_ios_IOSNative_sqlDbExecQuery___long_java_lang_String_java_lang_String_1ARRAY(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG dbPeer, JAVA_OBJECT sql, JAVA_OBJECT args) {
@@ -14545,10 +14627,10 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_sqlDbExecQuery___long_java_lang_Strin
         for (int iter = 0; iter < count; iter++) {
             JAVA_OBJECT str = (JAVA_OBJECT)data[iter];
             if (str == JAVA_NULL) {
-                sqlite3_bind_null(addStmt, iter + 1);
+                cn1SqlBindNull(CN1_THREAD_STATE_PASS_ARG addStmt, iter + 1);
             } else {
-                sqlite3_bind_text(addStmt, iter + 1,
-                        stringToUTF8(CN1_THREAD_STATE_PASS_ARG str), -1, SQLITE_TRANSIENT);
+                cn1SqlBindUtf8(CN1_THREAD_STATE_PASS_ARG addStmt, iter + 1,
+                        stringToUTF8(CN1_THREAD_STATE_PASS_ARG str));
             }
         }
     }
@@ -14557,9 +14639,8 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_sqlDbExecQuery___long_java_lang_Strin
 
 JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_sqlCursorFirst___long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG statementPeer) {
     sqlite3_stmt* stmt = (sqlite3_stmt*)statementPeer;
-    sqlite3_reset(stmt);
     int rc;
-    CN1_PARKED_TS(threadStateData, rc = sqlite3_step(stmt));
+    CN1_PARKED_TS(threadStateData, { sqlite3_reset(stmt); rc = sqlite3_step(stmt); });
     return rc == SQLITE_ROW ? JAVA_TRUE : JAVA_FALSE;
 }
 
@@ -14570,7 +14651,10 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_sqlCursorNext___long(CN1_THREAD_ST
 JAVA_OBJECT com_codename1_impl_ios_IOSNative_sqlGetColName___long_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG statementPeer, JAVA_INT index) {
     // UTF-8 bytes for the caller to decode, for the reason given on sqlCursorValueAtColumnText:
     // an identifier is as free to be non-ASCII as a value is.
-    const char* name = sqlite3_column_name((sqlite3_stmt*)statementPeer, index);
+    // The name stays valid until the statement is finalized or prepared again, so it is read
+    // after the resume.
+    const char* name;
+    CN1_PARKED_TS(threadStateData, name = sqlite3_column_name((sqlite3_stmt*)statementPeer, index));
     if (name == NULL) {
         return JAVA_NULL;
     }
@@ -14583,15 +14667,18 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_sqlGetColName___long_int(CN1_THREAD
 
 void com_codename1_impl_ios_IOSNative_sqlCursorCloseStatement___long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG statement) {
     if (statement != 0) {
-        sqlite3_finalize((sqlite3_stmt*)statement);
+        CN1_PARKED_TS(threadStateData, sqlite3_finalize((sqlite3_stmt*)statement));
     }
 }
 
 JAVA_OBJECT com_codename1_impl_ios_IOSNative_sqlCursorValueAtColumnBlob___long_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG statement, JAVA_INT col) {
     // This used to return nil unconditionally, so iOS could not read a blob at all.
     sqlite3_stmt* stmt = (sqlite3_stmt*)statement;
-    const void* bytes = sqlite3_column_blob(stmt, col);
-    int length = sqlite3_column_bytes(stmt, col);
+    const void* bytes;
+    int length;
+    // Read parked; the pointer stays valid until the next step, reset or finalize of this
+    // statement, so the bytes are copied into the Java array after the resume.
+    CN1_PARKED_TS(threadStateData, { bytes = sqlite3_column_blob(stmt, col); length = sqlite3_column_bytes(stmt, col); });
     // A zero length blob is a blob, not SQL NULL: SQLite may return a null pointer for it, and
     // reading that as null would disagree with the column type and with wasNull().
     if (length < 0 || (bytes == NULL && length > 0)) {
@@ -14604,26 +14691,47 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_sqlCursorValueAtColumnBlob___long_i
     return result;
 }
 
+/** The column as a double, read parked. */
+static double cn1SqlColumnDouble(CODENAME_ONE_THREAD_STATE, sqlite3_stmt* stmt, int col) {
+    double v;
+    CN1_PARKED_TS(threadStateData, v = sqlite3_column_double(stmt, col));
+    return v;
+}
+
+/** The column as a 64 bit integer, read parked. */
+static sqlite3_int64 cn1SqlColumnInt64(CODENAME_ONE_THREAD_STATE, sqlite3_stmt* stmt, int col) {
+    sqlite3_int64 v;
+    CN1_PARKED_TS(threadStateData, v = sqlite3_column_int64(stmt, col));
+    return v;
+}
+
+/** The column's storage class, read parked. */
+static int cn1SqlColumnType(CODENAME_ONE_THREAD_STATE, sqlite3_stmt* stmt, int col) {
+    int v;
+    CN1_PARKED_TS(threadStateData, v = sqlite3_column_type(stmt, col));
+    return v;
+}
+
 JAVA_DOUBLE com_codename1_impl_ios_IOSNative_sqlCursorValueAtColumnDouble___long_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG statement, JAVA_INT col) {
-    return sqlite3_column_double((sqlite3_stmt*)statement, col);
+    return cn1SqlColumnDouble(CN1_THREAD_STATE_PASS_ARG (sqlite3_stmt*)statement, col);
 }
 
 JAVA_FLOAT com_codename1_impl_ios_IOSNative_sqlCursorValueAtColumnFloat___long_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG statement, JAVA_INT col) {
-    return (JAVA_FLOAT)sqlite3_column_double((sqlite3_stmt*)statement, col);
+    return (JAVA_FLOAT)cn1SqlColumnDouble(CN1_THREAD_STATE_PASS_ARG (sqlite3_stmt*)statement, col);
 }
 
 JAVA_INT com_codename1_impl_ios_IOSNative_sqlCursorValueAtColumnInteger___long_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG statement, JAVA_INT col) {
     // Read as 64 bit and narrow, so a value above 2^31 truncates predictably rather than being
     // reinterpreted by sqlite3_column_int.
-    return (JAVA_INT)sqlite3_column_int64((sqlite3_stmt*)statement, col);
+    return (JAVA_INT)cn1SqlColumnInt64(CN1_THREAD_STATE_PASS_ARG (sqlite3_stmt*)statement, col);
 }
 
 JAVA_LONG com_codename1_impl_ios_IOSNative_sqlCursorValueAtColumnLong___long_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG statement, JAVA_INT col) {
-    return sqlite3_column_int64((sqlite3_stmt*)statement, col);
+    return cn1SqlColumnInt64(CN1_THREAD_STATE_PASS_ARG (sqlite3_stmt*)statement, col);
 }
 
 JAVA_SHORT com_codename1_impl_ios_IOSNative_sqlCursorValueAtColumnShort___long_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG statement, JAVA_INT col) {
-    return (JAVA_SHORT)sqlite3_column_int64((sqlite3_stmt*)statement, col);
+    return (JAVA_SHORT)cn1SqlColumnInt64(CN1_THREAD_STATE_PASS_ARG (sqlite3_stmt*)statement, col);
 }
 
 JAVA_OBJECT com_codename1_impl_ios_IOSNative_sqlCursorValueAtColumnText___long_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG statement, JAVA_INT col) {
@@ -14631,13 +14739,22 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_sqlCursorValueAtColumnText___long_i
     // mean a C string, which ends at an embedded zero byte -- a character SQLite stores and every
     // other port round-trips.
     sqlite3_stmt* stmt = (sqlite3_stmt*)statement;
-    if (sqlite3_column_type(stmt, col) == SQLITE_NULL) {
+    int type;
+    const void* text = NULL;
+    int length = 0;
+    // sqlite3_column_bytes must follow the _text call: it reports the length of the value as that
+    // call converted it. All three are read parked; the text stays valid until the next step,
+    // reset or finalize of this statement, so it is copied after the resume.
+    CN1_PARKED_TS(threadStateData, {
+        type = sqlite3_column_type(stmt, col);
+        if (type != SQLITE_NULL) {
+            text = sqlite3_column_text(stmt, col);
+            length = sqlite3_column_bytes(stmt, col);
+        }
+    });
+    if (type == SQLITE_NULL) {
         return JAVA_NULL;
     }
-    // sqlite3_column_bytes must follow the _text call: it reports the length of the value as that
-    // call converted it.
-    const void* text = sqlite3_column_text(stmt, col);
-    int length = sqlite3_column_bytes(stmt, col);
     if (text == NULL || length < 0) {
         length = 0;
     }
@@ -14649,13 +14766,13 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_sqlCursorValueAtColumnText___long_i
 }
 
 JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_sqlCursorNullValueAtColumn___long_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG statement, JAVA_INT col) {
-    return sqlite3_column_type((sqlite3_stmt*)statement, col) == SQLITE_NULL ? JAVA_TRUE : JAVA_FALSE;
+    return cn1SqlColumnType(CN1_THREAD_STATE_PASS_ARG (sqlite3_stmt*)statement, col) == SQLITE_NULL ? JAVA_TRUE : JAVA_FALSE;
 }
 
 // The storage class as Database.COLUMN_*. Asked before any getter reads the value, since a
 // getter's conversion leaves sqlite3_column_type undefined.
 JAVA_INT com_codename1_impl_ios_IOSNative_sqlCursorColumnType___long_int_R_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG statement, JAVA_INT col) {
-    switch (sqlite3_column_type((sqlite3_stmt*)statement, col)) {
+    switch (cn1SqlColumnType(CN1_THREAD_STATE_PASS_ARG (sqlite3_stmt*)statement, col)) {
         case SQLITE_NULL: return 0;
         case SQLITE_INTEGER: return 1;
         case SQLITE_FLOAT: return 2;
@@ -15597,7 +15714,6 @@ void com_codename1_impl_ios_IOSNative_registerBundledFont___java_lang_String(CN1
                             stringByAppendingPathComponent:f];
         BOOL present = NO;
         CN1_PARKED(present = [[NSFileManager defaultManager] fileExistsAtPath:path]);
-        CN1_KEEP_ALIVE(fileName);
         @synchronized (done) { // cn1-blocking: done guards the registered font set; holder registers a bundled font (CoreText, no wait), never waits
             if (![done containsObject:f]) {
                 [done addObject:f];
@@ -15613,6 +15729,9 @@ void com_codename1_impl_ios_IOSNative_registerBundledFont___java_lang_String(CN1
             }
         }
     }
+    // `f` is the String's cached peer: the set and Core Text read it above, the lock's wait
+    // included, so the String is kept reachable until here.
+    CN1_KEEP_ALIVE(fileName);
     POOL_END();
 }
 
@@ -17099,6 +17218,7 @@ void com_codename1_impl_ios_IOSNative_updateNativeEditorText___java_lang_String(
         POOL_END();
     });
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(text);
 
 #endif
 }
@@ -19203,6 +19323,7 @@ JAVA_VOID com_codename1_impl_ios_IOSNative_cancelLocalNotification___java_lang_S
         cn1CancelScheduledLocalNotificationById(nsId);
     });
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(notificationId);
 }
 
 // ---------------------------------------------------------------------------
@@ -22585,6 +22706,9 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_documentsRemoveTree___java_lang_St
         // "Nothing is left there" is the contract, and a path that was never there satisfies it.
         ok = !left;
     }
+    // `target` is the String's cached peer, released with the String's slot: keep the String
+    // reachable through the parked calls and the log that read it.
+    CN1_KEEP_ALIVE(path);
     POOL_END();
     return ok ? JAVA_TRUE : JAVA_FALSE;
 }
@@ -25284,6 +25408,11 @@ static JAVA_LONG cn1CreateFairPlayVideo(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT u
         POOL_END();
     });
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(url);
+    CN1_KEEP_ALIVE(certificateUrl);
+    CN1_KEEP_ALIVE(licenseUrl);
+    CN1_KEEP_ALIVE(contentId);
+    CN1_KEEP_ALIVE(licenseHeaders);
     cn1BindVideoObserver(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
     return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 }

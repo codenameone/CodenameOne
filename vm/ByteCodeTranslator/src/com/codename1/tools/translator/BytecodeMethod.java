@@ -34,6 +34,7 @@ import com.codename1.tools.translator.bytecodes.CustomJump;
 import com.codename1.tools.translator.bytecodes.DupExpression;
 import com.codename1.tools.translator.bytecodes.Field;
 import com.codename1.tools.translator.bytecodes.IInc;
+import com.codename1.tools.translator.bytecodes.ReplayExpression;
 import com.codename1.tools.translator.bytecodes.Instruction;
 import com.codename1.tools.translator.bytecodes.Invoke;
 import com.codename1.tools.translator.bytecodes.Jump;
@@ -273,20 +274,21 @@ public class BytecodeMethod implements SignatureSet {
         this.disableNullAndArrayBoundsChecks = disableNullAndArrayBoundsChecks;
     }
 
+    /// The local slots the method's arguments arrive in: `this` for an instance method, then
+    /// one per argument and two per long or double.
+    private int argumentSlotCount() {
+        int argSlots = staticMethod ? 0 : 1;
+        for(ByteCodeMethodArg arg : arguments) {
+            argSlots += arg.isDoubleOrLong() ? 2 : 1;
+        }
+        return argSlots;
+    }
+
     private boolean checkBarebone() {
         if(synchronizedMethod || nativeMethod || hasExceptionHandlingOrMethodCalls() || localVariables.size() > 0) {
             return false;
         }
-        int argSlots = 0;
-        if(!staticMethod) {
-            argSlots++;
-        }
-        for(ByteCodeMethodArg arg : arguments) {
-            argSlots++;
-            if(arg.isDoubleOrLong()) {
-                argSlots++;
-            }
-        }
+        int argSlots = argumentSlotCount();
         if(maxLocals > argSlots) {
             return false;
         }
@@ -1879,9 +1881,119 @@ public class BytecodeMethod implements SignatureSet {
     /// Where the current appendMethodC body starts in its builder, or -1.
     private int iteratorFactoryBodyStart = -1;
 
+    /// Where this method's instructions begin in the buffer, for ThisFieldHoist; -1 when the
+    /// method is not eligible.
+    private int hoistBodyStart = -1;
+    private boolean hoistThis;
+    private int[] hoistArgSlots;
+    private boolean[] hoistArgArrays;
+
+    /// ThisFieldHoist applies to instance methods that are not constructors (which write the
+    /// final fields it caches) and never reassign local 0, so `__cn1ThisObject` is `this`
+    /// throughout. Read on the RAW bytecode, before optimize() fuses the stores.
+    private boolean thisFieldHoistEligible() {
+        if (staticMethod || constructor || onDeviceDebug
+                || "true".equals(Util.getProperty("fieldNullChecks", "false"))) {
+            return false;
+        }
+        for (Instruction ins : instructions) {
+            if (ins instanceof VarOp && ins.getOpcode() == Opcodes.ASTORE && ((VarOp) ins).getIndex() == 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// The frame slots of the object arguments the raw bytecode never stores to, in
+    /// `hoistArgSlots`, and whether each is declared an array, in `hoistArgArrays`. Such a
+    /// slot holds its argument for the whole call, so ThisFieldHoist may read it once.
+    /// Decided on the raw bytecode, before optimize() fuses stores into opaque instructions.
+    private void findInvariantObjectArgs() {
+        hoistArgSlots = null;
+        hoistArgArrays = null;
+        if (onDeviceDebug) {
+            return;
+        }
+        int[] slots = new int[arguments.size()];
+        boolean[] arrays = new boolean[arguments.size()];
+        int count = 0;
+        int slot = staticMethod ? 0 : 1;
+        for (ByteCodeMethodArg arg : arguments) {
+            if (arg.isObject() && !storesTo(slot)) {
+                slots[count] = slot;
+                arrays[count] = arg.getArrayDimensions() > 0;
+                count++;
+            }
+            slot += arg.isDoubleOrLong() ? 2 : 1;
+        }
+        if (count > 0) {
+            hoistArgSlots = new int[count];
+            hoistArgArrays = new boolean[count];
+            System.arraycopy(slots, 0, hoistArgSlots, 0, count);
+            System.arraycopy(arrays, 0, hoistArgArrays, 0, count);
+        }
+    }
+
+    /// The fields of `this` that replaying `arr` and `idx` in place of the `DUP2` of
+    /// `a[i] op= v` reads a second time (empty for none), or null when the DUP2 must stay. A
+    /// field is accepted only if ThisFieldHoist will cache it, which turns both occurrences
+    /// into one read; appendMethodC then asks for exactly that hoist. hoistThis is set
+    /// before optimize() runs, and the hoist's own field test is the one applied here, so a
+    /// field accepted here is one it caches.
+    private List<String> replayReads(Instruction arr, Instruction idx) {
+        List<String> reads = new ArrayList<String>(2);
+        if (!ReplayExpression.isPure(arr, reads) || !ReplayExpression.isPure(idx, reads)) {
+            return null;
+        }
+        if (reads.isEmpty()) {
+            return reads;
+        }
+        if (!hoistThis || !ThisFieldHoist.writesRecorded()) {
+            return null;
+        }
+        ByteCodeClass self = Parser.getClassObject(clsName);
+        for (String member : reads) {
+            if (ThisFieldHoist.hoistable(member, self) == null) {
+                return null;
+            }
+        }
+        return reads;
+    }
+
+    /// Every field of `this` a ReplayExpression of this method reads twice, or null for none.
+    /// Recorded when optimize() makes the replay and never cleared: the rewrite is permanent
+    /// in `instructions`, so a second emission runs optimize() over a list with no DUP2 left to
+    /// replay and must still ask for the same hoist. Not read back off `instructions` because
+    /// a replay rarely stays a top-level instruction -- the store that consumes it fuses it
+    /// into its own operands.
+    private Set<String> replayThisFields;
+
+    private Set<String> replayedThisFields() {
+        return replayThisFields;
+    }
+
+    private boolean storesTo(int slot) {
+        for (Instruction ins : instructions) {
+            if (ins instanceof VarOp && ins.getOpcode() == Opcodes.ASTORE && ((VarOp) ins).getIndex() == slot) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public void appendMethodC(StringBuilder b) {
         iteratorFactoryBodyStart = -1;
+        hoistBodyStart = -1;
         appendMethodCBody(b);
+        Set<String> replayed = replayedThisFields();
+        if (replayed != null && hoistBodyStart < 0) {
+            throw new IllegalStateException(clsName + "." + methodName + " replays fields of this ("
+                    + replayed + ") but its C was not offered to ThisFieldHoist, so each is read twice");
+        }
+        if (hoistBodyStart >= 0) {
+            ThisFieldHoist.apply(b, hoistBodyStart, hoistThis ? clsName : null, hoistArgSlots, hoistArgArrays,
+                    replayed);
+        }
         if (iteratorFactoryBodyStart < 0) {
             return;
         }
@@ -1949,6 +2061,8 @@ public class BytecodeMethod implements SignatureSet {
         }
         b.append(declaration);
         boolean fastMethodStackCandidate = canUseFastMethodStack();
+        hoistThis = thisFieldHoistEligible();
+        findInvariantObjectArgs();
 
         // Frameless eligibility is decided on the RAW bytecode, before optimize()
         // fuses opcodes into opaque custom instructions. The flag is consulted by
@@ -2265,6 +2379,25 @@ public class BytecodeMethod implements SignatureSet {
         // struct lives for the whole frame so the object's references stay valid
         // until it dies with the frame; the matching TypeInstruction NEW codegen
         // initializes the header and pushes its address instead of heap-allocating.
+        //
+        // A scalar-replaced struct follows the ordinary locals' setjmp rule. Exceptions are
+        // setjmp/longjmp, and a non-volatile C local changed between the setjmp and the
+        // longjmp is INDETERMINATE after the jump. The struct's fields are written by the
+        // constructor and by every PUTFIELD on the object, which can sit inside a try region
+        // whose handler, or the code after it, reads them -- `a.n += xs[i]` in a loop that
+        // ends on a caught ArrayIndexOutOfBoundsException, then `return a.n`. At -O1 and
+        // above the fields live in registers the longjmp restores to their setjmp-time
+        // values, so the sum came back as 0. In a method that catches anything, the struct
+        // is volatile; only member accesses ever name it, so the qualifier is all it needs.
+        boolean srVolatile = FORCE_VOLATILE_LOCALS || onDeviceDebug || synchronizedMethod;
+        if (!srVolatile) {
+            for (Instruction tcScan : instructions) {
+                if (tcScan instanceof TryCatch) {
+                    srVolatile = true;
+                    break;
+                }
+            }
+        }
         for(int saIter = 0 ; saIter < instructions.size() ; saIter++) {
             Instruction saInst = instructions.get(saIter);
             if(saInst instanceof TypeInstruction) {
@@ -2277,7 +2410,7 @@ public class BytecodeMethod implements SignatureSet {
                     // is stable (assigned during optimize), independent of list pos.
                     // Use the actual NEW'd type (scalar replacement is now per-usage, not gated on
                     // the @StackAllocate annotation, so getStackAllocType() may be null here).
-                    b.append("    struct obj__").append(srMangle(saTi.getTypeName()))
+                    b.append(srVolatile ? "    volatile struct obj__" : "    struct obj__").append(srMangle(saTi.getTypeName()))
                             .append(" __cn1sr_").append(saTi.getScalarStructId()).append(";\n");
                     continue;
                 }
@@ -2357,14 +2490,23 @@ public class BytecodeMethod implements SignatureSet {
             b.append("    long long __cn1iterbuf_").append(sbIter)
                     .append("[(CN1_ITER_BUF_BYTES + 7) / 8];\n");
         }
+        if (hoistThis || hoistArgSlots != null) {
+            hoistBodyStart = b.length();
+        }
         for(Instruction i : instructions) {
             i.setMethod(this);
             i.setMaxes(maxStack, maxLocals);
         }
         // Loops that cannot change what the collector sees run parked (LoopParking).
         List<LoopParking.Region> parkedLoops = LoopParking.find(this, instructions);
+        java.util.Set<Integer> sliceHeads = LoopParking.slicesTurns()
+                ? LoopParking.sliceHeads(clsName, methodName, desc, instructions)
+                : java.util.Collections.<Integer>emptySet();
         for(int ii = 0 ; ii < instructions.size() ; ii++) {
             LoopParking.emit(parkedLoops, instructions, ii, b);
+            if (sliceHeads.contains(ii)) {
+                b.append("    CN1_VT_SLICE_POLL();\n");
+            }
         }
         if(instructions.size() == 0) {
             if(returnType.isVoid()) {
@@ -4728,6 +4870,80 @@ public class BytecodeMethod implements SignatureSet {
         return false;
     }
 
+    /// Whether the floating-point compare-and-jump being fused at `from` guards a region that
+    /// writes one of the locals its condition `cond` (the emitted C) reads -- the bounded
+    /// accumulator `if (acc > 1e12) acc = acc % 1000.0`, where if-conversion would put the
+    /// rarely-run body on the recurrence. That is the case the `__builtin_expect` hint was
+    /// measured to help; anywhere else the test is ordinary data and gets no hint.
+    ///
+    /// The region runs from the jump to its target and then to the target of every forward
+    /// jump inside it, so `if (a > x || a < -x) a = ...` -- whose first jump only skips the
+    /// second test -- still sees the body. Anything this cannot follow answers true, which
+    /// keeps the hint: a backward or missing target, a switch, or a condition naming an
+    /// argument or a scalar-replaced field -- C locals too, but not spelled
+    /// `<kind>locals_<n>_`, so a write to one could not be recognised.
+    private boolean fpGuardWritesItsOperand(String cond, Label target, int from) {
+        if (cond.indexOf("__cn1Arg") >= 0 || cond.indexOf("__cn1sr_") >= 0) {
+            return true;
+        }
+        HashSet<Integer> read = new HashSet<Integer>();
+        for (int p = cond.indexOf("locals_"); p >= 0; p = cond.indexOf("locals_", p + 1)) {
+            if (p == 0 || "ilfd".indexOf(cond.charAt(p - 1)) < 0) {
+                continue;
+            }
+            int q = p + "locals_".length();
+            int v = 0;
+            boolean digits = false;
+            while (q < cond.length() && cond.charAt(q) >= '0' && cond.charAt(q) <= '9') {
+                v = v * 10 + (cond.charAt(q) - '0');
+                q++;
+                digits = true;
+            }
+            if (digits && q < cond.length() && cond.charAt(q) == '_') {
+                read.add(v);
+            }
+        }
+        if (read.isEmpty()) {
+            return false;
+        }
+        HashMap<Label, Integer> at = new HashMap<Label, Integer>();
+        for (int k = from; k < instructions.size(); k++) {
+            Instruction x = instructions.get(k);
+            if (x instanceof LabelInstruction) {
+                at.put(((LabelInstruction) x).getLabel(), k);
+            }
+        }
+        Integer t = at.get(target);
+        if (t == null) {
+            return true;
+        }
+        int end = t;
+        for (int k = from; k < end; k++) {
+            Instruction x = instructions.get(k);
+            Label l = x instanceof Jump ? ((Jump) x).getLabel()
+                    : x instanceof CustomJump ? ((CustomJump) x).getLabel() : null;
+            if (l != null) {
+                Integer lp = at.get(l);
+                if (lp == null) {
+                    return true;
+                }
+                if (lp > end) {
+                    end = lp;
+                }
+            } else if (x instanceof SwitchInstruction) {
+                return true;
+            } else if (x instanceof VarOp) {
+                int op = x.getOpcode();
+                if (op >= Opcodes.ISTORE && op <= Opcodes.DSTORE && read.contains(((VarOp) x).getIndex())) {
+                    return true;
+                }
+            } else if (x instanceof IInc && read.contains(((IInc) x).getVar())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * The array slot whose length is parked in local {@code nVar}, or -1.
      *
@@ -5152,6 +5368,10 @@ public class BytecodeMethod implements SignatureSet {
             return;
         }
         int srId = 0;
+        // Entries are recorded while validating, including for candidates that are then
+        // rejected. A rejected slot is never rewritten, so those are never read, but a map
+        // carried into another run of this pass must not hold them.
+        srPutConsumers.clear();
         // (localN, structId) of every accepted site; field reads are rewritten in
         // a deferred pass (it removes the ALOAD, which shifts indices) so the
         // matching loop below -- which only uses index-stable set() edits -- stays
@@ -5231,6 +5451,15 @@ public class BytecodeMethod implements SignatureSet {
                 continue;
             }
             int localN = ((VarOp) st).getIndex();
+            // Not a slot an argument arrives in. srValidateLocalUses refuses a read that comes
+            // before the store in instruction order, which proves the store comes first on every
+            // path only for an ordinary local: the verifier rejects a read of one that some path
+            // leaves unassigned. An argument is assigned on entry, so after
+            // `if (c) p = new Vec(1, 2); return p.x;` the read with c false is the caller's
+            // object, and replacing the slot would read (or write) a struct never initialized.
+            if (localN < argumentSlotCount()) {
+                continue;
+            }
 
             // Analyze the constructor into an ordered param->field map.
             String[] members = new String[0];
@@ -6282,7 +6511,7 @@ public class BytecodeMethod implements SignatureSet {
         }
     }
 
-    /** X extends java.lang.Object directly and every instance field is primitive (no static initializer). */
+    /** X extends java.lang.Object directly, every instance field is primitive, and it has no static initializer or finalizer. */
     private boolean srPrimitiveOnlyDirectObject(ByteCodeClass x) {
         ByteCodeClass base = x.getBaseClassObject();
         if (base == null || !"java_lang_Object".equals(base.getClsName())) {
@@ -6298,7 +6527,9 @@ public class BytecodeMethod implements SignatureSet {
                 return false; // an object field must stay heap/GC-visible
             }
         }
-        return true;
+        // A scalar-replaced instance is never allocated, so it is never collected and its
+        // finalize() would never run. HotSpot's escape analysis leaves such a class alone too.
+        return !x.hasFinalizer();
     }
 
     /**
@@ -6467,7 +6698,44 @@ public class BytecodeMethod implements SignatureSet {
         }
     }
 
-    /** True iff every use of local n is "ALOAD n; GETFIELD" and n is not read before storeIdx. */
+    /// The PUTFIELD each accepted receiver ALOAD feeds, by identity (indices shift during the
+    /// rewrite). Filled by srValidateLocalUses, consumed by srRewriteFieldReads.
+    private final java.util.IdentityHashMap<Instruction, Instruction> srPutConsumers =
+            new java.util.IdentityHashMap<Instruction, Instruction>();
+
+    /// When the receiver an ALOAD just pushed is consumed by a PUTFIELD of one of x's fields,
+    /// returns that PUTFIELD, else null. `np.x = -np.x` is ALOAD n; ALOAD n; GETFIELD x; FNEG;
+    /// PUTFIELD x, so a write is the receiver, then a straight-line value expression, then the
+    /// store. The walk tracks the slots ABOVE the receiver and accepts only when the store finds
+    /// exactly its value there: any instruction that would consume the receiver itself, any
+    /// call, branch, join or shuffle (sbPopPush answers null for all of those) bails. Writing a
+    /// field of a non-escaping value object is what HotSpot's escape analysis also removes; the
+    /// read-only rule kept `p.x = ...` on the heap, one allocation per iteration of a loop
+    /// that updates a small vector.
+    private Instruction srPutfieldConsumer(int from, ByteCodeClass x) {
+        int depth = 0;
+        int steps = 0;
+        for (int j = from; j >= 0 && steps < 64; j = srNextRealNoJoin(j + 1), steps++) {
+            Instruction c = instructions.get(j);
+            if (c instanceof Field && c.getOpcode() == Opcodes.PUTFIELD) {
+                Field f = (Field) c;
+                int w = sbFieldSlots(f.getDesc());
+                if (depth == w) {
+                    // this store pops the value and then OUR receiver
+                    return srMangle(f.getOwner()).equals(x.getClsName()) ? c : null;
+                }
+            }
+            int[] e = sbPopPush(c);
+            if (e == null || e[0] > depth) {
+                return null; // unmodeled, or it would consume the receiver some other way
+            }
+            depth = depth - e[0] + e[1];
+        }
+        return null;
+    }
+
+    /** True iff every use of local n is "ALOAD n; GETFIELD", a trivial getter, or the receiver of
+     *  a PUTFIELD of one of x's fields, and n is not read before storeIdx. */
     private boolean srValidateLocalUses(int localN, int storeIdx, ByteCodeClass x) {
         for (int i = 0; i < instructions.size(); i++) {
             Instruction in = instructions.get(i);
@@ -6503,9 +6771,24 @@ public class BytecodeMethod implements SignatureSet {
                 if (nxt instanceof Invoke && srTrivialGetterField((Invoke) nxt, x) != null) {
                     continue;
                 }
-                return false; // any use other than an immediate field read / trivial getter
+                Instruction put = srPutfieldConsumer(g, x);
+                if (put != null) {
+                    srPutConsumers.put(in, put);
+                    continue;
+                }
+                return false; // any use other than a field read / trivial getter / field write
             }
-            return false; // ILOAD/etc. on this slot -> type confusion, bail
+            // ILOAD/ISTORE/FLOAD/... on this slot number: javac reuses a slot once a variable's
+            // scope ends, so a loop that follows the one holding the value object stores an int
+            // there. A primitive access never reaches the reference -- the generated C keeps it
+            // in its own typed local (ilocals_N_, flocals_N_), not in locals[N].data.o -- and a
+            // later reference store to the slot is still a second ASTORE, which bails above.
+            // Bailing here kept every value object in a method with a later loop on the heap.
+            if (op == Opcodes.ILOAD || op == Opcodes.ISTORE || op == Opcodes.FLOAD || op == Opcodes.FSTORE
+                    || op == Opcodes.LLOAD || op == Opcodes.LSTORE || op == Opcodes.DLOAD || op == Opcodes.DSTORE) {
+                continue;
+            }
+            return false; // anything else on this slot (RET, ...): bail
         }
         return true;
     }
@@ -6657,6 +6940,20 @@ public class BytecodeMethod implements SignatureSet {
                 continue; // cannot happen for a validated local; never rewrite blind
             }
             Instruction gi = instructions.get(g);
+            Instruction put = srPutConsumers.get(in);
+            if (put != null) {
+                // A field write: the PUTFIELD becomes a one-member store into the struct (the
+                // value expression folds into it like a constructor argument), and the
+                // receiver ALOAD goes away.
+                Field pf = (Field) put;
+                int p = instructions.indexOf(put);
+                instructions.set(p, new ScalarAllocInit(id,
+                        new String[]{srMangle(pf.getOwner()) + "_" + pf.getFieldName()},
+                        new char[]{srQualifierOfDesc(pf.getDesc())}, false));
+                instructions.remove(i);
+                i--; // the next instruction now sits at i; the loop's i++ reaches it
+                continue;
+            }
             // Either an immediate GETFIELD or a trivial-getter call (validated above); both fold to
             // the same scalar member read, replacing the second instruction and dropping the ALOAD.
             Field f = (gi instanceof Field) ? (Field) gi : srTrivialGetterField((Invoke) gi, x);
@@ -7283,6 +7580,25 @@ public class BytecodeMethod implements SignatureSet {
                 case Opcodes.AALOAD:
                 case Opcodes.SALOAD:
                 case Opcodes.CALOAD: {
+                    // a[i] op= v: <a>; <i>; DUP2; xALOAD. Replay the two pure operands in
+                    // place of the DUP2 so the load (and then the store) can fold; see
+                    // ReplayExpression.
+                    List<String> replayReads = iter >= 3 && instructions.get(iter - 1).getOpcode() == Opcodes.DUP2
+                            ? replayReads(instructions.get(iter - 3), instructions.get(iter - 2)) : null;
+                    if (replayReads != null) {
+                        Instruction arr = instructions.get(iter - 3);
+                        Instruction idx = instructions.get(iter - 2);
+                        if (!replayReads.isEmpty()) {
+                            if (replayThisFields == null) {
+                                replayThisFields = new HashSet<String>();
+                            }
+                            replayThisFields.addAll(replayReads);
+                        }
+                        instructions.set(iter - 1, new ReplayExpression(arr));
+                        instructions.add(iter, new ReplayExpression(idx));
+                        iter++;
+                        instructionCount = instructions.size();
+                    }
                     int newIter = ArrayLoadExpression.tryReduce(instructions, iter);
                     if (newIter >= 0) {
                         iter = newIter;
@@ -7517,7 +7833,15 @@ public class BytecodeMethod implements SignatureSet {
                                 // so the guard stays off the recurrence. The transpiler emits the jump
                                 // as "skip/continue" (the common, taken direction), so expect(...,1)
                                 // matches. Correctness is unaffected (identical results either way).
-                                String fpCond = directFloatCmp
+                                //
+                                // Only for THAT shape, though: a guard whose body writes a local the
+                                // condition reads. Everywhere else the hint is a lie that costs a
+                                // misprediction per iteration -- a data-dependent test such as a
+                                // distance check (`if (Math.abs(dx) < r && ...) hits++`) is a coin
+                                // toss, and the branch-free fcmp/fccmp/cset clang emits for plain C is
+                                // what it should get. The hint kept clang on a branch there and the
+                                // neighbour scan of the game benchmark ran 22% slower than unhinted.
+                                String fpCond = directFloatCmp && fpGuardWritesItsOperand(directLongCmp, jmp.getLabel(), iter)
                                         ? "__builtin_expect(" + directLongCmp + ", 1)"
                                         : directLongCmp;
                                 sb.append("if (").append(fpCond).append(") /* ").append(opName).append(" CustomJump LCMP */ ");

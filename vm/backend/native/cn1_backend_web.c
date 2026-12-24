@@ -119,6 +119,9 @@ static int cn1CurlLoad(void) {
 int cn1BackendVtWait(int count, const int* fds, const int* events, long long timeoutMillis);
 /* Defined there too: on a virtual thread that holds no monitor. */
 int cn1BackendCanPark(void);
+#ifndef _WIN32
+int cn1BackendPoll(struct pollfd* fds, int count, long long timeoutMillis);
+#endif
 
 /* The most sockets one transfer holds at once -- two while libcurl races an IPv4
  * and an IPv6 connect, plus its resolver's wake-up pair. The same bound as a
@@ -225,16 +228,18 @@ static void cn1WebTurn(CURLM* multi, CN1WebWatch* w, int park, int* running) {
                                   | ((events[i] & 2) ? POLLOUT : 0));
         probe[i].revents = 0;
     }
+    /* A transfer that always finds its socket ready never waits below. */
+    cn1VirtualThreadLetCollectorIn();
     /* Ask first, as every other wait here does: a socket that is already
        ready costs no park. */
     if(n > 0) {
         ready = poll(probe, (nfds_t)n, 0);
     }
     if(ready <= 0 && !park) {
-        /* Off a virtual thread: block this thread, as curl_easy_perform
-           would. Nothing to watch means only a timer, so sleep it out in
+        /* Off a virtual thread, or on a pinned one: block this thread, as
+           curl_easy_perform would. Nothing to watch means only a timer, so sleep it out in
            poll() with no descriptors. */
-        ready = poll(probe, (nfds_t)n, timeout > 1000 ? 1000 : (int)timeout);
+        ready = cn1BackendPoll(probe, n, timeout > 1000 ? 1000 : timeout);
     } else if(ready <= 0) {
         cn1BackendVtWait(n, fds, events, timeout);
         if(n > 0) {
@@ -1627,8 +1632,9 @@ JAVA_LONG com_codename1_backend_Web_performImpl___long_java_lang_String_java_lan
             /* The easy handle leaves the multi inside cn1WebDrive; its
                connection stays in the multi's cache for the next request. */
             cn1WebPoolGive(pool, pooled);
-        } else if(cn1BackendCanPark()) {
-            rc = cn1WebDrive(NULL, NULL, curl, 1);
+        } else if(cn1VirtualThreadCurrent() != 0) {
+            /* Also one that cannot park: curl_easy_perform would keep collections out. */
+            rc = cn1WebDrive(NULL, NULL, curl, cn1BackendCanPark());
         } else {
             rc = curl_easy_perform(curl);
         }

@@ -115,6 +115,11 @@ jobs:
       - name: Interop stub bindings
         run: node scripts/test-javascript-native-stub-bindings.mjs
 
+      # setMarginUnit(unit) is a varargs call; the port read the three sides it
+      # did not name as pixels, so gaps in millimetres vanished in the browser.
+      - name: Style unit coercion
+        run: node scripts/test-javascript-style-units.mjs
+
       # Plain JVM, no build, so it also runs ahead of the ParparVM build. The
       # sink the Java-side captures ship through must redial after the test
       # server sheds its idle socket (close 1006): latching "failed" on that
@@ -245,6 +250,18 @@ jobs:
           dist="$(tail -n 1 "${RUNNER_TEMP}/editor-hint.log")"
           CN1_JS_BROWSERS=chromium,firefox node scripts/test-javascript-editor-hint.mjs \
             "$dist" "${GITHUB_WORKSPACE}/artifacts/javascript-ui-tests/editor-hint"
+
+      # An app in a sandboxed frame with an opaque origin, which is how a page shows one it does not
+      # trust (a Launchpad prototype): its worker starts, and it cannot read the embedding site.
+      - name: App in a sandboxed frame
+        run: node scripts/test-javascript-sandboxed-frame.mjs
+
+      # cn1:launchpad-prototype from a design to an app somebody taps through in that frame.
+      - name: A design becomes a playable prototype
+        run: |
+          export JAVA_HOME="${JAVA_HOME_17_X64}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          scripts/launchpad-prototype/test.sh "${RUNNER_TEMP}/launchpad-prototype"
 
       - name: Collect screenshots that have no golden
         uses: ./.github/actions/cn1ss-capture

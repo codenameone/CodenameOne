@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.codename1.backend.Base64;
 import com.codename1.backend.Json;
+import com.codename1.backend.TestPorts;
 import com.codename1.backend.security.SecuredServer.Reply;
 import com.codename1.backend.security.crypto.JwkSet;
 import com.codename1.backend.security.crypto.PasswordEncoder;
@@ -36,7 +37,6 @@ import com.codename1.backend.security.oauth2.jose.jws.SignatureAlgorithm;
 import com.codename1.backend.security.oauth2.jwt.DefaultJwtDecoder;
 import com.codename1.backend.security.oauth2.jwt.Jwt;
 import java.io.IOException;
-import java.net.ServerSocket;
 import java.util.Map;
 
 /// What the OAuth2 tests share: a browser's and a client's small motions.
@@ -69,9 +69,7 @@ final class OAuth2Testing {
     /// A port nothing listens on, so a server can be told its own address
     /// before it starts.
     static int freePort() throws IOException {
-        try (ServerSocket socket = new ServerSocket(0)) {
-            return socket.getLocalPort();
-        }
+        return TestPorts.free();
     }
 
     /// The parameters in the query of an address.

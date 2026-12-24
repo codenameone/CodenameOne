@@ -25,7 +25,7 @@ package java.net;
 import java.io.IOException;
 import java.io.InputStream;
 
-public class URL {
+public class URL implements java.io.Serializable {
     
     public URL(String spec) {
         throw new UnsupportedOperationException("URL not implemented on this platform");

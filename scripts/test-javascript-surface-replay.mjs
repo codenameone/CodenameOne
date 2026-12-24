@@ -230,6 +230,11 @@ sandbox.replaySurfaceCommands(ctx, [SURF.TEXT_SCROLL, SURF.TEXT_CONTENT], 2,
   [], [null, '99', editor, 'after missing editor']);
 check('missing editor scroll keeps the object cursor aligned', editor.textContent === 'after missing editor');
 
+// A right-to-left line sets its direction before the text; the text keeps its own arguments.
+const textCtx = { font: '', fillText(...args) { this.drew = [this.direction, ...args]; } };
+sandbox.replaySurfaceCommands(textCtx, [SURF.SET_DIRECTION, SURF.FILL_TEXT], 2, [3, 4, -1], ['rtl', 'text']);
+check('direction replay', textCtx.drew.join() === 'rtl,text,3,4', JSON.stringify(textCtx.drew));
+
 if (failures.length) {
   console.error('\nFAILED: ' + failures.length + ' assertion(s)');
   process.exit(1);

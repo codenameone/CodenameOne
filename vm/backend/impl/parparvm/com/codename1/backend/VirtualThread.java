@@ -149,6 +149,34 @@ public final class VirtualThread {
         return supportedImpl();
     }
 
+    /// Makes the calling thread host `index`, whose turns [#supervise] times.
+    public static void enterHost(int index) {
+        enterHostImpl(index);
+    }
+
+    /// Whether the end of its slice may end the calling virtual thread's turn, at
+    /// any loop it is in. For application code alone: the caller must hold nothing
+    /// that belongs to its host. No effect off a virtual thread.
+    public static void sliced(boolean value) {
+        slicedImpl(value);
+    }
+
+    /// What [#sliced] was last told on the calling virtual thread.
+    public static boolean isSliced() {
+        return isSlicedImpl();
+    }
+
+    /// Waits a moment, then looks for turns on the first `hosts` hosts that have
+    /// lasted longer than a slice. Called over and over by one thread.
+    public static void supervise(int hosts) {
+        superviseImpl(hosts);
+    }
+
+    /// Whether host `index` is still in a turn that has outlasted its slice.
+    public static boolean overdue(int index) {
+        return overdueImpl(index);
+    }
+
     private static native long createImpl(int fd, int stackBytes);
     private static native long createTaskImpl(long token, int stackBytes);
     private static native int resumeImpl(long handle);
@@ -163,6 +191,11 @@ public final class VirtualThread {
     private static native long currentSerialImpl();
     private static native boolean supportedImpl();
     private static native void yieldImpl();
+    private static native void enterHostImpl(int index);
+    private static native void slicedImpl(boolean value);
+    private static native boolean isSlicedImpl();
+    private static native void superviseImpl(int hosts);
+    private static native boolean overdueImpl(int index);
     private static native void reportImpl();
 
     /// A number naming the current virtual thread that no later virtual thread

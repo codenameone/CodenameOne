@@ -37,7 +37,7 @@ import java.util.Comparator;
  * Since: JDK1.0, CLDC 1.0 See Also:Object.toString(), StringBuffer, StringBuffer.append(boolean), StringBuffer.append(char), StringBuffer.append(char[]), StringBuffer.append(char[], int, int), StringBuffer.append(int), StringBuffer.append(long), StringBuffer.append(java.lang.Object), StringBuffer.append(java.lang.String)
  */
 @com.codename1.annotations.Fused
-public final class String implements java.lang.CharSequence, Comparable<String> {
+public final class String implements java.lang.CharSequence, Comparable<String>, java.io.Serializable {
     
     public static final Comparator<String> CASE_INSENSITIVE_ORDER = new Comparator<String>() {
         public int compare(String o1, String o2){

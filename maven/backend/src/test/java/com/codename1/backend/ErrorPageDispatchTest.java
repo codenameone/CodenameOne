@@ -32,7 +32,6 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
-import java.net.ServerSocket;
 import java.net.URL;
 import java.util.Properties;
 
@@ -120,6 +119,74 @@ class ErrorPageDispatchTest {
         }
         public HttpServer.Response proceed(int route, HttpServer.Request request, String[] bound) {
             throw new UnsupportedOperationException();
+        }
+    }
+
+    /// A controller with `@GetMapping("/{name}")` and, when asked for, a declared
+    /// error route, as the generator writes them: the literal route first.
+    private static final class Pages implements HttpServer.Handler,
+            com.codename1.backend.web.ControllerHooks.Invocation,
+            com.codename1.backend.web.RouteMatcher {
+        private final boolean errorRoute;
+        private int errorPagesAskedFor;
+        Pages(boolean errorRoute) {
+            this.errorRoute = errorRoute;
+        }
+        public String matchRoute(HttpServer.Request request) {
+            String path = request.pathFrom(0);
+            if (!"GET".equals(request.getMethod())) {
+                return null;
+            }
+            if ("/refuse".equals(path) || (errorRoute && "/error".equals(path))) {
+                return path;
+            }
+            return path.lastIndexOf('/') == 0 ? "/{name}" : null;
+        }
+        public long bodyLimit(HttpServer.Request request) {
+            return -1;
+        }
+        public HttpServer.Response handle(HttpServer.Request request) throws Exception {
+            String route = matchRoute(request);
+            if ("/refuse".equals(route)) {
+                throw new ResponseStatusException(409, "already-taken");
+            }
+            if ("/error".equals(route)) {
+                return new HttpServer.Response(200, "text/plain", bytes("declared error page"));
+            }
+            if (route == null) {
+                return null;
+            }
+            if ("/error".equals(request.pathFrom(0))) {
+                errorPagesAskedFor++;
+            }
+            throw new ResponseStatusException(404, "no page called " + request.pathFrom(1));
+        }
+        public HttpServer.Response proceed(int route, HttpServer.Request request, String[] bound) {
+            throw new UnsupportedOperationException();
+        }
+    }
+
+    @Test
+    @DisplayName("a route with a variable that matches the error path is not the error route")
+    void aVariableRouteIsNotTheErrorRoute(@TempDir File dir) throws Exception {
+        for (boolean declared : new boolean[] {false, true}) {
+            Pages pages = new Pages(declared);
+            Backend backend = Backend.builder(Config.of(settings(dir), "test")).quiet()
+                    .handler(pages).start();
+            try {
+                Reply refused = get("/refuse", "text/plain");
+                assertEquals(409, refused.status);
+                assertEquals(declared, refused.body.contains("declared error page"), refused.body);
+                Reply missing = get("/no/such/page", "text/plain");
+                assertEquals(404, missing.status);
+                assertEquals(declared, missing.body.contains("declared error page"), missing.body);
+                // Never run at all, not run and then ignored.
+                assertEquals(0, pages.errorPagesAskedFor);
+                // Asked for by a client it is an ordinary path.
+                assertEquals(declared ? 200 : 404, get("/error", "text/plain").status);
+            } finally {
+                backend.stop();
+            }
         }
     }
 
@@ -274,9 +341,7 @@ class ErrorPageDispatchTest {
 
     private Properties settings(File dir) throws Exception {
         Properties settings = new Properties();
-        ServerSocket socket = new ServerSocket(0);
-        port = socket.getLocalPort();
-        socket.close();
+        port = TestPorts.free();
         settings.setProperty(Config.SERVER_PORT, String.valueOf(port));
         settings.setProperty(Config.STATIC_ROOT, dir.getAbsolutePath());
         settings.setProperty(Config.WEBAPP_ENABLED, "false");

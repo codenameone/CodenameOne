@@ -22,7 +22,7 @@
  */
 package java.lang;
 
-public abstract class Number {
+public abstract class Number implements java.io.Serializable {
     public abstract int intValue();
     
     public byte byteValue() {

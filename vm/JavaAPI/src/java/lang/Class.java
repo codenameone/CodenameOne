@@ -36,7 +36,7 @@ import java.lang.reflect.Method;
  * loaded. The following example uses a Class object to print the class name of
  * an object: Since: JDK1.0, CLDC 1.0
  */
-public final class Class<T> implements java.lang.reflect.Type {
+public final class Class<T> implements java.lang.reflect.Type, java.io.Serializable {
     
     
     public ClassLoader getClassLoader() {

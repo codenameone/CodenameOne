@@ -123,7 +123,9 @@ class IntentsTest {
 
     /** A dispatcher standing in for the build-time generated one. */
     private static final class FakeDispatcher implements IntentDispatcher {
-        final List<String> invoked = new ArrayList<String>();
+        // Queued invocations each start on a thread of their own, so two can add at once: a
+        // plain ArrayList lost one of them and read back as [null, known].
+        final List<String> invoked = Collections.synchronizedList(new ArrayList<String>());
         Map<String, Object> lastParams = Collections.emptyMap();
         IntentContext lastContext;
         final List<IntentDeclaration> declarations = new ArrayList<IntentDeclaration>();
@@ -350,8 +352,9 @@ class IntentsTest {
     }
 
     @Test
-    void invocationsArrivingBeforeTheDispatcherAreQueuedAndDrainedInOrder() {
-        final List<String> results = new ArrayList<String>();
+    void invocationsArrivingBeforeTheDispatcherAreQueuedAndAllAnswered() {
+        // Filled from the invocation threads, read on this one.
+        final List<String> results = Collections.synchronizedList(new ArrayList<String>());
         IntentCompletion collect = new IntentCompletion() {
             public void onIntentResult(IntentResult result) {
                 results.add(result.getDialog());

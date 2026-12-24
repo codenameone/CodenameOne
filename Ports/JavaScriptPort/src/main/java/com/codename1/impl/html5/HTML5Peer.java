@@ -26,6 +26,7 @@ package com.codename1.impl.html5;
 import com.codename1.charts.util.ColorUtil;
 import com.codename1.impl.html5.HTML5Implementation.NativeFont;
 import com.codename1.teavm.jso.util.JS;
+import com.codename1.ui.Accessor;
 import com.codename1.ui.PeerComponent;
 import com.codename1.html5.js.browser.Window;
 import com.codename1.html5.js.dom.CSSStyleDeclaration;
@@ -35,6 +36,7 @@ import static com.codename1.impl.html5.HTML5Implementation.unscaleCoord;
 import com.codename1.ui.CN;
 import com.codename1.ui.Component;
 import com.codename1.ui.Font;
+import com.codename1.ui.Form;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.events.StyleListener;
 import com.codename1.ui.geom.Dimension;
@@ -44,11 +46,20 @@ import com.codename1.ui.plaf.Style;
 import com.codename1.html5.js.JSBody;
 import com.codename1.html5.js.dom.HTMLOptionElement;
 import com.codename1.html5.js.dom.NodeList;
+import java.util.ArrayList;
 import org.w3c.dom.html.HTMLStyleElement;
 
 
 public class HTML5Peer extends PeerComponent {
-    
+
+    private static final String REMOVE_ON_DEINITIALIZE = "HTML5Peer.removeOnDeinitialize";
+
+    // Peers hidden in the document while something covers their form. A peer leaves the
+    // list when it is shown again or when its element is removed.
+    private static final ArrayList<HTML5Peer> COVERED = new ArrayList<HTML5Peer>();
+
+    private boolean hiddenWhileCovered;
+
     //HTMLElement el;
     
     // A flag that is set if the CN1 styles should be propagated
@@ -353,19 +364,71 @@ public class HTML5Peer extends PeerComponent {
         } else {
             el.getStyle().setProperty("display", "block");
         }
+        if (hiddenWhileCovered) {
+            hiddenWhileCovered = false;
+            COVERED.remove(this);
+            el.getStyle().removeProperty("visibility");
+        }
     }
     
     
-    private boolean getClientPropertyRecursive(String key, boolean defaultValue) {
+    // The value set on this peer or on a component around it, null when there is none.
+    private Boolean getRemoveOnDeinitialize() {
         Component c = this;
         while (c != null) {
-            Object val = c.getClientProperty(key);
-            if (val != null && val instanceof Boolean) {
+            Object val = c.getClientProperty(REMOVE_ON_DEINITIALIZE);
+            if (val instanceof Boolean) {
                 return (Boolean)val;
             }
             c = c.getParent();
         }
-        return defaultValue;
+        return null;
+    }
+
+    // Whether the element loses its state when it is taken out of the document. Such a
+    // peer stays in it, hidden, for as long as its form is only covered.
+    boolean losesStateWhenRemoved() {
+        return false;
+    }
+
+    // Whether the element stays in the document when this peer is deinitialized. A form is
+    // deinitialized before its children, so one that still is initialized is keeping its
+    // place and only this component is leaving it.
+    final boolean staysInDocument() {
+        Boolean remove = getRemoveOnDeinitialize();
+        if (remove != null) {
+            return !remove.booleanValue();
+        }
+        Form form = getComponentForm();
+        return form != null && !Accessor.isInitialized(form) && losesStateWhenRemoved();
+    }
+
+    // Takes the element out of the document.
+    void removeFromDocument() {
+        HTMLElement el = el();
+        if (documentContains(el)) {
+            el.getParentNode().removeChild(el);
+        }
+        if (hiddenWhileCovered) {
+            hiddenWhileCovered = false;
+            COVERED.remove(this);
+            el.getStyle().removeProperty("visibility");
+        }
+    }
+
+    // Removes the hidden elements whose form is no longer under the current one, and those
+    // whose component was taken out of its form in the meantime.
+    static void removeUncovered(Form current) {
+        if (COVERED.isEmpty()) {
+            return;
+        }
+        // Removing an element also takes its peer off the list.
+        for (HTML5Peer peer : new ArrayList<HTML5Peer>(COVERED)) {
+            if (!Accessor.isShownOrCovered(peer.getComponentForm(), current)
+                    && !Boolean.FALSE.equals(peer.getRemoveOnDeinitialize())) {
+                peer.removeFromDocument();
+            }
+        }
     }
 
     @Override
@@ -375,10 +438,16 @@ public class HTML5Peer extends PeerComponent {
             // The HTML5Peer.removeOnDeinitialize flag can be set to false in the BrowserComponent
             // to prevent removing the peer on deinitialize.  This is necessary in some cases
             // because removing from the DOM breaks things like RTC.
-            if (getClientPropertyRecursive("HTML5Peer.removeOnDeinitialize", true)) {
-                el.getParentNode().removeChild(el);
-            } else {
+            if (!staysInDocument()) {
+                removeFromDocument();
+            } else if (getRemoveOnDeinitialize() != null) {
                 el.getStyle().setProperty("display", "none");
+            } else {
+                // Not display:none, which would resize the page to nothing. A hidden element
+                // takes no clicks either. removeUncovered() removes it when its form is gone.
+                el.getStyle().setProperty("visibility", "hidden");
+                hiddenWhileCovered = true;
+                COVERED.add(this);
             }
         }
         super.deinitialize();
@@ -390,9 +459,9 @@ public class HTML5Peer extends PeerComponent {
         
         // The HTML5Peer.removeOnDeinitialize flag is used to prevent removing the iframe
         // on deinitialize.  Usually this flag is set in the BrowserComponent.
-        if ("HTML5Peer.removeOnDeinitialize".equals(key) && (value == null || Boolean.TRUE.equals(value))) {
+        if (REMOVE_ON_DEINITIALIZE.equals(key) && (value == null || Boolean.TRUE.equals(value))) {
             if (!isInitialized() && documentContains(el())) {
-                el().getParentNode().removeChild(el());
+                removeFromDocument();
             }
         }
     }

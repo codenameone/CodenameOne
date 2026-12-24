@@ -378,12 +378,7 @@ class WebAppHostingTest {
     }
 
     private static int freePort() throws IOException {
-        java.net.ServerSocket probe = new java.net.ServerSocket(0);
-        try {
-            return probe.getLocalPort();
-        } finally {
-            probe.close();
-        }
+        return TestPorts.free();
     }
 
     private static void write(File file, String content) throws IOException {

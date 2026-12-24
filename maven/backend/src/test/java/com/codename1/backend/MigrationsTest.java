@@ -23,6 +23,7 @@
 package com.codename1.backend;
 
 import com.codename1.db.sql.Dialect;
+import com.codename1.impl.migration.BackendMigrationTarget;
 import com.codename1.impl.migration.MigrationRegistry;
 import com.codename1.migration.JavaMigration;
 import com.codename1.migration.MigrateResult;
@@ -166,6 +167,36 @@ class MigrationsTest {
                     + "WHERE type = 'table'", null).get("n")).longValue());
         } finally {
             pool.release(db);
+        }
+    }
+
+    /// GET_LOCK names are the server's, and an application waited for the migrations of every
+    /// other one on it.
+    @Test
+    void theMysqlLockIsForOneDatabase() throws Exception {
+        DataSource pool = open("MYSQL");
+        String url = System.getenv("CN1_TX_MYSQL");
+        int from = url.indexOf('/', url.indexOf("://") + 3) + 1;
+        int to = url.indexOf('?', from);
+        pool.execute("CREATE DATABASE IF NOT EXISTS cn1_mig_other", null);
+        try {
+            DataSource elsewhere = DataSource.open(url.substring(0, from) + "cn1_mig_other"
+                    + (to < 0 ? "" : url.substring(to)), 2, 5000, 10000);
+            opened.add(elsewhere);
+            BackendMigrationTarget holder = new BackendMigrationTarget(pool);
+            BackendMigrationTarget same = new BackendMigrationTarget(pool);
+            BackendMigrationTarget other = new BackendMigrationTarget(elsewhere);
+            assertTrue(holder.lock("cn1_flyway_flyway_schema_history", 1));
+            assertFalse(same.lock("cn1_flyway_flyway_schema_history", 1));
+            assertTrue(other.lock("cn1_flyway_flyway_schema_history", 1));
+            holder.unlock("cn1_flyway_flyway_schema_history");
+            assertTrue(same.lock("cn1_flyway_flyway_schema_history", 1));
+            for (BackendMigrationTarget t : new BackendMigrationTarget[] {holder, same, other}) {
+                t.unlock("cn1_flyway_flyway_schema_history");
+                t.done();
+            }
+        } finally {
+            pool.execute("DROP DATABASE IF EXISTS cn1_mig_other", null);
         }
     }
 

@@ -504,32 +504,30 @@ charts:
     short: "Game step"
     ev: game-bench-2026-12
     title: Simulation step in a 2D game loop
-    note: "Rectangles bouncing in a 1280x800 world for a minute, with 5,000 and with 20,000 of them: the slowest single step and the median simulation step, medians of 4 interleaved rounds. Codename One's slowest step at 20k ranged from 9 to 111 ms between rounds."
+    note: "Rectangles bouncing in a 1280x800 world for a minute, with 5,000 and with 20,000 of them, every engine set to run uncapped: the slowest single step and the median simulation step, medians of 4 interleaved rounds on a loaded VM; in an earlier run on a quieter host, libGDX's, Godot C#'s and Bevy's medians were about half these. Codename One's slowest step at 20k ranged from 119 to 186 ms between rounds; its step shares a thread with its software drawing, which never idles uncapped."
     unit: ms
     better: lower
     decimals: 2
     groups: [{label: "Slowest step, 5k"}, {label: "Slowest step, 20k"}, {label: "Median step, 5k"}, {label: "Median step, 20k"}]
     series:
-      - {slug: cn1, values: [8.94, 26.32, 0.625, 2.495]}
-      - {slug: libgdx, values: [13.99, 16.26, 0.19, 1.63]}
-      - {slug: godot, label: Godot (GDScript), values: [19.67, 62.47, 9.075, 45.53]}
-      - {slug: godot, label: Godot (C#), values: [2.42, 7.52, 0.19, 1.575]}
-      - {slug: bevy, own_page: true, values: [1.73, 6.07, 0.175, 1.10]}
+      - {slug: cn1, values: [155.00, 149.05, 0.19, 1.40]}
+      - {slug: libgdx, values: [103.63, 119.58, 0.41, 3.09]}
+      - {slug: godot, label: Godot (C#), values: [58.24, 84.48, 0.41, 3.205]}
+      - {slug: bevy, own_page: true, values: [24.12, 84.03, 0.35, 2.26]}
   - id: game-start-size
     short: "Game"
     ev: game-bench-2026-12
     title: Game start and size
-    note: "Same benchmark: cold start, and the unpacked size of what ships. libGDX's size does not count the JDK it needs, and Godot's is left out because only the editor binaries were measured."
+    note: "Same benchmark: cold start after a requested page cache drop (this series did not confirm the drops), and the unpacked size of what ships. libGDX's size does not count the JDK it needs, and Godot's is left out because only the editor binaries were measured."
     better: lower
     groups:
       - {label: Cold start, unit: ms}
       - {label: Unpacked size, unit: MB, decimals: 1}
     series:
-      - {slug: cn1, values: [276, 8.6]}
-      - {slug: libgdx, values: [730, 13.1]}
-      - {slug: godot, label: Godot (GDScript), values: [759, null]}
-      - {slug: godot, label: Godot (C#), values: [971, null]}
-      - {slug: bevy, values: [205, 40.0]}
+      - {slug: cn1, values: [2088, 7.1]}
+      - {slug: libgdx, values: [3971, 13.1]}
+      - {slug: godot, label: Godot (C#), values: [5929, null]}
+      - {slug: bevy, values: [1547, 40.0]}
   - id: python-startup
     short: "Python"
     ev: python-awfy-2026

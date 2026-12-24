@@ -38,8 +38,16 @@
  *   4  another thread could lock that key afterwards
  *   8  map.put on the synchronized-block key failed with the driver's message
  *  16  another thread could lock that key afterwards
+ *  32  another thread could lock the key whose synchronized block kept catching
+ *      the driver's error and sleeping again -- more often than the driver throws
+ *      it, so the frame is abandoned with its catch-any handler never run
+ *  64  a hashCode() that wait()s on a monitor its CALLER holds fails with the
+ *      driver's message, and the caller still owns that monitor afterwards: a wait
+ *      that released it first left the caller's notifyAll and monitorexit to throw
+ *      IllegalMonitorStateException
+ * 128  another thread could lock that monitor afterwards
  *
- * result == 31 means all held.
+ * result == 255 means all held.
  */
 public class JsDrivenHashSleepApp {
     public static volatile int result;
@@ -80,6 +88,61 @@ public class JsDrivenHashSleepApp {
     }
 
     static volatile boolean blockLocked;
+
+    /// A body that swallows the driver's error and blocks again, twenty times, inside a
+    /// synchronized BLOCK. The driver gives up on it before it gets out, so the
+    /// catch-any handler that would release the monitor never runs.
+    static final class CatchingKey {
+        public int hashCode() {
+            synchronized (this) {
+                for (int i = 0; i < 20; i++) {
+                    try {
+                        Thread.sleep(1);
+                    } catch (Throwable t) {
+                        // Swallowed: the frame keeps trying to block.
+                    }
+                }
+                // Never reached while the driver gives up first (20 blocks against its bound,
+                // cn1_ivsUnwind's 16): if it is, the monitor was released by this body's own
+                // monitorexit, and bit 32 no longer says anything about cn1_ivsRelease.
+                catchingFinished = true;
+                return 44;
+            }
+        }
+
+        public boolean equals(Object o) {
+            return o == this;
+        }
+    }
+
+    static volatile boolean catchingLocked;
+    static volatile boolean catchingFinished;
+
+    /// Waits on a monitor the code calling hashCode() already holds.
+    static final class WaitKey {
+        final Object outer;
+
+        WaitKey(Object outer) {
+            this.outer = outer;
+        }
+
+        public int hashCode() {
+            synchronized (outer) {
+                try {
+                    outer.wait(1);
+                } catch (InterruptedException e) {
+                    return 0;
+                }
+                return 45;
+            }
+        }
+
+        public boolean equals(Object o) {
+            return o == this;
+        }
+    }
+
+    static volatile boolean outerLocked;
 
     public static void main(String[] args) throws Exception {
         final Key key = new Key();
@@ -132,6 +195,63 @@ public class JsDrivenHashSleepApp {
         }
         if (blockLocked) {
             result |= 16;
+        }
+        final CatchingKey catchingKey = new CatchingKey();
+        try {
+            map.put(catchingKey, "v");
+        } catch (Throwable t) {
+            // Expected: the driver's error.
+        }
+        Thread catchingOther = new Thread() {
+            public void run() {
+                synchronized (catchingKey) {
+                    catchingLocked = true;
+                }
+            }
+        };
+        catchingOther.setDaemon(true);
+        catchingOther.start();
+        for (int i = 0; i < 500 && !catchingLocked; i++) {
+            Thread.sleep(2);
+        }
+        if (catchingLocked && !catchingFinished) {
+            result |= 32;
+        }
+        final Object outer = new Object();
+        boolean waitFailed = false;
+        boolean stillOwned = false;
+        try {
+            synchronized (outer) {
+                try {
+                    map.put(new WaitKey(outer), "v");
+                } catch (Throwable t) {
+                    String message = t.getMessage();
+                    waitFailed = message != null
+                            && message.indexOf("sync virtual dispatch reached a blocking method") >= 0;
+                }
+                outer.notifyAll();
+                stillOwned = true;
+            }
+        } catch (Throwable t) {
+            stillOwned = false;
+        }
+        if (waitFailed && stillOwned) {
+            result |= 64;
+        }
+        Thread outerOther = new Thread() {
+            public void run() {
+                synchronized (outer) {
+                    outerLocked = true;
+                }
+            }
+        };
+        outerOther.setDaemon(true);
+        outerOther.start();
+        for (int i = 0; i < 500 && !outerLocked; i++) {
+            Thread.sleep(2);
+        }
+        if (outerLocked) {
+            result |= 128;
         }
     }
 }

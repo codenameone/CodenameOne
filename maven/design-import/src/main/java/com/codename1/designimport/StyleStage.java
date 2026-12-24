@@ -118,8 +118,8 @@ final class StyleStage {
     }
 
     /// The hint a field shows looks like the text the design drew in it, not like the theme's
-    /// faint italic hint: the field's own colour, font and inset, on nothing.
-    static String hintRule(String fieldRule) {
+    /// faint italic hint: the design's colour, and the field's own font and inset, on nothing.
+    static String hintRule(String fieldRule, Integer color) {
         StringBuilder sb = new StringBuilder();
         String[] lines = fieldRule.split("\n");
         for (int i = 0; i < lines.length; i++) {
@@ -132,7 +132,9 @@ final class StyleStage {
                     l = "padding: " + v[0] + " " + v[3] + " " + v[2] + " " + v[3] + ";";
                 }
                 sb.append("    ").append(l).append('\n');
-            } else if (l.startsWith("color:") || l.startsWith("font-") || l.startsWith("text-align:")) {
+            } else if (l.startsWith("color:")) {
+                sb.append("    ").append(color == null ? l : "color: " + Text.hex(color.intValue()) + ";").append('\n');
+            } else if (l.startsWith("font-") || l.startsWith("text-align:")) {
                 sb.append("    ").append(l).append('\n');
             }
         }
@@ -147,7 +149,8 @@ final class StyleStage {
     private void visit(DNode n, DNode parent) {
         if (n.role != DNode.Role.SPACER) {
             String rule = rule(n, parent);
-            String key = n.role.name() + "|" + rule;
+            String hint = n.role == DNode.Role.TEXT_FIELD && textChild(n) != null ? hintRule(rule, textChild(n).foreground) : "";
+            String key = n.role.name() + "|" + rule + hint;
             ImportSession.Override o = session.overrides.get(n.id);
             String uiid = o != null && o.uiid != null ? o.uiid : uiidByKey.get(key);
             if (uiid == null) {
@@ -156,8 +159,8 @@ final class StyleStage {
             }
             if (!ruleByUiid.containsKey(uiid)) {
                 ruleByUiid.put(uiid, rule);
-                if (n.role == DNode.Role.TEXT_FIELD && textChild(n) != null) {
-                    ruleByUiid.put(uiid + "Hint", hintRule(rule));
+                if (hint.length() > 0) {
+                    ruleByUiid.put(uiid + "Hint", hint);
                 }
             }
             n.uiid = uiid;
@@ -214,7 +217,9 @@ final class StyleStage {
 
     private String rule(DNode n, DNode parent) {
         StringBuilder sb = new StringBuilder();
-        DNode t = n.text != null ? n : n.role == DNode.Role.BUTTON || n.role == DNode.Role.TEXT_FIELD
+        // A tab is one component, its picture over its caption, whatever it is made of.
+        boolean tab = parent != null && parent.role == DNode.Role.TABS && n.text == null && n.role != DNode.Role.BUTTON;
+        DNode t = n.text != null ? n : tab || n.role == DNode.Role.BUTTON || n.role == DNode.Role.TEXT_FIELD
                 || n.role == DNode.Role.CHECKBOX || n.role == DNode.Role.SWITCH ? textChild(n) : null;
         if (n.background != null && n.backgroundAlpha > 0.02 && !n.imageBackground) {
             color(n.background.intValue());
@@ -251,9 +256,12 @@ final class StyleStage {
             prop(sb, "box-shadow", "0 " + mm(2) + " " + mm(6) + " rgba(0,0,0,0.2)");
         }
         if (t != null) {
-            if (t.foreground != null) {
-                color(t.foreground.intValue() & 0xffffff);
-                prop(sb, "color", Text.hex(t.foreground.intValue()));
+            // What is typed into a field, where the design says it differs from the hint.
+            String typed = n.role == DNode.Role.TEXT_FIELD && n.source != null ? n.source.getAttribute("textColor") : null;
+            if (typed != null || t.foreground != null) {
+                int ink = typed != null ? (int) ImportSession.dbl(typed, 0) : t.foreground.intValue();
+                color(ink & 0xffffff);
+                prop(sb, "color", Text.hex(ink));
             }
             prop(sb, "font-family", "\"" + nativeFont(t) + "\"");
             if (t.fontSize > 0) {
@@ -262,7 +270,7 @@ final class StyleStage {
             if (t.underline) {
                 prop(sb, "text-decoration", "underline");
             }
-            int align = t == n ? t.textAlign : textAlignInBox(n, t);
+            int align = t == n ? t.textAlign : tab ? 0 : textAlignInBox(n, t);
             if (n.role == DNode.Role.CHECKBOX || n.role == DNode.Role.SWITCH) {
                 // The caption follows its box; where it sits in the row is the row's business.
                 align = -1;
@@ -291,7 +299,7 @@ final class StyleStage {
                 pad[2] = v;
             }
         }
-        if (t != null && t != n) { // NOPMD CompareObjectsWithEquals - identity
+        if (t != null && t != n && !tab) { // NOPMD CompareObjectsWithEquals - identity
             pad = new double[]{Math.max(0, t.y - n.y), Math.max(0, n.right() - t.right()),
                 Math.max(0, n.bottom() - t.bottom()), Math.max(0, t.x - n.x)};
             // The room around the caption is the design's font's leftover. A device font set a
@@ -316,19 +324,59 @@ final class StyleStage {
                 pad[1] = 0;
                 pad[3] = 0;
             }
-            // The text's own box includes its line height; keep vertical padding modest so the
-            // component's height comes out close to the design's.
-            pad[0] = Math.max(0, (n.h - t.h) / 2);
+            if (n.role == DNode.Role.BUTTON && FormWalker.hugs(n, parent)) {
+                hug(n, t, align, pad);
+            }
+            // What is in the component is a line of its font, or a picture taller than that.
+            pad[0] = Math.max(0, (n.h - Math.max(fontHeight(t), pictureHeight(n))) / 2);
             pad[2] = pad[0];
+        } else if (LiveSink.bare(n)) {
+            // Nothing in it gives it a size, so its padding does.
+            pad = new double[]{n.h / 2, n.w / 2, n.h / 2, n.w / 2};
         } else if (n.role == DNode.Role.DIVIDER) {
             double half = Math.min(n.w, n.h) / 2;
             pad = n.w >= n.h ? new double[]{half, 0, half, 0} : new double[]{0, half, 0, half};
-        } else if (n.text != null || !n.isContainer()) {
+        } else if (n.text != null) {
+            // The design's line spacing, which is the same above and below a line.
+            double lead = Math.max(0, (n.h - n.lines * fontHeight(n)) / 2);
+            pad = new double[]{lead, 0, lead, 0};
+        } else if (!n.isContainer()) {
             pad = new double[4];
         }
         prop(sb, "padding", mm(pad[0]) + " " + mm(pad[1]) + " " + mm(pad[2]) + " " + mm(pad[3]));
         prop(sb, "margin", "0");
         return sb.toString();
+    }
+
+    /// The height a device gives a line of a font: its ascent and descent, which Roboto and
+    /// San Francisco both put a little under a fifth over the font's size.
+    private static double fontHeight(DNode t) {
+        return t.fontSize > 0 ? Math.min(t.h, t.fontSize * 1.18) : t.h;
+    }
+
+    private static double pictureHeight(DNode n) {
+        double h = 0;
+        for (DNode c : n.children) {
+            h = Math.max(h, c.imageName != null || c.rasterize ? c.h : pictureHeight(c));
+        }
+        return h;
+    }
+
+    /// The side padding of a button that is as wide as its caption: all of the design's, since
+    /// nothing else makes it as wide as it was drawn.
+    private static void hug(DNode n, DNode t, int align, double[] pad) {
+        double words = t.ink > 0 ? t.ink : t.w;
+        double left = align < 0 ? t.x - n.x : align > 0 ? n.w - (n.right() - t.right()) - words : (n.w - words) / 2;
+        double right = n.w - left - words;
+        for (DNode c : n.children) {
+            if (c.rasterize || c.imageName != null) {
+                // A picture beside the caption is part of what the padding goes around.
+                left = Math.min(left, c.x - n.x);
+                right = Math.min(right, n.right() - c.right());
+            }
+        }
+        pad[1] = Math.max(0, right);
+        pad[3] = Math.max(0, left);
     }
 
     private static int textAlignInBox(DNode box, DNode t) {

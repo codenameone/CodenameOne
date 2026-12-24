@@ -53,6 +53,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -878,6 +882,716 @@ class BackendHttpIntegrationTest {
                 writer.write("done".getBytes(StandardCharsets.UTF_8));
             }
             Files.deleteIfExists(fifo);
+        }
+    }
+
+    /** A GET /spin that names itself in a header, on a connection of its own. */
+    private static Socket sendSpin(int port, String query, String id) throws IOException {
+        Socket s = new Socket();
+        s.connect(new InetSocketAddress("127.0.0.1", port), 5000);
+        s.setSoTimeout(60000);
+        s.getOutputStream().write(("GET /spin?" + query + " HTTP/1.1\r\nHost: x\r\nX-Id: "
+                + id + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+        s.getOutputStream().flush();
+        return s;
+    }
+
+    @Test
+    @DisplayName("handlers, JSON values and body writers that compute share their host")
+    void busyHandlersShareTheirHost() throws Exception {
+        BackendTestSupport.require(busyServer != null && busyPort != 0,
+                "the single-host server is not running");
+        // As slowSqliteQueriesDoNotHoldTheHost, for handlers that never wait for
+        // anything: only the end of their time slice can let /healthz in. Many of
+        // them, and requests of other lengths in between, because the host reads all
+        // of these into a buffer of its own, and one stopped in the middle keeps it.
+        // They compute until told to stop, so a slow machine only takes longer.
+        String[] where = {"handler", "json", "stream"};
+        List<Socket> busy = new ArrayList<>();
+        try {
+            for (int i = 0; i < 24; i++) {
+                busy.add(sendSpin(busyPort, "ms=60000&gate=busy&as=" + where[i % where.length],
+                        "busy-" + i + "."));
+            }
+            Thread.sleep(500);
+            for (int i = 0; i < 5; i++) {
+                String health = getWithTimeout(busyPort, "/healthz?" + repeat('q', i * 200), 20000);
+                assertTrue(health != null && health.startsWith("HTTP/1.1 200"),
+                        "/healthz must be answered while handlers compute; got: " + health);
+            }
+            for (int i = 0; i < busy.size(); i++) {
+                if ("stream".equals(where[i % where.length])) {
+                    continue;           // its headers are on their way before it computes
+                }
+                assertEquals(0, busy.get(i).getInputStream().available(),
+                        "a busy handler had already answered: it held the host until it was "
+                        + "done, or found another request's bytes in its own");
+            }
+            getWithTimeout(busyPort, "/drip-release?gate=busy", 20000);
+            for (int i = 0; i < busy.size(); i++) {
+                String answer = readAll(busy.get(i));
+                assertTrue(answer.startsWith("HTTP/1.1 200") && answer.contains("spun busy-" + i + "."),
+                        "a sliced " + where[i % where.length] + " must keep its own request; got: " + answer);
+            }
+        } finally {
+            for (Socket s : busy) {
+                s.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("a handler that seldom asks whether its turn is over still ends it")
+    void aTurnEndsHoweverSeldomItAsks() throws Exception {
+        BackendTestSupport.require(busyServer != null && busyPort != 0,
+                "the single-host server is not running");
+        // A round of this handler takes many slices, and only between two rounds can
+        // its turn end. The supervisor used to ask for one slice at a time, ever more
+        // rarely, so the handler mostly missed it and kept the host for seconds.
+        // Counted in rounds and not in time: a slow machine takes longer over each.
+        int asked = 5;
+        try (Socket busy = sendSpin(busyPort, "ms=60000&gate=seldom&pass=100000000", "seldom")) {
+            Thread.sleep(500);
+            for (int i = 0; i < asked; i++) {
+                String health = getWithTimeout(busyPort, "/healthz", 20000);
+                assertTrue(health != null && health.startsWith("HTTP/1.1 200"), "got: " + health);
+            }
+            getWithTimeout(busyPort, "/drip-release?gate=seldom", 20000);
+            String answer = readAll(busy);
+            Matcher rounds = Pattern.compile("spun seldom rounds=([0-9]+) ").matcher(answer);
+            assertTrue(rounds.find(), "got: " + answer);
+            int taken = Integer.parseInt(rounds.group(1));
+            // One or two a request, and what it managed before the first.
+            assertTrue(taken <= 10 + asked * 4, "the handler ran " + taken
+                    + " rounds while " + asked + " requests waited for its host");
+        }
+    }
+
+    @Test
+    @DisplayName("pipelined requests are answered while their handlers wait for the collector")
+    void pipelinedRequestsSurviveAShortageOfMemory() throws Exception {
+        // Each handler makes more garbage than a small process has room for, so it is
+        // stopped in the middle, and its request keeps the host's read buffer. So does the
+        // one after it, which is unread in that buffer. Handing the buffer back copies it
+        // out, and that allocation can be stopped as well: the buffer was then kept a second
+        // time, and the server ended with an exception within a few hundred requests.
+        int tightPort = freePort();
+        Process tight = startTight(tightPort, "tight", 4, 48);
+        try {
+            List<String> wrong = pipelineFromManyClients(tightPort, "tight", 24, 30);
+            assertTrue(tight.isAlive() && wrong.isEmpty(),
+                    "wrong: " + wrong + "\n" + tightLog("tight"));
+        } finally {
+            tight.destroy();
+            tight.waitFor(30, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    @DisplayName("a client that leaves an HTTP/2 connection does not cost the next one its answer")
+    void aLeftHttp2ConnectionKeepsItsNumber() throws Exception {
+        // Its handler is still asleep. The descriptor was closed at once, the next
+        // connection given its number, and that one the old connection's virtual thread.
+        int leftPort = freePort();
+        Process server = startTight(leftPort, "left", 1, 0);
+        try {
+            for (int round = 0; round < 3; round++) {
+                try (Socket h2 = new Socket()) {
+                    h2.connect(new InetSocketAddress("127.0.0.1", leftPort), 5000);
+                    ByteArrayOutputStream block = new ByteArrayOutputStream();
+                    hpackLiteral(block, ":method", "GET");
+                    hpackLiteral(block, ":path", "/sleep?ms=600");
+                    hpackLiteral(block, ":scheme", "http");
+                    hpackLiteral(block, ":authority", "x");
+                    OutputStream out = h2.getOutputStream();
+                    out.write("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".getBytes(StandardCharsets.UTF_8));
+                    out.write(frame(4, 0, 0, new byte[0]));
+                    out.write(frame(1, 0x05, 1, block.toByteArray()));
+                    out.flush();
+                    Thread.sleep(150);
+                }
+                Thread.sleep(50);
+                for (int i = 0; i < 10; i++) {
+                    String id = "after-" + round + "-" + i + ".";
+                    try (Socket s = sendSpin(leftPort, "ms=0", id)) {
+                        s.setSoTimeout(10000);
+                        assertTrue(readAll(s).contains("spun " + id), id + "\n" + tightLog("left"));
+                    }
+                }
+                Thread.sleep(600);
+            }
+            assertTrue(server.isAlive(), tightLog("left"));
+        } finally {
+            server.destroy();
+            if (!server.waitFor(30, TimeUnit.SECONDS)) {
+                server.destroyForcibly();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("a websocket another thread aborts does not cost the next client its answer")
+    void anAbortedWebSocketSparesTheNextConnection() throws Exception {
+        abortWebSockets(false);
+    }
+
+    @Test
+    @DisplayName("a websocket over TLS another thread aborts does not end the server")
+    void anAbortedTlsWebSocketSparesTheServer() throws Exception {
+        // Its virtual thread woke in a read on the TLS session that had just been freed.
+        Assumptions.assumeTrue(tlsPort > 0, "the TLS server did not start");
+        abortWebSockets(true);
+    }
+
+    private static void abortWebSockets(boolean tls) throws Exception {
+        // Aborted while its virtual thread is parked, and again when its client has left and
+        // the next connection has the number: the session is not that connection's.
+        int abortPort = freePort();
+        String name = tls ? "abort-tls" : "abort";
+        Process server = tls
+                ? startTight(abortPort, name, 1, 0, "CN1_TLS_CERT", work.resolve("cert.pem").toString(),
+                        "CN1_TLS_KEY", work.resolve("key.pem").toString(),
+                        // Freed memory is overwritten, so that a read of it shows at once.
+                        "MallocScribble", "1", "MALLOC_PERTURB_", "85")
+                : startTight(abortPort, name, 1, 0);
+        try {
+            for (int round = 0; round < 10; round++) {
+                try (Socket ws = connect(abortPort, tls)) {
+                    openWebSocket(ws, "/abort");
+                    if (round % 2 == 0) {
+                        readAll(ws);
+                    }
+                }
+                Thread.sleep(50);
+                byte[] answer;
+                try (Socket s = connect(abortPort, tls)) {
+                    s.getOutputStream().write(("GET /sleep?ms=400 HTTP/1.1\r\nHost: x\r\n"
+                            + "Connection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+                    s.getOutputStream().flush();
+                    answer = readExactly(s.getInputStream(), 12);
+                }
+                assertTrue(answer != null && "HTTP/1.1 200".equals(new String(answer, StandardCharsets.UTF_8)),
+                        "round " + round + "\n" + tightLog(name));
+            }
+            assertTrue(server.isAlive(), tightLog(name));
+        } finally {
+            stopTight(server);
+        }
+    }
+
+    @Test
+    @DisplayName("an HTTP/2 connection whose client says nothing more is closed")
+    void anIdleHttp2ConnectionIsClosed() throws Exception {
+        int idlePort = freePort();
+        Process server = startTight(idlePort, "idle-h2", 1, 0, "CN1_HTTP_TIMEOUT_MS", "1000");
+        try {
+            // After nothing but the preface, after an answer, and after a PING that follows
+            // it: a turn that runs no handler never leaves the poller.
+            for (int said = 0; said < 3; said++) {
+                try (Socket h2 = connect(idlePort, false)) {
+                    openHttp2(h2, 65535);
+                    if (said > 0) {
+                        getHttp2(h2, "/healthz");
+                    }
+                    if (said > 1) {
+                        Thread.sleep(300);
+                        h2.getOutputStream().write(frame(6, 0, 0, new byte[8]));
+                        h2.getOutputStream().flush();
+                    }
+                    assertTrue(readAll(h2).length() > 0);   // to the end, or its timeout throws
+                }
+            }
+        } finally {
+            stopTight(server);
+        }
+    }
+
+    @Test
+    @DisplayName("an HTTP/2 answer that waits for its client's window is not an idle connection")
+    void aHeldHttp2AnswerIsNotIdle() throws Exception {
+        int heldPort = freePort();
+        Process server = startTight(heldPort, "held-h2", 1, 0, "CN1_HTTP_TIMEOUT_MS", "1000");
+        try (Socket h2 = connect(heldPort, false)) {
+            openHttp2(h2, 1000);
+            getHttp2(h2, "/bulk?size=20000");
+            Thread.sleep(3500);
+            h2.getOutputStream().write(frame(8, 0, 1, new byte[] {0, 1, 0, 0}));
+            h2.getOutputStream().flush();
+            int received = 0;
+            boolean ended = false;
+            while (!ended) {
+                byte[] head = readExactly(h2.getInputStream(), 9);
+                assertTrue(head != null, "closed after " + received + " bytes");
+                int length = (head[0] & 0xff) << 16 | (head[1] & 0xff) << 8 | head[2] & 0xff;
+                assertTrue(readExactly(h2.getInputStream(), length) != null);
+                if (head[3] == 0) {
+                    received += length;
+                    ended = (head[4] & 1) != 0;
+                }
+            }
+            assertTrue(received >= 20000, received + " bytes");
+        } finally {
+            stopTight(server);
+        }
+    }
+
+    /** The preface, and SETTINGS with this window for each stream. */
+    private static void openHttp2(Socket h2, int window) throws IOException {
+        OutputStream out = h2.getOutputStream();
+        out.write("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".getBytes(StandardCharsets.UTF_8));
+        out.write(frame(4, 0, 0, new byte[] {0, 4, 0, 0, (byte) (window >> 8), (byte) window}));
+        out.flush();
+    }
+
+    /** A GET on stream 1. */
+    private static void getHttp2(Socket h2, String path) throws IOException {
+        ByteArrayOutputStream block = new ByteArrayOutputStream();
+        hpackLiteral(block, ":method", "GET");
+        hpackLiteral(block, ":path", path);
+        hpackLiteral(block, ":scheme", "http");
+        hpackLiteral(block, ":authority", "x");
+        h2.getOutputStream().write(frame(1, 0x05, 1, block.toByteArray()));
+        h2.getOutputStream().flush();
+    }
+
+    @Test
+    @DisplayName("an idle websocket is closed with an onClose, on virtual threads and on the pool")
+    void anIdleWebSocketGetsItsOnClose() throws Exception {
+        for (String mode : new String[] {"3", "0"}) {
+            int idlePort = freePort();
+            String name = "idle-" + mode;
+            Process server = startTight(idlePort, name, 2, 0, "CN1_HTTP_POLL_MODE", mode,
+                    "CN1_WS_IDLE_TIMEOUT_MS", "500");
+            try {
+                try (Socket ws = connect(idlePort, false)) {
+                    openWebSocket(ws, "/quiet");
+                    readAll(ws);
+                }
+                long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+                while (!tightLog(name).contains("websocket closed") && System.nanoTime() < until) {
+                    Thread.sleep(50);
+                }
+                assertEquals(2, tightLog(name).split("websocket closed", -1).length,
+                        "poll mode " + mode + "\n" + tightLog(name));
+            } finally {
+                stopTight(server);
+            }
+        }
+    }
+
+    private static Socket connect(int toPort, boolean tls) throws Exception {
+        if (tls) {
+            return tlsSocket(toPort);
+        }
+        Socket s = new Socket();
+        s.connect(new InetSocketAddress("127.0.0.1", toPort), 5000);
+        s.setSoTimeout(20000);
+        return s;
+    }
+
+    /** Upgrades `ws` and reads the answer. */
+    private static void openWebSocket(Socket ws, String path) throws IOException {
+        ws.getOutputStream().write(("GET " + path + " HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\n"
+                + "Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\n"
+                + "Sec-WebSocket-Key: eHh4eHh4eHh4eHh4eHh4eA==\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+        ws.getOutputStream().flush();
+        byte[] status = readExactly(ws.getInputStream(), 12);
+        assertTrue(status != null && "HTTP/1.1 101".equals(new String(status, StandardCharsets.UTF_8)));
+    }
+
+    private static void stopTight(Process server) throws InterruptedException {
+        server.destroy();
+        if (!server.waitFor(30, TimeUnit.SECONDS)) {
+            server.destroyForcibly();
+        }
+    }
+
+    @Test
+    @DisplayName("a connection that ends leaves nothing behind")
+    void manyShortConnectionsFitInALittleMemory() throws Exception {
+        // Each used to leave a read buffer of 10 KB, so the 8000 here left 80 MB. Measured from
+        // where the server has settled, and with little memory, so that its heap stays small.
+        int shortPort = freePort();
+        Process server = startTight(shortPort, "short", 4, 48);
+        try {
+            List<String> wrong = shortConnections(shortPort, "first", 8, 150);
+            long settled = residentKb("short");
+            wrong.addAll(shortConnections(shortPort, "then", 8, 1000));
+            long after = residentKb("short");
+            assertTrue(server.isAlive() && wrong.isEmpty(), "wrong: " + wrong + "\n" + tightLog("short"));
+            assertTrue(after - settled < 40 << 10,
+                    "8000 connections left " + (after - settled) + " KB behind, from " + settled);
+        } finally {
+            server.destroy();
+            if (!server.waitFor(30, TimeUnit.SECONDS)) {
+                server.destroyForcibly();
+            }
+        }
+    }
+
+    /** What went wrong, with `count` clients that each send `rounds` requests, every one on a connection of its own. */
+    private static List<String> shortConnections(int port, String name, int count, int rounds)
+            throws InterruptedException {
+        List<String> wrong = java.util.Collections.synchronizedList(new ArrayList<String>());
+        Thread[] clients = new Thread[count];
+        for (int i = 0; i < count; i++) {
+            String client = name + "-" + i;
+            clients[i] = new Thread(() -> {
+                for (int round = 0; round < rounds && wrong.isEmpty(); round++) {
+                    String id = client + "-" + round + ".";
+                    try (Socket s = sendSpin(port, "ms=0", id)) {
+                        String answer = readAll(s);
+                        if (!answer.contains("spun " + id)) {
+                            wrong.add(id + " got: " + answer);
+                        }
+                    } catch (IOException err) {
+                        wrong.add(id + ": " + err);
+                    }
+                }
+            });
+            clients[i].start();
+        }
+        for (Thread client : clients) {
+            client.join();
+        }
+        return wrong;
+    }
+
+    /** The memory a server of [startTight] occupies, in KB. */
+    private static long residentKb(String name) throws Exception {
+        String pid = tightLog(name).split("\n", 2)[0].trim();
+        Path status = Paths.get("/proc", pid, "status");
+        if (Files.isReadable(status)) {
+            for (String line : Files.readAllLines(status, StandardCharsets.UTF_8)) {
+                if (line.startsWith("VmRSS:")) {
+                    return Long.parseLong(line.replaceAll("[^0-9]", ""));
+                }
+            }
+        }
+        Process ps = new ProcessBuilder("ps", "-o", "rss=", "-p", pid).start();
+        byte[] out = new byte[64];
+        int n = ps.getInputStream().read(out);
+        ps.waitFor();
+        return Long.parseLong(new String(out, 0, Math.max(n, 0), StandardCharsets.US_ASCII).trim());
+    }
+
+    @Test
+    @DisplayName("memory is freed while a handler keeps its host inside synchronized")
+    void aHeldHostDoesNotHoldUpTheCollector() throws Exception {
+        // A handler inside `synchronized` keeps its host, and the collector waits for that
+        // host. It used to give up on it and free nothing, so in a process short of memory
+        // every other request that allocated waited until the handler was done. The others
+        // here make several times the memory there is; the handler goes on until told to
+        // stop, so a slow machine only takes longer.
+        for (String how : new String[] {"computing", "asleep", "calling"}) {
+            int heldPort = freePort();
+            Process server = startTight(heldPort, "held-" + how, 2, 48);
+            // What "calling" waits for: it is connected to, and answers when the rest is done.
+            try (ServerSocket called = new ServerSocket(0);
+                    Socket holder = sendSpin(heldPort, "ms=300000&gate=held&held=" + how
+                            + "&url=http://127.0.0.1:" + called.getLocalPort() + "/", "holder")) {
+                Thread.sleep(500);
+                othersGetTheirMemory(heldPort, server, how);
+                assertEquals(0, holder.getInputStream().available(),
+                        "the handler was done before the others, so this shows nothing");
+                getWithTimeout(heldPort, "/drip-release?gate=held", 20000);
+                if ("calling".equals(how)) {
+                    called.setSoTimeout(20000);
+                    try (Socket call = called.accept()) {
+                        call.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"
+                                .getBytes(StandardCharsets.US_ASCII));
+                        String answer = readAll(holder);
+                        assertTrue(answer.contains("spun holder status=200"), "got: " + answer);
+                    }
+                } else {
+                    String answer = readAll(holder);
+                    assertTrue(answer.contains("spun holder rounds="), how + ", got: " + answer);
+                }
+            } finally {
+                server.destroy();
+                server.waitFor(30, TimeUnit.SECONDS);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("memory is freed while a client reads its answer slowly")
+    void aSlowReaderDoesNotHoldUpTheCollector() throws Exception {
+        // No monitor here: a write that has to wait keeps the host as well.
+        int size = 12 << 20;
+        int slowPort = freePort();
+        Process server = startTight(slowPort, "held-answering", 2, 48);
+        try (Socket slow = new Socket()) {
+            slow.setReceiveBufferSize(4096);
+            slow.connect(new InetSocketAddress("127.0.0.1", slowPort), 5000);
+            slow.setSoTimeout(60000);
+            slow.getOutputStream().write(("GET /bulk?size=" + size
+                    + " HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+                    .getBytes(StandardCharsets.UTF_8));
+            Thread.sleep(500);
+            othersGetTheirMemory(slowPort, server, "answering");
+            String answer = readAll(slow);
+            int body = answer.indexOf("\r\n\r\n") + 4;
+            assertEquals(size, answer.length() - body,
+                    "the answer has to be complete, however late it is read");
+            for (int i = 0; i < size; i++) {
+                if (answer.charAt(body + i) != (char) ('a' + i % 26)) {
+                    fail("wrong from byte " + i + " on");
+                }
+            }
+        } finally {
+            server.destroy();
+            server.waitFor(30, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    @DisplayName("memory is freed while a client reads its answers steadily")
+    void aSteadyReaderDoesNotHoldUpTheCollector() throws Exception {
+        // The same wait, but never a long one: there is always room for a little more soon.
+        int size = 12 << 20;
+        int steadyPort = freePort();
+        Process server = startTight(steadyPort, "held-sending", 3, 96);
+        AtomicBoolean done = new AtomicBoolean();
+        AtomicInteger answers = new AtomicInteger();
+        List<String> problems = java.util.Collections.synchronizedList(new ArrayList<String>());
+        Thread reader = new Thread(() -> {
+            byte[] piece = new byte[65536];
+            while (!done.get() && problems.isEmpty()) {
+                try (Socket s = sendGet(steadyPort, "/bulk?size=" + size)) {
+                    s.setSoTimeout(60000);
+                    InputStream in = s.getInputStream();
+                    long total = 0;
+                    for (int n = in.read(piece); n >= 0; n = in.read(piece)) {
+                        total += n;
+                        Thread.sleep(2);
+                    }
+                    if (total <= size) {
+                        problems.add("an answer of " + total + " bytes");
+                    }
+                    answers.incrementAndGet();
+                } catch (IOException | InterruptedException err) {
+                    problems.add(err.toString());
+                }
+            }
+        });
+        reader.start();
+        try {
+            long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+            while (System.nanoTime() < until) {
+                othersGetTheirMemory(steadyPort, server, "sending");
+            }
+            done.set(true);
+            reader.join();
+            int skipped = tightLog("held-sending").split("skipped sweep", -1).length - 1;
+            assertTrue(problems.isEmpty() && answers.get() > 0, problems + ", " + answers);
+            assertTrue(skipped < 8, skipped + " collections could not free anything\n"
+                    + tightLog("held-sending"));
+        } finally {
+            done.set(true);
+            server.destroy();
+            server.waitFor(30, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    @DisplayName("handlers that wait for one monitor do not stop the server")
+    void aContendedMonitorDoesNotStopTheServer() throws Exception {
+        // Every request has a connection of its own, so the collector keeps meeting virtual
+        // threads that started after its cycle did. It waited for such a one without a limit,
+        // which waited inside `synchronized` for the collector. And with little memory the
+        // holder of the monitor waited for some, which nobody freed, because those that waited
+        // for the monitor held up the collector. Either way no request was answered again.
+        for (int limit : new int[] {0, 128}) {
+            int sharedPort = freePort();
+            String name = "contended-" + limit;
+            Process server = startTight(sharedPort, name, 4, limit);
+            List<String> wrong = java.util.Collections.synchronizedList(new ArrayList<String>());
+            AtomicInteger inside = new AtomicInteger(3);
+            Thread[] clients = new Thread[9];
+            for (int i = 0; i < clients.length; i++) {
+                String client = "client-" + i;
+                boolean locks = i < 3;
+                clients[i] = new Thread(() -> {
+                    // The others go on for as long as one of the three does.
+                    for (int round = 0; wrong.isEmpty() && (locks ? round < 100 : inside.get() > 0);
+                            round++) {
+                        String id = client + "-" + round + ".";
+                        try (Socket s = sendSpin(sharedPort, locks ? "ms=25&held=computing&garbage=200"
+                                : "ms=0&garbage=2000", id)) {
+                            String answer = readAll(s);
+                            if (!answer.contains("spun " + id)) {
+                                wrong.add(id + " got: " + answer);
+                            }
+                        } catch (IOException err) {
+                            wrong.add(id + ": " + err);
+                        }
+                    }
+                    if (locks) {
+                        inside.decrementAndGet();
+                    }
+                });
+                clients[i].start();
+            }
+            for (Thread client : clients) {
+                client.join();
+            }
+            try {
+                assertTrue(server.isAlive() && wrong.isEmpty(),
+                        limit + " MB, wrong: " + wrong + "\n" + tightLog(name));
+            } finally {
+                server.destroy();
+                if (!server.waitFor(30, TimeUnit.SECONDS)) {
+                    server.destroyForcibly();
+                }
+            }
+        }
+    }
+
+    /** Requests that make several times the memory `server` has, beside one that keeps a host. */
+    private static void othersGetTheirMemory(int port, Process server, String how) throws Exception {
+        List<String> wrong = pipelineFromManyClients(port, "beside", 6, 12);
+        assertTrue(server.isAlive() && wrong.isEmpty(),
+                how + ", wrong: " + wrong + "\n" + tightLog("held-" + how));
+    }
+
+    /**
+     * A server on virtual threads that believes it has `limit` MB, or takes what there is if
+     * that is 0; it logs to `name`-server.log, its process id first.
+     */
+    private static Process startTight(int port, String name, int hosts, int limit, String... environment)
+            throws Exception {
+        BackendTestSupport.require(busyServer != null, "virtual threads are not available");
+        ProcessBuilder run = new ProcessBuilder("sh", "-c", "echo $$; exec \"$0\"",
+                work.resolve("petserver").toString());
+        run.environment().put("CN1_PORT", String.valueOf(port));
+        run.environment().put("CN1_DB_PATH", work.resolve(name + ".db").toString());
+        run.environment().put("CN1_WORKERS", String.valueOf(hosts));
+        run.environment().put("CN1_HTTP_POLL_MODE", "3");
+        run.environment().put("CN1_HTTP_TIMEOUT_MS", "300000");
+        if (limit > 0) {
+            run.environment().put("CN1_SIMULATE_PROC_MEMORY_LIMIT", String.valueOf((long) limit << 20));
+        }
+        for (int i = 0; i < environment.length; i += 2) {
+            run.environment().put(environment[i], environment[i + 1]);
+        }
+        run.redirectErrorStream(true);
+        run.redirectOutput(work.resolve(name + "-server.log").toFile());
+        Process server = run.start();
+        if (!waitForPort(port, 30000)) {
+            server.destroy();
+            throw new AssertionError("the server never accepted a connection\n" + tightLog(name));
+        }
+        return server;
+    }
+
+    private static String tightLog(String name) throws IOException {
+        return new String(Files.readAllBytes(work.resolve(name + "-server.log")), StandardCharsets.UTF_8);
+    }
+
+    /** What went wrong, with `count` clients that each send [pipelineSpins] `rounds` times. */
+    private static List<String> pipelineFromManyClients(int port, String name, int count, int rounds)
+            throws InterruptedException {
+        List<String> wrong = java.util.Collections.synchronizedList(new ArrayList<String>());
+        Thread[] clients = new Thread[count];
+        for (int i = 0; i < count; i++) {
+            String client = name + "-" + i;
+            clients[i] = new Thread(() -> {
+                for (int round = 0; round < rounds && wrong.isEmpty(); round++) {
+                    String problem = pipelineSpins(port, client + "-" + round);
+                    if (problem != null) {
+                        wrong.add(problem);
+                    }
+                }
+            });
+            clients[i].start();
+        }
+        for (Thread client : clients) {
+            client.join();
+        }
+        return wrong;
+    }
+
+    /** Three requests in one write, each named in a header; null when each got its own answer. */
+    private static String pipelineSpins(int port, String name) {
+        StringBuilder requests = new StringBuilder();
+        for (int i = 0; i < 3; i++) {
+            requests.append("GET /spin?ms=0&garbage=3000 HTTP/1.1\r\nHost: x\r\nX-Pad: ")
+                    .append(repeat('p', 1500)).append("\r\nX-Id: ").append(name).append('.').append(i)
+                    .append(i == 2 ? ".\r\nConnection: close\r\n\r\n" : ".\r\n\r\n");
+        }
+        try (Socket s = new Socket()) {
+            s.connect(new InetSocketAddress("127.0.0.1", port), 5000);
+            s.setSoTimeout(60000);
+            s.getOutputStream().write(requests.toString().getBytes(StandardCharsets.UTF_8));
+            s.getOutputStream().flush();
+            String answers = readAll(s);
+            int at = 0;
+            for (int i = 0; i < 3; i++) {
+                at = answers.indexOf("spun " + name + "." + i + ".", at);
+                if (at < 0) {
+                    return name + " got: " + answers;
+                }
+            }
+            return null;
+        } catch (IOException err) {
+            return name + ": " + err;
+        }
+    }
+
+    @Test
+    @DisplayName("a stop closes idle connections at once and lets running requests finish")
+    void aStopFinishesWhatRunsAndNothingElse() throws Exception {
+        BackendTestSupport.require(busyServer != null, "virtual threads are not available");
+        int stopPort = freePort();
+        ProcessBuilder run = new ProcessBuilder(work.resolve("petserver").toString());
+        run.environment().put("CN1_PORT", String.valueOf(stopPort));
+        run.environment().put("CN1_DB_PATH", work.resolve("stop.db").toString());
+        run.environment().put("CN1_WORKERS", "2");
+        run.environment().put("CN1_HTTP_POLL_MODE", "3");
+        run.environment().put("CN1_STOP_MILLIS", "60000");
+        run.redirectErrorStream(true);
+        run.redirectOutput(work.resolve("stop-server.log").toFile());
+        Process stopping = run.start();
+        List<Socket> idle = new ArrayList<>();
+        try {
+            assertTrue(waitForPort(stopPort, 30000), "the server never accepted a connection");
+            for (int i = 0; i < 6; i++) {
+                Socket s = new Socket();
+                s.connect(new InetSocketAddress("127.0.0.1", stopPort), 5000);
+                s.setSoTimeout(30000);
+                idle.add(s);
+                if (i < 4) {            // the last two never say anything
+                    s.getOutputStream().write("GET /healthz HTTP/1.1\r\nHost: x\r\n\r\n"
+                            .getBytes(StandardCharsets.UTF_8));
+                    s.getOutputStream().flush();
+                    assertTrue(s.getInputStream().read() >= 0, "no answer before the stop");
+                }
+            }
+            try (Socket computing = sendSpin(stopPort, "ms=8000", "computing");
+                    Socket sleeping = sendGet(stopPort, "/sleep?ms=8000")) {
+                sleeping.setSoTimeout(60000);
+                Thread.sleep(500);
+                stopping.destroy();
+                for (Socket s : idle) {
+                    readAll(s);         // until the server hangs up
+                }
+                assertEquals(0, computing.getInputStream().available()
+                                + sleeping.getInputStream().available(),
+                        "idle connections must not wait for the requests that are running");
+                String computed = readAll(computing);
+                assertTrue(computed.contains("spun computing"), "got: " + computed);
+                String slept = readAll(sleeping);
+                assertTrue(slept.contains("slept"), "got: " + slept);
+            }
+            // The stop may take a minute. An idle connection used to take all of it.
+            assertTrue(stopping.waitFor(20, TimeUnit.SECONDS),
+                    "the server must end once its last request is answered");
+        } finally {
+            for (Socket s : idle) {
+                s.close();
+            }
+            stopping.destroyForcibly();
         }
     }
 
@@ -2235,6 +2949,10 @@ class BackendHttpIntegrationTest {
      * openssl cannot make a certificate, and that says nothing about the server.
      */
     private SSLSocket openTls() throws Exception {
+        return tlsSocket(tlsPort);
+    }
+
+    private static SSLSocket tlsSocket(int toPort) throws Exception {
         Assumptions.assumeTrue(tlsServer != null && tlsPort != 0,
                 "no TLS server (openssl unavailable, or it did not start)");
         // PINNED to the certificate startTlsServer just generated, rather than a
@@ -2269,7 +2987,7 @@ class BackendHttpIntegrationTest {
         SSLContext context = SSLContext.getInstance("TLS");
         context.init(null, trust.getTrustManagers(), null);
         SSLSocket socket = (SSLSocket) context.getSocketFactory()
-                .createSocket("127.0.0.1", tlsPort);
+                .createSocket("127.0.0.1", toPort);
         socket.setSoTimeout(20000);
         return socket;
     }

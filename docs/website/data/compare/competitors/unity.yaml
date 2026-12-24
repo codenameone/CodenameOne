@@ -77,10 +77,10 @@ cells:
     src: https://unity.com/features/multiplatform
     at: 2026-12-16
   reach.console:
-    v: 'Yes: PlayStation, Xbox and Nintendo Switch'
+    v: 'Yes: PlayStation, Xbox and Nintendo Switch, with Unity Pro and each platform holder''s approval'
     r: loss
-    src: https://unity.com/features/multiplatform
-    at: 2026-12-16
+    src: https://unity.com/solutions/console
+    at: 2026-12-23
   migrate.import:
     v: 'No: Unity is the source of the import, not a target of it'
     r: par
@@ -113,7 +113,7 @@ story:
     body: |-
       Unity and Codename One both build for iOS, Android, Windows, macOS, Linux and the web. From the same code Codename One also builds for Apple Watch and Wear OS, and for embedded Linux on a framebuffer.
 
-      Consoles go the other way. Unity Pro's targets include Nintendo Switch, PlayStation and Xbox, and Codename One has no console targets. If the game has to ship on a console, that decides it. Unity is also a 3D engine with a full editor, and the import covers 2D projects.
+      Consoles go the other way. Unity's targets include Nintendo Switch, PlayStation and Xbox today, with a Unity Pro subscription and each platform holder's approval. Codename One reaches the Steam Deck and the Steam Machine, which run Linux, with its native Linux build and Steam upload, and builds Xbox packages for Developer Mode, which is for testing, not a store. It has no retail PlayStation, Xbox or Nintendo target yet. Those need each platform holder's licensed SDK. Codename One will add them as soon as it is given that access, and because of those licences they won't be open source or part of the Free plan. If the game has to ship on a console now, that decides it. Unity is also a 3D engine with a full editor, and the import covers 2D projects.
 
       No benchmark sits behind this page. Unity was not in Codename One's game benchmark, and nothing here is a speed claim.
   - title: The game is one part of the product

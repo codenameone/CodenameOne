@@ -88,6 +88,16 @@ const jsoRegistry = {
   inferFn: null,
   nativeArgConverters: []
 };
+// A typed array or a buffer: structured cloning copies it as one block.
+function isByteBlock(value) {
+  return typeof ArrayBuffer !== "undefined" && (ArrayBuffer.isView(value) || value instanceof ArrayBuffer);
+}
+// True for the {} that is left of a host value that lost its marker. A byte block
+// is ruled out first: listing its entries takes as long as the block is, on every
+// read, and throws "Too many properties to enumerate" for a large one.
+function hasNoProperties(value) {
+  return !isByteBlock(value) && Object.getOwnPropertyNames(value).length === 0;
+}
 function sanitizeMessagePayload(value, seen) {
   if (value == null) {
     return value;
@@ -98,6 +108,12 @@ function sanitizeMessagePayload(value, seen) {
   }
   if (type === "function" || type === "symbol") {
     return null;
+  }
+  // Bytes are posted as they are. Walked as an object they would arrive as
+  // {"0": .., "1": ..}, many times the size, and a large file has more entries
+  // than an object can list.
+  if (isByteBlock(value)) {
+    return value;
   }
   if (!seen) {
     seen = typeof WeakSet === "function" ? new WeakSet() : null;
@@ -297,7 +313,7 @@ function isDegradedObjectResult(r, bridge) {
   }
   if (r && typeof r === "object" && !Array.isArray(r)
       && r.__cn1HostRef == null
-      && Object.getOwnPropertyNames(r).length === 0) {
+      && hasNoProperties(r)) {
     return true;
   }
   if (r == null && bridge && bridge.kind === "method"
@@ -885,6 +901,11 @@ const jvm = {
   nextWorkerCallbackId: 1,
   workerCallbacks: Object.create(null),
   currentThread: null,
+  // The monitors each synchronous dispatch in progress has seen entered, innermost
+  // last; see cn1_ivsDrive. Ledgers are reused, so a drive that enters no monitor
+  // allocates nothing.
+  ivsLedgers: [],
+  ivsDepth: 0,
   runnable: [],
   threads: [],
   // Single-timer cooperative scheduler. ``timedWakeups`` holds entries for
@@ -1643,7 +1664,8 @@ const jvm = {
     return cls;
   },
   arrayAssignableTo(componentClass, dimensions) {
-    const out = { java_lang_Object: true };
+    // What every array is, whatever it holds; the native twin is instanceofFunction.
+    const out = { java_lang_Object: true, java_io_Serializable: true, java_lang_Cloneable: true };
     out[this.arrayClassName(componentClass, dimensions)] = true;
     if (this.isPrimitiveComponent(componentClass)) {
       return out;
@@ -2058,7 +2080,7 @@ const jvm = {
         if (hostResult && typeof hostResult === 'object'
             && !Array.isArray(hostResult)
             && hostResult.__cn1HostRef == null
-            && Object.getOwnPropertyNames(hostResult).length === 0) {
+            && hasNoProperties(hostResult)) {
           if (!jvm._emptyHostResultLogged) jvm._emptyHostResultLogged = 0;
           if (jvm._emptyHostResultLogged < 5) {
             jvm._emptyHostResultLogged++;
@@ -2543,7 +2565,7 @@ const jvm = {
     if (result && typeof result === 'object' && !Array.isArray(result)
         && value && value !== result
         && result.__cn1HostRef == null && result.__classDef == null
-        && Object.getOwnPropertyNames(result).length === 0
+        && hasNoProperties(result)
         // Critical filter: real native objects (XMLHttpRequest, ArrayBuffer,
         // typed arrays, DOM nodes, etc.) have a NON-Object.prototype
         // prototype. Only literal {} has Object.prototype, which is the
@@ -2882,8 +2904,7 @@ const jvm = {
     // backend instead passes Java primitive arrays, which serialize as plain
     // number arrays that the host re-wraps; this remains the correct, defensive
     // behavior for any code that does hand a typed array to a host call.)
-    if (typeof ArrayBuffer !== "undefined"
-        && (ArrayBuffer.isView(value) || value instanceof ArrayBuffer)) {
+    if (isByteBlock(value)) {
       return value;
     }
     if (Array.isArray(value)) {
@@ -3686,6 +3707,9 @@ const jvm = {
   monitorEnter(thread, obj) {
     const monitor = obj.__monitor || (obj.__monitor = this.createMonitor());
     if (monitor.owner == null || monitor.owner === thread.id) {
+      if (this.ivsDepth !== 0) {
+        cn1_ivsNote(thread, obj, monitor);
+      }
       monitor.owner = thread.id;
       monitor.count++;
       return null;
@@ -4997,6 +5021,7 @@ function cn1_ivResolve(target, mid) {
         cn1_s_setGlobalAlpha_double: 1,
         cn1_s_setFont_java_lang_String: 1,
         cn1_s_setTextAlign_java_lang_String: 1,
+        cn1_s_setDirection_java_lang_String: 1,
         cn1_s_setTextBaseline_java_lang_String: 1,
         cn1_s_setLineCap_java_lang_String: 1,
         cn1_s_setLineJoin_java_lang_String: 1,
@@ -5151,23 +5176,92 @@ function cn1_ivN(target, mid, args) {
 // its entrant before failing, so the monitor's queue is left as it was.
 function cn1_ivsDrive(r, mid) {
   if (r && typeof r.next === "function") {
-    let step = r.next();
-    while (!step.done && step.value === _Yv) {
-      step = r.next();
+    const ledger = cn1_ivsOpen(jvm.currentThread);
+    try {
+      let step = r.next();
+      while (!step.done && step.value === _Yv) {
+        step = r.next();
+      }
+      if (!step.done) {
+        const err = new Error("cn1_ivs: sync virtual dispatch reached a blocking method: " + mid);
+        cn1_ivsUnwind(r, step, err);
+        cn1_ivsRelease(ledger);
+        throw err;
+      }
+      return step.value;
+    } finally {
+      cn1_ivsClose(ledger);
     }
-    if (!step.done) {
-      const err = new Error("cn1_ivs: sync virtual dispatch reached a blocking method: " + mid);
-      cn1_ivsUnwind(r, step, err);
-      throw err;
-    }
-    return step.value;
   }
   return r;
 }
+function cn1_ivsOpen(thread) {
+  let ledger = jvm.ivsLedgers[jvm.ivsDepth];
+  if (!ledger) {
+    ledger = { thread: null, held: null };
+    jvm.ivsLedgers[jvm.ivsDepth] = ledger;
+  }
+  ledger.thread = thread;
+  jvm.ivsDepth++;
+  return ledger;
+}
+function cn1_ivsClose(ledger) {
+  jvm.ivsDepth--;
+  ledger.thread = null;
+  ledger.held = null;
+}
+// Called by monitorEnter just before `thread` takes `obj` while a drive is in
+// progress: every drive of that thread that has not seen `obj` yet records how
+// deep the thread held it before.
+function cn1_ivsNote(thread, obj, monitor) {
+  for (let i = 0; i < jvm.ivsDepth; i++) {
+    const ledger = jvm.ivsLedgers[i];
+    if (ledger.thread !== thread) {
+      continue;
+    }
+    if (ledger.held === null) {
+      ledger.held = new Map();
+    }
+    if (!ledger.held.has(obj)) {
+      ledger.held.set(obj, monitor.owner === thread.id ? monitor.count : 0);
+    }
+  }
+}
+// After a failed drive is unwound: a monitor the thread still holds deeper than
+// it did when the drive began was entered by the abandoned body and never left.
+// That happens only when cn1_ivsUnwind gave up and closed the body with return(),
+// which runs JavaScript finally blocks and no Java catch-any handler -- so a
+// synchronized BLOCK whose body kept catching the error and blocking again kept
+// its monitor, and the next thread to lock the object waited for ever. Each is
+// given back as monitorExit would give it back, promoting the next entrant. The
+// final state is what is read, so a monitor a finally or a wait() already
+// released is left alone.
+function cn1_ivsRelease(ledger) {
+  if (ledger.held === null) {
+    return;
+  }
+  const thread = ledger.thread;
+  ledger.held.forEach(function (before, obj) {
+    const monitor = obj.__monitor;
+    if (!monitor || monitor.owner !== thread.id || monitor.count <= before) {
+      return;
+    }
+    monitor.count = before;
+    if (before === 0) {
+      monitor.owner = null;
+      if (monitor.entrants.length) {
+        const next = monitor.entrants.shift();
+        monitor.owner = next.thread.id;
+        monitor.count = next.reentryCount;
+        jvm.enqueue(next.thread, next.resumeValue);
+      }
+    }
+  });
+}
 // A suspension the scheduler will never see. Only a contended monitor_enter
 // registers anything before it gets there (its entrant), so that is withdrawn; a
-// wait has already released its monitor, and sleep, await and host calls register
-// nothing until handleYield.
+// wait inside a drive suspends before it releases its monitor, and sleep, await and
+// host calls register nothing until handleYield.
 function cn1_ivsWithdraw(op) {
   if (op && op.op === "monitor_enter" && op.monitor && op.monitor.__monitor) {
     const q = op.monitor.__monitor.entrants;
@@ -5183,7 +5277,8 @@ function cn1_ivsWithdraw(op) {
 // synchronized hashCode() that slept kept its monitor for good, and the next thread
 // to lock the object waited for ever (JsDrivenHashSleepApp). A body that catches
 // the error and blocks again gets it again; after a bounded number it is closed
-// with return(). Nothing that comes out of the body replaces the caller's error.
+// with return(), and cn1_ivsRelease gives back the monitors that skipped. Nothing
+// that comes out of the body replaces the caller's error.
 function cn1_ivsUnwind(r, step, err) {
   try {
     for (let thrown = 0; thrown < 16;) {
@@ -6218,6 +6313,19 @@ bindNative([
       throw new Error("IllegalMonitorStateException");
     }
     yield* throwInterruptedException();
+  }
+  // Inside a synchronous dispatch (cn1_ivsDrive) a wait can never resume: the drive
+  // fails at the first suspension it sees. waitOn would already have given the monitor
+  // up -- one the dispatch's caller may hold, and maybe to the next entrant -- and
+  // nothing hands it back when the drive unwinds, so the caller's own monitorexit
+  // threw IllegalMonitorStateException. So the wait suspends here with the monitor
+  // untouched, and the drive unwinds the body from this point.
+  if (jvm.ivsDepth !== 0) {
+    const monitor = __cn1ThisObject.__monitor;
+    if (!monitor || !current || monitor.owner !== current.id) {
+      throw new Error("IllegalMonitorStateException");
+    }
+    yield { op: "wait_in_sync_dispatch" };
   }
   const resumed = yield jvm.waitOn(jvm.currentThread, __cn1ThisObject, timeout || 0);
   if (resumed && resumed.interrupted) {

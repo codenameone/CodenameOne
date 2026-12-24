@@ -25,7 +25,7 @@ package java.util;
  * Apart from the methods and variables being subset, the semantics of the getTimeZone() method may also be subset: custom IDs such as "GMT-8:00" are not required to be supported.
  * Version: CLDC 1.1 02/01/2002 (Based on JDK 1.3) See Also:Calendar, Date
  */
-public abstract class TimeZone{
+public abstract class TimeZone implements java.io.Serializable {
     /**
      * The short display name style, such as {@code PDT}. Requests for this
      * style may yield GMT offsets like {@code GMT-08:00}.

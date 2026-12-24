@@ -506,7 +506,7 @@ public class CSSBorder extends Border {
     /// - `outerHeight`
     ///
     /// - `rect`: Out param
-    private void calculateContentRect(int outerWidth, int outerHeight, Rectangle2D rect) {
+    void calculateContentRect(int outerWidth, int outerHeight, Rectangle2D rect) {
         int paddingLeft = 0;
         int paddingRight = 0;
         int paddingBottom = 0;
@@ -514,16 +514,16 @@ public class CSSBorder extends Border {
 
         if (stroke != null) {
             if (stroke[TOP] != null) {
-                paddingTop += Math.ceil(stroke[TOP].thickness.floatPx() / 2);
+                paddingTop += (int) Math.ceil(stroke[TOP].width() / 2);
             }
             if (stroke[LEFT] != null) {
-                paddingLeft += Math.ceil(stroke[LEFT].thickness.floatPx() / 2);
+                paddingLeft += (int) Math.ceil(stroke[LEFT].width() / 2);
             }
             if (stroke[RIGHT] != null) {
-                paddingRight += Math.ceil(stroke[RIGHT].thickness.floatPx() / 2);
+                paddingRight += (int) Math.ceil(stroke[RIGHT].width() / 2);
             }
             if (stroke[BOTTOM] != null) {
-                paddingBottom += Math.ceil(stroke[BOTTOM].thickness.floatPx() / 2);
+                paddingBottom += (int) Math.ceil(stroke[BOTTOM].width() / 2);
             }
         }
 
@@ -1851,6 +1851,13 @@ public class CSSBorder extends Border {
 
         boolean isVisible() {
             return color != null && !isTransparent(color) && type != STYLE_NONE && type != STYLE_HIDDEN;
+        }
+
+        /// The room the border takes, in pixels. One of style `none` or `hidden` takes none,
+        /// whatever its thickness, which is `medium` when only the style was given; a
+        /// transparent one keeps its room.
+        float width() {
+            return type == STYLE_NONE || type == STYLE_HIDDEN ? 0 : thickness.floatPx();
         }
 
         Stroke getStroke(Component c, Rectangle2D contentRect, boolean horizontal) {

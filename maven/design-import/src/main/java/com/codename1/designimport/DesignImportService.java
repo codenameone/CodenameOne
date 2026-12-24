@@ -106,6 +106,8 @@ public final class DesignImportService {
     private Map<String, Object> open(Map<String, Object> a) throws IOException {
         String path = str(a, "path");
         String data = str(a, "base64");
+        // Every page of an HTML design as a screen, rather than the one page it opens at.
+        boolean pages = ImportSession.bool(a.get("pages"), false);
         byte[] bytes = null;
         String name;
         ArtDocument doc = null;
@@ -123,13 +125,13 @@ public final class DesignImportService {
             }
             doc = fetchFigma(token, figmaKey);
             name = figmaName(path, figmaKey);
-        } else if (data == null && path != null && HtmlPrototypeReader.handles(path)) {
+        } else if (data == null && path != null && HtmlPrototypeReader.handles(path, pages)) {
             // A prototype is a program, not a file format: it is run in Chrome, not parsed.
             // Chrome runs for up to a minute per viewport; on the EDT that waits in
             // invokeAndBlock so the wizard keeps painting its status.
             if (com.codename1.ui.CN.isEdt()) {
                 Object[] out = new Object[1];
-                com.codename1.ui.CN.invokeAndBlock(new HtmlRead(path, out));
+                com.codename1.ui.CN.invokeAndBlock(new HtmlRead(path, pages, out));
                 if (out[0] instanceof IOException) {
                     throw (IOException) out[0];
                 }
@@ -141,7 +143,7 @@ public final class DesignImportService {
                 }
                 doc = out[0] instanceof ArtDocument ? (ArtDocument) out[0] : null;
             } else {
-                doc = HtmlPrototypeReader.read(path);
+                doc = HtmlPrototypeReader.read(path, pages);
             }
             int slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
             name = path.substring(slash + 1);
@@ -156,6 +158,10 @@ public final class DesignImportService {
             return error("open needs path or base64.");
         }
         if (doc == null) {
+            if (isFigmaCopy(bytes)) {
+                throw new IOException("This is a local copy of a Figma file, which only Figma opens. Use the design's link"
+                        + " instead: choose Share, then Copy link in Figma, and set FIGMA_TOKEN to an access token.");
+            }
             doc = ArtFormats.read(bytes);
         }
         ImportSession opened = new ImportSession(doc, name);
@@ -177,6 +183,35 @@ public final class DesignImportService {
 
     /// Set by `fetchFigma` when the design came from the local copy, for `open` to report.
     private String figmaNote;
+
+    /// Whether a file is what Figma's "Save local copy" writes: its own binary format, by itself or in
+    /// a ZIP. What its API answers is JSON.
+    static boolean isFigmaCopy(byte[] data) {
+        // A ZIP has the names of what is in it as they are.
+        return at(data, 0, "fig-") || at(data, 0, "PK") && indexOf(data, "canvas.fig") > 0
+                && indexOf(data, "document.json") < 0;
+    }
+
+    private static int indexOf(byte[] data, String ascii) {
+        for (int i = 0; i <= data.length - ascii.length(); i++) {
+            if (at(data, i, ascii)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean at(byte[] data, int from, String ascii) {
+        if (data.length - from < ascii.length()) {
+            return false;
+        }
+        for (int i = 0; i < ascii.length(); i++) {
+            if (data[from + i] != ascii.charAt(i)) {
+                return false;
+            }
+        }
+        return true;
+    }
 
     /// Reads a Figma file, keeping a copy of what Figma sent. Figma's quota on whole-file
     /// reads is small (on the Starter plan a few reads can lock a token out for days), so when
@@ -477,8 +512,10 @@ public final class DesignImportService {
         ImportSession.Variant v = variant(a);
         int[] size = Fidelity.size(session, v);
         double widthDp = ImportSession.dbl(a.get("widthDp"), v.width / session.getEffectiveScale());
-        int w = (int) Math.round(size[0] * widthDp / (v.width / session.getEffectiveScale()));
+        int w = (int) ImportSession.dbl(a.get("widthPx"),
+                Math.round(size[0] * widthDp / (v.width / session.getEffectiveScale())));
         int h = (int) ImportSession.dbl(a.get("heightPx"), size[1]);
+        p.hideScrollBars();
         Image built = p.snapshot(w, h);
         Map<String, Object> r = ok();
         r.put("size", list(Integer.valueOf(w), Integer.valueOf(h)));
@@ -674,17 +711,19 @@ public final class DesignImportService {
     /// Runs Chrome off the EDT; the document, or what it threw, lands in `out[0]`.
     private static final class HtmlRead implements Runnable {
         private final String path;
+        private final boolean pages;
         private final Object[] out;
 
-        HtmlRead(String path, Object[] out) {
+        HtmlRead(String path, boolean pages, Object[] out) {
             this.path = path;
+            this.pages = pages;
             this.out = out;
         }
 
         @Override
         public void run() {
             try {
-                out[0] = HtmlPrototypeReader.read(path);
+                out[0] = HtmlPrototypeReader.read(path, pages);
             } catch (Exception ex) {
                 out[0] = ex;
             }

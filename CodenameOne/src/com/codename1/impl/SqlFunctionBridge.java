@@ -48,6 +48,13 @@ public abstract class SqlFunctionBridge {
 
     private static final Object[] EMPTY = new Object[0];
 
+    /// What the engine is told for an id with no function behind it.
+    private static final byte[] NO_SUCH_FUNCTION = StringUtil.getBytes("no such function");
+
+    /// What the engine is told when a failure cannot describe itself: a
+    /// `getMessage` or `toString` that throws, or no memory left for the bytes.
+    private static final byte[] FAILED = StringUtil.getBytes("SQL function failed");
+
     /// Pairs of (owner, function), indexed by id * 2.
     private final AtomicReference<Object[]> table = new AtomicReference<Object[]>(EMPTY);
 
@@ -109,13 +116,22 @@ public abstract class SqlFunctionBridge {
 
     /// Called from the native trampoline, while the engine waits, to compute
     /// one value of function `id` and hand it back through `ctx`.
+    ///
+    /// Nothing may escape this method. The trampoline that calls it has
+    /// SQLite's frames below it, and an exception unwinds by `longjmp`
+    /// straight past them, leaving the statement half stepped and the
+    /// connection's mutex held. So every failure, including one raised while
+    /// reporting another, ends as an error result. The one failure this method
+    /// cannot catch is a stack overflow at the depth where it catches, since the
+    /// handler's own calls overflow again; the native side therefore calls it
+    /// only with room for that handler, and reports the error itself otherwise.
     public void call(long ctx, int id, int argc, long argv) {
         // Looked up outside the try: the cast must not
         // sit under a handler (ParparVM does not check it, see check-cast-semantics.sh).
         Object[] slots = table.get();
         Object o = id >= 0 && id * 2 + 1 < slots.length ? slots[id * 2 + 1] : null;
         if (!(o instanceof Function)) {
-            resultError(ctx, StringUtil.getBytes("no such function"));
+            resultError(ctx, NO_SUCH_FUNCTION);
             return;
         }
         @SuppressWarnings("unchecked")
@@ -127,8 +143,18 @@ public abstract class SqlFunctionBridge {
             }
             result(ctx, f.apply(args));
         } catch (Throwable t) { //NOPMD AvoidCatchingThrowable - an exception must not unwind through SQLite's C frames
+            resultError(ctx, errorMessage(t));
+        }
+    }
+
+    /// The UTF-8 message reported for `t`, or the `FAILED` constant when
+    /// building it throws too.
+    private static byte[] errorMessage(Throwable t) {
+        try {
             String m = t.getMessage();
-            resultError(ctx, StringUtil.getBytes(m == null ? t.toString() : m));
+            return StringUtil.getBytes(m == null ? t.toString() : m);
+        } catch (Throwable again) { //NOPMD AvoidCatchingThrowable - see call(): nothing may unwind through SQLite's C frames
+            return FAILED;
         }
     }
 

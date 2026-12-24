@@ -24,7 +24,7 @@ package java.util;
  * given size and grows if this size is exceeded. Growth is always rounded to a
  * 64 bit boundary.
  */
-public class BitSet {
+public class BitSet implements java.io.Serializable {
     private static final int OFFSET = 6;
 
     private static final int ELM_SIZE = 1 << OFFSET;

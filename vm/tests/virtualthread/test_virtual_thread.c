@@ -42,6 +42,8 @@ int cn1ProcessHasMemoryBudget(void) { return 0; }
 /* Likewise for the pinned-thread trace and the GC handshake: no collector here. */
 void cn1TracePinned(const char* what) { (void)what; }
 int cn1GcStateBlockedByGc(void* state) { (void)state; return 0; }
+void cn1VirtualThreadLetCollectorIn(void) { }
+void cn1VirtualThreadWaitStopped(void (*wait)(void* arg), void* arg) { cn1VirtualThreadStopInPlace(wait, arg); }
 
 static int failures = 0;
 static void check(const char* what, int ok) {
@@ -107,10 +109,30 @@ static int rangeContains(struct cn1VirtualThread* vt, void* needle) {
     void *lo, *hi; char** w;
     cn1VirtualThreadStackBounds(vt, &lo, &hi);
     if(lo == 0 || hi == 0) return 0;
-    for(w = (char**)lo ; (void*)w < hi ; w++) {
+    /* A stop in place publishes the address of a char; the collector aligns it as well. */
+    for(w = (char**)(((size_t)lo + sizeof(void*) - 1) & ~(sizeof(void*) - 1)) ; (void*)w < hi ; w++) {
         if(*w == (char*)needle) return 1;
     }
     return 0;
+}
+
+/* ---- 9. what a collector sees of a thread that is stopped in place ---- */
+static struct cn1VirtualThread* waiting = 0;
+static int waitRan = 0;
+static void waitBody(void* arg) {
+    /* Runs as another thread would find it: still on its host, and yet claimable, with
+     * everything the caller holds inside the published range. */
+    waitRan = cn1VirtualThreadIsRunning(waiting) && cn1VirtualThreadGcClaim(waiting)
+            && rangeContains(waiting, arg);
+    cn1VirtualThreadGcRelease(waiting);
+}
+static struct cn1VirtualThread* foundRunning = 0;
+static void waiter(void* arg) {
+    void* volatile mine = arg;
+    int here = 0;
+    cn1VirtualThreadStopInPlace(waitBody, arg);
+    foundRunning = cn1VirtualThreadForStackAddress(&here, 0, 0);
+    hiddenRef = mine;
 }
 
 /* ---- 7. the registry must enumerate every live virtual thread ---- */
@@ -223,6 +245,20 @@ int main(void) {
       check("freed during a scan is still readable", (*probe | 1) != 0);
       cn1VirtualThreadGcScanEnd();
       /* released for real now; nothing may read it again */ }
+
+    /* 9: a virtual thread the collector's snapshot does not have. Before its first turn it
+     * has bounds, so that it does not count as a stack that could not be read; on its host
+     * it is found by the stack pointer; and a wait in place can be claimed. */
+    { int marker;
+      void* lo; void* hi;
+      waiting = cn1VirtualThreadCreate(waiter, &marker, 64*1024);
+      cn1VirtualThreadStackBounds(waiting, &lo, &hi);
+      check("bounds before the first turn", lo != 0 && lo < hi);
+      cn1VirtualThreadResume(waiting);
+      check("a wait in place can be claimed", waitRan);
+      check("found without a snapshot", foundRunning == waiting);
+      check("no other address is", cn1VirtualThreadForStackAddress(&marker, 0, 0) == 0);
+      cn1VirtualThreadFree(waiting); }
 
     printf(failures ? "FAILURES: %d\n" : "ALL VIRTUAL THREAD TESTS PASSED\n", failures);
     return failures ? 1 : 0;

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A list with margins of its own</title>
+<style>
+* { box-sizing: border-box; margin: 0; }
+body { font: 16px sans-serif; background: #ffffff; }
+.app { display: flex; flex-direction: column; min-height: 100vh; }
+.hero { height: 220px; padding: 16px; background: #ddddee; }
+.end { padding: 16px; background: #ddddee; }
+.card { padding: 14px; margin-bottom: 12px; border-radius: 8px; background: #eeeeff; }
+main { flex: 1; margin: 0 16px; padding-top: 12px; }
+</style>
+</head>
+<body>
+<section class="app">
+<div class="hero">First words</div>
+<main>
+<div class="card">Card 1</div>
+<div class="card">Card 2</div>
+<div class="card">Card 3</div>
+<div class="card">Card 4</div>
+<div class="card">Card 5</div>
+</main>
+<div class="end">Last words</div>
+</section>
+</body>
+</html>

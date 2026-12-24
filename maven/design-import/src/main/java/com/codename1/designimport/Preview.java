@@ -111,6 +111,22 @@ public final class Preview {
         return p.root;
     }
 
+    /// For a still picture: a phone shows no scroll bar at rest, and content that rounding made
+    /// a pixel taller than the screen would draw one down the whole edge.
+    void hideScrollBars() {
+        hideScrollBars(root);
+    }
+
+    private static void hideScrollBars(Container c) {
+        c.setScrollVisible(false);
+        for (int i = 0; i < c.getComponentCount(); i++) {
+            Component k = c.getComponentAt(i);
+            if (k instanceof Container) {
+                hideScrollBars((Container) k);
+            }
+        }
+    }
+
     /// Lays the preview out at a size in pixels and paints it into an image.
     public Image snapshot(int w, int h) {
         root.setX(0);

@@ -81,6 +81,8 @@ final class AppSupport {
     /// The local JavaScript build `backendWebApp` stages for a backend: as
     /// `buildJavascriptLocal`, made for a server that is not a servlet container.
     static final String WEB_APP_BUILD_TASK = "buildJavascriptWebApp";
+    static final String PROTOTYPE_BUILD_TASK = "buildJavascriptPrototype";
+    private static final String PROTOTYPE_IMPORT_TASK = "cn1ImportPrototype";
 
     /// The local native Linux build, which `cn1RunOnDevice` deploys.
     static final String LINUX_LOCAL_BUILD_TASK = "buildLinuxLocal";
@@ -658,6 +660,7 @@ final class AppSupport {
         final Provider<File> bundle = project.getLayout().getBuildDirectory()
                 .file(project.getName() + ".zip").map(f -> f.getAsFile());
         project.getTasks().named(WEB_APP_BUILD_TASK).configure(t -> t.doFirst(new DeleteStaleBundle(bundle)));
+        registerPrototype(project, layout, main, javase, framework, ext, userProperties, queue, bundle);
 
         final SourceSet test = sourceSets.getByName(SourceSet.TEST_SOURCE_SET_NAME);
         project.getTasks().register("cn1Test", com.codename1.gradle.tasks.Cn1TestTask.class, t -> {
@@ -674,6 +677,75 @@ final class AppSupport {
         BackendSupport.registerAddBackend(project, layout);
         ToolSupport.register(project, layout, main, ext, userProperties);
         UpdateSupport.register(project, layout);
+    }
+
+    /// `cn1LaunchpadPrototype`: import the design, build the browser app with the prototype's class
+    /// as its main class, keep the result. The Maven goal does the three in one.
+    private static void registerPrototype(final Project project, final ProjectLayout layout, final SourceSet main,
+                                          final SourceSet javase, final Configuration framework,
+                                          final CodenameOneExtension ext,
+                                          final Provider<Map<String, String>> userProperties,
+                                          final Provider<BuildQueue> queue, final Provider<File> bundle) {
+        final Provider<String> design = project.getProviders().gradleProperty("cn1.design");
+        final Provider<String> name = project.getProviders().gradleProperty("cn1.prototype").orElse("")
+                .zip(design.orElse(""), AppSupport::prototypeName);
+        project.getTasks().register(PROTOTYPE_IMPORT_TASK, com.codename1.gradle.tasks.ImportPrototypeTask.class, t -> {
+            common(t, project, layout, ext, userProperties);
+            t.setGroup(null);
+            t.setDescription("Imports the design of cn1LaunchpadPrototype");
+            t.getToolClasspath().from(project.getConfigurations().getByName("cn1DesignImport"));
+            t.getDesign().set(design);
+            t.getPrototype().set(name);
+            t.getLinks().set(project.getProviders().gradleProperty("cn1.design.links")
+                    .map(f -> new File(f).isAbsolute() ? new File(f) : new File(layout.projectDir(), f)));
+            t.getOutputs().upToDateWhen(x -> false);
+        });
+        final java.util.Properties app = AppSettings.read(layout.settingsFile());
+        final String appMain = app.getProperty("codename1.mainName");
+        final boolean styled = app.getProperty("codename1.cssTheme") != null;
+        registerBuild(project, PROTOTYPE_BUILD_TASK, "javascript", "local-javascript",
+                "Builds the prototype of cn1LaunchpadPrototype for the browser",
+                layout, main, javase, framework, ext, userProperties.zip(name, (given, n) -> {
+                    Map<Object, Object> out = new java.util.LinkedHashMap<Object, Object>(given);
+                    com.codename1.maven.LaunchpadPrototype.configure(out, n,
+                            given.getOrDefault("codename1.mainName", appMain));
+                    Map<String, String> settings = new java.util.LinkedHashMap<String, String>();
+                    for (Map.Entry<Object, Object> e : out.entrySet()) {
+                        settings.put(String.valueOf(e.getKey()), String.valueOf(e.getValue()));
+                    }
+                    return settings;
+                }), queue);
+        project.getTasks().named(PROTOTYPE_BUILD_TASK).configure(t -> {
+            t.setGroup(null);
+            t.dependsOn(PROTOTYPE_IMPORT_TASK);
+            t.doFirst(new DeleteStaleBundle(bundle));
+        });
+        // The import writes source, stylesheets and images, so whatever reads them waits for it.
+        project.getTasks().configureEach(t -> {
+            if (!PROTOTYPE_IMPORT_TASK.equals(t.getName())) {
+                t.mustRunAfter(PROTOTYPE_IMPORT_TASK);
+            }
+        });
+        project.getTasks().register("cn1LaunchpadPrototype", com.codename1.gradle.tasks.LaunchpadPrototypeTask.class,
+                t -> {
+                    t.setGroup(GROUP);
+                    t.setDescription("Turns a design into a playable prototype for a launch page (-Pcn1.design=FILE,"
+                            + " -Pcn1.prototype=NAME)");
+                    t.dependsOn(PROTOTYPE_BUILD_TASK);
+                    t.getProjectDirectory().set(layout.projectDir());
+                    t.getPrototype().set(name);
+                    t.getStyled().set(userProperties.map(given -> styled || given.containsKey("codename1.cssTheme")));
+                    t.getBundle().set(bundle);
+                    t.getOutputs().upToDateWhen(x -> false);
+                });
+    }
+
+    private static String prototypeName(String asked, String design) {
+        try {
+            return com.codename1.maven.LaunchpadPrototype.name(asked, design);
+        } catch (com.codename1.builders.BuildException e) {
+            throw new org.gradle.api.GradleException(e.getMessage(), e);
+        }
     }
 
     private static void registerSimulator(final Project project, String name, String description, final boolean debug,

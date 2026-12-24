@@ -70,6 +70,9 @@ typedef socklen_t cn1_socklen;
 #define CN1_NET_EVENT_READ  1
 #define CN1_NET_EVENT_WRITE 2
 int cn1BackendAwaitFd(int fd, int events, long long deadline);
+#ifndef _WIN32
+int cn1BackendPoll(struct pollfd* fds, int count, long long timeoutMillis);
+#endif
 long long cn1BackendDeadline(long long millis);
 #endif
 
@@ -210,7 +213,7 @@ static int cn1ConnectWithTimeout(int fd, const struct sockaddr* addr, cn1_sockle
             waiting.events = POLLOUT;
             waiting.revents = 0;
             do {
-                rc = poll(&waiting, 1, timeoutMillis);
+                rc = cn1BackendPoll(&waiting, 1, timeoutMillis);
             } while(rc < 0 && errno == EINTR);
         }
 #endif
@@ -382,6 +385,7 @@ JAVA_INT com_codename1_backend_Tcp_readImpl___long_byte_1ARRAY_int_int_R_int(COD
     CN1_YIELD_THREAD;
     n = (long)recv(fd, (char*)&data[offset], (size_t)length, 0);
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(buffer);
 #else
     /*
      * PARKS on a virtual thread rather than blocking its host. The descriptor is
@@ -433,6 +437,7 @@ JAVA_INT com_codename1_backend_Tcp_readImpl___long_byte_1ARRAY_int_int_R_int(COD
             }
         }
         CN1_RESUME_THREAD;
+        CN1_KEEP_ALIVE(buffer);
     }
 #endif
     if(n == 0) {
@@ -505,6 +510,7 @@ JAVA_INT com_codename1_backend_Tcp_writeImpl___long_byte_1ARRAY_int_int_R_int(CO
     }
 #endif
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(buffer);
     return written;
 }
 

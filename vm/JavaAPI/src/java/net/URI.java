@@ -54,7 +54,7 @@ import java.util.StringTokenizer;
  * @see <a href="http://www.ietf.org/rfc/rfc2732.txt">http://www.ietf.org/rfc/rfc2732.txt</a>
  * @see <a href="http://tools.ietf.org/html/rfc2141">http://tools.ietf.org/html/rfc2141</a>
  */
-public class URI {
+public class URI implements java.io.Serializable {
 
     /**
      * Characters that are valid within a URI

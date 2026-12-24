@@ -1130,6 +1130,31 @@ bindNative([
   return jvm.wrapJsObject(u8, "com_codename1_html5_js_typedarrays_Uint8Array");
 });
 
+// The growing buffer of a file that is being written (FileStore). It is a typed
+// array because a Java byte[] is an array of numbers here, several times the size.
+bindNative([
+  "cn1_com_codename1_teavm_io_BlobUtil_append_com_codename1_html5_js_typedarrays_Uint8Array_int_byte_1ARRAY_int_int_R_com_codename1_html5_js_typedarrays_Uint8Array",
+  "cn1_com_codename1_teavm_io_BlobUtil_append___com_codename1_html5_js_typedarrays_Uint8Array_int_byte_1ARRAY_int_int_R_com_codename1_html5_js_typedarrays_Uint8Array"
+], function(target, count, bytes, offset, length) {
+  let u8 = jvm.unwrapJsValue(target);
+  if (count + length > u8.length) {
+    const grown = new Uint8Array(Math.max(u8.length * 2, count + length));
+    grown.set(u8.subarray(0, count));
+    u8 = grown;
+  }
+  for (let i = 0; i < length; i++) {
+    u8[count + i] = bytes[offset + i];
+  }
+  return jvm.wrapJsObject(u8, "com_codename1_html5_js_typedarrays_Uint8Array");
+});
+
+bindNative([
+  "cn1_com_codename1_teavm_io_BlobUtil_first_com_codename1_html5_js_typedarrays_Uint8Array_int_R_com_codename1_html5_js_typedarrays_Uint8Array",
+  "cn1_com_codename1_teavm_io_BlobUtil_first___com_codename1_html5_js_typedarrays_Uint8Array_int_R_com_codename1_html5_js_typedarrays_Uint8Array"
+], function(source, count) {
+  return jvm.wrapJsObject(jvm.unwrapJsValue(source).slice(0, count), "com_codename1_html5_js_typedarrays_Uint8Array");
+});
+
 function javaRegexReplacement(matchArgs, replacement) {
   let out = "";
   for (let i = 0; i < replacement.length; i++) {
@@ -1886,6 +1911,38 @@ bindNative([
   "cn1_com_codename1_impl_html5_HTML5BrowserComponent_installShouldLoadURLCallback_com_codename1_impl_html5_JSOImplementations_HTMLIFrameElement_com_codename1_impl_html5_HTML5BrowserComponent_ShouldLoadURLCallback"
 ], function*(iframe, callback) {
   yield jvm.invokeHostNative("__cn1_install_browser_navigation_callback__", [iframe, callback]);
+  return null;
+});
+
+// The keys typed while one text field closes and the next opens wait on the main thread.
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5Implementation__fieldSwitched_com_codename1_html5_js_dom_HTMLInputElement"
+], function*(editor) {
+  yield jvm.invokeHostNative("__cn1_field_switched__", [editor]);
+  return null;
+});
+
+// The iframe's window lives on the main thread, so posting to its page and telling its
+// messages from those of other windows both happen there.
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5BrowserComponent__postMessage_com_codename1_impl_html5_JSOImplementations_HTMLIFrameElement_java_lang_String_java_lang_String"
+], function*(iframe, message, targetOrigin) {
+  yield jvm.invokeHostNative("__cn1_browser_post_message__",
+      [iframe, jvm.toNativeString(message), targetOrigin == null ? null : jvm.toNativeString(targetOrigin)]);
+  return null;
+});
+
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5BrowserComponent__installMessageListener_com_codename1_impl_html5_JSOImplementations_HTMLIFrameElement_com_codename1_impl_html5_HTML5BrowserComponent_MessageCallback"
+], function*(iframe, callback) {
+  yield jvm.invokeHostNative("__cn1_browser_install_message_listener__", [iframe, callback]);
+  return null;
+});
+
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5BrowserComponent__uninstallMessageListener_com_codename1_impl_html5_JSOImplementations_HTMLIFrameElement"
+], function*(iframe) {
+  yield jvm.invokeHostNative("__cn1_browser_uninstall_message_listener__", [iframe]);
   return null;
 });
 
@@ -2846,31 +2903,54 @@ bindNative([
   return ref == null ? null : jvm.wrapJsObject(ref, "com_codename1_html5_js_dom_HTMLButtonElement");
 });
 
-// FileChooser file reading: the chosen <input>.files only exist on the MAIN
-// thread; in the worker fileEl is a host-ref proxy with no real .files. Read the
-// count + per-file bytes (base64) via the host so the worker can persist them.
+// FileChooser: the chosen <input>.files exist only on the MAIN thread; in the
+// worker fileEl is a host-ref proxy with no real .files. The host counts and names
+// them and moves each one into the file store, so their bytes never come here.
 bindNative([
   "cn1_com_codename1_teavm_ext_usermedia_FileChooser_nativeSelectedFileCount_com_codename1_html5_js_dom_HTMLInputElement_R_int",
   "cn1_com_codename1_teavm_ext_usermedia_FileChooser_nativeSelectedFileCount___com_codename1_html5_js_dom_HTMLInputElement_R_int"
 ], function*(el) {
-  if (typeof jvm.invokeHostNative !== "function") {
-    return 0;
-  }
-  const ref = jvm.unwrapJsValue(el);
-  const n = yield jvm.invokeHostNative("__cn1_input_file_count__", [{ el: ref }]);
+  const n = yield jvm.invokeHostNative("__cn1_input_file_count__", [{ el: jvm.unwrapJsValue(el) }]);
   return n | 0;
 });
 
 bindNative([
-  "cn1_com_codename1_teavm_ext_usermedia_FileChooser_nativeSelectedFile_com_codename1_html5_js_dom_HTMLInputElement_int_R_java_lang_String",
-  "cn1_com_codename1_teavm_ext_usermedia_FileChooser_nativeSelectedFile___com_codename1_html5_js_dom_HTMLInputElement_int_R_java_lang_String"
+  "cn1_com_codename1_teavm_ext_usermedia_FileChooser_nativeSelectedFileName_com_codename1_html5_js_dom_HTMLInputElement_int_R_java_lang_String",
+  "cn1_com_codename1_teavm_ext_usermedia_FileChooser_nativeSelectedFileName___com_codename1_html5_js_dom_HTMLInputElement_int_R_java_lang_String"
 ], function*(el, index) {
-  if (typeof jvm.invokeHostNative !== "function") {
-    return null;
-  }
-  const ref = jvm.unwrapJsValue(el);
-  const r = yield jvm.invokeHostNative("__cn1_read_input_file__", [{ el: ref, index: index | 0 }]);
-  return r == null ? null : jvm.createStringLiteral(String(r));
+  const name = yield jvm.invokeHostNative("__cn1_input_file_name__", [{ el: jvm.unwrapJsValue(el), index: index | 0 }]);
+  return name == null ? null : jvm.createStringLiteral(String(name));
+});
+
+bindNative([
+  "cn1_com_codename1_teavm_ext_usermedia_FileChooser_nativeStoreSelectedFile_com_codename1_html5_js_dom_HTMLInputElement_int_java_lang_String_R_java_lang_String",
+  "cn1_com_codename1_teavm_ext_usermedia_FileChooser_nativeStoreSelectedFile___com_codename1_html5_js_dom_HTMLInputElement_int_java_lang_String_R_java_lang_String"
+], function*(el, index, key) {
+  const reason = yield jvm.invokeHostNative("__cn1_store_input_file__",
+    [{ el: jvm.unwrapJsValue(el), index: index | 0, key: jvm.toNativeString(key) }]);
+  return reason == null ? null : jvm.createStringLiteral(String(reason));
+});
+
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5AppUpdates_nativeUpdateReady_R_boolean",
+  "cn1_com_codename1_impl_html5_HTML5AppUpdates_nativeUpdateReady___R_boolean"
+], function*() {
+  return (yield jvm.invokeHostNative("__cn1_app_update__", ["check"])) ? 1 : 0;
+});
+
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5AppUpdates_nativeStartUpdate_R_boolean",
+  "cn1_com_codename1_impl_html5_HTML5AppUpdates_nativeStartUpdate___R_boolean"
+], function*() {
+  return (yield jvm.invokeHostNative("__cn1_app_update__", ["start"])) ? 1 : 0;
+});
+
+bindNative([
+  "cn1_com_codename1_teavm_ext_usermedia_FileChooser_nativeOpenDialog_com_codename1_html5_js_dom_HTMLInputElement_R_int",
+  "cn1_com_codename1_teavm_ext_usermedia_FileChooser_nativeOpenDialog___com_codename1_html5_js_dom_HTMLInputElement_R_int"
+], function*(el) {
+  const opened = yield jvm.invokeHostNative("__cn1_open_input_file__", [{ el: jvm.unwrapJsValue(el) }]);
+  return opened | 0;
 });
 
 // Live camera (com.codename1.camera.Camera): getUserMedia, the <video> preview
@@ -3770,8 +3850,12 @@ function cn1BundleUrl(path) {
   try {
     // cn1bundle, not v: the page's own query is forwarded on the same URL and may carry a v of
     // its own, which must not switch versioning on for an unstamped page.
-    const match = /[?&]cn1bundle=([^&#]*)/.exec(String(self.location && self.location.search || ""));
-    return match && match[1] ? path + "?v=" + match[1] : path;
+    // __cn1WorkerUrl is worker.js's address where the worker itself runs from a blob (a sandboxed
+    // frame, see cn1StartWorker in browser_bridge.js), which has neither a query nor a base.
+    const own = self.__cn1WorkerUrl;
+    const match = /[?&]cn1bundle=([^&#]*)/.exec(String(own || self.location && self.location.search || ""));
+    const versioned = match && match[1] ? path + "?v=" + match[1] : path;
+    return own ? new URL(versioned, own).href : versioned;
   } catch (e) {
     return path;
   }
@@ -3953,43 +4037,10 @@ bindCiFallback("HTML5Graphics.colorWithAlphaDirect", [
   return jvm.createStringLiteral("rgba(" + r + "," + g + "," + b + "," + a + ")");
 });
 
-const determineFontHeightMethodId = "cn1_com_codename1_impl_html5_HTML5Implementation_determineFontHeight_java_lang_String_R_double";
-const determineFontHeightImplMethodId = "cn1_com_codename1_impl_html5_HTML5Implementation_determineFontHeight_java_lang_String_R_double__impl";
-const determineFontHeightOriginal = typeof global[determineFontHeightImplMethodId] === "function"
-  ? global[determineFontHeightImplMethodId]
-  : (typeof global[determineFontHeightMethodId] === "function" ? global[determineFontHeightMethodId] : null);
-
-bindCiFallback("HTML5Implementation.determineFontHeightCoerce", [
-  determineFontHeightImplMethodId,
-  determineFontHeightMethodId
-], function*(fontStyle) {
-  if (typeof determineFontHeightOriginal === "function") {
-    try {
-      return yield* cn1_ivAdapt(determineFontHeightOriginal(fontStyle));
-    } catch (err) {
-      const message = String(err && err.message ? err.message : err || "");
-      if (message.indexOf("indexOf is not a function") < 0) {
-        throw err;
-      }
-    }
-  }
-  let css = "";
-  if (fontStyle && fontStyle.__class === "java_lang_String") {
-    css = jvm.toNativeString(fontStyle);
-  } else if (typeof fontStyle === "string") {
-    css = fontStyle;
-  } else if (fontStyle != null) {
-    css = String(fontStyle);
-  }
-  const match = /([0-9]+(?:\.[0-9]+)?)\s*(px|pt)/i.exec(css);
-  if (match) {
-    const value = parseFloat(match[1]);
-    if (!isNaN(value) && value > 0) {
-      return value;
-    }
-  }
-  return 16.0;
-});
+// HTML5Implementation.determineFontHeight has no binding here, and must not get one. This file
+// loads before the application's classes, and a translated function is defined only where the name
+// is still free: a binding that meant to wrap it found nothing to wrap, and the bare font size it
+// answered instead of 1.2 times that cut the descenders off every line without padding.
 
 // HashMap.computeHashCode used to carry a null-key fallback here, three ways (a
 // bindCiFallback and two direct replacements). The compact HashMap never passes it
@@ -4026,27 +4077,18 @@ function resolveTranslatedMethod(className, methodId) {
   return null;
 }
 
+// The four units of a style, one per side. As in Style itself, a shorter array gives its first
+// unit to every side: setMarginUnit(UNIT_TYPE_DIPS) is a varargs call and arrives as byte[1].
 function ensureJavaByteArray4(value) {
-  if (value && value.__array) {
-    if ((value.length | 0) >= 4) {
-      return value;
-    }
-    const outArr = jvm.newArray(4, "JAVA_BYTE", 1);
-    for (let i = 0; i < 4; i++) {
-      outArr[i] = i < value.length ? (value[i] | 0) : 0;
-    }
-    return outArr;
+  const isArray = value != null && (value.__array || Array.isArray(value));
+  if (isArray && value.__array && (value.length | 0) >= 4) {
+    return value;
   }
+  const four = isArray && (value.length | 0) >= 4;
+  const first = isArray ? (value[0] | 0) : (value | 0);
   const out = jvm.newArray(4, "JAVA_BYTE", 1);
-  if (Array.isArray(value)) {
-    for (let i = 0; i < 4; i++) {
-      out[i] = i < value.length ? (value[i] | 0) : 0;
-    }
-    return out;
-  }
-  const scalar = value == null ? 0 : (value | 0);
   for (let i = 0; i < 4; i++) {
-    out[i] = scalar;
+    out[i] = four ? (value[i] | 0) : first;
   }
   return out;
 }
