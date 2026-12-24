@@ -6,8 +6,8 @@ mvn cn1:import-design            # Maven
 // end::design-import-bash-001[]
 
 // tag::design-import-bash-002[]
-mvn cn1:import-design -Dcn1.design=designs/login.fig -Dcn1.design.class=LoginForm
-./gradlew importDesign -Pcn1.design=designs/login.fig -Pcn1.design.class=LoginForm
+mvn cn1:import-design -Dcn1.design=designs/login.sketch -Dcn1.design.class=LoginForm
+./gradlew importDesign -Pcn1.design=designs/login.sketch -Pcn1.design.class=LoginForm
 // end::design-import-bash-002[]
 
 // tag::design-import-bash-003[]
@@ -22,3 +22,8 @@ cd scripts/designimport
 ./design-import.sh --script ops.json              # headless: plays a list of operations
 ./design-import.sh --mcp-stdio                    # an MCP server on standard input and output
 // end::design-import-bash-004[]
+
+// tag::design-import-bash-005[]
+mvn cn1:launchpad-prototype -Dcn1.design=designs/week -Dcn1.prototype=week
+./gradlew cn1LaunchpadPrototype -Pcn1.design=designs/week -Pcn1.prototype=week
+// end::design-import-bash-005[]

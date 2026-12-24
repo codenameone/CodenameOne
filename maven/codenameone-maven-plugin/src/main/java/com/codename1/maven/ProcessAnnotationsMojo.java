@@ -158,20 +158,7 @@ public class ProcessAnnotationsMojo extends AbstractCN1Mojo {
     /// one thing `-D` must NOT feed: a hint passed on the command line is an
     /// override of the file's value, not a second declaration of it.
     String mainClassBinaryName() {
-        Properties p = properties != null ? properties : rawProjectSettings();
-        if (p == null) {
-            return null;
-        }
-        String main = p.getProperty("codename1.mainName");
-        String pkg = p.getProperty("codename1.packageName");
-        if (main == null || main.trim().length() == 0) {
-            return null;
-        }
-        main = main.trim();
-        if (pkg == null || pkg.trim().length() == 0) {
-            return main;
-        }
-        return pkg.trim() + "." + main;
+        return AnnotationBuildHints.hintsClass(properties != null ? properties : rawProjectSettings());
     }
 
     /// The module's compile classpath, or an empty list when Maven cannot

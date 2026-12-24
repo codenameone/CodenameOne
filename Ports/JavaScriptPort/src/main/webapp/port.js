@@ -3850,8 +3850,12 @@ function cn1BundleUrl(path) {
   try {
     // cn1bundle, not v: the page's own query is forwarded on the same URL and may carry a v of
     // its own, which must not switch versioning on for an unstamped page.
-    const match = /[?&]cn1bundle=([^&#]*)/.exec(String(self.location && self.location.search || ""));
-    return match && match[1] ? path + "?v=" + match[1] : path;
+    // __cn1WorkerUrl is worker.js's address where the worker itself runs from a blob (a sandboxed
+    // frame, see cn1StartWorker in browser_bridge.js), which has neither a query nor a base.
+    const own = self.__cn1WorkerUrl;
+    const match = /[?&]cn1bundle=([^&#]*)/.exec(String(own || self.location && self.location.search || ""));
+    const versioned = match && match[1] ? path + "?v=" + match[1] : path;
+    return own ? new URL(versioned, own).href : versioned;
   } catch (e) {
     return path;
   }
@@ -4033,43 +4037,10 @@ bindCiFallback("HTML5Graphics.colorWithAlphaDirect", [
   return jvm.createStringLiteral("rgba(" + r + "," + g + "," + b + "," + a + ")");
 });
 
-const determineFontHeightMethodId = "cn1_com_codename1_impl_html5_HTML5Implementation_determineFontHeight_java_lang_String_R_double";
-const determineFontHeightImplMethodId = "cn1_com_codename1_impl_html5_HTML5Implementation_determineFontHeight_java_lang_String_R_double__impl";
-const determineFontHeightOriginal = typeof global[determineFontHeightImplMethodId] === "function"
-  ? global[determineFontHeightImplMethodId]
-  : (typeof global[determineFontHeightMethodId] === "function" ? global[determineFontHeightMethodId] : null);
-
-bindCiFallback("HTML5Implementation.determineFontHeightCoerce", [
-  determineFontHeightImplMethodId,
-  determineFontHeightMethodId
-], function*(fontStyle) {
-  if (typeof determineFontHeightOriginal === "function") {
-    try {
-      return yield* cn1_ivAdapt(determineFontHeightOriginal(fontStyle));
-    } catch (err) {
-      const message = String(err && err.message ? err.message : err || "");
-      if (message.indexOf("indexOf is not a function") < 0) {
-        throw err;
-      }
-    }
-  }
-  let css = "";
-  if (fontStyle && fontStyle.__class === "java_lang_String") {
-    css = jvm.toNativeString(fontStyle);
-  } else if (typeof fontStyle === "string") {
-    css = fontStyle;
-  } else if (fontStyle != null) {
-    css = String(fontStyle);
-  }
-  const match = /([0-9]+(?:\.[0-9]+)?)\s*(px|pt)/i.exec(css);
-  if (match) {
-    const value = parseFloat(match[1]);
-    if (!isNaN(value) && value > 0) {
-      return value;
-    }
-  }
-  return 16.0;
-});
+// HTML5Implementation.determineFontHeight has no binding here, and must not get one. This file
+// loads before the application's classes, and a translated function is defined only where the name
+// is still free: a binding that meant to wrap it found nothing to wrap, and the bare font size it
+// answered instead of 1.2 times that cut the descenders off every line without padding.
 
 // HashMap.computeHashCode used to carry a null-key fallback here, three ways (a
 // bindCiFallback and two direct replacements). The compact HashMap never passes it
@@ -4106,27 +4077,18 @@ function resolveTranslatedMethod(className, methodId) {
   return null;
 }
 
+// The four units of a style, one per side. As in Style itself, a shorter array gives its first
+// unit to every side: setMarginUnit(UNIT_TYPE_DIPS) is a varargs call and arrives as byte[1].
 function ensureJavaByteArray4(value) {
-  if (value && value.__array) {
-    if ((value.length | 0) >= 4) {
-      return value;
-    }
-    const outArr = jvm.newArray(4, "JAVA_BYTE", 1);
-    for (let i = 0; i < 4; i++) {
-      outArr[i] = i < value.length ? (value[i] | 0) : 0;
-    }
-    return outArr;
+  const isArray = value != null && (value.__array || Array.isArray(value));
+  if (isArray && value.__array && (value.length | 0) >= 4) {
+    return value;
   }
+  const four = isArray && (value.length | 0) >= 4;
+  const first = isArray ? (value[0] | 0) : (value | 0);
   const out = jvm.newArray(4, "JAVA_BYTE", 1);
-  if (Array.isArray(value)) {
-    for (let i = 0; i < 4; i++) {
-      out[i] = i < value.length ? (value[i] | 0) : 0;
-    }
-    return out;
-  }
-  const scalar = value == null ? 0 : (value | 0);
   for (let i = 0; i < 4; i++) {
-    out[i] = scalar;
+    out[i] = four ? (value[i] | 0) : first;
   }
   return out;
 }

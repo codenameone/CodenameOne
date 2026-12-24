@@ -278,11 +278,22 @@ public class GcVerifyApp {
      */
     private static boolean awaitMarkStart(long deadlineMillis) throws Exception {
         long limit = System.currentTimeMillis() + deadlineMillis;
+        long done = marksDone();
         while (System.currentTimeMillis() < limit) {
-            if (marking()) {
+            long state = gcMarkState();
+            if ((state & 1L) != 0L) {
                 return true;
             }
-            Thread.sleep(1);
+            if (state >>> 1 != done) {
+                // The mark asked for ran from start to end between two looks at it. Nothing
+                // starts another, so waiting on sat out the whole deadline: 29 of them made
+                // most of a ten-minute run, and took the CI job past its limit.
+                done = state >>> 1;
+                System.gc();
+            }
+            // Not a millisecond: on a heap this small a mark is often shorter than that, and a
+            // look that rare misses thousands in a row.
+            Thread.sleep(0);
         }
         return false;
     }

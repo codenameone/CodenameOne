@@ -25,7 +25,8 @@
 // it waits until the application asks (AppUpdates.startUpdate) or its last tab closes.
 (function () {
     'use strict';
-    if (!('serviceWorker' in navigator)) return;
+    // A sandboxed frame has no origin to register one for, and there reading the property throws.
+    if (self.origin === 'null' || !('serviceWorker' in navigator)) return;
     var workers = navigator.serviceWorker;
     var script = new URL('sw.js', document.baseURI).href;
     // The worker of this page's version: it loaded the page, or claimed it on a first visit.

@@ -86,6 +86,9 @@ the developer's approval:
 
 Do not loop a refused call: retrying the same request returns the same pending approval.
 
+Launch sites and waitlists (Launchpad) are console endpoints too, under
+`/api/v2/console/launchpad/`; `references/launchpad.md` is the walkthrough.
+
 ## Tools
 
 - `whoami` -- the account, plan and remaining builds.

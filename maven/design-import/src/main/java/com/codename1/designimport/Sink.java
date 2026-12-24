@@ -38,7 +38,8 @@ interface Sink {
     /// - `constraint`: a BorderLayout constraint, null otherwise
     /// - `margins`: top, right, bottom, left in design pixels
     /// - `wrap`: 0 none, 1 left, 2 centre, 3 right (a narrow child of a vertical box sits in
-    ///   a FlowLayout so it keeps its own width)
+    ///   a FlowLayout so it keeps its own width), 4 middle, 5 top (a low child of a row keeps
+    ///   its own height)
     void add(Object parent, DNode parentNode, Object child, DNode childNode, String constraint, double[] margins,
              int wrap);
 

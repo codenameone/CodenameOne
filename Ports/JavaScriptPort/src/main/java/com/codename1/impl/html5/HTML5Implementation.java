@@ -1838,7 +1838,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     Font f = ta.getSelectedStyle().getFont();
                     if (f != null) {
                         NativeFont nf = (NativeFont)f.getNativeFont();
-                        inputEl.getStyle().setProperty("font",nf.getScaledCSS());
+                        setEditorFont(inputEl, nf, ta);
                     }
                     inputEl.setValue(ta.getText());
                     
@@ -1888,7 +1888,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                             Font f = ta.getSelectedStyle().getFont();
                             if (f != null) {
                                 NativeFont nf = (NativeFont)f.getNativeFont();
-                                inputEl.getStyle().setProperty("font",nf.getScaledCSS());
+                                setEditorFont(inputEl, nf, ta);
                             }
                             inputEl.setValue(ta.getText());
                             if (!ta.hasFocus()) {
@@ -8261,7 +8261,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             inputEl.getStyle().setProperty("display", "block");
             
             inputEl.setAttribute("maxlength", maxSize+"");
-            inputEl.getStyle().setProperty("font", resolveNativeFont(cmp.getStyle().getFont().getNativeFont()).getScaledCSS());
+            setEditorFont(inputEl, resolveNativeFont(cmp.getStyle().getFont().getNativeFont()), ta);
             inputEl.getStyle().setProperty("color", HTML5Graphics.color(cmp.getStyle().getFgColor()));
             inputEl.getStyle().setProperty("direction", editorDirection(ta));
             inputEl.getStyle().setProperty("text-align", editorTextAlign(ta));
@@ -11606,6 +11606,15 @@ public class HTML5Implementation extends CodenameOneImplementation {
         return g(graphics).getFontDescent(resolveNativeFont(nativeFont));
     }
 
+    /// Gives the element that edits a text area the font and the rows of the text under it. The
+    /// font shorthand has a line height of its own, so the row's is written after it.
+    private static void setEditorFont(HTMLElement el, NativeFont font, TextArea ta) {
+        el.getStyle().setProperty("font", font.getScaledCSS());
+        if (!ta.isSingleLineTextArea()) {
+            el.getStyle().setProperty("line-height", scaleCoord((double) (font.fontHeight() + ta.getRowsGap())) + "px");
+        }
+    }
+
     // Font.getDefaultFont() initially wraps null. Null is the platform's default
     // font, including during native-theme initialization before a theme sets one.
     // Android's ComboBox material icon measures it during startup (#5943).
@@ -13236,6 +13245,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
     private native static String getBuildVersion_();
     
     private boolean bundleStamped;
+    private boolean bundleUnversioned;
 
     /// True when the page carries the build's own version stamp rather than the AppVersion
     /// fallback getBuildVersion() answers without one.
@@ -13249,6 +13259,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
             buildVersion = getBuildVersion_();
             bundleStamped = buildVersion != null && buildVersion.length() > 0
                     && buildVersion.indexOf('{') == -1;
+            // A blank stamp is a host that gives every build an address of its own, where a query
+            // would only keep a cache in front of it from sharing the files.
+            bundleUnversioned = buildVersion != null && buildVersion.length() == 0;
             if (!bundleStamped) {
                 buildVersion = null;
             }
@@ -13840,7 +13853,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 if (url.indexOf(':') == -1 && !url.startsWith("/") && !url.startsWith("#")) {
                     url = url + "?v=" + getBuildVersion();
                 }
-            } else if (url.indexOf("assets/") == 0) {
+            } else if (!bundleUnversioned && url.indexOf("assets/") == 0) {
                 url = url + "?v=" + getBuildVersion();
             }
         }

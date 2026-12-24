@@ -33,14 +33,8 @@ import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.project.MavenProject;
-import org.apache.maven.shared.invoker.DefaultInvocationRequest;
-import org.apache.maven.shared.invoker.DefaultInvoker;
-import org.apache.maven.shared.invoker.InvocationRequest;
-import org.apache.maven.shared.invoker.InvocationResult;
-import org.apache.maven.shared.invoker.MavenInvocationException;
 
 import java.io.File;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Properties;
@@ -70,9 +64,6 @@ import java.util.Properties;
 // fails on the sibling module it shares with the app.
 @Mojo(name = "backend-webapp", threadSafe = false)
 public class BackendWebAppMojo extends AbstractMojo {
-
-    /** How much of a quiet browser build's output is kept to show if it fails. */
-    private static final int QUIET_TAIL = 200;
 
     /** Passed to the nested build, so a build that runs this goal cannot start itself. */
     static final String NESTED = "cn1.backend.webapp.nested";
@@ -165,102 +156,22 @@ public class BackendWebAppMojo extends AbstractMojo {
                     + "common module). Name it with -Dcn1.backend.webapp.appRoot=<dir>, or pass a "
                     + "bundle that is already built with -Dcn1.backend.webapp.bundle=<zip or dir>.");
         }
-        long started = System.currentTimeMillis();
         Properties props = new Properties();
-        Properties user = session == null ? null : session.getUserProperties();
-        if (user != null) {
-            // The application's own build settings: hints given on the command
-            // line, the version overrides a snapshot build is run with.
-            for (String key : user.stringPropertyNames()) {
-                if (key.startsWith("codename1.")
-                        || (key.startsWith("cn1.") && !key.startsWith("cn1.backend."))) {
-                    props.setProperty(key, user.getProperty(key));
-                }
-            }
-        }
-        props.setProperty("codename1.platform", "javascript");
-        props.setProperty("codename1.buildTarget", "local-javascript");
-        props.setProperty("skipTests", "true");
         props.setProperty(NESTED, "true");
         // The JavaScript build sends cross-origin requests through a proxy
         // servlet it expects beside the page. This server is not a servlet
         // container and has no such path, and an app talking to the server that
         // hosts it is same-origin and never proxied anyway -- so the build is
         // told not to wire one in, unless the project has chosen for itself.
-        if (props.getProperty("codename1.arg.javascript.inject_proxy") == null
-                && props.getProperty("codename1.arg.javascript.proxy.url") == null
+        Properties user = session == null ? new Properties() : session.getUserProperties();
+        if (user.getProperty("codename1.arg.javascript.inject_proxy") == null
+                && user.getProperty("codename1.arg.javascript.proxy.url") == null
                 && !BackendWebApp.choosesProxy(new File(root, "common/codenameone_settings.properties"))) {
             props.setProperty("codename1.arg.javascript.inject_proxy", "false");
         }
-        // Or the nested build resolves from a different repository than this one.
-        if (localRepository != null && localRepository.getBasedir() != null) {
-            props.setProperty("maven.repo.local", localRepository.getBasedir());
-        }
-
-        InvocationRequest request = new DefaultInvocationRequest();
-        request.setBaseDirectory(root);
-        request.setGoals(Collections.singletonList("package"));
-        request.setProperties(props);
-        request.setBatchMode(true);
-        // The profiles asked for with -P, and those turned off with -P !id:
-        // a separate invocation inherits neither, and the application's
-        // profiles can carry the dependencies its browser build needs.
-        if (session != null && session.getRequest() != null) {
-            List<String> profiles = new ArrayList<String>(session.getRequest().getActiveProfiles());
-            for (String off : session.getRequest().getInactiveProfiles()) {
-                profiles.add("!" + off);
-            }
-            if (!profiles.isEmpty()) {
-                request.setProfiles(profiles);
-            }
-        }
-        // A build asked to be quiet means all of it: the browser build logs a
-        // line per translated class. Its last lines are kept, because a failure
-        // with nothing above it says nothing.
-        final java.util.ArrayDeque<String> tail = new java.util.ArrayDeque<String>();
-        if (!getLog().isInfoEnabled()) {
-            org.apache.maven.shared.invoker.InvocationOutputHandler quiet =
-                    new org.apache.maven.shared.invoker.InvocationOutputHandler() {
-                @Override
-                public void consumeLine(String line) {
-                    if (tail.size() >= QUIET_TAIL) {
-                        tail.removeFirst();
-                    }
-                    tail.addLast(line);
-                }
-            };
-            request.setOutputHandler(quiet);
-            request.setErrorHandler(quiet);
-        }
-        if (session != null) {
-            request.setOffline(session.isOffline());
-            File settings = session.getRequest() == null ? null : session.getRequest().getUserSettingsFile();
-            if (settings != null && settings.isFile()) {
-                request.setUserSettingsFile(settings);
-            }
-        }
         getLog().info("Building " + root.getName() + " for the browser");
-        try {
-            InvocationResult result = new DefaultInvoker().execute(request);
-            if (result.getExitCode() != 0) {
-                for (String line : tail) {
-                    getLog().error(line);
-                }
-                throw new BuildFailureException("The browser build of " + root + " failed (exit "
-                        + result.getExitCode() + "); its output is above. Run `mvn package "
-                        + "-Dcodename1.platform=javascript -Dcodename1.buildTarget=local-javascript` "
-                        + "there to see it on its own.");
-            }
-        } catch (MavenInvocationException ex) {
-            throw new BuildExecutionException("Could not run the browser build of " + root, ex);
-        }
-        File built = BackendWebApp.locateBundle(root);
-        // One from an earlier build is not this build's answer.
-        if (built == null || built.lastModified() < started - 2000) {
-            throw new BuildFailureException("The browser build of " + root + " succeeded and left no "
-                    + "bundle in javascript/target or common/target. A project whose browser "
-                    + "build is made elsewhere can stage it with -Dcn1.backend.webapp.bundle=<zip or dir>.");
-        }
-        return built;
+        return BrowserBuild.run(getLog(), session, localRepository, root, props,
+                " A project whose browser build is made elsewhere can stage it with"
+                + " -Dcn1.backend.webapp.bundle=<zip or dir>.");
     }
 }

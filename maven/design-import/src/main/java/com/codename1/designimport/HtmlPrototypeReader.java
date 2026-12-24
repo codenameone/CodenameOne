@@ -48,6 +48,7 @@ import java.io.StringReader;
 import java.net.URLDecoder;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -59,6 +60,10 @@ import java.util.concurrent.TimeUnit;
 ///
 /// The page is rendered twice, at a phone and a desktop viewport, and each becomes one
 /// artboard as tall as the page, so the two are offered as variants of one screen.
+///
+/// Reading every page of a folder ([#read(String, boolean)]) makes each `.html` file a screen,
+/// a row of two artboards named after the file. An anchor to another of the pages keeps where
+/// it goes in the layer's `linkTarget` attribute, as a Figma prototype's interaction does.
 public final class HtmlPrototypeReader {
     /// The viewports rendered, as name, width, height.
     static final Object[][] VIEWPORTS = {{"Phone", Integer.valueOf(390), Integer.valueOf(844)},
@@ -74,7 +79,67 @@ public final class HtmlPrototypeReader {
     /// True for a path this reader opens: an `.html`/`.htm`, a directory with an `index.html`,
     /// or a script file with an `index.html` beside it.
     public static boolean handles(String path) {
-        return path != null && entry(new File(stripFileUrl(path))) != null;
+        return handles(path, false);
+    }
+
+    /// As [#handles(String)]; with `pages`, a directory of `.html` files needs no `index.html`.
+    static boolean handles(String path, boolean pages) {
+        if (path == null) {
+            return false;
+        }
+        File f = new File(stripFileUrl(path));
+        return entry(f) != null || pages && !pages(f).isEmpty();
+    }
+
+    /// The pages of a prototype: every `.html` file of a directory, its `index.html` first and
+    /// the others by name, or the one page any other path opens.
+    static List<File> pages(File f) {
+        List<File> out = new ArrayList<File>();
+        String[] names = f.isDirectory() ? f.list() : null;
+        if (names == null) {
+            File e = entry(f);
+            if (e != null) {
+                out.add(e);
+            }
+            return out;
+        }
+        Arrays.sort(names);
+        for (String name : names) {
+            String n = Text.lower(name);
+            File p = new File(f, name);
+            if (!n.startsWith(".") && (n.endsWith(".html") || n.endsWith(".htm")) && p.isFile()) {
+                out.add(isIndex(p) ? 0 : out.size(), p);
+            }
+        }
+        return out;
+    }
+
+    private static boolean isIndex(File page) {
+        return "index".equals(stem(page.getName()));
+    }
+
+    /// The lower cased file name without its extension.
+    private static String stem(String file) {
+        String n = Text.lower(file);
+        int dot = n.lastIndexOf('.');
+        return dot < 0 ? n : n.substring(0, dot);
+    }
+
+    /// The screen a page is called: `order-details.html` is "Order details", and `index.html`
+    /// is "Home" unless another page has that name.
+    static String screenName(File page, List<File> pages) {
+        String n = page.getName();
+        n = n.substring(0, stem(n).length()).replace('-', ' ').replace('_', ' ').trim();
+        if (isIndex(page)) {
+            n = "home";
+            for (File p : pages) {
+                if ("home".equals(stem(p.getName()))) {
+                    n = "index";
+                }
+            }
+        }
+        char c = n.length() == 0 ? 'P' : n.charAt(0);
+        return n.length() == 0 ? "Page" : (c >= 'a' && c <= 'z' ? String.valueOf((char) (c - 32)) : String.valueOf(c)) + n.substring(1);
     }
 
     static String stripFileUrl(String p) {
@@ -107,38 +172,77 @@ public final class HtmlPrototypeReader {
 
     /// Renders the prototype at `path` and converts it.
     public static ArtDocument read(String path) throws IOException {
-        File html = entry(new File(stripFileUrl(path)));
+        return read(path, false);
+    }
+
+    /// Renders the page at `path`, or with `pages` each of its pages as a screen of its own.
+    static ArtDocument read(String path, boolean pages) throws IOException {
+        File given = new File(stripFileUrl(path));
+        List<File> all = pages ? pages(given) : new ArrayList<File>();
+        File html = pages ? all.isEmpty() ? null : all.get(0) : entry(given);
         if (html == null) {
             throw new IOException(path + " is not an HTML prototype (an .html file, or a folder with index.html).");
         }
+        File work = Files.createTempDirectory("cn1-html-import").toFile();
+        try {
+            if (pages) {
+                ArtDocument doc = buildPages(all, renderPages(all, true, work), work);
+                doc.setTitle(given.isDirectory() ? given.getAbsoluteFile().getName() : html.getName());
+                return doc;
+            }
+            all.add(html);
+            ArtDocument doc = build(renderPages(all, false, work).get(0), work);
+            doc.setTitle(html.getName());
+            return doc;
+        } finally {
+            delete(work);
+        }
+    }
+
+    /// What the browser showed for each page of a prototype, per viewport.
+    static List<List<Map<String, Object>>> renderPages(File given, boolean pages) throws IOException {
+        File work = Files.createTempDirectory("cn1-html-import").toFile();
+        try {
+            return renderPages(pages(given), pages, work);
+        } finally {
+            delete(work);
+        }
+    }
+
+    /// Copies the pages' folder to `work` and renders every page there at every viewport, all in
+    /// one run of the browser: starting it takes seconds, and longer on a busy machine, while a
+    /// page takes a fraction of one. `named` puts the page's name before what went wrong with it.
+    private static List<List<Map<String, Object>>> renderPages(List<File> pages, boolean named, File work) throws IOException {
         String chrome = findChrome();
         if (chrome == null) {
             throw new IOException("Importing an HTML or React prototype needs Google Chrome, Chromium or Microsoft Edge. "
                     + "Install one, or point the system property designimport.chrome or the CHROME_PATH environment "
                     + "variable at its executable.");
         }
-        File work = Files.createTempDirectory("cn1-html-import").toFile();
-        try {
-            File srcDir = html.getAbsoluteFile().getParentFile();
-            long[] budget = {MAX_COPY_BYTES};
-            copyTree(srcDir, work, budget, 0);
-            File page = new File(work, html.getName());
+        long[] budget = {MAX_COPY_BYTES};
+        copyTree(pages.get(0).getAbsoluteFile().getParentFile(), work, budget, 0);
+        String script = script();
+        for (File p : pages) {
+            File page = new File(work, p.getName());
             String source = new String(Files.readAllBytes(page.toPath()), "UTF-8");
-            Files.write(page.toPath(), inject(source, script()).getBytes("UTF-8"));
-            List<Map<String, Object>> dumps = new ArrayList<Map<String, Object>>();
-            for (int i = 0; i < VIEWPORTS.length; i++) {
-                int w = ((Integer) VIEWPORTS[i][1]).intValue();
-                int h = ((Integer) VIEWPORTS[i][2]).intValue();
-                Map<String, Object> d = parseDump(render(chrome, frame(page, w, h), w, h, new File(work, ".cn1-profile-" + i)));
-                checkRendered(d);
-                dumps.add(d);
-            }
-            ArtDocument doc = build(dumps, work);
-            doc.setTitle(html.getName());
-            return doc;
-        } finally {
-            delete(work);
+            Files.write(page.toPath(), inject(source, script).getBytes("UTF-8"));
         }
+        String dom = render(chrome, frames(pages, work), TIMEOUT_SECONDS + 5L * pages.size(), new File(work, ".cn1-profile"));
+        List<List<Map<String, Object>>> out = new ArrayList<List<Map<String, Object>>>();
+        for (int i = 0; i < pages.size(); i++) {
+            List<Map<String, Object>> dumps = new ArrayList<Map<String, Object>>();
+            try {
+                for (int v = 0; v < VIEWPORTS.length; v++) {
+                    Map<String, Object> d = parseDump(dom, i * VIEWPORTS.length + v);
+                    checkRendered(d);
+                    dumps.add(d);
+                }
+            } catch (IOException ex) {
+                throw named ? new IOException(pages.get(i).getName() + ": " + ex.getMessage(), ex) : ex;
+            }
+            out.add(dumps);
+        }
+        return out;
     }
 
     /// Fails loudly on a page that rendered nothing: an empty screen is never what was meant.
@@ -216,17 +320,28 @@ public final class HtmlPrototypeReader {
         return tag + html;
     }
 
-    /// Headless Chrome will not make a window narrower than about 500 pixels, so a phone
-    /// width is rendered in an iframe of exactly that size; its media queries then see 390.
-    static File frame(File page, int w, int h) throws IOException {
-        File f = new File(page.getParentFile(), ".cn1-frame-" + w + ".html");
-        String html = "<!doctype html><html><head><style>html,body{margin:0}iframe{border:0;display:block}</style>"
+    /// A page showing every page at every viewport, each in an iframe of exactly that size, and
+    /// writing out what each reports. Headless Chrome will not make a window narrower than
+    /// about 500 pixels; in a frame the page's media queries see 390. The frames lie on top of
+    /// each other because the browser holds back the scripts of a frame that is out of view.
+    private static File frames(List<File> pages, File work) throws IOException {
+        StringBuilder html = new StringBuilder("<!doctype html><html><head><style>html,body{margin:0}"
+                + "iframe{border:0;position:absolute;left:0;top:0}</style>"
                 + "<script>window.addEventListener('message',function(e){if(!e.data||!e.data.cn1dump){return;}"
-                + "var s=document.createElement('script');s.type='application/json';s.id='cn1-dump';"
-                + "s.textContent=e.data.cn1dump;document.body.appendChild(s);});</script></head><body>"
-                + "<iframe width=\"" + w + "\" height=\"" + h + "\" src=\"" + page.getName().replace("\"", "%22") + "\"></iframe>"
-                + "</body></html>";
-        Files.write(f.toPath(), html.getBytes("UTF-8"));
+                + "var f=document.getElementsByTagName('iframe');for(var i=0;i<f.length;i++){"
+                + "if(f[i].contentWindow===e.source){"
+                + "var s=document.createElement('script');s.type='application/json';s.id='cn1-dump-'+i;"
+                + "s.textContent=e.data.cn1dump;document.body.appendChild(s);}}});</script></head><body>");
+        for (File p : pages) {
+            for (Object[] v : VIEWPORTS) {
+                // The name as a relative address: a '#' or '?' in it is part of the file's name.
+                html.append("<iframe width=\"").append(v[1]).append("\" height=\"").append(v[2]).append("\" src=\"")
+                        .append(new File(work, p.getName()).toURI().getRawPath().replaceAll("^.*/", "./").replace("&", "&amp;")
+                                .replace("\"", "%22")).append("\"></iframe>");
+            }
+        }
+        File f = new File(work, ".cn1-frames.html");
+        Files.write(f.toPath(), html.append("</body></html>").toString().getBytes("UTF-8"));
         return f;
     }
 
@@ -266,7 +381,7 @@ public final class HtmlPrototypeReader {
         return null;
     }
 
-    private static String render(String chrome, File page, int w, int h, File profile) throws IOException {
+    private static String render(String chrome, File page, long seconds, File profile) throws IOException {
         List<String> cmd = new ArrayList<String>();
         cmd.add(chrome);
         cmd.add("--headless=new");
@@ -277,13 +392,13 @@ public final class HtmlPrototypeReader {
         // file:// pages may load their own .jsx with fetch (Babel standalone does).
         cmd.add("--allow-file-access-from-files");
         cmd.add("--user-data-dir=" + profile.getAbsolutePath());
-        cmd.add("--window-size=" + Math.max(w, 600) + "," + (h + 40));
+        cmd.add("--window-size=1440,940");
         cmd.add("--virtual-time-budget=15000");
         cmd.add("--dump-dom");
         cmd.add(page.toURI().toString());
         ProcessBuilder pb = new ProcessBuilder(cmd);
         pb.redirectErrorStream(false);
-        pb.redirectError(ProcessBuilder.Redirect.to(new File(page.getParentFile(), ".cn1-chrome-" + w + ".log")));
+        pb.redirectError(ProcessBuilder.Redirect.to(new File(page.getParentFile(), ".cn1-chrome.log")));
         final Process proc = pb.start();
         final ByteArrayOutputStream out = new ByteArrayOutputStream();
         final InputStream in = proc.getInputStream();
@@ -307,7 +422,7 @@ public final class HtmlPrototypeReader {
         reader.start();
         boolean done;
         try {
-            done = proc.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            done = proc.waitFor(seconds, TimeUnit.SECONDS);
             if (done) {
                 reader.join(5000);
             }
@@ -317,16 +432,16 @@ public final class HtmlPrototypeReader {
         }
         if (!done) {
             proc.destroyForcibly();
-            throw new IOException("Chrome did not finish rendering the prototype within " + TIMEOUT_SECONDS + " seconds.");
+            throw new IOException("Chrome did not finish rendering the prototype within " + seconds + " seconds.");
         }
         synchronized (out) {
             return new String(out.toByteArray(), "UTF-8");
         }
     }
 
-    /// Pulls the JSON the injected script wrote out of Chrome's DOM dump.
-    static Map<String, Object> parseDump(String dom) throws IOException {
-        int at = dom.indexOf("id=\"cn1-dump\"");
+    /// Pulls the JSON the injected script of one frame wrote out of Chrome's DOM dump.
+    static Map<String, Object> parseDump(String dom, int frame) throws IOException {
+        int at = dom.indexOf("id=\"cn1-dump-" + frame + "\"");
         int start = at < 0 ? -1 : dom.indexOf('>', at);
         int end = start < 0 ? -1 : dom.indexOf("</script>", start);
         if (end < 0) {
@@ -344,21 +459,118 @@ public final class HtmlPrototypeReader {
     /// Converts rendered dumps (one per viewport, in [#VIEWPORTS] order) into a document.
     /// `base` resolves relative and `file:` image sources; it may be null.
     static ArtDocument build(List<Map<String, Object>> dumps, File base) {
+        GroupNode page = page();
+        double[] size = boards(page, dumps, base, 0, "", null);
+        ArtDocument doc = new ArtDocument(Math.max(1, size[0]), Math.max(1, size[1]));
+        doc.getRoot().add(page);
+        return doc;
+    }
+
+    /// Converts the dumps of several pages: a row of artboards each, in the order given.
+    static ArtDocument buildPages(List<File> pages, List<List<Map<String, Object>>> dumps, File base) {
+        GroupNode page = page();
+        double y = 0;
+        double maxW = 0;
+        for (int i = 0; i < pages.size(); i++) {
+            double[] size = boards(page, dumps.get(i), base, y, screenName(pages.get(i), pages) + " ",
+                    boardId(pages.get(i).getName()));
+            maxW = Math.max(maxW, size[0]);
+            y += size[1] + ARTBOARD_GAP;
+        }
+        for (int i = 0; i < page.getChildren().size(); i++) {
+            links(page.getChildren().get(i), pages);
+        }
+        ArtDocument doc = new ArtDocument(Math.max(1, maxW), Math.max(1, y - ARTBOARD_GAP));
+        doc.getRoot().add(page);
+        return doc;
+    }
+
+    private static GroupNode page() {
         GroupNode page = new GroupNode();
         page.setName("Prototype");
         page.setAttribute("sourceType", "page");
+        return page;
+    }
+
+    private static String boardId(String file) {
+        return "page:" + file;
+    }
+
+    /// Whether an anchor in a page beside `page` leads to it: by its name, or through their own
+    /// folder's, `../week/task.html`. The top of the site is that folder or the one above it.
+    private static boolean names(String path, File page) {
+        File folder = page.getAbsoluteFile().getParentFile();
+        String own = folder == null ? "" : folder.getName();
+        List<String> at = new ArrayList<String>();
+        if (!path.startsWith("/")) {
+            at.add(own);
+        }
+        for (String step : path.split("/")) {
+            if ("..".equals(step)) {
+                if (at.isEmpty()) {
+                    return false;
+                }
+                at.remove(at.size() - 1);
+            } else if (!step.isEmpty() && !".".equals(step)) {
+                at.add(step);
+            }
+        }
+        int last = at.size() - 1;
+        return last >= 0 && last <= 1 && at.get(last).equalsIgnoreCase(page.getName())
+                && (last == 1 ? at.get(0).equalsIgnoreCase(own) : path.startsWith("/"));
+    }
+
+    /// Turns the page an anchor names into the id of that page's artboard, and drops the
+    /// anchors to pages that are not here: `../index.html` is another folder's page, whatever
+    /// this one has of that name.
+    private static void links(ArtNode n, List<File> pages) {
+        String to = n.getAttribute("linkTarget");
+        if (to != null && !"back".equals(to)) {
+            String file;
+            try {
+                // A plus sign is itself in a path; only a form's query has it for a space.
+                file = URLDecoder.decode(to.replace("+", "%2B"), "UTF-8");
+            } catch (IOException ex) {
+                file = to;
+            } catch (IllegalArgumentException ex) {
+                // A stray percent sign: the name as it is written.
+                file = to;
+            }
+            String id = null;
+            for (File p : pages) {
+                if (names(file, p)) {
+                    id = boardId(p.getName());
+                }
+            }
+            n.setAttribute("linkTarget", id);
+        }
+        if (n instanceof GroupNode) {
+            List<ArtNode> ch = ((GroupNode) n).getChildren();
+            for (ArtNode c : ch) {
+                links(c, pages);
+            }
+        }
+    }
+
+    /// Adds one artboard per dump at `y`, side by side, and answers the row's size. `prefix`
+    /// goes before the viewport's name; the first board gets the id `id`, unless it is null.
+    private static double[] boards(GroupNode page, List<Map<String, Object>> dumps, File base, double y, String prefix,
+                                   String id) {
         double x = 0;
         double maxH = 0;
         for (int i = 0; i < dumps.size(); i++) {
             Map<String, Object> d = dumps.get(i);
-            String name = i < VIEWPORTS.length ? (String) VIEWPORTS[i][0] : "Viewport " + (i + 1);
+            String name = prefix + (i < VIEWPORTS.length ? (String) VIEWPORTS[i][0] : "Viewport " + (i + 1));
             double w = num(d.get("w"), 390);
             double h = num(d.get("h"), 844);
             GroupNode board = new GroupNode();
             board.setName(name);
+            if (id != null) {
+                board.setId(i == 0 ? id : id + ":" + (i + 1));
+            }
             board.setAttribute("sourceType", "FRAME");
             board.setFrame(0, 0, w, h, true);
-            board.setTransform(Matrix.translate(x, 0));
+            board.setTransform(Matrix.translate(x, y));
             int bg = color(d.get("bg"));
             ShapeNode back = ShapeNode.rect(0, 0, w, h, 0);
             back.fill(new SolidPaint((bg >>> 24) == 0 ? 0xffffffff : bg));
@@ -384,9 +596,7 @@ public final class HtmlPrototypeReader {
             x += w + ARTBOARD_GAP;
             maxH = Math.max(maxH, h);
         }
-        ArtDocument doc = new ArtDocument(Math.max(1, x - ARTBOARD_GAP), Math.max(1, maxH));
-        doc.getRoot().add(page);
-        return doc;
+        return new double[]{x - ARTBOARD_GAP, maxH};
     }
 
     private static ArtNode node(Map<String, Object> e, File base, Map<String, Object> parent) {
@@ -407,6 +617,7 @@ public final class HtmlPrototypeReader {
             g.setId("html-" + e.get("id"));
         }
         g.setAttribute("html.tag", tag);
+        g.setAttribute("linkTarget", str(e, "href"));
         String pos = str(s, "pos");
         if ("fixed".equals(pos) || "sticky".equals(pos)) {
             g.setAttribute("fixed", "true");
@@ -464,21 +675,51 @@ public final class HtmlPrototypeReader {
             }
         }
         List<Object> ch = list(e.get("ch"));
-        for (int i = 0; i < ch.size(); i++) {
-            ArtNode c = node(obj(ch.get(i)), base, e);
-            if (c != null) {
-                g.add(c);
-            }
-        }
+        children(g, e, s, ch, base);
         if (g.getChildren().isEmpty()) {
             return null;
         }
         g.setName(name(e, tag, label, ch, parent));
-        if (g.getChildren().size() > 1 || g.getChildren().get(0) instanceof GroupNode
-                || g.getAttribute("layoutMode") != null || g.getAttribute("fixed") != null) {
+        if (w > 0 && h > 0) {
             g.setFrame(x, y, w, h, false);
         }
+        if (g.getChildren().size() == 1 && g.getChildren().get(0) instanceof TextNode && !"button".equals(tag)
+                && str(e, "role") == null) {
+            // A paragraph or a heading: an element that is only its text.
+            g.setAttribute("html.text", "true");
+        }
         return g;
+    }
+
+    /// Adds an element's children. In a column the space the page leaves free -- an empty
+    /// element that grows, an automatic margin, a justified column -- goes to the child after
+    /// it, or to the group when nothing follows, as `freeBefore` and `freeAfter`: the element
+    /// that makes it draws nothing, and the gap alone would be a fixed distance.
+    private static void children(GroupNode g, Map<String, Object> e, Map<String, Object> s, List<Object> ch, File base) {
+        String display = str(s, "display");
+        String fd = str(s, "fd");
+        boolean column = display != null && display.indexOf("flex") >= 0 && fd != null && fd.startsWith("column");
+        String jc = str(s, "jc");
+        boolean around = "space-around".equals(jc) || "space-evenly".equals(jc);
+        boolean free = column && ("center".equals(jc) || "flex-end".equals(jc) || "end".equals(jc) || around);
+        boolean between = column && ("space-between".equals(jc) || around);
+        for (Object child : ch) {
+            Map<String, Object> k = obj(child);
+            ArtNode c = node(k, base, e);
+            Map<String, Object> ks = k == null ? null : obj(k.get("s"));
+            if (c == null) {
+                free |= column && ks != null && num(ks.get("fg"), 0) > 0;
+                continue;
+            }
+            if (free || column && ks != null && Boolean.TRUE.equals(bool(ks.get("mta")))) {
+                c.setAttribute("freeBefore", "true");
+            }
+            free = between;
+            g.add(c);
+        }
+        if (column && ("center".equals(jc) || around || free && !between)) {
+            g.setAttribute("freeAfter", "true");
+        }
     }
 
     /// Flex and grid are the author's own layout, so they are recorded the way Figma's auto
@@ -655,8 +896,10 @@ public final class HtmlPrototypeReader {
             float size = (float) num(f == null ? null : f.get("fs"), 14);
             int c = color(f == null ? null : f.get("c"));
             if (!button && (val == null || val.length() == 0)) {
-                // A placeholder is drawn at a lighter shade.
-                c = (c & 0x00ffffff) | 0x80000000;
+                // The hint has a colour of its own; what is typed over it has the field's.
+                g.setAttribute("textColor", String.valueOf(c & 0xffffff));
+                int bg = color(s.get("bg"));
+                c = over(e.get("phc") == null ? c & 0xffffff | 0x80000000 : color(e.get("phc")), (bg >>> 24) == 0 ? 0xffffffff : bg);
             }
             TextNode t = new TextNode(shown, size, (c >>> 24) == 0 ? 0xff000000 : c);
             TextRun run = t.getRuns().get(0);
@@ -679,6 +922,16 @@ public final class HtmlPrototypeReader {
         g.setAttribute("inputType", type);
         g.setFrame(x, y, w, h, false);
         return g;
+    }
+
+    /// A colour that lets some of what is behind it through, as it looks on `bg`.
+    private static int over(int c, int bg) {
+        double a = (c >>> 24) / 255.0;
+        int out = 0xff;
+        for (int shift = 16; shift >= 0; shift -= 8) {
+            out = out << 8 | (int) Math.round(((c >> shift) & 0xff) * a + ((bg >> shift) & 0xff) * (1 - a));
+        }
+        return out;
     }
 
     private static ArtNode text(Map<String, Object> e) {
@@ -758,6 +1011,14 @@ public final class HtmlPrototypeReader {
         t.setAlign(align);
         t.setBoxWidth(boxW);
         t.setPosition(boxX, baseline(ty, lineH, first));
+        // The lines as the page spaces them, which the letters alone do not say. The browser
+        // counts a line once for every style on it.
+        boolean spaced = s != null && parsePx(str(s, "lh")) > 0;
+        long rows = Math.max(1, Math.round(th / (spaced ? lineH : first * 1.2)));
+        double boxH = spaced ? rows * lineH : th;
+        t.setAttribute("html.box", (boxW > 0 ? boxX : tx) + " " + (ty + (th - boxH) / 2) + " " + (boxW > 0 ? boxW : tw) + " " + boxH);
+        t.setAttribute("html.ink", String.valueOf(tw));
+        t.setAttribute("html.lines", String.valueOf(rows));
         t.setName(clip(all.toString(), 40));
         return t;
     }
