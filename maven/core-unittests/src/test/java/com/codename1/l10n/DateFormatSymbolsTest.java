@@ -25,6 +25,7 @@ package com.codename1.l10n;
 import com.codename1.junit.UITestBase;
 import java.util.Calendar;
 import java.util.Hashtable;
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -136,5 +137,64 @@ class DateFormatSymbolsTest extends UITestBase {
         symbols.setLocalized(false);
         assertEquals("Jan", symbols.getShortMonths()[0]);
         assertEquals("Sep", symbols.getShortMonths()[8]);
+    }
+
+    /// A formatted date, and so the wheel of a date picker, takes a month name
+    /// from the resource bundle before it asks the platform.
+    @Test
+    void formattedMonthsPreferTheResourceBundle() {
+        Hashtable<String, String> bundle = new Hashtable<String, String>();
+        bundle.put("MONTH_LONGNAME_MARCH", "Lenzmond");
+        bundle.put("MONTH_SHORTNAME_MARCH", "Lnz");
+        Calendar march = Calendar.getInstance();
+        march.set(Calendar.DAY_OF_MONTH, 4);
+        march.set(Calendar.MONTH, Calendar.MARCH);
+        Calendar may = Calendar.getInstance();
+        may.set(Calendar.DAY_OF_MONTH, 4);
+        may.set(Calendar.MONTH, Calendar.MAY);
+
+        SimpleDateFormat longNames = new SimpleDateFormat("d MMMM");
+        SimpleDateFormat shortNames = new SimpleDateFormat("d MMM");
+        String platformMay = longNames.format(may.getTime());
+        longNames.getDateFormatSymbols().setResourceBundle(bundle);
+        shortNames.getDateFormatSymbols().setResourceBundle(bundle);
+
+        assertEquals("4 Lenzmond", longNames.format(march.getTime()));
+        assertEquals("4 Lnz", shortNames.format(march.getTime()));
+        assertEquals(platformMay, longNames.format(may.getTime()), "a month without a key keeps the platform's name");
+    }
+
+    /// The keys are plain ASCII whatever the device's language is: in Turkish, upper
+    /// casing "April" and "Friday" gives them a dotted capital I.
+    @Test
+    void namesAreFoundOnATurkishDevice() {
+        Hashtable<String, String> bundle = new Hashtable<String, String>();
+        bundle.put("MONTH_LONGNAME_APRIL", "nisan");
+        bundle.put("MONTH_SHORTNAME_APRIL", "nis");
+        bundle.put("WEEKDAY_LONGNAME_FRIDAY", "cuma");
+        bundle.put("WEEKDAY_SHORTNAME_FRIDAY", "cum");
+        Locale before = Locale.getDefault();
+        Locale.setDefault(new Locale("tr", "TR"));
+        try {
+            DateFormatSymbols symbols = new DateFormatSymbols();
+            symbols.setResourceBundle(bundle);
+            assertEquals("nisan", symbols.getMonths()[3]);
+            assertEquals("nis", symbols.getShortMonths()[3]);
+            assertEquals("cuma", symbols.getWeekdays()[5]);
+            assertEquals("cum", symbols.getShortWeekdays()[5]);
+        } finally {
+            Locale.setDefault(before);
+        }
+    }
+
+    /// Looking for a month's name in a bundle nobody has set must not give each
+    /// format symbols of its own, which would make equal formats differ.
+    @Test
+    void formatsThatFormattedAMonthStayEqual() {
+        SimpleDateFormat one = new SimpleDateFormat("d MMM");
+        SimpleDateFormat other = new SimpleDateFormat("d MMM");
+        one.format(Calendar.getInstance().getTime());
+        other.format(Calendar.getInstance().getTime());
+        assertEquals(one, other);
     }
 }

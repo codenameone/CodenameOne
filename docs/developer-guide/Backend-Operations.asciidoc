@@ -260,9 +260,10 @@ the binary on the distribution it will run on before relying on it.
 +
 A virtual thread still blocks its host when it waits, sleeps or takes a lock while
 holding a monitor other than the one it waits on -- inside a `synchronized` block
-or method, typically -- and in a native call that blocks. With one host per core,
-that many such calls at once occupy every host while other connections wait.
-Keep blocking work out of `synchronized` sections, or run the thread pool with
+or method, typically -- and in a native call that blocks. A long computation gives
+its host up every 10 milliseconds or so, but not inside a `synchronized` section.
+With one host per core, that many such calls at once occupy every host while other
+connections wait. Keep long work out of `synchronized` sections, or run the thread pool with
 `CN1_HTTP_POLL_MODE=0`.
 +
 `CN1_TRACE_PINNED=1` prints the Java stack, once per call site, where a virtual

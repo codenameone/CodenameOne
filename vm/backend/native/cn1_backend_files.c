@@ -465,6 +465,8 @@ JAVA_INT com_codename1_backend_FileIo_statImpl___int_long_1ARRAY_R_int(CODENAME_
  *
  * Returns 1 when writable, 0 on timeout, -1 on error.
  */
+int cn1BackendPoll(struct pollfd* fds, int count, long long timeoutMillis);
+
 static int cn1AwaitSocketWritable(int fd) {
     struct pollfd waiting;
     struct timeval tv;
@@ -481,7 +483,7 @@ static int cn1AwaitSocketWritable(int fd) {
     waiting.events = POLLOUT;
     waiting.revents = 0;
     do {
-        rc = poll(&waiting, 1, timeout);
+        rc = cn1BackendPoll(&waiting, 1, timeout);
     } while(rc < 0 && errno == EINTR);
     if(rc < 0) {
         return -1;

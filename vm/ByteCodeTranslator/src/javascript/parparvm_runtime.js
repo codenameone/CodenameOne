@@ -88,6 +88,16 @@ const jsoRegistry = {
   inferFn: null,
   nativeArgConverters: []
 };
+// A typed array or a buffer: structured cloning copies it as one block.
+function isByteBlock(value) {
+  return typeof ArrayBuffer !== "undefined" && (ArrayBuffer.isView(value) || value instanceof ArrayBuffer);
+}
+// True for the {} that is left of a host value that lost its marker. A byte block
+// is ruled out first: listing its entries takes as long as the block is, on every
+// read, and throws "Too many properties to enumerate" for a large one.
+function hasNoProperties(value) {
+  return !isByteBlock(value) && Object.getOwnPropertyNames(value).length === 0;
+}
 function sanitizeMessagePayload(value, seen) {
   if (value == null) {
     return value;
@@ -98,6 +108,12 @@ function sanitizeMessagePayload(value, seen) {
   }
   if (type === "function" || type === "symbol") {
     return null;
+  }
+  // Bytes are posted as they are. Walked as an object they would arrive as
+  // {"0": .., "1": ..}, many times the size, and a large file has more entries
+  // than an object can list.
+  if (isByteBlock(value)) {
+    return value;
   }
   if (!seen) {
     seen = typeof WeakSet === "function" ? new WeakSet() : null;
@@ -297,7 +313,7 @@ function isDegradedObjectResult(r, bridge) {
   }
   if (r && typeof r === "object" && !Array.isArray(r)
       && r.__cn1HostRef == null
-      && Object.getOwnPropertyNames(r).length === 0) {
+      && hasNoProperties(r)) {
     return true;
   }
   if (r == null && bridge && bridge.kind === "method"
@@ -1648,7 +1664,8 @@ const jvm = {
     return cls;
   },
   arrayAssignableTo(componentClass, dimensions) {
-    const out = { java_lang_Object: true };
+    // What every array is, whatever it holds; the native twin is instanceofFunction.
+    const out = { java_lang_Object: true, java_io_Serializable: true, java_lang_Cloneable: true };
     out[this.arrayClassName(componentClass, dimensions)] = true;
     if (this.isPrimitiveComponent(componentClass)) {
       return out;
@@ -2063,7 +2080,7 @@ const jvm = {
         if (hostResult && typeof hostResult === 'object'
             && !Array.isArray(hostResult)
             && hostResult.__cn1HostRef == null
-            && Object.getOwnPropertyNames(hostResult).length === 0) {
+            && hasNoProperties(hostResult)) {
           if (!jvm._emptyHostResultLogged) jvm._emptyHostResultLogged = 0;
           if (jvm._emptyHostResultLogged < 5) {
             jvm._emptyHostResultLogged++;
@@ -2548,7 +2565,7 @@ const jvm = {
     if (result && typeof result === 'object' && !Array.isArray(result)
         && value && value !== result
         && result.__cn1HostRef == null && result.__classDef == null
-        && Object.getOwnPropertyNames(result).length === 0
+        && hasNoProperties(result)
         // Critical filter: real native objects (XMLHttpRequest, ArrayBuffer,
         // typed arrays, DOM nodes, etc.) have a NON-Object.prototype
         // prototype. Only literal {} has Object.prototype, which is the
@@ -2887,8 +2904,7 @@ const jvm = {
     // backend instead passes Java primitive arrays, which serialize as plain
     // number arrays that the host re-wraps; this remains the correct, defensive
     // behavior for any code that does hand a typed array to a host call.)
-    if (typeof ArrayBuffer !== "undefined"
-        && (ArrayBuffer.isView(value) || value instanceof ArrayBuffer)) {
+    if (isByteBlock(value)) {
       return value;
     }
     if (Array.isArray(value)) {
@@ -5005,6 +5021,7 @@ function cn1_ivResolve(target, mid) {
         cn1_s_setGlobalAlpha_double: 1,
         cn1_s_setFont_java_lang_String: 1,
         cn1_s_setTextAlign_java_lang_String: 1,
+        cn1_s_setDirection_java_lang_String: 1,
         cn1_s_setTextBaseline_java_lang_String: 1,
         cn1_s_setLineCap_java_lang_String: 1,
         cn1_s_setLineJoin_java_lang_String: 1,

@@ -44,8 +44,13 @@ public class DateFormatSymbols implements Cloneable {
     private static final String L10N_ERA = "ERA_";
     static final String[] MONTHS = {"January", "February", "March", "April", "May", "June", "July", "August",
             "September", "October", "November", "December"};
+    // The end of each localization key: upper casing the names depends on the locale of the device.
+    private static final String[] MONTH_KEYS = {"JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY",
+            "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"};
     private static final String[] WEEKDAYS = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
             "Saturday"};
+    private static final String[] WEEKDAY_KEYS = {"SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY",
+            "SATURDAY"};
     private static final String[] AMPMS = {"AM", "PM"};
     private static final String[] ERAS = {"AD", "BC"};
 
@@ -237,13 +242,13 @@ public class DateFormatSymbols implements Cloneable {
         return getLocalizedValue(L10N_ZONE_LONGNAME_DST + zoneId, defaultValue);
     }
 
-    String[] createShortforms(String[] longForms, String l10nKey) {
+    private String[] createShortforms(String[] longForms, String[] keys, String l10nKey) {
         String[] shortForms = new String[longForms.length];
         int sflen = shortForms.length;
         for (int i = 0; i < sflen; i++) {
             String[] platformShort = longForms == MONTHS ? getPlatformLocalizedShortMonths() : null;
             String defaultVal = platformShort == null ? null : platformShort[i];
-            String shortForm = getLocalizedValue(l10nKey + longForms[i].toUpperCase(), defaultVal);
+            String shortForm = getLocalizedValue(l10nKey + keys[i], defaultVal);
             if (shortForm != null) {
                 shortForms[i] = shortForm;
             } else {
@@ -265,7 +270,7 @@ public class DateFormatSymbols implements Cloneable {
                 // getWeekdays()) so resource-bundle lookups use the documented
                 // WEEKDAY_SHORTNAME_<EnglishDay> key. Matches getShortMonths().
                 // See https://github.com/codenameone/CodenameOne/issues/1243
-                shortWeekdays = createShortforms(WEEKDAYS, L10N_WEEKDAY_SHORTNAME);
+                shortWeekdays = createShortforms(WEEKDAYS, WEEKDAY_KEYS, L10N_WEEKDAY_SHORTNAME);
             }
         }
         return shortWeekdays;
@@ -287,8 +292,7 @@ public class DateFormatSymbols implements Cloneable {
                 int wlen = WEEKDAYS.length;
                 String[] newWeekdays = new String[wlen];
                 for (int i = 0; i < wlen; i++) {
-                    String key = WEEKDAYS[i].toUpperCase();
-                    newWeekdays[i] = getLocalizedValue(L10N_WEEKDAY_LONGNAME + key, WEEKDAYS[i]);
+                    newWeekdays[i] = getLocalizedValue(L10N_WEEKDAY_LONGNAME + WEEKDAY_KEYS[i], WEEKDAYS[i]);
                 }
                 weekdays = newWeekdays;
             }
@@ -306,7 +310,7 @@ public class DateFormatSymbols implements Cloneable {
     public String[] getShortMonths() {
         synchronized (this) {
             if (shortMonths == null) {
-                shortMonths = createShortforms(MONTHS, L10N_MONTH_SHORTNAME);
+                shortMonths = createShortforms(MONTHS, MONTH_KEYS, L10N_MONTH_SHORTNAME);
             }
         }
         return shortMonths;
@@ -317,6 +321,15 @@ public class DateFormatSymbols implements Cloneable {
             throw new IllegalArgumentException("Expecting array size of 12");
         }
         shortMonths = newShortMonths;
+    }
+
+    /// The name the resource bundle gives a month, which wins over the platform's
+    /// name, or null when it has none.
+    String getBundleMonth(int month, boolean longName) {
+        if (getResourceBundle() == null) {
+            return null;
+        }
+        return getLocalizedValue((longName ? L10N_MONTH_LONGNAME : L10N_MONTH_SHORTNAME) + MONTH_KEYS[month], null);
     }
 
     private String[] getPlatformLocalizedMonths() {
@@ -366,8 +379,7 @@ public class DateFormatSymbols implements Cloneable {
                 int mlen = MONTHS.length;
                 String[] newMonths = new String[mlen];
                 for (int i = 0; i < mlen; i++) {
-                    String key = MONTHS[i].toUpperCase();
-                    newMonths[i] = getLocalizedValue(L10N_MONTH_LONGNAME + key, getPlatformLocalizedMonths()[i]);
+                    newMonths[i] = getLocalizedValue(L10N_MONTH_LONGNAME + MONTH_KEYS[i], getPlatformLocalizedMonths()[i]);
                 }
                 months = newMonths;
             }

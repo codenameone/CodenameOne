@@ -79,6 +79,7 @@ public final class SurfaceCommandRecorder implements CanvasRenderingContext2D {
     public static final int OP_SET_FONT = 16;        // 1 str
     public static final int OP_SET_TEXT_ALIGN = 17;  // 1 str
     public static final int OP_SET_TEXT_BASELINE = 18;// 1 str
+    public static final int OP_SET_DIRECTION = 44;   // 1 str
     public static final int OP_SET_SHADOW_COLOR = 19;// 1 str
     public static final int OP_SET_SHADOW_BLUR = 20; // 1 num
     public static final int OP_SET_SHADOW_OFFX = 21; // 1 num
@@ -345,6 +346,8 @@ public final class SurfaceCommandRecorder implements CanvasRenderingContext2D {
     @Override public String getFont() { return "10px sans-serif"; }
     @Override public void setTextAlign(String align) { op(OP_SET_TEXT_ALIGN); obj(align); }
     @Override public String getTextAlign() { return "start"; }
+    @Override public void setDirection(String direction) { op(OP_SET_DIRECTION); obj(direction); }
+    @Override public String getDirection() { return "ltr"; }
     @Override public void setTextBaseline(String baseline) { op(OP_SET_TEXT_BASELINE); obj(baseline); }
     @Override public String getTextBaseline() { return "alphabetic"; }
     @Override public void setShadowColor(String color) { op(OP_SET_SHADOW_COLOR); obj(color); }

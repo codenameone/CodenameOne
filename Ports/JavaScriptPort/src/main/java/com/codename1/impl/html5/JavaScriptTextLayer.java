@@ -554,6 +554,9 @@ public final class JavaScriptTextLayer {
         // the DOM run on the same vertical rhythm as the canvas text it replaces.
         textCss.append("line-height:").append(font.fontHeight() / scale).append("px;");
         textCss.append("color:").append(HTML5Graphics.color(color)).append(";");
+        if (HTML5Implementation.readsRightToLeft(str)) {
+            textCss.append("direction:rtl;");
+        }
         if (alpha < 255) {
             textCss.append("opacity:").append(alpha / 255.0).append(";");
         }

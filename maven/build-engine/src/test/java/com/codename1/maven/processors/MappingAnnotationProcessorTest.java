@@ -1052,6 +1052,15 @@ public class MappingAnnotationProcessorTest {
             assertEquals(json, toJson(cl, a));
             assertDirectMatchesMap(cl, cl.loadClass("jx.arr.ArrCn1Mapper"),
                     cl.loadClass("jx.arr.ArrCn1Mapper").newInstance(), a);
+            // 57 bytes fill one 76 character line: the encoder used to break it
+            // there, and a server refuses base64 with a line break in it.
+            byte[] photo = new byte[5000];
+            arr.getField("raw").set(a, photo);
+            String sent = toJson(cl, a);
+            assertTrue(sent, sent.contains("\"raw\":\"" + java.util.Base64.getEncoder().encodeToString(photo) + "\""));
+            assertTrue(Arrays.equals(photo, (byte[]) arr.getField("raw").get(fromJson(cl, sent, arr))));
+            assertDirectMatchesMap(cl, cl.loadClass("jx.arr.ArrCn1Mapper"),
+                    cl.loadClass("jx.arr.ArrCn1Mapper").newInstance(), a);
             assertTrue(failure(cl, "{\"nums\":[1,{}]}", arr).startsWith("$.nums[1]: expected a number"));
             // Refused, not truncated or dropped, as the server refuses them.
             assertTrue(failure(cl, "{\"nums\":[1.5]}", arr).startsWith("$.nums[0]: expected a whole number"));

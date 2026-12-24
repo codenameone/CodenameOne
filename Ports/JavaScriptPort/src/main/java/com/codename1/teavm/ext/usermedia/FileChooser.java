@@ -23,11 +23,11 @@
 
 package com.codename1.teavm.ext.usermedia;
 import com.codename1.impl.html5.HTML5Implementation;
-import com.codename1.util.Base64;
+import com.codename1.impl.html5.JavaScriptRuntimeFacade;
 import com.codename1.io.FileSystemStorage;
 import com.codename1.ui.Display;
-import java.io.IOException;
-import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.html5.js.JSBody;
@@ -35,12 +35,12 @@ import com.codename1.html5.js.browser.Window;
 import com.codename1.html5.js.dom.Event;
 import com.codename1.html5.js.dom.EventListener;
 import com.codename1.html5.js.dom.HTMLButtonElement;
-import com.codename1.html5.js.dom.HTMLCanvasElement;
 import com.codename1.html5.js.dom.HTMLInputElement;
 import static com.codename1.impl.html5.HTML5Implementation.scaleCoord;
 import com.codename1.io.Log;
 import com.codename1.ui.Button;
 import com.codename1.ui.FontImage;
+import com.codename1.ui.plaf.UIManager;
 public class FileChooser {
 
     
@@ -63,62 +63,48 @@ public class FileChooser {
     @JSBody(params={}, script="return jQuery('<input type=\"file\" multiple/>').get(0);")
     private static native HTMLInputElement createMultiFileInput_();
     
-    // Number of files the user selected. Overridden in port.js on the worker
-    // port to read el.files.length on the MAIN thread (fileEl is a host-ref
-    // proxy in the worker, so the inline el.files is empty there).
-    @JSBody(params={"el"}, script="return el.files ? el.files.length : 0;")
+    // The input lives on the page and fileEl only refers to it, so these four
+    // are bound in port.js and answered by the page (browser_bridge.js).
     private static native int nativeSelectedFileCount(HTMLInputElement el);
 
-    // Returns "name\n<base64-bytes>" for the file at the given index, or null.
-    // The worker port overrides this in port.js to read the bytes via a host
-    // FileReader. The @JSBody body is the TeaVM main-thread fallback (it returns
-    // the name only -- synchronous byte access isn't possible there).
-    @JSBody(params={"el", "index"}, script="var f=el.files&&el.files[index]; return f?((f.name||'')+'\\n'):null;")
-    private static native String nativeSelectedFile(HTMLInputElement el, int index);
+    private static native String nativeSelectedFileName(HTMLInputElement el, int index);
+
+    // Copies a selected file into the file store under the given key. Returns
+    // null, or the reason why the file was not stored.
+    private static native String nativeStoreSelectedFile(HTMLInputElement el, int index, String key);
+
+    // Opens the browser's file dialog: OPENED, NEEDS_CLICK when the page has no
+    // user activation or the browser refused, UNKNOWN when it cannot tell.
+    private static native int nativeOpenDialog(HTMLInputElement el);
+
+    private static final int OPENED = 1;
+    private static final int NEEDS_CLICK = 0;
+    private static final int UNKNOWN = -1;
 
     private static int captureSeq = 0;
 
     /**
-     * Reads the {@code count} selected files (bytes pulled from the main thread)
-     * and writes each to FileSystemStorage, returning the resulting paths.
+     * Stores the selected files in FileSystemStorage and returns their paths. A
+     * file that the browser could not store has no path in the answer.
      */
-    private String[] readSelectedFiles(int count) {
-        if (count <= 0) {
-            return null;
-        }
-        FileSystemStorage fs = FileSystemStorage.getInstance();
-        String[] paths = new String[count];
+    private String[] storeSelectedFiles() {
+        List<String> paths = new ArrayList<String>();
+        String home = FileSystemStorage.getInstance().getAppHomePath();
+        int count = nativeSelectedFileCount(fileEl);
         for (int i = 0; i < count; i++) {
-            String packed = nativeSelectedFile(fileEl, i);
-            if (packed == null) {
-                return null;
-            }
-            int nl = packed.indexOf('\n');
-            String name = nl >= 0 ? packed.substring(0, nl) : "";
-            String b64 = nl >= 0 ? packed.substring(nl + 1) : packed;
-            if (name.length() == 0) {
+            String name = nativeSelectedFileName(fileEl, i);
+            if (name == null || name.length() == 0) {
                 name = "capture" + i;
             }
-            String path = fs.getAppHomePath() + "cn1capture-" + (captureSeq++) + "-" + name;
-            OutputStream os = null;
-            try {
-                byte[] bytes = Base64.decode(b64.getBytes());
-                os = fs.openOutputStream(path);
-                os.write(bytes);
-            } catch (IOException ex) {
-                Log.e(ex);
-                return null;
-            } finally {
-                if (os != null) {
-                    try {
-                        os.close();
-                    } catch (IOException ignore) {
-                    }
-                }
+            String path = home + "cn1capture-" + (captureSeq++) + "-" + name;
+            String failure = nativeStoreSelectedFile(fileEl, i, JavaScriptRuntimeFacade.wrapFile(path));
+            if (failure == null) {
+                paths.add(path);
+            } else {
+                Log.p("The picked file " + name + " could not be stored: " + failure, Log.ERROR);
             }
-            paths[i] = path;
         }
-        return paths;
+        return paths.toArray(new String[paths.size()]);
     }
     
     
@@ -169,47 +155,49 @@ public class FileChooser {
         // otherwise hang forever. The body only does cooperative,
         // host-bridge work, so it's safe inline.
         //
-        // The selected <input>.files live on the MAIN thread; on the
-        // worker port fileEl is a host-ref proxy with no real .files, so
-        // we read the chosen file bytes through the host bridge
-        // (nativeSelectedFileCount / nativeSelectedFile) and write them to
-        // FileSystemStorage as ordinary files the app can open normally.
+        // The selected <input>.files live on the MAIN thread; the page stores
+        // them as ordinary files the app can open normally.
         new Thread() {
             public void run() {
-                if (clickBtn != null) {
-                    clickBtn.getParentNode().removeChild(clickBtn);
-                    clickBtn = null;
+                removeButton();
+                String[] stored = new String[0];
+                try {
+                    stored = storeSelectedFiles();
+                    if (fileEl.getParentNode() != null) {
+                        fileEl.getParentNode().removeChild(fileEl);
+                    }
+                } catch (Throwable t) {
+                    // Whatever went wrong, the application is waiting for an answer.
+                    Log.e(t);
                 }
-                int count = nativeSelectedFileCount(fileEl);
-                final String[] paths = readSelectedFiles(count);
-                if (fileEl.getParentNode() != null) {
-                    fileEl.getParentNode().removeChild(fileEl);
-                }
-                if (count <= 0 || paths == null) {
-                    Display.getInstance().callSerially(new Runnable() {
-                        public void run() {
-                            response.actionPerformed(new ActionEvent(null));
-                        }
-                    });
+                // A dialog that was dismissed and files that could not be stored
+                // are answered alike, with no source.
+                final Object source;
+                if (stored.length == 0) {
+                    source = null;
                 } else if (multiple) {
-                    Display.getInstance().callSerially(new Runnable() {
-                        public void run() {
-                            response.actionPerformed(new ActionEvent(paths));
-                        }
-                    });
+                    source = stored;
                 } else {
-                    Display.getInstance().callSerially(new Runnable() {
-                        public void run() {
-                            response.actionPerformed(new ActionEvent(paths[0]));
-                        }
-                    });
+                    source = stored[0];
                 }
+                Display.getInstance().callSerially(new Runnable() {
+                    public void run() {
+                        response.actionPerformed(new ActionEvent(source));
+                    }
+                });
             }
         }.run();
     }
     
     
     HTMLButtonElement clickBtn;
+
+    private void removeButton() {
+        if (clickBtn != null) {
+            clickBtn.getParentNode().removeChild(clickBtn);
+            clickBtn = null;
+        }
+    }
     
     public void showDialog() {
         Log.p("Showing file dialog");
@@ -219,29 +207,36 @@ public class FileChooser {
         createFileInput();
 
         final Window win = Window.current();
+        win.getDocument().getBody().appendChild(fileEl);
+        // The click that led here usually still allows it. Otherwise only a new
+        // click does, so the user gets a button to click.
+        if (nativeOpenDialog(fileEl) == OPENED) {
+            return;
+        }
         EventListener l = new EventListener() {
 
             @Override
             public void handleEvent(Event evt) {
-                fileEl.click();
-                if (clickBtn != null) {
-                    clickBtn.getParentNode().removeChild(clickBtn);
-                    clickBtn = null;
+                int opened = nativeOpenDialog(fileEl);
+                if (opened == NEEDS_CLICK) {
+                    // This click came through too late; the button stays for another.
+                    return;
                 }
+                if (opened == UNKNOWN) {
+                    fileEl.click();
+                }
+                removeButton();
             }
 
         };
-        //((HTMLCanvasElement)win.getDocument().getElementById("codenameone-canvas")).getStyle().setProperty("cursor", "pointer");
-        //((HTMLCanvasElement)win.getDocument().getElementById("codenameone-canvas")).addEventListener("click", l);
-        HTMLCanvasElement canvas = (HTMLCanvasElement)win.getDocument().getElementById("codenameone-canvas");
-        win.getDocument().getBody().appendChild(fileEl);
-        String browseText = "Click to browse...";
+        String browseText;
         Button nativeButton = new Button();
         if (this.capture != null) {
-            browseText = "Click to Access Camera";
+            browseText = UIManager.getInstance().localize("FileChooser.Camera", "Click to Access Camera");
             nativeButton.setText(browseText);
             nativeButton.setMaterialIcon(FontImage.MATERIAL_CAMERA);
         } else {
+            browseText = UIManager.getInstance().localize("FileChooser.Browse", "Click to browse...");
             nativeButton.setText(browseText);
             nativeButton.setMaterialIcon(FontImage.MATERIAL_FILE_UPLOAD);
         }
@@ -262,16 +257,10 @@ public class FileChooser {
                 (HTML5Implementation.NativeImage)nativeButton.toImage().getImage(), btn,
                 scaleCoord(nativeButton.getWidth())+"px", scaleCoord(nativeButton.getHeight())+"px");
 
+        // The text above is an image, so a screen reader needs it here.
+        btn.setAttribute("aria-label", browseText);
+
         clickBtn = btn;
-        
-        // WARNING:  While it is tempting to try to programmatically try to click the button 
-        // to initiate the file dialog without user intervention, this is NOT advisable as 
-        // some browsers block this file dialog opening and there's no good way to detect
-        // when this happens.  So, unfortunately, the best thing to do here is just
-        // suck it up and require the user to click twice.
-        //btn.click();
-        
-        
     }
     
     @JSBody(params={"label","l"}, script="return jQuery('<button class=\"btn btn-default\">'+label+'</button>').click(l).appendTo(jQuery('body')).get(0);")

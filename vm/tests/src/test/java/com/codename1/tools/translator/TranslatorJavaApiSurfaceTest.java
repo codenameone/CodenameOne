@@ -23,6 +23,7 @@
 package com.codename1.tools.translator;
 
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassReader;
 
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
@@ -31,15 +32,20 @@ import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
 import java.io.File;
+import java.io.Serializable;
+import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -116,6 +122,72 @@ class TranslatorJavaApiSurfaceTest {
                 + " Use what JavaAPI provides -- for regular expressions, the translator's own engine"
                 + " (com.codename1.tools.translator.regex, e.g. JavascriptMethodGenerator.rx):\n"
                 + String.join("\n", errors));
+    }
+
+    /// javac picks the element type of a varargs array from what the arguments have in
+    /// common in the JDK: `Arrays.asList("a", 1)` fills a `Serializable[]`. JavaAPI's
+    /// String did not implement it, so the store threw ArrayStoreException on a device
+    /// for a line that is correct everywhere else (issue 6524). Any public type the JDK
+    /// makes Serializable can be the next one.
+    @Test
+    void typesAreSerializableWhereTheJdkMakesThemSo() throws Exception {
+        JavaCompiler javac = ToolProvider.getSystemJavaCompiler();
+        assertNotNull(javac, "a JDK (not a JRE) is required to run this test");
+        Path classes = Files.createTempDirectory("javaapi-serializable");
+        List<String> errors = compile(javac, javaFiles(Paths.get("..", "JavaAPI", "src")), null, classes);
+        assertTrue(errors.isEmpty(), "JavaAPI itself failed to compile:\n" + String.join("\n", errors));
+
+        Map<String, List<String>> supertypes = new HashMap<String, List<String>>();
+        List<Path> files;
+        try (Stream<Path> s = Files.walk(classes)) {
+            files = s.filter(p -> p.toString().endsWith(".class")).collect(Collectors.toList());
+        }
+        for (Path file : files) {
+            ClassReader reader = new ClassReader(Files.readAllBytes(file));
+            List<String> above = new ArrayList<String>(Arrays.asList(reader.getInterfaces()));
+            if (reader.getSuperName() != null) {
+                above.add(reader.getSuperName());
+            }
+            supertypes.put(reader.getClassName(), above);
+        }
+        Set<String> missing = new TreeSet<String>();
+        int compared = 0;
+        for (String name : supertypes.keySet()) {
+            Class<?> jdk = publicJdkClass(name);
+            if (jdk == null) {
+                continue;
+            }
+            compared++;
+            if (Serializable.class.isAssignableFrom(jdk) && !isSerializable(name, supertypes)) {
+                missing.add(jdk.getName());
+            }
+        }
+        assertTrue(compared > 250, "only " + compared + " types were compared");
+        assertTrue(missing.isEmpty(), "Serializable in the JDK and not in vm/JavaAPI: " + missing);
+    }
+
+    private static Class<?> publicJdkClass(String name) {
+        if (!name.startsWith("java/")) {
+            return null;
+        }
+        try {
+            Class<?> c = Class.forName(name.replace('/', '.'), false, null);
+            return Modifier.isPublic(c.getModifiers()) ? c : null;
+        } catch (ClassNotFoundException notInThisJdk) {
+            return null;
+        }
+    }
+
+    private static boolean isSerializable(String name, Map<String, List<String>> supertypes) {
+        if ("java/io/Serializable".equals(name)) {
+            return true;
+        }
+        for (String above : supertypes.getOrDefault(name, new ArrayList<String>())) {
+            if (isSerializable(above, supertypes)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static List<Path> javaFiles(Path root) throws Exception {

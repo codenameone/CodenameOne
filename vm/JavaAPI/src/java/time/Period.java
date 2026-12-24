@@ -34,7 +34,7 @@ import java.util.List;
 /// An amount of calendar time in years, months and days, such as
 /// "2 years, 3 months and 4 days". The three are kept apart and never
 /// converted into one another except by [#normalized].
-public final class Period implements TemporalAmount {
+public final class Period implements TemporalAmount, java.io.Serializable {
     public static final Period ZERO = new Period(0, 0, 0);
 
     private final int years;

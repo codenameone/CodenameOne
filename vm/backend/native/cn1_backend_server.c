@@ -94,6 +94,37 @@ int cn1BackendCanPark(void) {
     return 1;
 }
 
+#ifndef _WIN32
+struct cn1PollWait {
+    struct pollfd* fds;
+    int count;
+    int timeout;
+    int rc;
+    int err;
+};
+
+static void cn1PollRun(void* arg) {
+    struct cn1PollWait* w = (struct cn1PollWait*)arg;
+    w->rc = poll(w->fds, (nfds_t)w->count, w->timeout); // cn1-blocking: the caller of cn1BackendPoll has parked the thread, and cn1VirtualThreadWaitStopped its host
+    w->err = errno;
+}
+
+/*
+ * poll() for a wait that keeps its thread; every wait in the backend that does not park goes
+ * through here. On a virtual thread that is its host as well, which a collection must not
+ * have to wait for. Call it inside CN1_YIELD_THREAD, as poll().
+ */
+int cn1BackendPoll(struct pollfd* fds, int count, long long timeoutMillis) {
+    struct cn1PollWait w;
+    w.fds = fds;
+    w.count = count;
+    w.timeout = timeoutMillis > 0x7fffffffLL ? 0x7fffffff : timeoutMillis < 0 ? -1 : (int)timeoutMillis;
+    cn1VirtualThreadWaitStopped(cn1PollRun, &w);
+    errno = w.err;
+    return w.rc;
+}
+#endif
+
 /* Mirrors the Java side; keep in sync with Reactor. */
 #define CN1_EVENT_READ  1
 #define CN1_EVENT_WRITE 2
@@ -339,9 +370,29 @@ static void* cn1BackendEnsureEventBuf(int capacity, size_t entrySize) {
     return grown;
 }
 
+/* This host's other read buffers: with a request, or back from one and free. See
+ * keepThreadBufferImpl. */
+struct cn1BackendOtherRead {
+    struct JavaArrayPrototype* array;
+    JAVA_INT capacity;          /* the array's own length says what was last read */
+    int free;
+};
+static __thread struct cn1BackendOtherRead* cn1BackendOtherReads = 0;
+static __thread int cn1BackendOtherReadCount = 0;
+static __thread int cn1BackendOtherReadRoom = 0;
+
 static struct JavaArrayPrototype* cn1BackendEnsureReadArray(JAVA_INT capacity) {
     if(capacity <= 0) {
         return 0;
+    }
+    for(int i = 0 ; cn1BackendReadArray == 0 && i < cn1BackendOtherReadCount ; i++) {
+        struct cn1BackendOtherRead* other = &cn1BackendOtherReads[i];
+        if(other->free && other->capacity >= capacity) {
+            cn1BackendReadArray = other->array;
+            cn1BackendReadStorage = (char*)CN1_ARRAY_DATA(other->array);
+            cn1BackendReadCap = other->capacity;
+            *other = cn1BackendOtherReads[--cn1BackendOtherReadCount];
+        }
     }
     if(cn1BackendReadArray != 0 && cn1BackendReadCap >= capacity) {
         return cn1BackendReadArray;
@@ -356,7 +407,7 @@ static struct JavaArrayPrototype* cn1BackendEnsureReadArray(JAVA_INT capacity) {
         // size (HttpServer passes its 8KB scratch length), so in practice it happens
         // once per thread.
         JAVA_INT want = capacity;
-        if(cn1BackendReadCap > 0 && want < cn1BackendReadCap * 2) {
+        if(cn1BackendReadArray != 0 && want < cn1BackendReadCap * 2) {
             want = cn1BackendReadCap * 2;
         }
         struct JavaArrayPrototype* grown = cn1BackendNewOffHeapBytes(want);
@@ -368,6 +419,48 @@ static struct JavaArrayPrototype* cn1BackendEnsureReadArray(JAVA_INT capacity) {
         cn1BackendReadCap = want;
     }
     return cn1BackendReadArray;
+}
+
+/*
+ * Leaves the host's read buffer with the request borrowing it: the next read takes
+ * another. For a request that was stopped in the middle of whatever it was doing, which
+ * may be a loop over this very array; see Conn.keepBorrowed. Never freed, but handed back
+ * when the request is over, so a host has no more of them than requests it was ever in
+ * the middle of at once.
+ */
+JAVA_VOID com_codename1_backend_ServerSocket_keepThreadBufferImpl__(CODENAME_ONE_THREAD_STATE) {
+    if(cn1BackendReadArray == 0) {
+        return;
+    }
+    if(cn1BackendOtherReadCount == cn1BackendOtherReadRoom) {
+        int room = cn1BackendOtherReadRoom == 0 ? 8 : cn1BackendOtherReadRoom * 2;
+        struct cn1BackendOtherRead* grown = (struct cn1BackendOtherRead*)realloc(
+                cn1BackendOtherReads, sizeof(*grown) * (size_t)room);
+        if(grown != 0) {
+            cn1BackendOtherReads = grown;
+            cn1BackendOtherReadRoom = room;
+        }
+    }
+    if(cn1BackendOtherReadCount < cn1BackendOtherReadRoom) {
+        struct cn1BackendOtherRead* other = &cn1BackendOtherReads[cn1BackendOtherReadCount++];
+        other->array = cn1BackendReadArray;
+        other->capacity = cn1BackendReadCap;
+        other->free = 0;
+    }
+    /* Out of memory it is only never used again; the request has it either way. */
+    cn1BackendReadArray = 0;
+    cn1BackendReadStorage = 0;
+    cn1BackendReadCap = 0;
+}
+
+/* Hands back a buffer keepThreadBufferImpl left with a request, on the same host. */
+JAVA_VOID com_codename1_backend_ServerSocket_returnThreadBufferImpl___byte_1ARRAY(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT buffer) {
+    for(int i = 0 ; i < cn1BackendOtherReadCount ; i++) {
+        if((JAVA_OBJECT)cn1BackendOtherReads[i].array == buffer) {
+            cn1BackendOtherReads[i].free = 1;
+            return;
+        }
+    }
 }
 
 JAVA_OBJECT com_codename1_backend_ServerSocket_threadReadBufferImpl___int_R_byte_1ARRAY(CODENAME_ONE_THREAD_STATE, JAVA_INT capacity) {
@@ -418,7 +511,7 @@ JAVA_OBJECT com_codename1_backend_ServerSocket_readIntoThreadBufferImpl___int_in
         // as its own. That request is then answered twice -- once to its own
         // client and once, with whatever it carried, to this one -- and this
         // connection's real request is never answered at all. advance() cannot
-        // catch it: it privatises a buffer the connection is borrowing, and this
+        // catch it: it sees to a buffer the connection is borrowing, and this
         // one has not taken the borrow yet. Measured with a stress client: about
         // one request in 300k under virtual threads, zero with the zero-copy read
         // switched off; CI saw it as a pipelined request answered 400 "duplicate
@@ -676,7 +769,7 @@ JAVA_INT com_codename1_backend_ServerSocket_awaitReadableImpl___int_int_R_int(CO
         int pollErrno;
         p.revents = 0;
         CN1_YIELD_THREAD;
-        rc = poll(&p, 1, timeoutMillis);
+        rc = cn1BackendPoll(&p, 1, timeoutMillis);
         /* CAPTURED HERE, before CN1_RESUME_THREAD. The resume is a GC safepoint: it
            can park this thread on a timed condition wait, and that leaves errno set
            to ETIMEDOUT. Reading errno after it therefore reported the WAIT's outcome
@@ -814,7 +907,7 @@ static int cn1AwaitWritable(int fd) {
     waiting.events = POLLOUT;
     waiting.revents = 0;
     do {
-        rc = poll(&waiting, 1, timeout);
+        rc = cn1BackendPoll(&waiting, 1, timeout);
     } while(rc < 0 && errno == EINTR);
     if(rc < 0) {
         return -1;
@@ -1366,6 +1459,9 @@ struct cn1BackendVtArg {
     /* For a background task's virtual thread: the key Tasks.runVirtual finds the
      * task by. The fd is then -1, which is how the host tells the two apart. */
     JAVA_LONG token;
+    /* Whether the end of its slice may end this virtual thread's turn: set around the
+     * application's code. */
+    int sliced;
     /*
      * An OUTBOUND wait: descriptors that are not the one this virtual thread
      * serves -- a database socket, a TLS peer, libcurl's -- and what it waits for
@@ -1535,6 +1631,266 @@ JAVA_LONG com_codename1_backend_VirtualThread_createTaskImpl___long_int_R_long(C
     return (JAVA_LONG)(intptr_t)vt;
 }
 
+/*
+ * TIME SLICES. A virtual thread stays on the host that accepted its connection, so a
+ * handler that computes for a second held every connection of that host for a second --
+ * and, on the host that accepts, every new one too (issue 6524).
+ *
+ * Each host says which turn it is in; a supervisor thread looks every slice and marks a
+ * turn it has seen before as overdue. The loops of a backend build test one global flag
+ * (CN1_VT_SLICE_POLL), and the turn that is overdue gives its host up as a runnable
+ * thread, to go on after the connections that were waiting. Two stores a turn, and
+ * nothing at all while every turn is short.
+ */
+#ifdef CN1_VIRTUAL_THREADS
+#define CN1_VT_SLICE_MS 10
+#define CN1_VT_MAX_HOSTS 256
+
+struct cn1VtHost {
+    unsigned turn;      /* the host's: odd while a virtual thread runs, never the same odd twice */
+    unsigned seen;      /* the supervisor's: `turn` when it last looked */
+    unsigned looks;     /* the supervisor's: how often in a row it has seen that */
+    unsigned overdue;   /* the supervisor's: the turn that has outlasted its slice, or 0 */
+    unsigned refused;   /* the host's: the turn that was asked to end and could not */
+    char apart[44];     /* one cache line each */
+};
+/* One table, and one supervisor: only one server of a process runs on virtual threads at a
+ * time (HttpServer.VT_SLOT_TAKEN), and any other runs on a pool, which has no hosts. */
+static struct cn1VtHost cn1VtHosts[CN1_VT_MAX_HOSTS] __attribute__((aligned(64)));
+static __thread struct cn1VtHost* cn1VtThisHost = 0;
+static __thread unsigned cn1VtThisTurn = 0;
+int cn1VtSliceOver = 0;
+
+/* The supervisor stops looking while nothing runs; the next turn wakes it. */
+static pthread_mutex_t cn1VtWatchLock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t cn1VtWatchWake = PTHREAD_COND_INITIALIZER;
+static int cn1VtWatchAsleep = 0;
+#define CN1_VT_IDLE_LOOKS 10
+/* The most looks before the supervisor goes back to Java, to see whether the server stops. */
+#define CN1_VT_LOOKS 10
+/* How many looks pass before a turn that could not end is asked again: a collection waits
+ * 50 ms for it, and it only lets one in when asked. */
+#define CN1_VT_ASK_AGAIN 2
+/* After this many, a turn that never answered is asked half the time. */
+#define CN1_VT_SILENT_LOOKS 100
+#define CN1_VT_IDLE_MS 250
+
+static __attribute__((noinline)) void cn1VtWakeWatch(void) {
+    pthread_mutex_lock(&cn1VtWatchLock); // cn1-blocking: every holder only sets a flag or signals; the supervisor's wait releases it
+    if(cn1VtWatchAsleep) {
+        __atomic_store_n(&cn1VtWatchAsleep, 0, __ATOMIC_RELAXED);
+        pthread_cond_signal(&cn1VtWatchWake);
+    }
+    pthread_mutex_unlock(&cn1VtWatchLock);
+}
+
+/* The calling thread is host `index` from here on. */
+JAVA_VOID com_codename1_backend_VirtualThread_enterHostImpl___int(CODENAME_ONE_THREAD_STATE, JAVA_INT index) {
+    cn1VtThisHost = index >= 0 && index < CN1_VT_MAX_HOSTS ? &cn1VtHosts[index] : 0;
+    cn1VirtualThreadHostState(threadStateData);
+    /* On from where the slot's last thread stopped, in a process that starts a second
+     * server: what the supervisor noted about a turn must never fit another one. */
+    cn1VtThisTurn = cn1VtThisHost == 0 ? 0
+            : (__atomic_load_n(&cn1VtThisHost->turn, __ATOMIC_RELAXED) + 1U) & ~1U;
+}
+
+/* Whether host `index` is in a turn that has outlasted its slice. */
+JAVA_BOOLEAN com_codename1_backend_VirtualThread_overdueImpl___int_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_INT index) {
+    unsigned turn;
+    if(index < 0 || index >= CN1_VT_MAX_HOSTS) {
+        return JAVA_FALSE;
+    }
+    turn = __atomic_load_n(&cn1VtHosts[index].turn, __ATOMIC_RELAXED);
+    return (turn & 1U) != 0 && __atomic_load_n(&cn1VtHosts[index].overdue, __ATOMIC_RELAXED) == turn
+            ? JAVA_TRUE : JAVA_FALSE;
+}
+
+/*
+ * One look at every host. Answers whether a turn is overdue, and leaves cn1VtSliceOver up
+ * until the next look if one should end.
+ *
+ * It stays up until the turn has answered: one that computes for longer than a look
+ * between two of its polls, or was not given a processor, would miss a flag raised for a
+ * moment. But every loop on every host takes the slow test meanwhile. So a turn that
+ * answered it cannot end, because it holds a monitor, is asked again only now and then;
+ * and one that says nothing for a second, which is one inside a native, half the time.
+ */
+static int cn1VtLook(int hosts, int* busy) {
+    int ask = 0;
+    int overdue = 0;
+    int i;
+    *busy = 0;
+    for(i = 0 ; i < hosts ; i++) {
+        struct cn1VtHost* h = &cn1VtHosts[i];
+        unsigned turn = __atomic_load_n(&h->turn, __ATOMIC_RELAXED);
+        if(turn != h->seen) {
+            h->seen = turn;
+            h->looks = 0;
+            *busy = 1;
+        } else if((turn & 1U) != 0) {
+            h->looks++;
+            *busy = 1;
+            overdue = 1;
+            __atomic_store_n(&h->overdue, turn, __ATOMIC_RELAXED);
+            if(__atomic_load_n(&h->refused, __ATOMIC_RELAXED) == turn) {
+                if(h->looks % CN1_VT_ASK_AGAIN == 0) {
+                    __atomic_store_n(&h->refused, 0, __ATOMIC_RELAXED);
+                    ask = 1;
+                }
+            } else if(h->looks < CN1_VT_SILENT_LOOKS || (h->looks / CN1_VT_ASK_AGAIN) % 2U == 0) {
+                ask = 1;
+            }
+        }
+    }
+    __atomic_store_n(&cn1VtSliceOver, ask, __ATOMIC_RELAXED);
+    return overdue;
+}
+
+/*
+ * Returns when a host is overdue, so that its new connections can go to another, and
+ * otherwise after a few looks. Not after each: on the way back to Java this thread waits
+ * for a collection that has begun, and the collection may be waiting for the very turn
+ * that is about to be found overdue.
+ *
+ * A turn that starts just as this goes to sleep waits for the next look: that is bounded,
+ * and excluding it would cost every turn a full fence.
+ */
+JAVA_VOID com_codename1_backend_VirtualThread_superviseImpl___int(CODENAME_ONE_THREAD_STATE, JAVA_INT hosts) {
+    static int idleLooks = 0;
+    static int asked = 0;
+    int looks = 0;
+    int overdue = 0;
+    int busy = 0;
+    int i;
+    if(hosts <= 0) {
+        __atomic_store_n(&cn1VtSliceOver, 0, __ATOMIC_RELAXED);
+        return;
+    }
+    if(hosts > CN1_VT_MAX_HOSTS) {
+        hosts = CN1_VT_MAX_HOSTS;
+    }
+    CN1_YIELD_THREAD;
+    __atomic_store_n(&cn1VtSliceOver, asked, __ATOMIC_RELAXED);
+    while(!overdue && looks++ < CN1_VT_LOOKS) {
+        if(idleLooks < CN1_VT_IDLE_LOOKS) {
+            struct timespec slice;
+            slice.tv_sec = 0;
+            slice.tv_nsec = CN1_VT_SLICE_MS * 1000000L;
+            nanosleep(&slice, 0);
+        } else {
+            struct timeval now;
+            struct timespec until;
+            looks = CN1_VT_LOOKS;
+            gettimeofday(&now, 0);
+            until.tv_sec = now.tv_sec;
+            until.tv_nsec = now.tv_usec * 1000L + CN1_VT_IDLE_MS * 1000000L;
+            if(until.tv_nsec >= 1000000000L) {
+                until.tv_sec++;
+                until.tv_nsec -= 1000000000L;
+            }
+            busy = 0;
+            pthread_mutex_lock(&cn1VtWatchLock);
+            __atomic_store_n(&cn1VtWatchAsleep, 1, __ATOMIC_SEQ_CST);
+            for(i = 0 ; i < hosts ; i++) {
+                busy |= (int)(__atomic_load_n(&cn1VtHosts[i].turn, __ATOMIC_SEQ_CST) & 1U);
+            }
+            if(!busy) {
+                pthread_cond_timedwait(&cn1VtWatchWake, &cn1VtWatchLock, &until);
+            }
+            __atomic_store_n(&cn1VtWatchAsleep, 0, __ATOMIC_RELAXED);
+            pthread_mutex_unlock(&cn1VtWatchLock);
+        }
+        overdue = cn1VtLook(hosts, &busy);
+        idleLooks = busy ? 0 : idleLooks + 1;
+    }
+    /* Up for as long as this thread is in Java: a collection can hold it there, and may be
+     * waiting itself for the overdue turn, which would then not be asked again. */
+    asked = __atomic_load_n(&cn1VtSliceOver, __ATOMIC_RELAXED);
+    if(overdue) {
+        __atomic_store_n(&cn1VtSliceOver, 1, __ATOMIC_RELAXED);
+    }
+    CN1_RESUME_THREAD;
+}
+
+/* Whether the end of a slice may end the calling virtual thread's turn. */
+JAVA_VOID com_codename1_backend_VirtualThread_slicedImpl___boolean(CODENAME_ONE_THREAD_STATE, JAVA_BOOLEAN sliced) {
+    struct cn1VirtualThread* vt = cn1VirtualThreadCurrent();
+    struct cn1BackendVtArg* a = vt == 0 ? 0 : (struct cn1BackendVtArg*)cn1VirtualThreadArg(vt);
+    if(a != 0) {
+        a->sliced = sliced;
+    }
+}
+
+JAVA_BOOLEAN com_codename1_backend_VirtualThread_isSlicedImpl___R_boolean(CODENAME_ONE_THREAD_STATE) {
+    struct cn1VirtualThread* vt = cn1VirtualThreadCurrent();
+    struct cn1BackendVtArg* a = vt == 0 ? 0 : (struct cn1BackendVtArg*)cn1VirtualThreadArg(vt);
+    return a != 0 && a->sliced ? JAVA_TRUE : JAVA_FALSE;
+}
+
+/*
+ * CN1_VT_SLICE_POLL's slow half: some turn is overdue. If it is this one, and it may end
+ * here, it does. Reached from loops on every thread, most of which are no host's.
+ */
+void cn1VtSliceEnd(void) {
+    struct cn1VtHost* h = cn1VtThisHost;
+    struct cn1VirtualThread* vt = cn1VirtualThreadCurrent();
+    struct cn1BackendVtArg* a;
+    if(h == 0 || vt == 0 || __atomic_load_n(&h->overdue, __ATOMIC_RELAXED) != h->turn) {
+        return;
+    }
+    a = (struct cn1BackendVtArg*)cn1VirtualThreadArg(vt);
+    if(a == 0 || !a->sliced || cn1VirtualThreadPinned()) {
+        __atomic_store_n(&h->refused, h->turn, __ATOMIC_RELAXED);
+        cn1VirtualThreadLetCollectorIn();
+        return;
+    }
+    CN1_YIELD_THREAD;
+    cn1VirtualThreadSetYieldReason(CN1_VT_YIELD_RUNNABLE);
+    cn1VirtualThreadYield();
+    CN1_RESUME_THREAD;
+}
+
+/* The start and the end of the calling host's turn, for the supervisor. */
+static inline void cn1VtTurnBegins(void) {
+    if(cn1VtThisHost != 0) {
+        cn1VtThisTurn += 2;
+        __atomic_store_n(&cn1VtThisHost->turn, cn1VtThisTurn | 1U, __ATOMIC_RELAXED);
+        if(__builtin_expect(__atomic_load_n(&cn1VtWatchAsleep, __ATOMIC_RELAXED), 0)) {
+            cn1VtWakeWatch();
+        }
+    }
+}
+
+static inline void cn1VtTurnEnds(void) {
+    if(cn1VtThisHost != 0) {
+        __atomic_store_n(&cn1VtThisHost->turn, cn1VtThisTurn, __ATOMIC_RELAXED);
+    }
+}
+#else
+JAVA_VOID com_codename1_backend_VirtualThread_enterHostImpl___int(CODENAME_ONE_THREAD_STATE, JAVA_INT index) {
+}
+
+JAVA_BOOLEAN com_codename1_backend_VirtualThread_overdueImpl___int_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_INT index) {
+    return JAVA_FALSE;
+}
+
+JAVA_VOID com_codename1_backend_VirtualThread_superviseImpl___int(CODENAME_ONE_THREAD_STATE, JAVA_INT hosts) {
+}
+
+JAVA_VOID com_codename1_backend_VirtualThread_slicedImpl___boolean(CODENAME_ONE_THREAD_STATE, JAVA_BOOLEAN sliced) {
+}
+
+JAVA_BOOLEAN com_codename1_backend_VirtualThread_isSlicedImpl___R_boolean(CODENAME_ONE_THREAD_STATE) {
+    return JAVA_FALSE;
+}
+
+static inline void cn1VtTurnBegins(void) {
+}
+
+static inline void cn1VtTurnEnds(void) {
+}
+#endif
+
 /* True once the connection is done with. False means it parked and is waiting
  * for its descriptor to become readable again. */
 /*
@@ -1572,7 +1928,9 @@ JAVA_INT com_codename1_backend_VirtualThread_resumeImpl___long_R_int(CODENAME_ON
         CN1_RESUME_THREAD_TS(threadStateData);
     }
     cn1VirtualThreadSetYieldReason(CN1_VT_YIELD_IO);   /* the default for a plain park */
+    cn1VtTurnBegins();
     cn1ResumeVirtualThreadOn(threadStateData, vt);
+    cn1VtTurnEnds();
     if(cn1VirtualThreadFinished(vt)) {
         atomic_fetch_add(&cn1VtFinished, 1);
         return 0;
@@ -1736,7 +2094,7 @@ int cn1BackendAwaitFd(int fd, int events, long long deadline) {
             cn1BackendVtWait(1, &fd, &events, remaining);
             continue;
         }
-        rc = poll(&p, 1, remaining > 0x7fffffffLL ? 0x7fffffff : (int)remaining);
+        rc = cn1BackendPoll(&p, 1, remaining);
         if(rc > 0) {
             return 1;
         }

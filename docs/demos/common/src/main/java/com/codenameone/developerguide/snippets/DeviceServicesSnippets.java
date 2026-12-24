@@ -22,6 +22,7 @@
  */
 package com.codenameone.developerguide.snippets;
 
+import com.codename1.components.ToastBar;
 import com.codename1.io.BackgroundTransfer;
 import com.codename1.io.FileSystemStorage;
 import com.codename1.media.Cast;
@@ -36,6 +37,8 @@ import com.codename1.system.Battery;
 import com.codename1.system.Permissions;
 import com.codename1.system.ScreenBrightness;
 import com.codename1.ui.Button;
+import com.codename1.ui.CN;
+import com.codename1.ui.FontImage;
 import com.codename1.ui.Haptics;
 import com.codename1.ui.Label;
 import com.codename1.ui.SystemBars;
@@ -136,6 +139,19 @@ public class DeviceServicesSnippets {
         // update and blocks the app on a required one.
         AppUpdates.enforce();
         // end::app-updates-enforce[]
+    }
+
+    public void appUpdatesWeb() {
+        // tag::app-updates-web[]
+        // In start(): a new version that was ready before is announced after start() returns.
+        CN.addMessageListener(evt -> {
+            if ("cn1-update-ready".equals(evt.getMessage())) {
+                ToastBar.showMessage("A new version is ready. Tap here to load it.",
+                        FontImage.MATERIAL_SYSTEM_UPDATE, 20000,
+                        tap -> AppUpdates.startUpdate(true));
+            }
+        });
+        // end::app-updates-web[]
     }
 
     public void appUpdatesLevel() {

@@ -348,10 +348,7 @@ class GrpcEndToEndTest {
     @Test
     void thisClientAgainstGrpcCoreServer() throws Exception {
         String py = interopPython();
-        int port;
-        try (ServerSocket probe = new ServerSocket(0)) {
-            port = probe.getLocalPort();
-        }
+        int port = TestPorts.free();
         Process p = new ProcessBuilder(py, interopScript().getPath(), "server", "" + port)
                 .redirectErrorStream(true).start();
         try {
@@ -443,10 +440,7 @@ class GrpcEndToEndTest {
                 .add(GrpcMethod.unary("opentelemetry.proto.collector.metrics.v1.MetricsService",
                         "Export", c, c, (req, ctx) -> Integer.valueOf(0)));
         HttpServer collectorServer = HttpServer.start("127.0.0.1", 0, 16, 2, new Hosting(collector));
-        int port;
-        try (ServerSocket ss = new ServerSocket(0)) {
-            port = ss.getLocalPort();
-        }
+        int port = TestPorts.free();
         java.util.Properties settings = new java.util.Properties();
         settings.setProperty(Config.SERVER_PORT, String.valueOf(port));
         settings.setProperty("cn1.otel.protocol", "grpc");

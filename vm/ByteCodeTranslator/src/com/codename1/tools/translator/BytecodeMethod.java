@@ -2499,8 +2499,14 @@ public class BytecodeMethod implements SignatureSet {
         }
         // Loops that cannot change what the collector sees run parked (LoopParking).
         List<LoopParking.Region> parkedLoops = LoopParking.find(this, instructions);
+        java.util.Set<Integer> sliceHeads = LoopParking.slicesTurns()
+                ? LoopParking.sliceHeads(clsName, methodName, desc, instructions)
+                : java.util.Collections.<Integer>emptySet();
         for(int ii = 0 ; ii < instructions.size() ; ii++) {
             LoopParking.emit(parkedLoops, instructions, ii, b);
+            if (sliceHeads.contains(ii)) {
+                b.append("    CN1_VT_SLICE_POLL();\n");
+            }
         }
         if(instructions.size() == 0) {
             if(returnType.isVoid()) {

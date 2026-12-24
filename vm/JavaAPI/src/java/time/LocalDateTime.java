@@ -31,7 +31,7 @@ import java.time.temporal.TemporalAmount;
 import java.time.temporal.TemporalUnit;
 
 /// A date and a time of day with no zone, such as 2007-12-03T10:15:30.
-public final class LocalDateTime implements ChronoLocalDateTime<LocalDate> {
+public final class LocalDateTime implements ChronoLocalDateTime<LocalDate>, java.io.Serializable {
     /// The earliest date and time.
     public static final LocalDateTime MIN = new LocalDateTime(LocalDate.MIN, LocalTime.MIN);
     /// The latest date and time.

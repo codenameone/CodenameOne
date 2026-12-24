@@ -26,7 +26,7 @@ package java.lang.invoke;
 /**
  * @deprecated these classes are used internally for Lambda compatibility
  */
-public class MethodType {
+public class MethodType implements java.io.Serializable {
     public MethodType() {}
   public static java.lang.invoke.MethodType methodType(java.lang.Class<?> a, java.lang.Class<?>[] b) {
       return null;

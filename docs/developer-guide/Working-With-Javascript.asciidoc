@@ -711,6 +711,22 @@ The service worker caches the generated application files, including the runtime
 
 A content change creates a new cache even when the application version is unchanged. An update waits until the previous app's tabs/windows close before activating, so a running app doesn't mix runtime and resource versions. Each deployment path has its own cache. Allow browsers to revalidate `sw.js` and deploy the files together.
 
+[[web-app-updates]]
+==== Switching to a new version
+
+Reloading the page keeps the old version, because the page that's reloading still counts as open. The app can find out that a new version is ready and switch to it when it suits the user. The browser downloads a new version in the background, and the app then gets the message `cn1-update-ready`, with the code 428:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=app-updates-web,indent=0]
+----
+
+`AppUpdates.startUpdate` activates the new version and reloads the page once, so save the user's work before you call it. It answers `false` when no new version is ready. Other tabs of the app aren't reloaded. They keep running the old version, with its files, until they're reloaded or closed.
+
+The browser looks for a new version when the page loads. An app that stays open for days can call `AppUpdates.check`, for example when it comes back to the foreground. It asks the server right away and answers `LEVEL_AVAILABLE` when a new version is ready. A large app may take longer to download than the check waits. The message then arrives when the download is complete.
+
+An app that does none of this behaves as described above: the new version starts after the last tab closes. The first installation isn't an update and sends no message.
+
 ==== Related applications
 
 One nice feature (discussed above) of progressive web apps, is the ability to specify related applications in the app manifest. Browsers that support the PWA standard use some heuristics to "offer" the user to install the associated native app when it's clear that the user is using the app on a regular basis. Use the `javascript.manifest.related_applications` build hint to specify the location of the native version of your app. For example, `javascript.manifest.related_applications=[{"platform":"play", "id":"my.app.id"}]`
@@ -790,52 +806,87 @@ NOTE: Under `auto` and `_self` the app is unloaded whenever the current page nav
 
 The property applies to any URL the browser can hand off, which means anything carrying a URI scheme. Custom deep links such as `imdb:///find?q=godfather` count, and so do protocol-relative `//host/path` URLs. The exceptions keep their existing meaning: a `javascript:` URL still evaluates on the page, and a `data:` URL, a `file:` URL or a path into local storage still becomes a download.
 
+=== Files and the file picker
+
+The files of `FileSystemStorage` are kept in the browser's IndexedDB, so a file can be as large as the browser's quota for the site allows. The entries of `Storage` and `Preferences` are kept in the browser's local storage, which holds about 5 MB for the whole site. Use a file for photos, documents and other large data.
+
+The browser stores a file when its stream is flushed or closed. When there is no room left, `flush()` or `close()` throws an `IOException`. `Util.copy()` passes that on, but `Util.cleanup()` only logs it. When you need to know that the file was stored, call `close()` yourself.
+
+Some private windows have no IndexedDB. Files are then kept in local storage and share its limit.
+
+`Display.openGallery()`, `Display.openFileChooser()` and the camera open the browser's dialog directly when they're called in response to a click or a key press. A browser doesn't open the dialog without one, so a call from a timer or after a long request first shows a button for the user to click. Its text comes from these keys of the resource bundle:
+
+[cols="1,2"]
+|===
+|Key |Default text
+
+|`FileChooser.Browse`
+|Click to browse...
+
+|`FileChooser.Camera`
+|Click to Access Camera
+|===
+
+A file that the browser can't store isn't reported as picked. The listener is always called: its event has no source when the user cancels the dialog, or when no file could be stored.
+
 [id="browsercomponent-lifecycle", reftext="BrowserComponent Lifecycle"]
 === BrowserComponent lifecycle
 
-On the JavaScript port, `BrowserComponent` uses an iframe that's added to the DOM when the component is initialized. Understanding the lifecycle is important when showing `Dialog`s over forms that contain `BrowserComponent` instances.
+On the JavaScript port, `BrowserComponent` uses an iframe in the DOM of the app's page. An iframe loses its page when it leaves the DOM, so it matters when that happens.
 
 [id="browsercomponent-dialogs", reftext="Dialogs and BrowserComponent"]
 ==== Dialogs and BrowserComponent
 
-When a `Dialog` is shown, the parent `Form` is deinitialized. This causes any `BrowserComponent` instances on that form to also be deinitialized, which removes their iframes from the DOM. When the `Dialog` is dismissed and the parent form is re-shown, the `BrowserComponent` is reinitialized with a **new iframe**, losing all JavaScript state.
+When a `Dialog` or a menu is shown over a `Form`, the form is only covered. The iframes of its `BrowserComponent` instances stay in the DOM, hidden, and return when the dialog closes. The page keeps running and keeps its state:
 
-This affects:
+* JavaScript variables, event listeners, and connections such as WebRTC
+* The scroll position
+* Text that was typed into the page
 
-* **Stateful embedded editors** - content and cursor position lost
-* **WebRTC** connections - broken when removed from DOM
-* **Interactive visualizations** - charts, maps, diagrams with JavaScript state
-* **Any JavaScript state** - event listeners, variables, etc.
+Messages that the page posts while it's covered still reach your `BrowserComponent.onMessage` listener.
 
-[id="browsercomponent-preserve", reftext="Preserving BrowserComponent Across Dialogs"]
+[id="browsercomponent-preserve", reftext="Preserving BrowserComponent State"]
 ==== Preserving BrowserComponent state
 
-To preserve the iframe and its JavaScript state across deinitialization cycles, set the `HTML5Peer.removeOnDeinitialize` client property to `Boolean.FALSE`:
+When you show another `Form`, or remove the component from its form, the iframe leaves the DOM and its page is freed. If you show the component again, it loads the last page you passed to `setPage()`, or the last URL you passed to `setURL()`. The page starts from the beginning, without the state it had.
+
+To keep the page alive there too, set the `HTML5Peer.removeOnDeinitialize` client property to `Boolean.FALSE`:
 
 [source,java]
 ----
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/WorkingWithJavascriptJava008Snippet.java[tag=working-with-javascript-java-008,indent=0]
 ----
 
-This keeps the iframe in the DOM even when the component is deinitialized, preserving all JavaScript state.
+The iframe then never leaves the DOM by itself, so a page you no longer need keeps running and holds its memory. Set the property to `Boolean.TRUE` when you're done with the component to remove the iframe.
+
+A value of `Boolean.TRUE` always removes the iframe when the form is hidden, even if only a dialog covers it.
 
 [id="browsercomponent-lifecycle-example", reftext="Lifecycle Example"]
 ==== Lifecycle example
 
-Without the property set:
+This is what happens to the iframe for each value of the property:
 
-. `Dialog.show()` is called
-. Parent `Form`'s `deinitialize()` is called
-. `BrowserComponent` is deinitialized, iframe removed from DOM
-. Dialog is dismissed
-. Parent `Form`'s `initComponent()` is called
-. `BrowserComponent` creates a **new iframe** - JavaScript state is lost
+[cols="2,1,1,1",options="header"]
+|===
+|Event
+|Not set
+|`FALSE`
+|`TRUE`
 
-With `removeOnDeinitialize=false`:
+|A dialog or menu covers the form
+|Hidden
+|Hidden
+|Removed
 
-. `Dialog.show()` is called
-. Parent `Form`'s `deinitialize()` is called
-. `BrowserComponent` is deinitialized, but iframe **stays in DOM**
-. Dialog is dismissed
-. Parent `Form`'s `initComponent()` is called
-. `BrowserComponent` reconnects to the existing iframe - JavaScript state preserved
+|Another form is shown
+|Removed
+|Hidden
+|Removed
+
+|The component is removed from its form
+|Removed
+|Hidden
+|Removed
+|===
+
+A hidden iframe returns with its state. A removed one loads its page again.
