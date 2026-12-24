@@ -16,6 +16,8 @@
 # Please contact Codename One through http://www.codenameone.com/ if you
 # need additional information or have any questions.
 
+import ast
+import contextlib
 import io
 import os
 import sys
@@ -32,6 +34,10 @@ from codenameone import cli, download, fullstack, jdk, project  # noqa: E402
 def read(path):
     with open(path, encoding="utf-8") as f:
         return f.read()
+
+
+TEMPLATE_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts",
+                               "python-template.py")
 
 
 class NewProjectTest(unittest.TestCase):
@@ -95,7 +101,7 @@ class FullStackTemplateTest(unittest.TestCase):
     def test_the_generator_is_asked_for_the_python_edition(self):
         calls = []
         real = fullstack.create
-        fullstack.create = lambda *a, **k: calls.append(a) or os.makedirs(a[3])
+        fullstack.create = lambda *a, **k: calls.append(a) or os.makedirs(a[3]) or "maven"
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 target = os.path.join(tmp, "my-ledge")
@@ -104,6 +110,65 @@ class FullStackTemplateTest(unittest.TestCase):
         finally:
             fullstack.create = real
         self.assertEqual([("ledge", "MyLedge", "com.acme.mine", target)], calls)
+
+    def new_full_stack(self, layout, backend=False):
+        real = fullstack.create
+
+        def create(name, class_name, package, target, quiet=False):
+            os.makedirs(os.path.join(target, "python-backend") if backend else target)
+            return layout
+        fullstack.create = create
+        out = io.StringIO()
+        cwd = os.getcwd()
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                os.chdir(tmp)
+                with contextlib.redirect_stdout(out):
+                    self.assertEqual(0, cli.main(["new", "my-ledge", "--template", "ledge"]))
+                target = os.path.join(os.path.realpath(tmp), "my-ledge")
+        finally:
+            os.chdir(cwd)
+            fullstack.create = real
+        return out.getvalue().replace(target, "TARGET")
+
+    def test_a_maven_edition_prints_what_it_always_has(self):
+        # The published cn1 and the current site depend on this, word for word.
+        self.assertEqual("Created TARGET\n\n"
+                         "  cd my-ledge\n"
+                         "  ./run-server.sh      # the server (.\\run-server.bat on Windows)\n"
+                         "  ./run.sh             # the app, in the simulator, in a second terminal "
+                         "(.\\run.bat on Windows)\n"
+                         "\n"
+                         "  python-backend/ is the same server written in Python.\n",
+                         self.new_full_stack("maven", backend=True))
+        self.assertNotIn("python-backend", self.new_full_stack(None))
+
+    def test_a_pip_edition_is_run_with_cn1(self):
+        self.assertEqual("Created TARGET\n\n"
+                         "  cd %s\n"
+                         "  cn1 run              # the server\n"
+                         "\n"
+                         "  cd my-ledge\n"
+                         "  cn1 run              # the app, in the simulator, in a second terminal\n"
+                         % os.path.join("my-ledge", "server"),
+                         self.new_full_stack("pip"))
+
+    def test_a_server_runs_the_dev_profile_unless_one_is_named(self):
+        # Without a profile a template's server starts as a deployment and
+        # refuses the keys it ships with.
+        self.assertEqual({"CN1_PROFILE": "dev"}, cli.server_environment({}))
+        self.assertEqual({"CN1_PROFILE": "dev"}, cli.server_environment({"CN1_PROFILE": " "}))
+        self.assertEqual({}, cli.server_environment({"CN1_PROFILE": "test"}))
+        self.assertEqual({}, cli.server_environment({"CN1_PROFILE": "prod"}))
+
+    def test_the_layout_is_pip_only_when_the_site_lists_it(self):
+        self.assertEqual("pip", fullstack.layout({"python.layouts": "maven,pip"}))
+        self.assertEqual("pip", fullstack.layout({"python.layouts": " pip "}))
+        self.assertEqual("maven", fullstack.layout({"python.layouts": "maven"}))
+        self.assertEqual("maven", fullstack.layout({"python.layouts": "pipe"}))
+        self.assertEqual("maven", fullstack.layout({}))
+        cmd = fullstack.command("/jdk", ["a.jar"], "ledge", "MyLedge", "com.acme.mine", "out", "pip")
+        self.assertEqual("pip", cmd[cmd.index("--build") + 1])
 
     def test_the_command_names_the_edition_and_the_maven_layout(self):
         cmd = fullstack.command("/jdk", ["a.jar", "b.jar"], "ledge", "MyLedge", "com.acme.mine", "out")
@@ -116,6 +181,83 @@ class ProjectTest(unittest.TestCase):
     def write(self, tmp, text):
         with open(os.path.join(tmp, "pyproject.toml"), "w", encoding="utf-8") as f:
             f.write(text)
+
+    def test_the_entry_class_is_the_one_the_maven_edition_has(self):
+        if not os.path.isfile(TEMPLATE_SCRIPT):
+            self.skipTest("not in the repository")
+        # The entry class text scripts/python-template.py writes, from its
+        # lifecycle methods on: the two editions must start an app alike.
+        texts = [n.left.value for n in ast.walk(ast.parse(read(TEMPLATE_SCRIPT)))
+                 if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Mod) and isinstance(n.left, ast.Constant)
+                 and isinstance(n.left.value, str) and "extends Lifecycle" in n.left.value]
+        self.assertEqual(1, len(texts))
+        methods = texts[0][texts[0].index("    @Override\n    public void runApp()"):]
+        self.assertIn("callMain(\"destroy\");\n        super.destroy();", methods)
+        with tempfile.TemporaryDirectory() as tmp:
+            self.write(tmp, '[project]\nname = "demo"\n[tool.codenameone]\npackage = "org.acme.demo"\n')
+            entry = project.Project(tmp)._entry_point()
+        self.assertTrue(entry.endswith("public class Demo extends Lifecycle {\n" + methods), entry)
+
+    def test_java_directories_are_compiled_and_imported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, "shared"))
+            os.makedirs(os.path.join(tmp, "server"))
+            self.write(tmp, '[project]\nname = "demo"\n[tool.codenameone]\njava = ["shared", "java"]\n')
+            gradle = project.Project(tmp)._build_gradle()
+            self.assertIn("        java.srcDir('../java')\n        java.srcDir('../shared')\n", gradle)
+            self.assertEqual(1, gradle.count("'../java'"))
+            self.assertIn("    source('../shared')\n", gradle)
+            self.assertIn("TranspilePythonTask).configureEach {\n    javaClassPath.from(cn1JavaImports.flatMap { it.destinationDirectory })", gradle)
+            self.write(os.path.join(tmp, "server"), '[project]\nname = "demo-server"\n[tool.codenameone]\n'
+                                                    'kind = "server"\njava = ["../shared"]\n')
+            gradle = project.Project(os.path.join(tmp, "server"))._build_gradle()
+            self.assertIn("        java.srcDir('../../shared')\n", gradle)
+            self.assertNotIn("assets", gradle)
+            # Compiled against the client's annotations, which ship nowhere.
+            server = project.Project(os.path.join(tmp, "server"))
+            self.assertIn("    compileOnly 'com.codenameone:codenameone-core:%s'\n" % server.codenameone_version, gradle)
+            self.assertIn("systemProp.cn1.backendOrm=true\n", server._gradle_properties(None))
+            self.write(tmp, '[project]\nname = "demo"\n[tool.codenameone]\njava = ["shared"]\n')
+            self.assertNotIn("compileOnly", project.Project(tmp)._build_gradle())
+            self.assertNotIn("backendOrm", project.Project(tmp)._gradle_properties(None))
+            self.assertIn("org.gradle.jvmargs=-Xmx2g -XX\\:MaxMetaspaceSize\\=512m -Dfile.encoding\\=UTF-8\n",
+                          project.Project(tmp)._gradle_properties(None))
+            self.write(tmp, '[project]\nname = "demo"\n[tool.codenameone]\n')
+            gradle = project.Project(tmp)._build_gradle()
+            self.assertNotIn("cn1JavaImports", gradle)
+            self.assertNotIn("dependencies", gradle)
+
+    def test_a_java_directory_must_exist_and_be_listed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.write(tmp, '[project]\nname = "demo"\n[tool.codenameone]\njava = ["shared"]\n')
+            with self.assertRaises(project.ProjectError) as e:
+                project.Project(tmp)
+            self.assertIn("shared", str(e.exception))
+            for bad in ('"shared"', '[1]', '[""]'):
+                self.write(tmp, '[project]\nname = "demo"\n[tool.codenameone]\njava = %s\n' % bad)
+                with self.assertRaises(project.ProjectError):
+                    project.Project(tmp)
+
+    def test_libraries_are_cn1libs_of_an_app_and_jars_of_a_server(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.write(tmp, '[project]\nname = "demo"\n[tool.codenameone]\nversion = "8.0.1"\n'
+                            'libraries = ["com.codenameone:cn1-app-kit-lib", "org.acme:maps-lib:2.1"]\n')
+            proj = project.Project(tmp)
+            self.assertEqual(["com.codenameone:cn1-app-kit-lib:8.0.1", "org.acme:maps-lib:2.1"], proj.libraries)
+            self.assertIn("dependencies {\n    cn1lib 'com.codenameone:cn1-app-kit-lib:8.0.1'\n"
+                          "    cn1lib 'org.acme:maps-lib:2.1'\n}\n", proj._build_gradle())
+            for kind in ("server", "cli"):
+                self.write(tmp, '[project]\nname = "demo"\n[tool.codenameone]\nkind = "%s"\n'
+                                'libraries = ["com.codenameone:cn1-app-kit-backend"]\n' % kind)
+                self.assertIn("    implementation 'com.codenameone:cn1-app-kit-backend:%s'\n"
+                              % project.CODENAMEONE_VERSION, project.Project(tmp)._build_gradle())
+
+    def test_a_library_must_be_maven_coordinates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for bad in ('["cn1-app-kit-lib"]', '["a:b:c:d"]', '["a::c"]', '["a:b c"]', '"a:b"', '[["a:b"]]'):
+                self.write(tmp, '[project]\nname = "demo"\n[tool.codenameone]\nlibraries = %s\n' % bad)
+                with self.assertRaises(project.ProjectError, msg=bad):
+                    project.Project(tmp)
 
     def test_hints_and_settings_become_properties(self):
         with tempfile.TemporaryDirectory() as tmp:

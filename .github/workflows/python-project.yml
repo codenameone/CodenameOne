@@ -13,7 +13,11 @@ name: Python projects
 #                            uploads from both tools
 #   python-pip-cli-test.sh   the codenameone pip package (tools/python-cli):
 #                            cn1 new, the JDK and Gradle downloads, a PyPI
-#                            dependency and a staged upload
+#                            dependency and a staged upload; then the
+#                            full-stack Python editions `cn1 new --template`
+#                            makes from this tree's agent kit, app and server
+#                            built and the server run -- two on a pull
+#                            request, every one nightly
 #
 # The transpiler's own conformance tests run in python-bench.yml.
 on:
@@ -33,33 +37,30 @@ on:
       - 'maven/integration-tests/python-project-test.sh'
       - 'maven/integration-tests/python-pip-cli-test.sh'
       - 'tools/python-cli/**'
+      # What `cn1 new --template` makes a pip edition from: the generator and
+      # the pip template it reads, the kit script and the version it pins, the
+      # app kit, and the files of the two editions a pull request builds (the
+      # nightly builds every edition).
+      - 'scripts/initializr/common/src/main/java/com/codename1/initializr/model/**'
+      - 'scripts/initializr/agent-cli/**'
+      - 'scripts/initializr/common/src/main/resources/python-project.zip'
+      - 'scripts/initializr/common/src/main/resources/bastion-*'
+      - 'scripts/initializr/common/src/main/resources/ledge-*'
+      - 'scripts/initializr/pom.xml'
+      - 'scripts/website/build_agent_kit.py'
+      - 'maven/cn1-app-kit/**'
       - 'maven/integration-tests/inc/**'
       - 'scripts/python-samples/**'
       - 'scripts/python-backend/**'
       - 'vm/backend/src/**'
       - 'CodenameOne/src/com/codename1/db/sql/**'
       - '.github/workflows/python-project.yml'
-  push:
-    branches: [ master ]
-    paths:
-      - 'maven/python-transpiler/**'
-      - 'maven/python-runtime/**'
-      - 'maven/build-engine/**'
-      - 'maven/codenameone-maven-plugin/**'
-      - 'maven/codenameone-gradle-plugin/**'
-      - 'maven/project-model/**'
-      - 'Ports/JavaSE/src/com/codename1/impl/javase/SimulatorProject.java'
-      - 'maven/cn1app-archetype/**'
-      - 'maven/pom.xml'
-      - 'maven/integration-tests/python-project-test.sh'
-      - 'maven/integration-tests/python-pip-cli-test.sh'
-      - 'tools/python-cli/**'
-      - 'maven/integration-tests/inc/**'
-      - 'scripts/python-samples/**'
-      - 'scripts/python-backend/**'
-      - 'vm/backend/src/**'
-      - 'CodenameOne/src/com/codename1/db/sql/**'
-      - '.github/workflows/python-project.yml'
+  # Every full-stack edition as a pip project, which a pull request samples.
+  # Nightly, where the watchdog reports a red run, rather than on a push to
+  # master, where nobody read one.
+  schedule:
+    - cron: '11 0 * * *'
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
@@ -72,7 +73,7 @@ jobs:
   python-project:
     if: ${{ github.event.pull_request.draft != true }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 210 || 90 }}
     env:
       CN1_GRADLE_REQUIRED: '1'
     steps:
@@ -134,6 +135,11 @@ jobs:
         run: bash python-project-test.sh
       - name: The codenameone pip package, from cn1 new to a staged upload
         working-directory: maven/integration-tests
+        env:
+          # Two editions on a pull request: Bastion (no app kit; its dev profile's
+          # market maker writes through savepoints) and Ledge (the app kit's
+          # library and server half). Every edition nightly, or when dispatched.
+          CN1_PIP_TEMPLATES: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'all' || 'bastion ledge' }}
         run: bash python-pip-cli-test.sh
       - name: Upload the test projects' logs
         if: failure()

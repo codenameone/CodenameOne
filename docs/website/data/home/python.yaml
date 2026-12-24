@@ -172,7 +172,7 @@ sections:
     height: 1218
     eyebrow: Social network
     title: Plaza
-    text: A social network an admin configures as a microblog, friends feed, pin board or forum. The app is Python; its CDN-friendly server is the Java template’s.
+    text: A social network an admin configures as a microblog, friends feed, pin board or forum. The app is Python, and so is its server, which runs on Flask with the live socket on FastAPI.
 - kind: stories
   id: python-stack
   intro:

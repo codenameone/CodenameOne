@@ -22130,7 +22130,8 @@ public class JavaSEPort extends CodenameOneImplementation {
         
             return f.getAbsolutePath();
         }else{
-            if (databaseName.startsWith("file://")) {
+            // Any file URL, as getDatabaseFile reads it: File.toURI writes file:/ with one slash.
+            if (databaseName.startsWith("file:/")) {
                 return databaseName;
             }
             return getAppHomePath() + "database/" + databaseName;        
@@ -22313,16 +22314,17 @@ public class JavaSEPort extends CodenameOneImplementation {
     }
 
     private File getDatabaseFile(String databaseName) {
+        if (databaseName.startsWith("file:/")) {
+            // A custom database path is a file URL (Database#isCustomPathSupported), with the file
+            // system exposed or not. An exposed one used to take it as a path, and the File was a
+            // relative one whose first directory was named "file:". That place is not looked in
+            // as well: it was under the working directory, so it moved from one launch to the
+            // next, and two files for one name would split delete from open and the managed key.
+            return new File(toNativePath(databaseName));
+        }
         File f = new File(getStorageDir() + File.separator+ "database" + File.separator + databaseName);
-        if (exposeFilesystem) {
-            if (databaseName.contains("/") || databaseName.contains("\\")) {
-                f = new File(databaseName);
-            }
-        } else {
-            if (databaseName.startsWith("file://")) {
-                f = new File(FileSystemStorage.getInstance().toNativePath(databaseName));
-            }
-            
+        if (exposeFilesystem && (databaseName.contains("/") || databaseName.contains("\\"))) {
+            f = new File(databaseName);
         }
         return f;
     }

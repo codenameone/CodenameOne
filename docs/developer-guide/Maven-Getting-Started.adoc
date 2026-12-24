@@ -27,7 +27,7 @@ fast with a friendly message if it's older than 11. Build-only goals (such as
 
 The easiest way to create a new project is to use the https://www.codenameone.com/initializr[Codename One initializr].
 
-image::img/codenameone-initializr-screenshot.png[]
+image::img/codenameone-initializr-screenshot.png["The Codename One Initializr with Java and the empty app selected",scaledwidth=85%]
 
 This tool will allow you to choose from a growing selection of project templates, and download a starter project that you can open in your preferred IDE (IntelliJ IDEA, NetBeans, etc.), or build directly on the command-line using Maven.
 
@@ -161,7 +161,7 @@ After building the project, try running it to make sure that the migration worke
 include::../demos/common/src/main/snippets/developer-guide/maven-getting-started.sh[tag=maven-getting-started-bash-005,indent=0]
 ----
 
-NOTE: On Windows it would be `run.bat` instead of `run.sh`.
+NOTE: On Windows, run `.\run.bat` instead of `./run.sh`.
 
 If All goes well, your app should open in the Codename One simulator.
 

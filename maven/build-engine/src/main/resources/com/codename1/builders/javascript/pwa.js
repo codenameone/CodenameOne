@@ -20,8 +20,34 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-// Register independently of push subscription and Java application startup.
+// Register independently of push subscription, but after the application has started.
+// Installing the worker downloads the whole bundle again for the offline cache; started with
+// the page, that download competed with the scripts the application was waiting for and made
+// a first visit measurably slower (6.5 s to the first form instead of 3.7 s at 20 Mbit/s).
+// The port marks the start on <html data-cn1-started>; a port or an application that never
+// does still gets its offline cache, half a minute after the page loaded.
 if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js', {scope: './', updateViaCache: 'none'})
-        .catch(function(error) { console.warn('PWA offline setup failed', error); });
+    (function () {
+        var registered = false;
+        function register() {
+            if (registered) return;
+            registered = true;
+            navigator.serviceWorker.register('sw.js', {scope: './', updateViaCache: 'none'})
+                .catch(function(error) { console.warn('PWA offline setup failed', error); });
+        }
+        var root = document.documentElement;
+        function started() {
+            if (!root.hasAttribute('data-cn1-started')) return false;
+            // A few seconds for what the first form fetches right after it shows.
+            setTimeout(register, 3000);
+            return true;
+        }
+        if (!started() && typeof MutationObserver === 'function') {
+            var observer = new MutationObserver(function() {
+                if (started()) observer.disconnect();
+            });
+            observer.observe(root, {attributes: true, attributeFilter: ['data-cn1-started']});
+        }
+        window.addEventListener('load', function() { setTimeout(register, 30000); });
+    }());
 }

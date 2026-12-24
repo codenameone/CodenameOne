@@ -410,20 +410,21 @@ fi
 # artifact upload then lost the sample. Usage: rm_bounded <seconds> <label>
 # <output> cmd... Returns the command's status, or 124 on the deadline.
 rm_bounded() {
-  local limit="$1" label="$2" output="$3" pid start waited=0 status=0
+  local limit="$1" label="$2" output="$3" pid start status=0
   shift 3
   start="$(date +%s)"
   "$@" >"$output" 2>/dev/null &
   pid=$!
+  # Wall clock, not a count of sleeps: a crawling runner made a 90s bound on
+  # `sample` last eight minutes (iOS run 51464625082, run-ios-ui-tests.sh).
   while kill -0 "$pid" 2>/dev/null; do
-    if [ "$waited" -ge "$limit" ]; then
+    if [ $(( $(date +%s) - start )) -ge "$limit" ]; then
       rm_log "${label} exceeded ${limit}s; killing it"
       kill -9 "$pid" 2>/dev/null || true
       wait "$pid" 2>/dev/null || true
       return 124
     fi
     sleep 1
-    waited=$((waited + 1))
   done
   wait "$pid" || status=$?
   rm_log "${label} took $(( $(date +%s) - start ))s (status ${status})"
@@ -465,8 +466,10 @@ capture_hang_diagnostics() {
   else
     rm_log "No live $APP_PROCESS_NAME process found to sample"
   fi
-  spam="$(grep -c 'We had a signal' "$TEST_LOG" 2>/dev/null || echo 0)"
-  if [ "${spam:-0}" -gt 0 ]; then
+  # grep -c prints 0 AND exits 1 on no match; "|| echo 0" made "0<newline>0".
+  spam="$(grep -c 'We had a signal' "$TEST_LOG" 2>/dev/null || true)"
+  case "$spam" in ''|*[!0-9]*) spam=0 ;; esac
+  if [ "$spam" -gt 0 ]; then
     rm_log "Signal-handler loop detected: ${spam} 'We had a signal' lines in app stdout (a crashed thread is spinning in ParparVM's SignalHandler; see app-hang-sample.txt for the faulting stack)"
   fi
 }

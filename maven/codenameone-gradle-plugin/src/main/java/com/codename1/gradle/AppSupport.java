@@ -216,7 +216,9 @@ final class AppSupport {
         // java/) compiles against codenameone-android-compat; its resources
         // become R classes, the generated factory and the resource table.
         final File androidDir = layout.androidSourceDir();
-        final File androidState = new File(layout.buildDir(), "android-res");
+        // Under the build directory as the build script leaves it, which can move it after the
+        // plugin is applied (see cssOutputDir): read when a task is configured or runs.
+        final Provider<File> androidState = project.provider(() -> new File(layout.buildDir(), "android-res"));
         java.util.Properties settings = AppSettings.read(layout.settingsFile());
         TaskProvider<com.codename1.gradle.tasks.CompileAndroidResTask> androidRes = project.getTasks().register(
                 "compileAndroidRes", com.codename1.gradle.tasks.CompileAndroidResTask.class, t -> {
@@ -230,7 +232,7 @@ final class AppSupport {
                     t.getSourceRoots().from(layout.javaSourceDir(), new File(layout.projectDir(), "src/main/kotlin"));
                     t.getOutputDirectory().set(new File(layout.buildDir(), "generated/sources/cn1-android"));
                     t.getResourcesDirectory().set(new File(layout.buildDir(), "generated/resources/cn1-android"));
-                    t.getStateDirectory().set(androidState);
+                    t.getStateDirectory().fileProvider(androidState);
                     t.onlyIf(x -> com.codename1.maven.AndroidResourceRunner.isAndroidProject(androidDir));
                 });
         main.getJava().srcDir(androidRes.flatMap(com.codename1.gradle.tasks.CompileAndroidResTask::getOutputDirectory));
@@ -283,8 +285,10 @@ final class AppSupport {
         main.getResources().exclude(new NestedDesktopResources(desktopResources));
         // The same holds for what compileDesktopResources generates: a compiled
         // style sheet sits beside the path of its source, and ships flat too.
-        main.getResources().exclude(new NestedDesktopResources(
-                new File(layout.buildDir(), "generated/resources/cn1-desktop").getAbsoluteFile()));
+        // Once the build script has run: it can move the build directory, and a root taken now
+        // would match nothing compileDesktopResources writes.
+        project.afterEvaluate(p -> main.getResources().exclude(new NestedDesktopResources(
+                new File(layout.buildDir(), "generated/resources/cn1-desktop").getAbsoluteFile())));
 
         // Resolved only when importDesign runs, so a project that never imports a design
         // never downloads the tool.
@@ -321,7 +325,7 @@ final class AppSupport {
             t.getSources().from(project.provider(
                     () -> com.codename1.maven.CssImportDependencies.outside(layout.cssDir())));
             t.getCompilerClasspath().from(cssCompiler);
-            t.getOutputDirectory().set(new File(layout.buildDir(), "generated/resources/cn1-css"));
+            t.getOutputDirectory().set(cssOutputDir(layout));
             t.getWorkDirectory().set(cssWorkDir(layout));
             Provider<Set<ResolvedArtifactResult>> resolved = project.getConfigurations().getByName("compileClasspath")
                     .getIncoming().artifactView(v -> v.setLenient(true)).getArtifacts().getResolvedArtifacts();
@@ -331,6 +335,16 @@ final class AppSupport {
             t.getLibraryCssFiles().from(resolved.map(set -> filesOf(set, true)));
         });
         main.getResources().srcDir(css.flatMap(Cn1CssTask::getOutputDirectory));
+        // The CSS compile writes every font a stylesheet names to the resource
+        // root, and a project often ships the same font as a resource of its
+        // own: the Ledge template has LilitaOne-Regular.ttf in both. That is two
+        // sources for one path, and processResources refused the build. Maven
+        // compiles the CSS into target/classes after the resources are copied
+        // there, so the CSS compile's copy is the one it ships; this keeps the
+        // same one, whichever order the resource directories were declared in.
+        project.getTasks().named(main.getProcessResourcesTaskName(),
+                org.gradle.language.jvm.tasks.ProcessResources.class,
+                t -> CssOutputWins.install(t, cssOutputDir(layout)));
 
         final Provider<List<String>> compileArtifacts = project.getConfigurations()
                 .getByName(main.getCompileClasspathConfigurationName()).getIncoming()
@@ -413,7 +427,7 @@ final class AppSupport {
             // nothing until they are relocated.
             compile.doLast("cn1RemapCompat", new com.codename1.gradle.tasks.RemapCompatAction(
                     compile.getDestinationDirectory().getAsFile().get(), main.getCompileClasspath(),
-                    onClickNamesFile(androidState), false, main.getOutput().getClassesDirs())
+                    onClickNamesFile(androidState.get()), false, main.getOutput().getClassesDirs())
                     .withDesktopSourceDirectory(desktopDir)
                     // The FXML documents are compiled by this action, first:
                     // after javac, so that a document can name a class of
@@ -492,7 +506,9 @@ final class AppSupport {
             // Captured outside the action: the configuration cache cannot store a
             // SourceSet, so the action must not reach the classpath through one.
             final org.gradle.api.file.FileCollection compileClasspath = main.getCompileClasspath();
-            final File onClickNames = onClickNamesFile(androidState);
+            // Providers, read when the relocation runs: this callback runs as the plugin is
+            // applied when the Kotlin plugin came first, before the build script.
+            final Provider<File> onClickNames = androidState.map(AppSupport::onClickNamesFile);
             // A module with desktop sources may have no Java source at all,
             // and then javac's pass, which ships the runtimes, never runs:
             // Kotlin's directory ships them instead. An Android module always
@@ -501,7 +517,8 @@ final class AppSupport {
             // That pass is then the whole of javac's, so it is handed what
             // javac's is: the directory its FXML is compiled into, ignored
             // while this action only relocates.
-            final File fxmlSources = new File(layout.buildDir(), "generated/cn1-fxml");
+            final Provider<File> fxmlSources = project.provider(
+                    () -> new File(layout.buildDir(), "generated/cn1-fxml"));
             // The Swing layer's classes exist only under their relocated
             // names, so Kotlin's classes cannot be checked as Kotlin wrote
             // them (see the compileKotlin actions below): for a module with
@@ -513,9 +530,9 @@ final class AppSupport {
                             .withSiblingClasses(main.getOutput().getClassesDirs());
             registerKotlinRelocation(project.getTasks(), main.getCompileJavaTaskName(), main.getClassesTaskName(),
                     kotlinRelocation(t -> new com.codename1.gradle.tasks.RemapCompatAction(
-                            kotlinDir.get(), compileClasspath, onClickNames, true, null)
+                            kotlinDir.get(), compileClasspath, onClickNames.get(), true, null)
                             .withDesktopSourceDirectory(desktopDir)
-                            .withFxmlSourceDirectory(fxmlSources)
+                            .withFxmlSourceDirectory(fxmlSources.get())
                             .shippingWhenEmpty(javaSources).execute(t),
                             kotlinCompliance));
         });
@@ -576,7 +593,9 @@ final class AppSupport {
                 layout, main, javase, simulator, prepare, css, ext, userProperties);
         final Provider<String> agentPort = project.getProviders().gradleProperty(AgentEnvironment.PORT_PROPERTY)
                 .orElse("");
-        final File agentPortFile = new File(layout.buildDir(), AgentEnvironment.PORT_FILE);
+        // Where Sim.java looks (build/cn1-agent.port), not a build output: a tool outside Gradle
+        // cannot know where a build script moved the build directory, so this stays put.
+        final File agentPortFile = new File(layout.projectDir(), "build" + File.separator + AgentEnvironment.PORT_FILE);
         project.getTasks().named("cn1Agent", JavaExec.class).configure(
                 t -> {
                     t.doFirst(new AgentEnvironment(agentPort, agentPortFile));
@@ -1059,8 +1078,6 @@ final class AppSupport {
     static void registerFlutter(final Project project, final ProjectLayout layout, final CodenameOneExtension ext,
             final Provider<Map<String, String>> userProperties, final SourceSet main) {
         final File flutterDir = flutterSourceDir(layout);
-        final File flutterOut = new File(layout.buildDir(), "generated" + File.separator + "sources"
-                + File.separator + "cn1-flutter");
         if (com.codename1.maven.FlutterProjectBuilder.isFlutterProject(flutterDir)) {
             addFramework(project, "implementation", ext.getVersion(),
                     com.codename1.maven.FlutterProjectBuilder.RUNTIME_ARTIFACT);
@@ -1098,7 +1115,8 @@ final class AppSupport {
                     t.getPackageName().set(project.getProviders().gradleProperty("cn1.flutter.package")
                             .orElse(project.getProviders().systemProperty("cn1.flutter.package"))
                             .orElse(com.codename1.maven.FlutterProjectBuilder.DEFAULT_PACKAGE));
-                    t.getOutputDirectory().set(flutterOut);
+                    t.getOutputDirectory().set(new File(layout.buildDir(), "generated" + File.separator + "sources"
+                            + File.separator + "cn1-flutter"));
                     t.getAssetsDirectory().set(new File(layout.buildDir(), "cn1-flutter/resources"));
                     t.getStateDirectory().set(new File(layout.buildDir(), "cn1-flutter/state"));
                     // The task itself is asked, through the argument, so the
@@ -1437,6 +1455,14 @@ final class AppSupport {
         return new File(layout.buildDir(), "css");
     }
 
+    /// Where cn1Css writes. Read when a task is configured, never when the plugin is
+    /// applied: the build script, which runs after that, can move the build directory
+    /// (`layout.buildDirectory.set(file("out"))`), and a path taken earlier writes into
+    /// the old one.
+    static File cssOutputDir(ProjectLayout layout) {
+        return new File(layout.buildDir(), "generated/resources/cn1-css");
+    }
+
     /// The simulator's live CSS reload inputs: what cn1Css recorded when it ran,
     /// else the application's theme.css alone (CSS switched off, so no list).
     static final class CssInputArgument implements org.gradle.process.CommandLineArgumentProvider {
@@ -1696,6 +1722,37 @@ final class AppSupport {
             }
             File parent = element.getFile().getAbsoluteFile().getParentFile();
             return root.equals(parent);
+        }
+    }
+
+    /// Leaves out a project resource at a path the CSS compile also wrote, so
+    /// the CSS compile's copy is the one processResources ships (see the
+    /// call site).
+    static final class CssOutputWins implements org.gradle.api.Action<org.gradle.api.file.FileCopyDetails> {
+        private final File cssOutput;
+
+        CssOutputWins(File cssOutput) {
+            this.cssOutput = cssOutput;
+        }
+
+        static void install(org.gradle.language.jvm.tasks.ProcessResources task, File cssOutput) {
+            // eachFile returns the task, for chaining; what it does is add the action.
+            task.eachFile(new CssOutputWins(cssOutput));
+        }
+
+        @Override
+        public void execute(org.gradle.api.file.FileCopyDetails details) {
+            if (shadowedByCss(details.getFile(), details.getRelativePath().getPathString(), cssOutput)) {
+                details.exclude();
+            }
+        }
+
+        /// Whether `source`, copied to `relativePath`, is a file of some other
+        /// resource directory that the CSS compile also wrote into `cssOutput`.
+        static boolean shadowedByCss(File source, String relativePath, File cssOutput) {
+            java.nio.file.Path out = cssOutput.toPath().toAbsolutePath().normalize();
+            return !source.toPath().toAbsolutePath().normalize().startsWith(out)
+                    && new File(cssOutput, relativePath).isFile();
         }
     }
 }
