@@ -3957,6 +3957,7 @@ public final class HttpServer {
                     host.setHandle(fd, 0);
                     host.setDeadline(fd, 0);
                     VirtualThread.free(handle);
+                    closeLeft(host, fd);
                 }
             }
         }
@@ -4948,6 +4949,34 @@ public final class HttpServer {
             }
         }
 
+        /// Descriptors whose connection is over while its virtual thread is not. Under
+        /// this host's lock: another thread can end a websocket.
+        private boolean[] leftByFd = new boolean[0];
+
+        /// Leaves the closing of `fd` to whoever frees its virtual thread. False when it
+        /// has none, and the caller closes it.
+        synchronized boolean leave(int fd) {
+            if (handleFor(fd) == 0) {
+                return false;
+            }
+            if (fd >= leftByFd.length) {
+                boolean[] grown = new boolean[Math.max(fd + 1, leftByFd.length * 2)];
+                System.arraycopy(leftByFd, 0, grown, 0, leftByFd.length);
+                leftByFd = grown;
+            }
+            leftByFd[fd] = true;
+            return true;
+        }
+
+        /// Whether `fd` was left, once. Asked after its handle was cleared.
+        synchronized boolean takeLeft(int fd) {
+            boolean left = fd < leftByFd.length && leftByFd[fd];
+            if (left) {
+                leftByFd[fd] = false;
+            }
+            return left;
+        }
+
         /// Forget everything this host knows about a descriptor, EXCEPT the handle.
         ///
         /// Called from drop() while the descriptor is still open, which is what makes
@@ -5143,6 +5172,7 @@ public final class HttpServer {
             if (conn != null && conn.awaitingRequest) {
                 me.setHandle(fd, 0);
                 VirtualThread.free(handle);
+                closeLeft(me, fd);
                 drop(fd);
             } else {
                 serving++;              // in the middle of reading a request
@@ -5513,6 +5543,7 @@ public final class HttpServer {
             // all. See drop().
             me.releaseHandle(fd, handle);
             VirtualThread.free(handle);
+            closeLeft(me, fd);
             return;
         }
         if (state == VirtualThread.WAITING) {
@@ -5578,6 +5609,7 @@ public final class HttpServer {
                     + "response: " + err);
             me.setHandle(fd, 0);
             VirtualThread.free(handle);
+            closeLeft(me, fd);
             drop(fd);
         }
     }
@@ -5607,6 +5639,7 @@ public final class HttpServer {
                 Conn conn = me.connOf(fd);
                 me.setHandle(fd, 0);
                 VirtualThread.free(handle);
+                closeLeft(me, fd);
                 if (conn != null) {
                     conn.returnKept();
                 }
@@ -5940,8 +5973,26 @@ public final class HttpServer {
         if (session != null) {
             Tls.closeSession(((Long) session).longValue());
         }
+        // Not while a virtual thread still has it. The number would go to the next
+        // connection, and with it, in the host's table, that virtual thread: an HTTP/2 one
+        // naps after this until its handlers have returned, and a websocket's is parked
+        // when another thread aborts it. The new client was never answered, and the old
+        // virtual thread resumed and freed by two owners. Shut down, the client sees the
+        // end now and a parked reader wakes; closeLeft() closes the number after it.
+        if (vtHosts != null && ownerOf(fd).leave(fd)) {
+            ServerSocket.shutdown(fd);
+            return;
+        }
         ServerSocket.closeFd(fd);
         openConnections.decrementAndGet();
+    }
+
+    /// Closes what drop() left open because the virtual thread that is now gone had it.
+    private void closeLeft(VtHost me, int fd) {
+        if (me.takeLeft(fd)) {
+            ServerSocket.closeFd(fd);
+            openConnections.decrementAndGet();
+        }
     }
 
     // ------------------------------------------------------------------------
@@ -6747,7 +6798,10 @@ public final class HttpServer {
                 Map.Entry entry = (Map.Entry) entries.next();
                 // Non-blocking: this runs on the reactor thread, which is also
                 // the accepting thread. See WebSocketSession.isQuiescent.
-                if (((WebSocketSession) entry.getValue()).isQuiescent()) {
+                // Nor while its virtual thread is there; see the end of drop().
+                int deferred = ((Integer) entry.getKey()).intValue();
+                if (((WebSocketSession) entry.getValue()).isQuiescent()
+                        && (vtHosts == null || ownerOf(deferred).handleFor(deferred) == 0)) {
                     done.add(entry.getKey());
                     entries.remove();
                 }

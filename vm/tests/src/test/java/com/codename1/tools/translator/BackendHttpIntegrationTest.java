@@ -988,6 +988,48 @@ class BackendHttpIntegrationTest {
     }
 
     @Test
+    @DisplayName("a client that leaves an HTTP/2 connection does not cost the next one its answer")
+    void aLeftHttp2ConnectionKeepsItsNumber() throws Exception {
+        // Its handler is still asleep. The descriptor was closed at once, the next
+        // connection given its number, and that one the old connection's virtual thread.
+        int leftPort = freePort();
+        Process server = startTight(leftPort, "left", 1, 0);
+        try {
+            for (int round = 0; round < 3; round++) {
+                try (Socket h2 = new Socket()) {
+                    h2.connect(new InetSocketAddress("127.0.0.1", leftPort), 5000);
+                    ByteArrayOutputStream block = new ByteArrayOutputStream();
+                    hpackLiteral(block, ":method", "GET");
+                    hpackLiteral(block, ":path", "/sleep?ms=600");
+                    hpackLiteral(block, ":scheme", "http");
+                    hpackLiteral(block, ":authority", "x");
+                    OutputStream out = h2.getOutputStream();
+                    out.write("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".getBytes(StandardCharsets.UTF_8));
+                    out.write(frame(4, 0, 0, new byte[0]));
+                    out.write(frame(1, 0x05, 1, block.toByteArray()));
+                    out.flush();
+                    Thread.sleep(150);
+                }
+                Thread.sleep(50);
+                for (int i = 0; i < 10; i++) {
+                    String id = "after-" + round + "-" + i + ".";
+                    try (Socket s = sendSpin(leftPort, "ms=0", id)) {
+                        s.setSoTimeout(10000);
+                        assertTrue(readAll(s).contains("spun " + id), id + "\n" + tightLog("left"));
+                    }
+                }
+                Thread.sleep(600);
+            }
+            assertTrue(server.isAlive(), tightLog("left"));
+        } finally {
+            server.destroy();
+            if (!server.waitFor(30, TimeUnit.SECONDS)) {
+                server.destroyForcibly();
+            }
+        }
+    }
+
+    @Test
     @DisplayName("a connection that ends leaves nothing behind")
     void manyShortConnectionsFitInALittleMemory() throws Exception {
         // Each used to leave a read buffer of 10 KB, so the 8000 here left 80 MB. Measured from
