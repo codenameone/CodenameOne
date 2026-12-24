@@ -31,6 +31,7 @@ import com.codename1.ui.Form;
 import com.codename1.ui.Label;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codenameone.office.api.StorageApi;
+import com.codenameone.office.api.StorageBackendDto;
 import com.codenameone.office.api.StoragePlanDto;
 import com.codenameone.office.ui.SignInForm;
 
@@ -81,16 +82,41 @@ public final class StoragePage {
             build(null).show();
             return;
         }
-        api.storage(r -> CN.callSerially(() -> {
+        api.storage(r -> {
             int code = r == null ? 0 : r.getResponseCode();
-            StoragePlanDto p = code >= 200 && code < 300 ? r.getResponseData() : null;
-            Form f = build(p);
-            f.show();
-            if (p != null && (p.quotaBytes() < 0 || p.usedBytes() < p.quotaBytes())) {
-                // room again: whatever waited for it goes up now
-                StorageSpace.freed();
-            }
-        }));
+            final StoragePlanDto p = code >= 200 && code < 300 ? r.getResponseData() : null;
+            api.backend(br -> CN.callSerially(() -> {
+                int bc = br == null ? 0 : br.getResponseCode();
+                StorageBackendDto b = bc >= 200 && bc < 300 ? br.getResponseData() : null;
+                Form f = build(p, b);
+                f.show();
+                if (p != null && (p.quotaBytes() < 0 || p.usedBytes() < p.quotaBytes())) {
+                    // room again: whatever waited for it goes up now
+                    StorageSpace.freed();
+                }
+            }));
+        });
+    }
+
+    /// Where the files are kept, in words: the person's own bucket or Quantum Office.
+    ///
+    /// #### Parameters
+    ///
+    /// - `b`: the backend, or null when the server did not say
+    ///
+    /// #### Returns
+    ///
+    /// the sentence, or null when it is not known
+    static String storedIn(StorageBackendDto b) {
+        if (b == null) {
+            return null;
+        }
+        if (!"own".equals(b.kind())) {
+            return "Stored by Quantum Office";
+        }
+        String name = b.providerName() == null || b.providerName().length() == 0 ? "storage" : b.providerName();
+        return "Stored in your " + name + " bucket" + (b.bucket() == null || b.bucket().length() == 0 ? ""
+                : " " + b.bucket());
     }
 
     /// The storage page for `p`.
@@ -103,6 +129,20 @@ public final class StoragePage {
     ///
     /// the page, not yet shown
     public static Form build(StoragePlanDto p) {
+        return build(p, null);
+    }
+
+    /// The storage page for `p`, saying where the files are kept.
+    ///
+    /// #### Parameters
+    ///
+    /// - `p`: the plan, or null when the server could not be asked
+    /// - `b`: where the files are kept, or null when not known
+    ///
+    /// #### Returns
+    ///
+    /// the page, not yet shown
+    public static Form build(final StoragePlanDto p, final StorageBackendDto b) {
         Container column = new Container(BoxLayout.y());
         Form f = page(TITLE, column);
         Container card = card(column);
@@ -126,6 +166,25 @@ public final class StoragePage {
         String plan = StorageText.plan(p.plan(), p.paidUntil());
         if (plan != null) {
             card.add(text(plan, "storage.plan"));
+        }
+
+        String stored = storedIn(b);
+        if (stored != null) {
+            Container where = card(column);
+            where.add(title("Where your files are", FontImage.MATERIAL_STORAGE, "storage.where"));
+            where.add(text(stored, "storage.backend"));
+            if (p.canUpgrade() && "own".equals(b.kind())) {
+                Button sw = secondary("Switch to another provider", "storage.switch");
+                sw.addActionListener(e -> connect());
+                where.add(sw);
+                Button back = secondary("Move back to Quantum Office storage", "storage.disconnect");
+                back.addActionListener(e -> StorageConnect.disconnect(p, b).show());
+                where.add(back);
+            } else if (p.canUpgrade()) {
+                Button own = secondary("Connect your own storage", "storage.connect");
+                own.addActionListener(e -> connect());
+                where.add(own);
+            }
         }
 
         Container uses = card(column);
@@ -187,7 +246,7 @@ public final class StoragePage {
         return f;
     }
 
-    private static void connect() {
+    static void connect() {
         if (connectFlow != null) {
             connectFlow.run();
         } else {
@@ -340,7 +399,7 @@ public final class StoragePage {
     }
 
     // a page whose Back returns to wherever it was opened from
-    private static Form page(String title, Container column) {
+    static Form page(String title, Container column) {
         final Form previous = CN.getCurrentForm();
         Form f = SignInForm.page(title, column);
         if (previous != null) {
@@ -353,41 +412,41 @@ public final class StoragePage {
         return f;
     }
 
-    private static Container card(Container column) {
+    static Container card(Container column) {
         Container c = new Container(BoxLayout.y());
         c.setUIID("PageCard");
         column.add(c);
         return c;
     }
 
-    private static Label title(String text, char icon, String name) {
+    static Label title(String text, char icon, String name) {
         Label t = new Label(text, "CardTitle");
         t.setMaterialIcon(icon);
         t.setName(name);
         return t;
     }
 
-    private static SpanLabel text(String text, String name) {
+    static SpanLabel text(String text, String name) {
         SpanLabel s = new SpanLabel(text);
         s.setTextUIID("CardMeta");
         s.setName(name);
         return s;
     }
 
-    private static Button primary(String text, String name) {
+    static Button primary(String text, String name) {
         Button b = new Button(text, "RaisedButton");
         b.setName(name);
         return b;
     }
 
-    private static Button secondary(String text, String name) {
+    static Button secondary(String text, String name) {
         Button b = new Button(text, "DialogButton");
         b.setName(name);
         return b;
     }
 
     // said by a screen reader as the page opens
-    private static void announce(Label title, String spoken) {
+    static void announce(Label title, String spoken) {
         CN.callSerially(() -> CN.announceForAccessibility(title, spoken));
     }
 }

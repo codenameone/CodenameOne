@@ -216,6 +216,10 @@ public final class ServerStorageProvider implements StorageProvider {
     /// meanwhile opens this copy, so no edit is lost.
     static final String PENDING = "office-pending-";
 
+    /// A kept save ([#PENDING]) whose document was moved to the trash: it waits under this
+    /// prefix, which the retry does not match, and is sent when the document is restored.
+    static final String TRASHED_PENDING = "office-trashed-kept-";
+
     /// Whether this device's end-to-end keys are still being read or made. Never waits.
     public boolean keysPending() {
         return e2eeLoading;
@@ -1388,9 +1392,6 @@ public final class ServerStorageProvider implements StorageProvider {
 
     @Override
     public void delete(final String id) throws IOException {
-        if (id != null && Storage.getInstance().exists(PENDING + id)) {
-            Storage.getInstance().deleteStorageFile(PENDING + id);
-        }
         if (isOutboxId(id)) {
             String sentAs = uploaded.get(id);
             if (sentAs != null) {
@@ -1402,6 +1403,11 @@ public final class ServerStorageProvider implements StorageProvider {
             return;
         }
         this.<DocumentDto>await((a, d) -> a.delete(id, d));
+        if (id != null && Storage.getInstance().exists(PENDING + id)) {
+            // the edit the full account refused goes to the trash with its document, and back
+            // with it: a restore would otherwise open the document without it
+            moveEntry(PENDING + id, TRASHED_PENDING + id);
+        }
         com.codenameone.office.search.LocalSearch.get().remove(id);
         sealed.remove(id);
         cryptos.remove(id);
@@ -1450,6 +1456,41 @@ public final class ServerStorageProvider implements StorageProvider {
             throw refused;
         }
         remember(doc);
+        if (id != null && Storage.getInstance().exists(TRASHED_PENDING + id)) {
+            moveEntry(TRASHED_PENDING + id, PENDING + id);
+            Kept k = readKept(PENDING + id);
+            if (k != null) {
+                try {
+                    saveNow(id, k.title, k.data);
+                    Storage.getInstance().deleteStorageFile(PENDING + id);
+                } catch (IOException ex) {
+                    // still no room, or no connection: kept, and sent when there is space
+                    Log.e(ex);
+                }
+            }
+        }
+    }
+
+    /// Whether a save of `id` that its full account refused went to the trash with it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the document
+    ///
+    /// #### Returns
+    ///
+    /// true while the kept edit waits for the document to be restored
+    public boolean isKeptInTrash(String id) {
+        return id != null && Storage.getInstance().exists(TRASHED_PENDING + id);
+    }
+
+    // copies a Storage entry byte for byte under a new name and removes the old one
+    private static void moveEntry(String from, String to) throws IOException {
+        try (java.io.InputStream in = Storage.getInstance().createInputStream(from);
+                java.io.OutputStream out = Storage.getInstance().createOutputStream(to)) {
+            Util.copyNoClose(in, out, 8192);
+        }
+        Storage.getInstance().deleteStorageFile(from);
     }
 
     private <T> T await(Call<DocumentApi, T> call) throws IOException {

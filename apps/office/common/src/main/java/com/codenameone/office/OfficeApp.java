@@ -26,7 +26,6 @@ import com.codenameone.office.commands.Trouble;
 import com.codename1.io.FileSystemStorage;
 import com.codename1.printing.Printer;
 import com.codename1.system.Lifecycle;
-import com.codename1.ui.Button;
 import com.codename1.ui.CN;
 import com.codename1.ui.Command;
 import com.codename1.ui.Dialog;
@@ -34,7 +33,6 @@ import com.codename1.ui.Display;
 import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
 import com.codename1.ui.layouts.BorderLayout;
-import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.wordprocessing.DocumentView;
 import com.codenameone.office.edit.DocFormat;
 import com.codenameone.office.edit.Embeds;
@@ -334,6 +332,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         // signed out, or the account deleted: back to the files on this device
         com.codenameone.office.server.AccountUi.setAfterLeaving(() -> useStorage("local"));
         // "Free up space" on the storage pages: the file list, and the server's trash
+        com.codenameone.office.server.StoragePage.setConnectFlow(
+                com.codenameone.office.server.StorageConnect::start);
         com.codenameone.office.server.StoragePage.setPlaces(this::showFiles, () -> {
             if (storage instanceof ServerStorageProvider) {
                 showTrashOf((ServerStorageProvider) storage);
@@ -581,29 +581,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             useStorage(SERVER);
             return;
         }
-        String server = OfficeServer.name();
-        final Command[] other = new Command[1];
-        Command files = new Command("Open your server files");
-        Command out = new Command("Sign out");
-        Command space = new Command("Storage");
-        com.codename1.ui.Container body = BoxLayout.encloseY(new com.codename1.components.SpanLabel(
-                "Signed in to " + (server == null ? "your server" : server) + ". Your files there sync to"
-                + " every device you sign in on, and people you share with see you as you edit.",
-                "DialogBody"));
-        if (!(storage instanceof ServerStorageProvider)) {
-            body.add(otherWay(files, other));
-        }
-        Command picked = Dialog.show(OfficeServer.accountName(), body, space, out, new Command("Close"));
-        if (other[0] != null) {
-            picked = other[0];
-        }
-        if (picked == files) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
-            useStorage(SERVER);
-        } else if (picked == out) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
-            com.codenameone.office.server.AccountUi.signOut();
-        } else if (picked == space) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
-            com.codenameone.office.server.StoragePage.show();
-        }
+        com.codenameone.office.server.AccountPage.build(OfficeServer.accountName(), OfficeServer.name(),
+                storage instanceof ServerStorageProvider ? null : () -> useStorage(SERVER),
+                com.codenameone.office.server.StoragePage::show,
+                com.codenameone.office.server.AccountUi::signOut).show();
     }
 
     // the server refused this device's sign-in (it expired or was revoked): the app shows itself
@@ -631,19 +612,6 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         if (homeForm != null && CN.getCurrentForm() == homeForm) { //NOPMD CompareObjectsWithEquals
             showFiles();
         }
-    }
-
-    // a way to sign in other than the dialog's own command: it closes the dialog and is the answer
-    private static Button otherWay(final Command way, final Command[] answer) {
-        final Button b = new Button(way.getCommandName(), "DialogButton");
-        b.addActionListener(e -> {
-            answer[0] = way;
-            Form f = b.getComponentForm();
-            if (f instanceof Dialog) {
-                ((Dialog) f).dispose();
-            }
-        });
-        return b;
     }
 
     // after sign-in: a new device shows its code and waits, a trusted one approves
