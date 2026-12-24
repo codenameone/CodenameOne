@@ -53,6 +53,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -974,7 +976,7 @@ class BackendHttpIntegrationTest {
         // out, and that allocation can be stopped as well: the buffer was then kept a second
         // time, and the server ended with an exception within a few hundred requests.
         int tightPort = freePort();
-        Process tight = startTight(tightPort, "tight", 4);
+        Process tight = startTight(tightPort, "tight", 4, 48);
         try {
             List<String> wrong = pipelineFromManyClients(tightPort, "tight", 24, 30);
             assertTrue(tight.isAlive() && wrong.isEmpty(),
@@ -982,6 +984,45 @@ class BackendHttpIntegrationTest {
         } finally {
             tight.destroy();
             tight.waitFor(30, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    @DisplayName("a connection that ends leaves nothing behind")
+    void manyShortConnectionsFitInALittleMemory() throws Exception {
+        // Each used to leave a read buffer of 10 KB: a server with little memory stood still
+        // after a few thousand connections, and any other one grew until it was stopped.
+        int shortPort = freePort();
+        Process server = startTight(shortPort, "short", 4, 48);
+        List<String> wrong = java.util.Collections.synchronizedList(new ArrayList<String>());
+        Thread[] clients = new Thread[8];
+        for (int i = 0; i < clients.length; i++) {
+            String client = "short-" + i;
+            clients[i] = new Thread(() -> {
+                for (int round = 0; round < 1200 && wrong.isEmpty(); round++) {
+                    String id = client + "-" + round + ".";
+                    try (Socket s = sendSpin(shortPort, "ms=0", id)) {
+                        String answer = readAll(s);
+                        if (!answer.contains("spun " + id)) {
+                            wrong.add(id + " got: " + answer);
+                        }
+                    } catch (IOException err) {
+                        wrong.add(id + ": " + err);
+                    }
+                }
+            });
+            clients[i].start();
+        }
+        for (Thread client : clients) {
+            client.join();
+        }
+        try {
+            assertTrue(server.isAlive() && wrong.isEmpty(), "wrong: " + wrong + "\n" + tightLog("short"));
+        } finally {
+            server.destroy();
+            if (!server.waitFor(30, TimeUnit.SECONDS)) {
+                server.destroyForcibly();
+            }
         }
     }
 
@@ -995,7 +1036,7 @@ class BackendHttpIntegrationTest {
         // stop, so a slow machine only takes longer.
         for (String how : new String[] {"computing", "asleep", "calling"}) {
             int heldPort = freePort();
-            Process server = startTight(heldPort, "held-" + how, 2);
+            Process server = startTight(heldPort, "held-" + how, 2, 48);
             // What "calling" waits for: it is connected to, and answers when the rest is done.
             try (ServerSocket called = new ServerSocket(0);
                     Socket holder = sendSpin(heldPort, "ms=300000&gate=held&held=" + how
@@ -1030,7 +1071,7 @@ class BackendHttpIntegrationTest {
         // No monitor here: a write that has to wait keeps the host as well.
         int size = 12 << 20;
         int slowPort = freePort();
-        Process server = startTight(slowPort, "held-answering", 2);
+        Process server = startTight(slowPort, "held-answering", 2, 48);
         try (Socket slow = new Socket()) {
             slow.setReceiveBufferSize(4096);
             slow.connect(new InetSocketAddress("127.0.0.1", slowPort), 5000);
@@ -1041,11 +1082,120 @@ class BackendHttpIntegrationTest {
             Thread.sleep(500);
             othersGetTheirMemory(slowPort, server, "answering");
             String answer = readAll(slow);
-            assertEquals(size, answer.length() - answer.indexOf("\r\n\r\n") - 4,
+            int body = answer.indexOf("\r\n\r\n") + 4;
+            assertEquals(size, answer.length() - body,
                     "the answer has to be complete, however late it is read");
+            for (int i = 0; i < size; i++) {
+                if (answer.charAt(body + i) != (char) ('a' + i % 26)) {
+                    fail("wrong from byte " + i + " on");
+                }
+            }
         } finally {
             server.destroy();
             server.waitFor(30, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    @DisplayName("memory is freed while a client reads its answers steadily")
+    void aSteadyReaderDoesNotHoldUpTheCollector() throws Exception {
+        // The same wait, but never a long one: there is always room for a little more soon.
+        int size = 12 << 20;
+        int steadyPort = freePort();
+        Process server = startTight(steadyPort, "held-sending", 3, 96);
+        AtomicBoolean done = new AtomicBoolean();
+        AtomicInteger answers = new AtomicInteger();
+        List<String> problems = java.util.Collections.synchronizedList(new ArrayList<String>());
+        Thread reader = new Thread(() -> {
+            byte[] piece = new byte[65536];
+            while (!done.get() && problems.isEmpty()) {
+                try (Socket s = sendGet(steadyPort, "/bulk?size=" + size)) {
+                    s.setSoTimeout(60000);
+                    InputStream in = s.getInputStream();
+                    long total = 0;
+                    for (int n = in.read(piece); n >= 0; n = in.read(piece)) {
+                        total += n;
+                        Thread.sleep(2);
+                    }
+                    if (total <= size) {
+                        problems.add("an answer of " + total + " bytes");
+                    }
+                    answers.incrementAndGet();
+                } catch (IOException | InterruptedException err) {
+                    problems.add(err.toString());
+                }
+            }
+        });
+        reader.start();
+        try {
+            long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+            while (System.nanoTime() < until) {
+                othersGetTheirMemory(steadyPort, server, "sending");
+            }
+            done.set(true);
+            reader.join();
+            int skipped = tightLog("held-sending").split("skipped sweep", -1).length - 1;
+            assertTrue(problems.isEmpty() && answers.get() > 0, problems + ", " + answers);
+            assertTrue(skipped < 8, skipped + " collections could not free anything\n"
+                    + tightLog("held-sending"));
+        } finally {
+            done.set(true);
+            server.destroy();
+            server.waitFor(30, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    @DisplayName("handlers that wait for one monitor do not stop the server")
+    void aContendedMonitorDoesNotStopTheServer() throws Exception {
+        // Every request has a connection of its own, so the collector keeps meeting virtual
+        // threads that started after its cycle did. It waited for such a one without a limit,
+        // which waited inside `synchronized` for the collector. And with little memory the
+        // holder of the monitor waited for some, which nobody freed, because those that waited
+        // for the monitor held up the collector. Either way no request was answered again.
+        for (int limit : new int[] {0, 128}) {
+            int sharedPort = freePort();
+            String name = "contended-" + limit;
+            Process server = startTight(sharedPort, name, 4, limit);
+            List<String> wrong = java.util.Collections.synchronizedList(new ArrayList<String>());
+            AtomicInteger inside = new AtomicInteger(3);
+            Thread[] clients = new Thread[9];
+            for (int i = 0; i < clients.length; i++) {
+                String client = "client-" + i;
+                boolean locks = i < 3;
+                clients[i] = new Thread(() -> {
+                    // The others go on for as long as one of the three does.
+                    for (int round = 0; wrong.isEmpty() && (locks ? round < 100 : inside.get() > 0);
+                            round++) {
+                        String id = client + "-" + round + ".";
+                        try (Socket s = sendSpin(sharedPort, locks ? "ms=25&held=computing&garbage=200"
+                                : "ms=0&garbage=2000", id)) {
+                            String answer = readAll(s);
+                            if (!answer.contains("spun " + id)) {
+                                wrong.add(id + " got: " + answer);
+                            }
+                        } catch (IOException err) {
+                            wrong.add(id + ": " + err);
+                        }
+                    }
+                    if (locks) {
+                        inside.decrementAndGet();
+                    }
+                });
+                clients[i].start();
+            }
+            for (Thread client : clients) {
+                client.join();
+            }
+            try {
+                assertTrue(server.isAlive() && wrong.isEmpty(),
+                        limit + " MB, wrong: " + wrong + "\n" + tightLog(name));
+            } finally {
+                server.destroy();
+                if (!server.waitFor(30, TimeUnit.SECONDS)) {
+                    server.destroyForcibly();
+                }
+            }
         }
     }
 
@@ -1056,8 +1206,11 @@ class BackendHttpIntegrationTest {
                 how + ", wrong: " + wrong + "\n" + tightLog("held-" + how));
     }
 
-    /** A server on virtual threads that believes it has 48 MB; it logs to `name`-server.log. */
-    private static Process startTight(int port, String name, int hosts) throws Exception {
+    /**
+     * A server on virtual threads that believes it has `limit` MB, or takes what there is if
+     * that is 0; it logs to `name`-server.log.
+     */
+    private static Process startTight(int port, String name, int hosts, int limit) throws Exception {
         BackendTestSupport.require(busyServer != null, "virtual threads are not available");
         ProcessBuilder run = new ProcessBuilder(work.resolve("petserver").toString());
         run.environment().put("CN1_PORT", String.valueOf(port));
@@ -1065,7 +1218,9 @@ class BackendHttpIntegrationTest {
         run.environment().put("CN1_WORKERS", String.valueOf(hosts));
         run.environment().put("CN1_HTTP_POLL_MODE", "3");
         run.environment().put("CN1_HTTP_TIMEOUT_MS", "300000");
-        run.environment().put("CN1_SIMULATE_PROC_MEMORY_LIMIT", String.valueOf(48L << 20));
+        if (limit > 0) {
+            run.environment().put("CN1_SIMULATE_PROC_MEMORY_LIMIT", String.valueOf((long) limit << 20));
+        }
         run.redirectErrorStream(true);
         run.redirectOutput(work.resolve(name + "-server.log").toFile());
         Process server = run.start();

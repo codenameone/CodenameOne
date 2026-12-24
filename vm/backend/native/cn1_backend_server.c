@@ -95,27 +95,33 @@ int cn1BackendCanPark(void) {
 }
 
 #ifndef _WIN32
-long long cn1BackendNowMillis(void);
+struct cn1PollWait {
+    struct pollfd* fds;
+    int count;
+    int timeout;
+    int rc;
+    int err;
+};
+
+static void cn1PollRun(void* arg) {
+    struct cn1PollWait* w = (struct cn1PollWait*)arg;
+    w->rc = poll(w->fds, (nfds_t)w->count, w->timeout); // cn1-blocking: the caller of cn1BackendPoll has parked the thread, and cn1VirtualThreadWaitStopped its host
+    w->err = errno;
+}
 
 /*
  * poll() for a wait that keeps its thread; every wait in the backend that does not park goes
- * through here. On a virtual thread that is its host as well, so it lets collections in
- * meanwhile. Call it inside CN1_YIELD_THREAD, as poll().
+ * through here. On a virtual thread that is its host as well, which a collection must not
+ * have to wait for. Call it inside CN1_YIELD_THREAD, as poll().
  */
 int cn1BackendPoll(struct pollfd* fds, int count, long long timeoutMillis) {
-    long long until = timeoutMillis < 0 ? 0 : cn1BackendNowMillis() + timeoutMillis;
-    if(cn1VirtualThreadCurrent() == 0) {
-        return poll(fds, (nfds_t)count, timeoutMillis > 0x7fffffffLL ? 0x7fffffff : (int)timeoutMillis);
-    }
-    for(;;) {
-        long long left = timeoutMillis < 0 ? CN1_VT_LET_IN_MILLIS : until - cn1BackendNowMillis();
-        int last = timeoutMillis >= 0 && left <= CN1_VT_LET_IN_MILLIS;
-        int rc = poll(fds, (nfds_t)count, last ? (left < 0 ? 0 : (int)left) : CN1_VT_LET_IN_MILLIS);
-        if(rc != 0 || last) {
-            return rc;
-        }
-        cn1VirtualThreadLetCollectorIn();
-    }
+    struct cn1PollWait w;
+    w.fds = fds;
+    w.count = count;
+    w.timeout = timeoutMillis > 0x7fffffffLL ? 0x7fffffff : timeoutMillis < 0 ? -1 : (int)timeoutMillis;
+    cn1VirtualThreadWaitStopped(cn1PollRun, &w);
+    errno = w.err;
+    return w.rc;
 }
 #endif
 

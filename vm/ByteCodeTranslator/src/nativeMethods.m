@@ -3350,7 +3350,7 @@ void cn1RetireVirtualThread(struct cn1VirtualThread* vt) {
  *
  * Nothing here needs the collector's cooperation. The carrier is inside a native
  * call with threadActive raised for as long as the virtual thread runs, so it is never
- * held while that allocates on its behalf (cn1VirtualThreadLetHostStop lowers it, but does
+ * held while that allocates on its behalf (cn1VirtualThreadWaitStopped lowers it, but does
  * not return before it is raised again); and the virtual thread's own array is
  * never written, so the collector, which reads only own arrays, sees nothing move.
  */
@@ -3371,27 +3371,74 @@ void cn1VirtualThreadHostState(void* threadStateData) {
     cn1VtHostState = (struct ThreadLocalData*)threadStateData;
 }
 
+static inline JAVA_BOOLEAN cn1VtAsked(struct ThreadLocalData* ts) {
+    return ts != 0 && __atomic_load_n(&ts->threadBlockedByGC, __ATOMIC_ACQUIRE);
+}
+
 /*
- * See cn1VirtualThreadLetCollectorIn. The capture is taken on the virtual thread's stack,
- * which the scan of a host knows: it reads that one and the host's own below the resume.
+ * See cn1_virtual_thread.h. The host's capture is taken on the virtual thread's stack, which
+ * the scan of a host knows: it reads that one and the host's own below the resume.
+ *
+ * The virtual thread's own flag is lowered too where it is up. The collector knows a virtual
+ * thread by the list it made as the cycle began; one that started since is an ordinary thread
+ * to it, for whose flag it waits without a limit.
  *
  * Not CN1_RESUME_THREAD_TS: that switches a virtual thread out if it can, to a host which is
- * marked as stopped. This one stays and answers the collector for both of them. Returns at
- * once when the host is stopped already, which is how the wait below can come back here.
+ * marked as stopped. This one stays and answers the collector for both of them, and raises
+ * neither flag for good before it can raise both.
  */
-void cn1VirtualThreadLetHostStop(void) {
+void cn1VirtualThreadWaitStopped(void (*wait)(void* arg), void* arg) {
+    struct cn1VirtualThread* vt = cn1VirtualThreadCurrent();
     struct ThreadLocalData* host = cn1VtHostState;
-    if(host == 0 || !host->threadBlockedByGC || !host->threadActive) {
+    struct ThreadLocalData* own;
+    JAVA_BOOLEAN hostRan;
+    JAVA_BOOLEAN ownRan;
+    if(vt == 0) {
+        if(wait != 0) {
+            wait(arg);
+        }
         return;
     }
-    CN1_YIELD_THREAD_TS(host);
-    do {
-        while(__atomic_load_n(&host->threadBlockedByGC, __ATOMIC_ACQUIRE)) {
-            cn1VirtualThreadGcStopIfVirtual();
+    own = (struct ThreadLocalData*)cn1VirtualThreadState(vt);
+    hostRan = host != 0 && host->threadActive;
+    ownRan = own != 0 && own->threadActive;
+    if(ownRan) {
+        CN1_YIELD_THREAD_TS(own);
+    }
+    if(hostRan) {
+        CN1_YIELD_THREAD_TS(host);
+    }
+    cn1VirtualThreadStopInPlace(wait, arg);
+    for(;;) {
+        while(cn1VtAsked(own) || (hostRan && cn1VtAsked(host))) {
+            cn1VirtualThreadStopInPlace(0, 0);
             usleep(50);
         }
-    } while(!cn1GcTryResumeActive(host));
-    CN1_GC_PARK_RELEASE(host);
+        if(ownRan && !cn1GcTryResumeActive(own)) {
+            continue;
+        }
+        if(!hostRan || cn1GcTryResumeActive(host)) {
+            break;
+        }
+        if(ownRan) {
+            CN1_YIELD_THREAD_TS(own);
+        }
+    }
+    if(ownRan) {
+        CN1_GC_PARK_RELEASE(own);
+    }
+    if(hostRan) {
+        CN1_GC_PARK_RELEASE(host);
+    }
+}
+
+void cn1VirtualThreadLetCollectorIn(void) {
+    struct cn1VirtualThread* vt = cn1VirtualThreadCurrent();
+    struct ThreadLocalData* host = cn1VtHostState;
+    if(vt != 0 && (cn1VtAsked((struct ThreadLocalData*)cn1VirtualThreadState(vt))
+            || (cn1VtAsked(host) && host->threadActive))) {
+        cn1VirtualThreadWaitStopped(0, 0);
+    }
 }
 #endif /* CN1_VIRTUAL_THREADS -- see the capability gate in cn1_virtual_thread.h */
 
@@ -3694,6 +3741,63 @@ JAVA_VOID java_lang_Runtime_exitImpl___int(CODENAME_ONE_THREAD_STATE, JAVA_INT i
     exit(i);
 }
 
+#ifdef CN1_VIRTUAL_THREADS
+struct cn1MutexWait {
+    pthread_mutex_t* mutex;
+    int err;
+};
+
+static void cn1MutexWaitRun(void* arg) {
+    struct cn1MutexWait* w = (struct cn1MutexWait*)arg;
+    w->err = pthread_mutex_lock(w->mutex); // cn1-blocking: runs inside cn1VirtualThreadWaitStopped, which parks the virtual thread and its host
+}
+#endif
+
+/*
+ * The lock of a monitor somebody else may hold. That holder can be waiting for memory, so a
+ * virtual thread must not keep the collector out for as long as it waits here: with enough of
+ * them no sweep ran, the holder never went on and the whole server stood still.
+ */
+static int cn1MonitorLock(struct CN1ThreadData* data) {
+#ifdef CN1_VIRTUAL_THREADS
+    if(cn1VirtualThreadCurrent() != 0) {
+        struct cn1MutexWait w;
+        w.mutex = &data->__codenameOneMutex;
+        w.err = pthread_mutex_trylock(w.mutex);
+        if(w.err == EBUSY) {
+            cn1VirtualThreadWaitStopped(cn1MutexWaitRun, &w);
+        }
+        return w.err;
+    }
+#endif
+    return pthread_mutex_lock(&data->__codenameOneMutex); // cn1-blocking: monitorEnter's own lock, which marks the thread inactive around it
+}
+
+struct cn1MonitorWait {
+    struct CN1ThreadData* data;
+    struct timespec* until;
+    int err;
+};
+
+static void cn1MonitorWaitRun(void* arg) {
+    struct cn1MonitorWait* w = (struct cn1MonitorWait*)arg;
+    if(w->until == 0) {
+        w->err = pthread_cond_wait(&w->data->__codenameOneCondition, &w->data->__codenameOneMutex); // cn1-blocking: Object.wait has parked the thread, and cn1VirtualThreadWaitStopped its host
+    } else {
+        w->err = pthread_cond_timedwait(&w->data->__codenameOneCondition, &w->data->__codenameOneMutex, w->until); // cn1-blocking: Object.wait has parked the thread, and cn1VirtualThreadWaitStopped its host
+    }
+}
+
+/* Object.wait's block, until notified when `until` is 0. The caller has parked its thread. */
+static int cn1MonitorAwait(struct CN1ThreadData* data, struct timespec* until) {
+    struct cn1MonitorWait w;
+    w.data = data;
+    w.until = until;
+    w.err = 0;
+    cn1VirtualThreadWaitStopped(cn1MonitorWaitRun, &w);
+    return w.err;
+}
+
 JAVA_VOID monitorEnter(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj) {
     // TAGGED Integers lock like any other object: the monitor lives in the
     // pointer-keyed side table below and a tagged value is a perfectly stable
@@ -3766,7 +3870,7 @@ JAVA_VOID monitorEnter(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj) {
             cn1MonitorDataSet(obj, data);
         }
         unlockCriticalSection();
-        err = pthread_mutex_lock(&data->__codenameOneMutex);
+        err = cn1MonitorLock(data);
         data->ownerThread = CN1_MONITOR_SELF();
         data->counter++;
         cn1VirtualThreadMonitorEntered();
@@ -3813,7 +3917,7 @@ JAVA_VOID monitorEnter(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj) {
         // The saving is real but small, and it is not worth reintroducing without
         // a way to prove the thread-state invariants hold.
         __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
-        err = pthread_mutex_lock(&data->__codenameOneMutex);
+        err = cn1MonitorLock(data);
         data->counter++;
         data->ownerThread = own;
         cn1VirtualThreadMonitorEntered();
@@ -4218,7 +4322,7 @@ JAVA_VOID java_lang_Object_wait___long_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJEC
     if(interruptedBeforeWait) {
         // already interrupted: the JDK throws without waiting
     } else if(timeout == 0 && nanos == 0) {
-        errCode = pthread_cond_wait(&data->__codenameOneCondition, &data->__codenameOneMutex); // cn1-blocking: hand-parked above (capture + threadActive FALSE), resumed by the cn1GcTryResumeActive loop below
+        errCode = cn1MonitorAwait(data, 0);
         if(errCode != 0) {
             printf("Error with wait %i EINVAL %i, ETIMEDOUT %i, EPERM %i\n", errCode, EINVAL, ETIMEDOUT, EPERM);
         }
@@ -4252,7 +4356,7 @@ JAVA_VOID java_lang_Object_wait___long_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJEC
                        + (JAVA_LONG)nanos;
         ts.tv_sec = (time_t)((JAVA_LONG)tv.tv_sec + addSeconds + nsec / 1000000000);
         ts.tv_nsec = (long)(nsec % 1000000000);
-        pthread_cond_timedwait(&data->__codenameOneCondition, &data->__codenameOneMutex, &ts); // cn1-blocking: hand-parked above, resumed by the cn1GcTryResumeActive loop below
+        cn1MonitorAwait(data, &ts);
     }
 
     // Gone active through cn1GcTryResumeActive's handshake: a block the collector raises
@@ -4269,7 +4373,7 @@ JAVA_VOID java_lang_Object_wait___long_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJEC
                 ts.tv_nsec -= 1000000000;
                 ts.tv_sec++;
             }
-            pthread_cond_timedwait(&data->__codenameOneCondition, &data->__codenameOneMutex, &ts); // cn1-blocking: still parked: this is the resume handshake waiting out the collector
+            cn1MonitorAwait(data, &ts);
         }
     } while(!cn1GcTryResumeActive(threadStateData));
 #ifdef CN1_CONSERVATIVE_GC_ROOTS
@@ -4393,6 +4497,12 @@ static JAVA_LONG cn1SleepNowMicros(void) {
 #endif
 }
 
+static void cn1SleepRun(void* micros) {
+    // JAVA_INT cast, not useconds_t: the MSVC/clang-cl target's cn1_win_compat
+    // usleep shim has no useconds_t typedef (same reason the old code cast here)
+    usleep((JAVA_INT)*(JAVA_LONG*)micros); // cn1-blocking: sleepImpl has parked the thread, and cn1VirtualThreadWaitStopped its host
+}
+
 // Bound to Thread.sleepImpl: the public Thread.sleep(long) is Java code that
 // throws IllegalArgumentException for negative millis (per the JDK contract)
 // before delegating here, so millis is always >= 0 at this point.
@@ -4444,15 +4554,7 @@ JAVA_VOID java_lang_Thread_sleepImpl___long(CODENAME_ONE_THREAD_STATE, JAVA_LONG
             remainMicros = 50000;
         }
         // Asleep inside `synchronized`, a virtual thread keeps its host.
-        if(cn1VirtualThreadPinned()) {
-            cn1VirtualThreadLetCollectorIn();
-            if(remainMicros > CN1_VT_LET_IN_MILLIS * 1000) {
-                remainMicros = CN1_VT_LET_IN_MILLIS * 1000;
-            }
-        }
-        // JAVA_INT cast, not useconds_t: the MSVC/clang-cl target's cn1_win_compat
-        // usleep shim has no useconds_t typedef (same reason the old code cast here)
-        usleep((JAVA_INT)remainMicros); // cn1-blocking: hand-parked above (capture + threadActive FALSE), resumed by CN1_GC_RESUME_ACTIVE below
+        cn1VirtualThreadWaitStopped(cn1SleepRun, &remainMicros);
     }
     CN1_GC_RESUME_ACTIVE(threadStateData);
 #ifdef CN1_CONSERVATIVE_GC_ROOTS

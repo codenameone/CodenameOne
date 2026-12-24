@@ -9043,6 +9043,13 @@ public final class HttpServer {
             if (virtualThreads || conn.parkedTurn < myTurn) {
                 conn.discardBody();
             }
+            // Nor does it read the host's buffer any more. Still down as its borrower, a
+            // connection that had ended was made to keep that buffer by the next one to
+            // read there, for ever: a buffer lost with every connection. Before the kept
+            // ones go back, because the copy of what is unread can add this one to them.
+            if (virtualThreads) {
+                conn.releaseBorrowed();
+            }
             conn.returnKept();
         }
     }

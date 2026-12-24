@@ -7209,8 +7209,9 @@ void codenameOneGCMark() {
                          * produced 20 dangling ByteArrayOutputStream buffers.
                          *
                          * The claim is enough in practice because the places a virtual
-                         * thread waits all switch it out: socket and timer parks, and
-                         * the contended monitorEnter loop, which yields between tries.
+                         * thread waits all switch it out, socket and timer parks, or
+                         * stop it in place, where the claim takes it as switched out:
+                         * the contended monitorEnter (cn1VirtualThreadWaitStopped).
                          *
                          * Bounded. A thread that does neither in time -- a long
                          * computation, or I/O while pinned by a monitor -- makes the
@@ -17419,15 +17420,10 @@ static void cn1GcBuildVirtualThreadSnapshot(void) {
 }
 
 // SNAPSHOT SCOPE, since review asks: a virtual thread registered AFTER the
-// once-per-cycle snapshot is invisible to this pass and to
-// cn1VirtualThreadForStackAddress until the next cycle. That is real, and it is a
-// property of the EXPERIMENTAL spawn API rather than of this scan -- inside the VM
-// the only caller of cn1VirtualThreadCreate is cn1SpawnVirtualThread, which nothing
-// in this repository calls. It belongs to the same unfinished design as the other
-// gaps listed above cn1SpawnVirtualThread in nativeMethods.m, and is fixed by the
-// same decision (carrier association), not by widening the snapshot here: taking
-// the registry lock during the scan is what the snapshot exists to avoid, because a
-// thread frozen by the stop signal may be the one holding it.
+// once-per-cycle snapshot is invisible to this pass until the next cycle, but not to
+// cn1VirtualThreadForStackAddress: a host that is stopped on its stack is recognised
+// through the registry. That one only tries the registry lock, because a thread
+// frozen by the stop signal may be the one holding it.
 //
 // Mark every virtual thread's saved stack region -- the RUNNING ones included, and
 // that redundancy is the point.

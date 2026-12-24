@@ -228,6 +228,8 @@ static void cn1WebTurn(CURLM* multi, CN1WebWatch* w, int park, int* running) {
                                   | ((events[i] & 2) ? POLLOUT : 0));
         probe[i].revents = 0;
     }
+    /* A transfer that always finds its socket ready never waits below. */
+    cn1VirtualThreadLetCollectorIn();
     /* Ask first, as every other wait here does: a socket that is already
        ready costs no park. */
     if(n > 0) {
