@@ -134,6 +134,12 @@ public class ServerSettings {
     /// On first run, with no public address configured or stored, stores the one the
     /// first administrator reached the server at: `X-Forwarded-Proto` and
     /// `X-Forwarded-Host` when a proxy set them, else the scheme and `Host`.
+    ///
+    /// A loopback name (`localhost`, `127.0.0.1`, `[::1]`) is never stored. It is how the
+    /// administrator's own machine reaches the server, and discovery hands the stored
+    /// address to every device: a phone told `http://localhost:8080` looks for the server
+    /// on itself. With nothing stored, discovery answers paths each device resolves
+    /// against the address it asked.
     public void prefillAddress(String actor, String scheme, String host, String forwardedProto,
             String forwardedHost) throws IOException {
         if (explicit(PUBLIC_ADDRESS).length() > 0 || stored(PUBLIC_ADDRESS).length() > 0) {
@@ -141,13 +147,32 @@ public class ServerSettings {
         }
         String h = forwardedHost != null && forwardedHost.length() > 0 ? first(forwardedHost) : host;
         String p = forwardedProto != null && forwardedProto.length() > 0 ? first(forwardedProto) : scheme;
-        if (h == null || h.length() == 0 || !("https".equals(p) || "http".equals(p))) {
+        if (h == null || h.length() == 0 || !("https".equals(p) || "http".equals(p)) || loopback(h)) {
             return;
         }
         String address = validAddress(p + "://" + h);
         if (address != null) {
             set(actor, PUBLIC_ADDRESS, address, false);
         }
+    }
+
+    // whether `hostPort` (a Host header: a name or an address, and maybe a port) names this
+    // machine only
+    static boolean loopback(String hostPort) {
+        String h = hostPort.trim();
+        if (h.startsWith("[")) {
+            int end = h.indexOf(']');
+            h = end < 0 ? h.substring(1) : h.substring(1, end);
+        } else if (h.indexOf(':') == h.lastIndexOf(':') && h.indexOf(':') >= 0) {
+            h = h.substring(0, h.indexOf(':'));
+        }
+        while (h.endsWith(".")) {
+            h = h.substring(0, h.length() - 1);
+        }
+        int n = h.length();
+        return "localhost".equalsIgnoreCase(h) || "::1".equals(h) || "0.0.0.0".equals(h) //NOPMD AvoidUsingHardCodedIP - recognizes a Host header, connects nowhere
+                || n > 10 && h.regionMatches(true, n - 10, ".localhost", 0, 10)
+                || h.startsWith("127.");
     }
 
     private static String first(String list) {

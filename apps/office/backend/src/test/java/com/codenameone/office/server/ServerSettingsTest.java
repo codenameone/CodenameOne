@@ -130,6 +130,30 @@ class ServerSettingsTest {
         }
     }
 
+    @Test
+    void aLoopbackFirstAddressIsNotKept() throws Exception {
+        try {
+            settings.set(ServerSettings.SERVER, ServerSettings.PUBLIC_ADDRESS, "", false);
+            String[] here = {"localhost:8080", "LOCALHOST", "127.0.0.1:8080", "127.1.2.3", "[::1]:8080",
+                "office.localhost:8080", "localhost.", "0.0.0.0:8080"};
+            for (String host : here) {
+                settings.prefillAddress(ServerSettings.SERVER, "http", host, null, null);
+                assertEquals("", settings.stored(ServerSettings.PUBLIC_ADDRESS), host);
+                // nor when a proxy on the same machine names it
+                settings.prefillAddress(ServerSettings.SERVER, "http", "office.example.com", "http", host);
+                assertEquals("", settings.stored(ServerSettings.PUBLIC_ADDRESS), "forwarded " + host);
+            }
+            String found = Http.body(mvc, get(WellKnown.PATH).header("Host", "localhost:8080"));
+            assertTrue(found.indexOf("\"api\":\"/\"") >= 0, found);
+
+            // a name other devices can use is kept, as before
+            settings.prefillAddress(ServerSettings.SERVER, "http", "office.example.com:8080", null, null);
+            assertEquals("http://office.example.com:8080", settings.stored(ServerSettings.PUBLIC_ADDRESS));
+        } finally {
+            settings.set(ServerSettings.SERVER, ServerSettings.PUBLIC_ADDRESS, "", false);
+        }
+    }
+
     private static MockRequestBuilder admin(MockRequestBuilder r) {
         return r.with(jwt().subject(DemoAccounts.ALICE).authorities("ROLE_USER", "ROLE_ADMIN"));
     }
