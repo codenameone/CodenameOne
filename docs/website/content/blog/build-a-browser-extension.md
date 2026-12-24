@@ -225,6 +225,6 @@ Yesterday's post was about {{< post-link path="/blog/be-the-only-choice-in-a-sma
 
 And once it's pinned, an extension is visible all day, with your icon and a number on it. Your app on the second page of the home screen doesn't get that.
 
-The guide's chapter on [browser extensions](/developer-guide/#_browser_extensions) covers messages, side panels, keyboard shortcuts and store submission, and the [browser extensions page](/browser-extensions/) has the short version. Our console will get its own guides next. If one ever takes you by the hand through Apple's developer site, you'll know how all of this started.
+The guide's chapter on [browser extensions](/developer-guide/browser-extensions/) covers messages, side panels, keyboard shortcuts and store submission, and the [browser extensions page](/browser-extensions/) has the short version. Our console will get its own guides next. If one ever takes you by the hand through Apple's developer site, you'll know how all of this started.
 
 Tomorrow: {{< post-link path="/blog/see-every-screen-your-agent-broke" text="See Every Screen Your Agent Broke" >}}. More places to run also means more screens to check.

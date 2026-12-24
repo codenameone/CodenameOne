@@ -16,7 +16,7 @@ product:
     href: /initializr/
     event: ext-hero-project
   - label: Read the guide
-    href: /developer-guide/#_browser_extensions
+    href: /developer-guide/browser-extensions/
     event: ext-hero-guide
     variant: secondary
   visual:
