@@ -446,8 +446,8 @@ A new list is short, and a page that says so puts people off. The leaderboard,
 the number of people waiting (the `stats` block) and each subscriber's place in
 line therefore appear only once 50 people have confirmed. Set `showPlaceFrom` to
 another number to change that: `1` shows them from the first confirmation, as in
-the pictures here, and `0` never shows them. The preview of a draft says what is
-held back.
+the pictures here, and `0` never shows them. The preview of a draft says which
+of them are held back.
 
 .Rewards, the leaderboard and accepted ideas after a few real signups
 image::img/launchpad-step4-community.png[Reward tiers above a referral leaderboard and an idea board with votes,scaledwidth=70%]
