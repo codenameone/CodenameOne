@@ -2333,7 +2333,7 @@ def _keeping_sites(code, messages):
                 break
         parts = re.split(r'\b(\w+)\s*:(?!:)', _flat_keep(code[m.end():close]))
         args = [parts[i + 1] for i in range(1, len(parts) - 1, 2)
-                if parts[i] not in COPYING_KEYWORDS and parts[i] not in SCALAR_KEYWORDS]
+                if not _copies_under(parts[i], code[m.start():close])]
         if args:
             out.append((m.start(), keeper, args))
     return [(at, keeper, args, frozenset(WORD.findall(' '.join(args))))
@@ -2373,7 +2373,7 @@ def _local_array(code, name, at):
     bodies = _bodies(code)
     k = bisect.bisect_right(bodies, at)
     start = bodies[k - 1] if k else 0
-    for d in re.finditer(r'(?:^|[;{}])\s*%s\s+(?:\w+(?:\s*\[[^\]]*\])*\s*(?:=[^,;*]*)?,\s*)*%s\s*\[[^\]]*\](?:\s*\[[^\]]*\])*\s*[;=]'
+    for d in re.finditer(r'(?:^|[;{}])\s*%s\s+(?:\**\s*\w+(?:\s*\[[^\]]*\])*\s*(?:=(?:[^,;(){}]|\([^()]*\)|\{[^{}]*\})*)?,\s*)*%s\s*\[[^\]]*\](?:\s*\[[^\]]*\])*\s*[;=]'
                          % (SCALAR_TYPE, re.escape(name)), code[start:at]):
         depth = 0   # still in scope at `at`: no brace closes the block it was declared in
         for c in code[start + d.end():at]:
@@ -2390,7 +2390,7 @@ def _kept_args(text):
     takes a number."""
     parts = re.split(r'\b(\w+)\s*:(?!:)', text[1:-1])
     return ' '.join(parts[i + 1] for i in range(1, len(parts) - 1, 2)
-                    if parts[i] not in COPYING_KEYWORDS and parts[i] not in SCALAR_KEYWORDS)
+                    if not _copies_under(parts[i], text))
 
 
 ALLOC_MESSAGE = re.compile(r'\[\s*([A-Z]\w*)\s+(?:alloc|new)\s*\]$')
@@ -2436,7 +2436,7 @@ def _hands(arg, name):
     it (`p[i]`) or what a call made of it (`toNSString(p)`, `strlen(p)`)."""
     if name.split('.')[0] not in arg:
         return False
-    if INTEGER_CAST.match(arg):
+    if _pointer_distance(arg):
         return False   # `(int)(p - out)`: the distance between two pointers, not either
     carried = _carried_raw(arg)
     for u in _use_re(name).finditer(carried):
@@ -2449,11 +2449,24 @@ def _hands(arg, name):
     return False
 
 
-# `(int)(p - out)` and nothing else: a cast of the address itself (`(long)p`, `(uintptr_t)p`) still holds
+def _pointer_distance(arg):
+    """Whether arg is a number made of the distance between two pointers: an integer cast of a
+    parenthesized difference whose right side is a name, with arithmetic after it (`(int)(p - out)`,
+    `(int)(p - out) + 1`, `(int)(p + n - out)`, `(int)((p - out))`)."""
+    m = INTEGER_CAST.match(arg)
+    if m is None:
+        return False
+    close = _close_paren(arg, m.end() - 1)
+    inner = arg[m.end():close]
+    return re.search(r'[\w)\]]\s*-(?!>)\s*[A-Za-z_]', inner) is not None \
+        and re.match(r'\s*(?:[-+*/%]\s*[\w.]+\s*)*$', arg[close + 1:]) is not None
+
+
+# `(int)(p - out)`: a cast of the address itself (`(long)p`, `(uintptr_t)p`) still holds
 # it, and so does an argument that only starts with a cast (`(int)n ? p : out`).
 INTEGER_CAST = re.compile(r'\s*\(\s*(?:(?:unsigned|signed|long|short|const)\s+)*(?:int|long|short|char|size_t|ssize_t'
                           r'|ptrdiff_t|NSInteger|NSUInteger|u?int(?:8|16|32|64)_t|BOOL|bool|double|float|unsigned|signed)'
-                          r'\s*\)\s*\(\s*[A-Za-z_][\w.>-]*\s*-\s*[A-Za-z_][\w.>-]*\s*\)\s*$')
+                          r'\s*\)\s*\(')
 
 
 def _derived(code, lo, hi, names, messages=False, at=None, pairs=None, kept=False):
@@ -2768,7 +2781,17 @@ COPYING_KEYWORDS = frozenset('dataWithBytes initWithBytes appendBytes withBytes 
                              'initWithUTF8String stringWithCString initWithCString stringWithCharacters '
                              'initWithCharacters getCharacters getCString stringWithFormat initWithFormat '
                              'appendFormat write read setBytes setVertexBytes setFragmentBytes '
-                             'newBufferWithBytes stringWithString initWithString'.split())
+                             'newBufferWithBytes'.split())
+# Keywords that copy only when sent to the Foundation classes that define them: an application's
+# own `-initWithString:` (DrawStringTextureCache) may keep the string it is handed.
+FOUNDATION_COPYING_KEYWORDS = frozenset('stringWithString initWithString'.split())
+FOUNDATION_STRING_RECEIVER = re.compile(r'\[\s*(?:\[\s*)?NS(?:Mutable)?(?:String|AttributedString|URL)\b')
+
+
+def _copies_under(keyword, text):
+    """Whether the message text copies, rather than keeps, what it is handed under keyword."""
+    return keyword in COPYING_KEYWORDS or keyword in SCALAR_KEYWORDS \
+        or keyword in FOUNDATION_COPYING_KEYWORDS and FOUNDATION_STRING_RECEIVER.match(text) is not None
 
 
 # Keywords whose argument is a number or a flag: whatever it is computed from, it holds nothing.
@@ -2795,7 +2818,7 @@ def _message_copies(message):
     """Whether the message text (from its `[` to an argument) copies that argument: the keyword it is
     handed under is one of COPYING_KEYWORDS (`initWithBytesNoCopy:` is not)."""
     keywords = re.findall(r'(\w+)\s*:(?!:)', _flat(message[1:]))
-    return bool(keywords) and (keywords[-1] in COPYING_KEYWORDS or keywords[-1] in SCALAR_KEYWORDS)
+    return bool(keywords) and _copies_under(keywords[-1], ALLOC_ANYWHERE.sub(r'\1', message))
 
 
 def _flat(text):
@@ -4727,6 +4750,18 @@ def self_test():
          'void f(JAVA_OBJECT a, int n, Sink* sink) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n'
          ' [sink setData:[[NSData dataWithBytesNoCopy:p length:n freeWhenDone:NO] copy]];\n'
          ' CN1_PARKED([sink flush]);\n}\n'),
+        ('rule 8: arithmetic on a pointer distance is a number', False, False, 'void f(JAVA_OBJECT a, int n, Sink* sink, int fd, char* out, Ctx* ctx) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n set_len(sink, (int)(p - out) + 1);\n CN1_PARKED(sink_flush(sink));\n}\n'),
+        ('rule 8: a distance taken across an offset is a number', False, False, 'void f(JAVA_OBJECT a, int n, Sink* sink, int fd, char* out, Ctx* ctx) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n set_len(sink, (int)(p + n - out));\n CN1_PARKED(sink_flush(sink));\n}\n'),
+        ('rule 8: an array declared after a pointer name is no handle', False, False, 'void f(JAVA_OBJECT a, int n) {\n char *q, st[4];\n char* p = (char*) CN1_ARRAY_DATA(a);\n copy_into(st, p, n);\n CN1_PARKED(rc_open(st));\n}\n'),
+        ('rule 8: an array declared after an initialized array is no handle', False, False, 'void f(JAVA_OBJECT a, int n) {\n char a[2] = {1, 2}, st[4];\n char* p = (char*) CN1_ARRAY_DATA(a);\n copy_into(st, p, n);\n CN1_PARKED(rc_open(st));\n}\n'),
+        ('rule 8: stringWithString to a Foundation class copies', False, False, 'void f(JAVA_OBJECT a, int n, Sink* sink, NSString* peer) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n NSString* s = [[NSString alloc] initWithBytesNoCopy:p length:n encoding:4 freeWhenDone:NO];\n [sink setName:[NSMutableString stringWithString:s]];\n [s release];\n CN1_PARKED([sink flush]);\n}\n'),
+        ('rule 8: an initWithString of the application may keep the string', [2], False, 'void f(JAVA_OBJECT a, int n, Sink* sink, CN1Font* fnt) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n NSString* s = [[NSString alloc] initWithBytesNoCopy:p length:n encoding:4 freeWhenDone:NO];\n DrawStringTextureCache* d = [[DrawStringTextureCache alloc] initWithString:s f:fnt t:0 c:0 a:0];\n [s release];\n [sink setCache:d];\n CN1_PARKED([sink flush]);\n}\n'),
+        ('rule 8: a distance in double parentheses is a number', False, False,
+         'void f(JAVA_OBJECT a, int n, Sink* sink, char* out) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n'
+         ' set_len(sink, (int)((p - out)));\n CN1_PARKED(sink_flush(sink));\n}\n'),
+        ('rule 8: an address less a constant, cast to an integer, is still the address', [2], False,
+         'void f(JAVA_OBJECT a, int n, Sink* sink, char* out) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n'
+         ' keep_ptr(sink, (long)(p - 1));\n CN1_PARKED(sink_flush(sink));\n}\n'),
     ]
     for case in rule8:
         label, want, sq, src = case[:4]
