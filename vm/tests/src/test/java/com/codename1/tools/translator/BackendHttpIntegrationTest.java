@@ -990,18 +990,37 @@ class BackendHttpIntegrationTest {
     @Test
     @DisplayName("a connection that ends leaves nothing behind")
     void manyShortConnectionsFitInALittleMemory() throws Exception {
-        // Each used to leave a read buffer of 10 KB: a server with little memory stood still
-        // after a few thousand connections, and any other one grew until it was stopped.
+        // Each used to leave a read buffer of 10 KB, so the 8000 here left 80 MB. Measured from
+        // where the server has settled, and with little memory, so that its heap stays small.
         int shortPort = freePort();
         Process server = startTight(shortPort, "short", 4, 48);
+        try {
+            List<String> wrong = shortConnections(shortPort, "first", 8, 150);
+            long settled = residentKb("short");
+            wrong.addAll(shortConnections(shortPort, "then", 8, 1000));
+            long after = residentKb("short");
+            assertTrue(server.isAlive() && wrong.isEmpty(), "wrong: " + wrong + "\n" + tightLog("short"));
+            assertTrue(after - settled < 40 << 10,
+                    "8000 connections left " + (after - settled) + " KB behind, from " + settled);
+        } finally {
+            server.destroy();
+            if (!server.waitFor(30, TimeUnit.SECONDS)) {
+                server.destroyForcibly();
+            }
+        }
+    }
+
+    /** What went wrong, with `count` clients that each send `rounds` requests, every one on a connection of its own. */
+    private static List<String> shortConnections(int port, String name, int count, int rounds)
+            throws InterruptedException {
         List<String> wrong = java.util.Collections.synchronizedList(new ArrayList<String>());
-        Thread[] clients = new Thread[8];
-        for (int i = 0; i < clients.length; i++) {
-            String client = "short-" + i;
+        Thread[] clients = new Thread[count];
+        for (int i = 0; i < count; i++) {
+            String client = name + "-" + i;
             clients[i] = new Thread(() -> {
-                for (int round = 0; round < 1200 && wrong.isEmpty(); round++) {
+                for (int round = 0; round < rounds && wrong.isEmpty(); round++) {
                     String id = client + "-" + round + ".";
-                    try (Socket s = sendSpin(shortPort, "ms=0", id)) {
+                    try (Socket s = sendSpin(port, "ms=0", id)) {
                         String answer = readAll(s);
                         if (!answer.contains("spun " + id)) {
                             wrong.add(id + " got: " + answer);
@@ -1016,14 +1035,25 @@ class BackendHttpIntegrationTest {
         for (Thread client : clients) {
             client.join();
         }
-        try {
-            assertTrue(server.isAlive() && wrong.isEmpty(), "wrong: " + wrong + "\n" + tightLog("short"));
-        } finally {
-            server.destroy();
-            if (!server.waitFor(30, TimeUnit.SECONDS)) {
-                server.destroyForcibly();
+        return wrong;
+    }
+
+    /** The memory a server of [startTight] occupies, in KB. */
+    private static long residentKb(String name) throws Exception {
+        String pid = tightLog(name).split("\n", 2)[0].trim();
+        Path status = Paths.get("/proc", pid, "status");
+        if (Files.isReadable(status)) {
+            for (String line : Files.readAllLines(status, StandardCharsets.UTF_8)) {
+                if (line.startsWith("VmRSS:")) {
+                    return Long.parseLong(line.replaceAll("[^0-9]", ""));
+                }
             }
         }
+        Process ps = new ProcessBuilder("ps", "-o", "rss=", "-p", pid).start();
+        byte[] out = new byte[64];
+        int n = ps.getInputStream().read(out);
+        ps.waitFor();
+        return Long.parseLong(new String(out, 0, Math.max(n, 0), StandardCharsets.US_ASCII).trim());
     }
 
     @Test
@@ -1208,11 +1238,12 @@ class BackendHttpIntegrationTest {
 
     /**
      * A server on virtual threads that believes it has `limit` MB, or takes what there is if
-     * that is 0; it logs to `name`-server.log.
+     * that is 0; it logs to `name`-server.log, its process id first.
      */
     private static Process startTight(int port, String name, int hosts, int limit) throws Exception {
         BackendTestSupport.require(busyServer != null, "virtual threads are not available");
-        ProcessBuilder run = new ProcessBuilder(work.resolve("petserver").toString());
+        ProcessBuilder run = new ProcessBuilder("sh", "-c", "echo $$; exec \"$0\"",
+                work.resolve("petserver").toString());
         run.environment().put("CN1_PORT", String.valueOf(port));
         run.environment().put("CN1_DB_PATH", work.resolve(name + ".db").toString());
         run.environment().put("CN1_WORKERS", String.valueOf(hosts));
