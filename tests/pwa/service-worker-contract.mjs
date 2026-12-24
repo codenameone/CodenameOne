@@ -428,6 +428,12 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
     other.serviceWorker.controller = worker('activated');
     other.serviceWorker.dispatchEvent(new Event('controllerchange'));
     assert.equal(other.window.reloads, 0, 'another tab switched, this one goes on');
+    other.start();
+    await settle();
+    assert.deepEqual(other.window.told, ['cn1-update-ready 428'], 'and hears of it, though it never saw that version wait');
+    other.serviceWorker.dispatchEvent(new Event('controllerchange'));
+    await settle();
+    assert.equal(other.window.told.length, 1);
     assert.equal(await other.window.cn1AppUpdate.check(), true);
     assert.equal(other.window.cn1AppUpdate.start(), true);
     assert.equal(other.window.reloads, 1);

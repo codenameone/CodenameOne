@@ -244,8 +244,10 @@
         }).then(noteOlderCaches).then(stillComplete));
     });
     self.addEventListener('activate', function (event) {
-        // The pages this worker controls already are the ones it took over from an older version.
-        // There are none unless the application asked for the switch.
+        // The pages this worker controls already are the ones it took over from an older version:
+        // the browser hands those over before this event, without claim(). There are none unless
+        // the application asked for the switch. Uncontrolled ones are left out, since they include
+        // every other page of the site.
         event.waitUntil(self.clients.matchAll({type: 'window'}).then(function (pages) {
             if (!pages.length) return deleteOlderCaches();
             return caches.open(cacheName).then(function (cache) {

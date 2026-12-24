@@ -42,7 +42,7 @@
 
     // The version this page had before start() reloaded it. When that is still its version, the
     // reload changed nothing and another one would not either: an application that switches
-    // without asking must not reload for ever, whatever the reason.
+    // without asking would reload for ever.
     var marker = 'cn1-reloaded ' + script;
     var reloadedFrom = null;
     try {
@@ -57,8 +57,8 @@
         return worker && worker.scriptURL === script ? worker : null;
     }
 
-    // A worker of a version that does not know the question never answers. Asked about a page, one that did
-    // not replace the version of it answers null.
+    // A worker of a version that does not know the question never answers. Asked about a page,
+    // one that did not replace the version of it answers null.
     function askVersion(worker, page, answered) {
         var channel = new MessageChannel();
         channel.port1.onmessage = function (answer) {
@@ -88,7 +88,13 @@
     }
     if (controller()) adopt(controller());
     workers.addEventListener('controllerchange', function () {
-        if (!ownWorker && controller()) adopt(controller());
+        var worker = controller();
+        if (!worker) return;
+        if (!ownWorker) return adopt(worker);
+        // Another tab switched, maybe before this page saw the new version waiting.
+        askVersion(worker, {url: window.location.href, version: ownVersion}, function (version) {
+            if (version && version !== ownVersion) announce(worker);
+        });
     });
 
     // The worker of a newer version, once isNewer() has answered for it.
