@@ -919,6 +919,23 @@ public class JavaScriptSelectionApp extends Lifecycle {
                 com.codename1.ui.util.UITimer.timer(400, false, form, join);
             });
             form.addAll(frame, browse, words, status, change, read, report, plain, icon, iconOnly, area, rtl, padded, upper);
+        } else if (query.indexOf("review=storage") >= 0) {
+            com.codename1.io.Storage storage = com.codename1.io.Storage.getInstance();
+            Button small = new Button("Store a little");
+            small.addActionListener(e -> {
+                status.setText("Stored " + storage.writeObject("kept", "a little"));
+                form.revalidate();
+            });
+            Button large = new Button("Store a lot");
+            large.addActionListener(e -> {
+                StringBuilder lot = new StringBuilder();
+                for (int i = 0; i < 6000; i++) lot.append("0123456789");
+                boolean stored = storage.writeObject("kept", lot.toString());
+                storage.clearCache();
+                status.setText("Stored " + stored + ", kept " + storage.readObject("kept"));
+                form.revalidate();
+            });
+            form.addAll(status, small, large);
         } else if (query.indexOf("review=exclusions") >= 0) {
             TextField.setUseNativeTextInput(false);
             TextField lightweight = new TextField("Lightweight value");

@@ -1,4 +1,5 @@
-// The hint and the letters of a text field when the worker is late, and the loading screen.
+// The hint and the letters of a text field when the worker is late, the loading screen, and a
+// storage that is full.
 // Run against scripts/build-javascript-selection-fixture.sh's output:
 //   node scripts/test-javascript-editor-hint.mjs <dist> [artifacts-dir]
 // NODE_PATH may point to an existing Playwright installation; CN1_JS_CHROME names a Chrome to
@@ -59,6 +60,8 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
   const browser = await playwright[engine].launch({ headless: true,
     ...(engine === 'chromium' && process.env.CN1_JS_CHROME ? { executablePath: process.env.CN1_JS_CHROME } : {}) });
   const reader = await browser.newPage();
+  const press = (page, name) => page.evaluate(name => [...document.querySelectorAll(
+    '#cn1-accessibility-tree [role="button"]')].find(el => el.getAttribute('aria-label') === name).click(), name);
   // Counts pixels that are clearly red, and says where they are. Only hints are red.
   async function red(png) {
     return reader.evaluate(async data => {
@@ -120,8 +123,6 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
       const r = el.getBoundingClientRect();
       return { x: Math.floor(r.x), y: Math.floor(r.y), width: Math.ceil(r.width), height: Math.ceil(r.height) };
     }, name);
-    const press = (page, name) => page.evaluate(name => [...document.querySelectorAll(
-      '#cn1-accessibility-tree [role="button"]')].find(el => el.getAttribute('aria-label') === name).click(), name);
     async function focusField(page, name) {
       const clip = await box(page, name);
       await page.mouse.click(clip.x + clip.width / 2, clip.y + clip.height / 2);
@@ -278,6 +279,23 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
     await started.waitForSelector('html[data-cn1-started]', { state: 'attached', timeout: 60000 });
     await started.waitForFunction(() => !document.getElementById('cn1-splash'), null, { timeout: 1000 });
     await started.close();
+  });
+  await check(`${engine}: a write that finds the storage full leaves what was stored`, async () => {
+    const context = await browser.newContext(), page = await context.newPage();
+    const says = text => page.waitForFunction(t => document.body.innerText.includes(t)
+      || [...document.querySelectorAll('[aria-label]')].some(el => el.getAttribute('aria-label').includes(t)), text);
+    await page.goto(base + '?review=storage');
+    await page.waitForSelector('html[data-cn1-started]', { state: 'attached', timeout: 60000 });
+    await press(page, 'Store a little');
+    await says('Stored true');
+    await page.evaluate(() => {
+      for (let size = 1 << 20, i = 0; size > 1000; i++) {
+        try { localStorage.setItem('filler' + i, 'x'.repeat(size)); } catch (e) { size >>= 1; }
+      }
+    });
+    await press(page, 'Store a lot');
+    await says('Stored false, kept a little');
+    await context.close();
   });
   await browser.close();
 }

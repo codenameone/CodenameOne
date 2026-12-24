@@ -12169,6 +12169,11 @@ public class HTML5Implementation extends CodenameOneImplementation {
     }
 
     @Override
+    public boolean abandonStorageWrite(String name, OutputStream writing) {
+        return LocalForage.abandon(writing);
+    }
+
+    @Override
     public InputStream createStorageInputStream(String name) throws IOException {
         return JavaScriptStorageAdapter.createStorageInputStream(createStorageBackend(), name);
     }
