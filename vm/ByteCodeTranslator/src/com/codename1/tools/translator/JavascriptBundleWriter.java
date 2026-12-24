@@ -1846,10 +1846,14 @@ final class JavascriptBundleWriter {
         if (darkReaderLock) {
             meta.append("\n<meta name=\"darkreader-lock\">");
         }
-        String pageTitle = title == null || title.trim().length() == 0 ? DEFAULT_PAGE_TITLE : title.trim();
+        boolean named = title != null && title.trim().length() > 0;
+        String pageTitle = named ? title.trim() : DEFAULT_PAGE_TITLE;
+        // The loading screen names the application, never the generic title.
+        String splashName = named ? "<p class=\"cn1-splash-name\">" + escapeHtml(pageTitle) + "</p>" : "";
         return index
                 .replace("__HTML_ATTRS__", allowTranslation ? "" : " translate=\"no\"")
                 .replace("<!--__HEAD_META__-->", meta.toString())
+                .replace("<!--__APP_NAME__-->", splashName)
                 .replace("__APP_TITLE__", escapeHtml(pageTitle));
     }
 
@@ -1976,8 +1980,8 @@ final class JavascriptBundleWriter {
 
         /// `none` (or nothing) for no logo; otherwise a path inside the bundle. The file is not
         /// checked: the translator runs before the bundle is complete (the default icon is
-        /// written by the builder afterwards). A missing one costs nothing visible, since the
-        /// `<img>` carries `alt=""` and browsers draw nothing for an empty-alt image that fails. Restricted to
+        /// written by the builder afterwards). A missing one costs nothing visible: index.html
+        /// drops a logo that fails to load. Restricted to
         /// plain path characters so it can go into a `src` attribute as it is, and never `..`
         /// or a scheme, so it cannot point the page at another origin.
         private static String logo(String value) {

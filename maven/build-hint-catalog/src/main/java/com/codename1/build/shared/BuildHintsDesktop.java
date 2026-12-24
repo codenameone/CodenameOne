@@ -144,7 +144,7 @@ final class BuildHintsDesktop {
                 .type(HintType.STRING)
                 .def("#666666")
                 .platform("javascript")
-                .doc("The loading screen's text color in light appearance, as a hex color (`#rgb`, `#rrggbb`, "
+                .doc("The color of the application name on the loading screen in light appearance, as a hex color (`#rgb`, `#rrggbb`, "
                         + "with optional alpha) or a CSS color name. Applied from the first frame the "
                         + "page paints until the first form shows."));
 
@@ -153,7 +153,7 @@ final class BuildHintsDesktop {
                 .type(HintType.STRING)
                 .def("#0072ff")
                 .platform("javascript")
-                .doc("The loading screen's progress bar color in light appearance, as a hex color (`#rgb`, `#rrggbb`, "
+                .doc("The color of the loading screen's animation in light appearance, as a hex color (`#rgb`, `#rrggbb`, "
                         + "with optional alpha) or a CSS color name. Applied from the first frame the "
                         + "page paints until the first form shows."));
 
@@ -171,7 +171,7 @@ final class BuildHintsDesktop {
                 .type(HintType.STRING)
                 .def("#b3b3b3")
                 .platform("javascript")
-                .doc("The loading screen's text color in dark appearance, as a hex color (`#rgb`, `#rrggbb`, "
+                .doc("The color of the application name on the loading screen in dark appearance, as a hex color (`#rgb`, `#rrggbb`, "
                         + "with optional alpha) or a CSS color name. Applied from the first frame the "
                         + "page paints until the first form shows."));
 
@@ -180,7 +180,7 @@ final class BuildHintsDesktop {
                 .type(HintType.STRING)
                 .def("#4da3ff")
                 .platform("javascript")
-                .doc("The loading screen's progress bar color in dark appearance, as a hex color (`#rgb`, `#rrggbb`, "
+                .doc("The color of the loading screen's animation in dark appearance, as a hex color (`#rgb`, `#rrggbb`, "
                         + "with optional alpha) or a CSS color name. Applied from the first frame the "
                         + "page paints until the first form shows."));
 
@@ -188,9 +188,9 @@ final class BuildHintsDesktop {
                 .group(HintGroup.JAVASCRIPT)
                 .type(HintType.STRING)
                 .platform("javascript")
-                .doc("The image the loading screen shows above the progress bar, as a path relative to "
+                .doc("The image in the middle of the loading screen, as a path relative to "
                         + "the bundle's `index.html` (letters, digits, `/`, `.`, `-` and `_`). Defaults to the "
-                        + "app icon; `none` shows no image."));
+                        + "app icon, but not to the stock icon of a new project; `none` shows no image."));
 
         h.add(new Hint("javascript.desktopTheme")
                 .group(HintGroup.JAVASCRIPT)

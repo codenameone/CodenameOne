@@ -124,6 +124,48 @@ class JavascriptPageSettingsTest {
     }
 
     @Test
+    void theSplashNamesTheApplicationOnlyWhenTheBuildKnowsItsName() throws Exception {
+        String html = JavascriptBundleWriter.applyPageSettings(template(), "Tom & Jerry", false, true);
+        assertTrue(html.contains("<!--cn1-splash-name--><p class=\"cn1-splash-name\">Tom &amp; Jerry</p>"
+                + "<!--/cn1-splash-name-->"), html);
+        html = JavascriptBundleWriter.applyPageSettings(template(), " ", false, true);
+        assertTrue(html.contains("<!--cn1-splash-name--><!--/cn1-splash-name-->"), html);
+    }
+
+    /// What a server replaces to dress the page per customer. The pairs are there whether or not
+    /// the build filled them, once each, and the colours come after the build's own.
+    @Test
+    void theSplashKeepsItsSubstitutionMarkers() throws Exception {
+        for (String logo : new String[] {null, "_icons/icon-192.png"}) {
+            String html = JavascriptBundleWriter.applySplashSettings(
+                    JavascriptBundleWriter.applyPageSettings(template(), "App", false, true),
+                    new JavascriptBundleWriter.SplashSettings("auto", null, null, null, null, null, null, logo));
+            for (String marker : new String[] {"cn1-splash-logo", "cn1-splash-name", "cn1-splash-custom"}) {
+                String open = "<!--" + marker + "-->";
+                assertTrue(html.contains(open), marker);
+                assertEquals(html.indexOf(open), html.lastIndexOf(open), marker);
+                assertTrue(html.indexOf("<!--/" + marker + "-->") > html.indexOf(open), marker);
+            }
+            assertEquals(logo != null, html.contains("<!--cn1-splash-logo--><img class=\"cn1-splash-logo\""), html);
+            int custom = html.indexOf("<!--cn1-splash-custom-->");
+            assertTrue(custom > html.lastIndexOf("</style>") && custom < html.indexOf("</head>"), html);
+        }
+    }
+
+    @Test
+    void theSplashShowsNoTextOfItsOwnAndRespectsReducedMotion() throws Exception {
+        String html = JavascriptBundleWriter.applyPageSettings(template(), null, false, true);
+        String body = html.substring(html.indexOf("<div id=\"cn1-splash\">"), html.indexOf("<canvas"));
+        assertEquals("", body.replaceAll("(?s)<[^>]*>", "").trim());
+        assertTrue(body.contains("role=\"progressbar\" aria-label=\"Loading application\""), body);
+        assertTrue(html.contains("@media (prefers-reduced-motion: reduce)"), html);
+        assertFalse(html.contains("url("), html);
+        // An end tag inside the style element's own text would cut the rules off there.
+        int style = html.lastIndexOf("<style>");
+        assertTrue(html.substring(style, html.indexOf("</style>", style)).contains("cn1-splash-glow"), html);
+    }
+
+    @Test
     void splashValuesThatCouldEscapeTheirContextAreRejected() {
         String[] badColors = {"red;}body{display:none", "#12", "#ggg", "rgb(0,0,0)", "url(x)", "blak", "inherit"};
         for (String bad : badColors) {
@@ -157,5 +199,6 @@ class JavascriptPageSettingsTest {
         assertFalse(html.contains("__HTML_ATTRS__"), html);
         assertFalse(html.contains("__HEAD_META__"), html);
         assertFalse(html.contains("__APP_TITLE__"), html);
+        assertFalse(html.contains("__APP_NAME__"), html);
     }
 }

@@ -27,6 +27,8 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -102,7 +104,23 @@ public final class JavaScriptBuildHints {
     /// The 192px icon `JavaScriptPwa` writes into every bundle.
     static final String SPLASH_DEFAULT_LOGO = "_icons/icon-192.png";
 
+    /// SHA-256 of the archetype's `common/icon.png`, the icon of every new project.
+    private static final String TEMPLATE_ICON_SHA256 =
+            "c8c335803bde1fc2c9862c465ee19b780d7d9bc3d4cd063ba3af4c5ac6995e82";
+
     private JavaScriptBuildHints() {
+    }
+
+    private static boolean isTemplateIcon(byte[] png) {
+        try {
+            StringBuilder hex = new StringBuilder();
+            for (byte b : MessageDigest.getInstance("SHA-256").digest(png)) {
+                hex.append(Character.forDigit((b >> 4) & 15, 16)).append(Character.forDigit(b & 15, 16));
+            }
+            return TEMPLATE_ICON_SHA256.contentEquals(hex);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /// Java source lines, for the generated launcher, that publish the runtime hints the
@@ -148,9 +166,11 @@ public final class JavaScriptBuildHints {
         // The loading screen shows the application's icon unless the developer named another
         // logo (or none). JavaScriptPwa writes the icon to this path after the translator runs,
         // from the same request.getIcon(); without an icon it writes a placeholder square, which
-        // identifies nothing, so then there is no logo.
+        // identifies nothing, so then there is no logo. Nor for a project that still has the
+        // icon of the project template.
         String logo = request.getArg("javascript.splash.logo", null);
-        if ((logo == null || logo.trim().length() == 0) && request.getIcon() != null) {
+        if ((logo == null || logo.trim().length() == 0) && request.getIcon() != null
+                && !isTemplateIcon(request.getIcon())) {
             out.add("-Dcodename1.javascript.splash.logo=" + SPLASH_DEFAULT_LOGO);
         }
         return out;
