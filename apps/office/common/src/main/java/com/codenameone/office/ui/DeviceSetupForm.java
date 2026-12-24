@@ -175,7 +175,8 @@ public final class DeviceSetupForm {
     // looks once more before it leaves, and the page has already said what leaving means.
     private void waiting() {
         Container card = open("Approve this device", this::notNow);
-        Label title = title("Approve this device", FontImage.MATERIAL_PHONELINK_LOCK);
+        // not the page's title again: this card is one of two ways in, beside "Lost your other devices?"
+        Label title = title("On another device", FontImage.MATERIAL_PHONELINK_LOCK);
         SpanLabel how = new SpanLabel("Open Quantum Office on a device already signed in to your account. "
                 + "It asks you to approve a new device: approve it there if it shows this code.");
         Label code = new Label(grouped(provider.ownApprovalCode()), "ApprovalCode");
@@ -452,6 +453,8 @@ public final class DeviceSetupForm {
     private static Label title(String text, char icon) {
         Label t = new Label(text, "CardTitle");
         t.setMaterialIcon(icon);
+        // a Label's default gap is two pixels, which on a phone puts the icon against the text
+        t.setGap(Shell.mm(1.5f));
         t.setName("device.title");
         return t;
     }

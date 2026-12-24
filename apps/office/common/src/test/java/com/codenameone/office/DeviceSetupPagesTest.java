@@ -110,6 +110,11 @@ public class DeviceSetupPagesTest {
         final ServerStorageProvider next = server.withKeys(user);
         Ran ran = show(next);
         assertOnAPage("Approve this device");
+        Label cardTitle = (Label) UserInput.byName("device.title");
+        assertFalse("Approve this device".equals(cardTitle.getText()), "the card repeats the page's title");
+        final int[] mm = new int[1];
+        UserInput.onEdt(() -> mm[0] = Display.getInstance().convertToPixels(1f));
+        assertTrue(cardTitle.getGap() >= mm[0], "the title's icon sits against its text: gap " + cardTitle.getGap());
         final String[] own = new String[1];
         UserInput.onEdt(() -> own[0] = next.ownApprovalCode());
         assertEquals(own[0].substring(0, 3) + " " + own[0].substring(3),
