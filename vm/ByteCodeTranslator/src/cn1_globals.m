@@ -17487,7 +17487,19 @@ static int cn1GcDiagStart(void) {
     int fds[2];
     pthread_attr_t attr;
     pthread_t copier;
+    // A process started with stderr closed has nowhere to send these, and pipe() would hand
+    // out descriptor 2 itself: the copier would then write each line back into its own pipe,
+    // and whatever the process later opens as 2 would receive the rest. Checked before the
+    // pipe so such a process makes none per line, and after it for a close in between.
+    if(fcntl(2, F_GETFD) == -1) {
+        return 0;
+    }
     if(pipe(fds) != 0) {
+        return 0;
+    }
+    if(fds[0] == 2 || fds[1] == 2) {
+        close(fds[0]);
+        close(fds[1]);
         return 0;
     }
     if(fcntl(fds[0], F_SETFD, FD_CLOEXEC) != 0 || fcntl(fds[1], F_SETFD, FD_CLOEXEC) != 0

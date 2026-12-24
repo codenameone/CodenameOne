@@ -114,6 +114,8 @@ int main(int argc, char** argv) {
         if (p50 < 0 && acc >= want50) p50 = i / 100.0;
         if (acc >= want99) { p99 = i / 100.0; break; }
     }
+    // Read the cells once, so the compiler cannot drop the store in step() that writes them.
+    for (int i = 0; i < N; i++) sink += cell[i];
     printf("CONTROL paint=%.0fms frame=%.0fms steps=%ld reps=%d s_p50=%.2f s_p99=%.2f s_max=%.2f (thread cpu in that step %.2f ms) s_over=%ld\n",
            paintMs, frameMs, n, reps, p50, p99, mx, mxCpu, over);
     return 0;

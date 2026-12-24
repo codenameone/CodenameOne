@@ -5015,6 +5015,34 @@ extern void cn1ComputeNativeStackLimit(CODENAME_ONE_THREAD_STATE);
         } \
     } while(0)
 
+/* Whether a native about to call into Java has room for the call AND for handling whatever it
+ * throws: CN1_JAVA_CALLBACK_FRAMES call frames, that many frames' worth of object stack, and
+ * CN1_JAVA_CALLBACK_STACK_BYTES of native stack above the frameless guard's band. A callback
+ * that must let nothing escape asks before it calls -- a SQL function, whose throw would longjmp
+ * past SQLite's frames with the connection's mutex held. Its Java side catches everything, but a
+ * StackOverflowError raised at the depth where it catches is raised again by the very methods
+ * that report it, from inside the handler, and gets out. With this much room the handler always
+ * runs: a deeper overflow unwinds to it first. */
+#define CN1_JAVA_CALLBACK_FRAMES 64
+#define CN1_JAVA_CALLBACK_STACK_BYTES (64 * 1024)
+static inline int cn1JavaCallbackHasRoom(struct ThreadLocalData* ts) {
+    JAVA_LONG here = (JAVA_LONG)(intptr_t)__builtin_frame_address(0);
+    if (ts->callStackOffset >= CN1_STACK_OVERFLOW_CALL_DEPTH_LIMIT - CN1_JAVA_CALLBACK_FRAMES) {
+        return 0;
+    }
+    if (ts->threadObjectStackOffset >= CN1_MAX_OBJECT_STACK_DEPTH - 1024 - CN1_JAVA_CALLBACK_FRAMES * 32) {
+        return 0;
+    }
+    /* Two-sided like CN1_FRAMELESS_SOE_GUARD: short of room only inside the band and the
+     * margin above it. 0 is a limit not computed, and a foreign stack lies nowhere near. */
+    if (ts->nativeStackLimit != 0
+            && here >= ts->nativeStackLimit - (JAVA_LONG)CN1_FRAMELESS_STACK_GUARD_BAND
+            && here < ts->nativeStackLimit + (JAVA_LONG)CN1_JAVA_CALLBACK_STACK_BYTES) {
+        return 0;
+    }
+    return 1;
+}
+
 
 #if defined(__APPLE__) && defined(__OBJC__)
 @class NSString;

@@ -121,7 +121,10 @@ public abstract class SqlFunctionBridge {
     /// SQLite's frames below it, and an exception unwinds by `longjmp`
     /// straight past them, leaving the statement half stepped and the
     /// connection's mutex held. So every failure, including one raised while
-    /// reporting another, ends as an error result.
+    /// reporting another, ends as an error result. The one failure this method
+    /// cannot catch is a stack overflow at the depth where it catches, since the
+    /// handler's own calls overflow again; the native side therefore calls it
+    /// only with room for that handler, and reports the error itself otherwise.
     public void call(long ctx, int id, int argc, long argv) {
         // Looked up outside the try: the cast must not
         // sit under a handler (ParparVM does not check it, see check-cast-semantics.sh).

@@ -42,12 +42,13 @@ pacing = meta.get('pacing', 'not recorded')
 # leaves a hole in the tables that the lead and notes would describe as if it were there.
 covered = all(any(r['framework'] == f and r['n'] == n and 'error' not in r for r in rows)
               for f in meta.get('arms', ALL_FWS) for n in NS)
-full = (pacing == 'uncapped' and not meta.get('skipped') and NS == (1000, 5000, 20000)
-        and meta.get('dur', 60) == 60 and covered and not any('error' in r for r in rows))
-# Runs that did not end with status 0: a crash at exit leaves the RESULT line intact, so nothing else shows it.
-# It does not make the series a diagnostic run: the RESULT was printed before the exit, so every number in the
-# tables was measured, and the run is named under them. Withholding the lead would hide nothing that is wrong.
+# Runs that did not end with status 0 (or were killed at the deadline): a crash at exit leaves the RESULT line
+# intact, so nothing else shows it. The numbers were measured before it, but an arm that crashes is a defect to
+# explain before any lead is written over the series, so such a series is not the full one either; the run is
+# named under the tables. A series from before bench.py recorded exits has none, and is judged without them.
 bad_exit = [r for r in rows if r.get('exit', 0) != 0]
+full = (pacing == 'uncapped' and not meta.get('skipped') and NS == (1000, 5000, 20000)
+        and meta.get('dur', 60) == 60 and covered and not any('error' in r for r in rows) and not bad_exit)
 out = {'frameworks': fws, 'sizes': meta.get('sizes', {}), 'skipped': meta.get('skipped', []), 'median': {},
        'errors': [r for r in rows if 'error' in r], 'loads': meta.get('loads', []), 'pacing': pacing,
        'full_series': full, 'unconfirmed_cache_drops': len(unconfirmed) if drops_recorded else 'not recorded',

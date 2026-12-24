@@ -14442,6 +14442,12 @@ extern void com_codename1_impl_ios_DatabaseImpl_sqlFunctionCall___long_int_int_l
 static void cn1JavaSqlFunction(sqlite3_context* c, int argc, sqlite3_value** v) {
     struct ThreadLocalData* ts = getThreadLocalData();
     JAVA_BOOLEAN parked = !ts->threadActive;
+    // Too deep to be sure SqlFunctionBridge.call can report what the function throws: reported
+    // here instead, with no Java run (see cn1JavaCallbackHasRoom).
+    if (!cn1JavaCallbackHasRoom(ts)) {
+        sqlite3_result_error(c, "SQL function called too deep in the stack", -1);
+        return;
+    }
     if (parked) {
         CN1_RESUME_THREAD_TS(ts); // cn1-parking-helper: called inside a parked step; the Java call runs active
     }

@@ -48,8 +48,12 @@ if [ -n "${BENCH_CAPPED:-}${BENCH_ARMS:-}${BENCH_NS:-}" ] || [ "$DUR" != 60 ]; t
     OUT="$HERE/build/diag"; mkdir -p "$OUT"
     echo "run.sh: BENCH_CAPPED/BENCH_ARMS/BENCH_NS set or a duration other than 60 s, a diagnostic run: writing $OUT" >&2
 fi
+PART=$(mktemp "$HERE/build/runs.XXXX")
 "$ENGINE" run --rm --privileged --platform linux/arm64 -e BENCH_DUR="$DUR" -e BENCH_CAPPED -e BENCH_ARMS -e BENCH_NS \
     -v "$HERE/bench.py:/w/bench.py:ro" -v "$HERE/cn1/BenchGame.java:/src/cn1.java:ro" -v "$HERE/libgdx/src/BenchGame.java:/src/gdx.java:ro" \
     -v "$HERE/godot-cs/Main.cs:/src/Main.cs:ro" -v "$HERE/bevy/src/main.rs:/src/main.rs:ro" -v "$CTL:/ctl" \
-    cn1-game-bench python3 /w/bench.py "$ROUNDS" > "$OUT/runs.jsonl"
+    cn1-game-bench python3 /w/bench.py "$ROUNDS" > "$PART"
+# Only a series that ran to the end replaces the one on record: a run that fails or is interrupted leaves
+# its rows in build/, and the tracked runs.jsonl as it was.
+mv "$PART" "$OUT/runs.jsonl"
 python3 "$HERE/aggregate.py" "$OUT/runs.jsonl" "$OUT/results.json" "$OUT/RESULTS.md"

@@ -76,10 +76,12 @@ footprint() {
 # and the branch before it and the change merged into it had each passed alone.
 #
 # This poller is started once, on the load cores, before anything is timed; it
-# is handed t0 and the server's pid and answers with the milliseconds to the
-# first 2xx answer to GET /json, or "failed" once the server has exited. It
-# tries every half millisecond and forks nothing, so a start is read to under a
-# millisecond and the poll takes no time from the server's cores.
+# is handed a sequence number, t0 and the server's pid and answers with that
+# number and the milliseconds to the first 2xx answer to GET /json, or "failed"
+# once the server has exited. It tries every half millisecond and forks nothing,
+# so a start is read to under a millisecond and the poll takes no time from the
+# server's cores. The number is what keeps a late answer -- one for a start that
+# was given up on -- from being read as the next start's.
 POLL_PY='
 import socket, sys, time
 port = int(sys.argv[1])
@@ -110,18 +112,30 @@ def running(pid):
         return False
 print("ready", flush=True)
 for line in sys.stdin:
-    t0, pid = line.split()
+    seq, t0, pid = line.split()
     while not answered():
         if not running(int(pid)):
-            print("failed", flush=True)
+            print(seq, "failed", flush=True)
             break
         time.sleep(0.0005)
     else:
-        print("%.1f" % ((time.time() - float(t0)) * 1000), flush=True)
+        print(seq, "%.1f" % ((time.time() - float(t0)) * 1000), flush=True)
 '
 coproc POLLER { taskset -c $LOAD_CPUS python3 -I -c "$POLL_PY" $PORT; }
 read -r -t 30 poller <&"${POLLER[0]}" && [ "$poller" = ready ] \
     || { echo "run.sh: the start poller did not start" >&2; exit 2; }
+
+# Reads the poller's answer to request $1 into start, within $2 seconds, passing
+# over any answer to an earlier request.
+POLL_SEQ=0
+poll_answer() {
+    local deadline=$((SECONDS + $2)) seq reply
+    while [ $SECONDS -lt $deadline ]; do
+        read -r -t $((deadline - SECONDS)) seq reply <&"${POLLER[0]}" || return 1
+        if [ "$seq" = "$1" ]; then start=$reply; return 0; fi
+    done
+    return 1
+}
 
 # Starts the server and waits for its first answer: sets pid, and start in ms.
 launch() {
@@ -129,13 +143,14 @@ launch() {
     t0=$EPOCHREALTIME
     PORT=$PORT taskset -c $SERVER_CPUS "$@" >/tmp/server.log 2>&1 &
     pid=$!
-    echo "$t0 $pid" >&"${POLLER[1]}"
-    if ! read -r -t 60 start <&"${POLLER[0]}"; then
+    POLL_SEQ=$((POLL_SEQ + 1))
+    echo "$POLL_SEQ $t0 $pid" >&"${POLLER[1]}"
+    if ! poll_answer $POLL_SEQ 60; then
         # Running and never answering. Stopped here, so this is one failed row and not a
-        # job that waits out its own timeout; the poller then answers "failed", which is
-        # read so the next start reads its own answer.
+        # job that waits out its own timeout; the poller then answers "failed". If even
+        # that is late, the next start passes over it by its number.
         stop_server $pid
-        read -r -t 30 start <&"${POLLER[0]}"
+        poll_answer $POLL_SEQ 30
         return 1
     fi
     [ "$start" != failed ]

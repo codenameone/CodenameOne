@@ -1235,6 +1235,12 @@ extern JAVA_VOID CALLBACK(CODENAME_ONE_THREAD_STATE, JAVA_LONG ctx, JAVA_INT id,
 static void PREFIX##_javaFunction(sqlite3_context* c, int argc, sqlite3_value** v) { \
     struct ThreadLocalData* ts = getThreadLocalData();                                              \
     JAVA_BOOLEAN parked = !ts->threadActive;                                                        \
+    /* Too deep to be sure SqlFunctionBridge.call can report what the function throws: reported     \
+     * here instead, with no Java run (see cn1JavaCallbackHasRoom). */                               \
+    if (!cn1JavaCallbackHasRoom(ts)) {                                                              \
+        sqlite3_result_error(c, "SQL function called too deep in the stack", -1);                  \
+        return;                                                                                     \
+    }                                                                                               \
     /* Called inside a parked step or script: the Java call runs active, and the thread parks       \
      * again for the rest of the step. The connection's mutex stays held throughout, which is       \
      * safe only because every other thread that wants it waits parked. A virtual thread could be   \
