@@ -534,7 +534,9 @@ public final class StorageConnect {
     static void showSuccess(String providerName, StorageBackendDto b) {
         Form f = success(providerName, b);
         f.show();
-        poll(f, providerName);
+        // the first look runs at once: during a show transition the current form is still
+        // the one before, which the check in poll would read as the person having left
+        look(f, providerName);
     }
 
     static Form success(String providerName, StorageBackendDto b) {
@@ -598,6 +600,10 @@ public final class StorageConnect {
         if (CN.getCurrentForm() != page) { //NOPMD CompareObjectsWithEquals - the person left the page
             return;
         }
+        look(page, providerName);
+    }
+
+    private static void look(final Form page, final String providerName) {
         StorageApi a = api();
         if (a == null) {
             return;

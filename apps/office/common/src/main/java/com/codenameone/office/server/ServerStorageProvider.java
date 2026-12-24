@@ -1459,7 +1459,7 @@ public final class ServerStorageProvider implements StorageProvider {
         if (id != null && Storage.getInstance().exists(TRASHED_PENDING + id)) {
             moveEntry(TRASHED_PENDING + id, PENDING + id);
             Kept k = readKept(PENDING + id);
-            if (k != null) {
+            if (k != null && k.account.equals(account == null ? "" : account)) {
                 try {
                     saveNow(id, k.title, k.data);
                     Storage.getInstance().deleteStorageFile(PENDING + id);
