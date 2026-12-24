@@ -240,8 +240,11 @@ WATCH_REF_DIR="${SCREENSHOT_REF_DIR:-$SCRIPT_DIR/ios/screenshots-watch}"
 EXPECTED="$(/usr/bin/find "$WATCH_REF_DIR" -name '*.png' 2>/dev/null | wc -l | tr -d ' ')"
 rw_log "Expecting $EXPECTED screenshots (golden set)"
 stable=0; suite_finished_stable=0; waited=0; prev=-1
+# waited is wall-clock seconds: a count of the sleeps overran the bound on a
+# crawling runner (iOS run 51464625082 saw a 90s bound last eight minutes).
+wait_start="$(date +%s)"
 while [ "$waited" -lt "$MAX_WAIT" ]; do
-  sleep 8; waited=$((waited+8))
+  sleep 8; waited=$(( $(date +%s) - wait_start ))
   cur="$(/usr/bin/find "$WS_RAW_DIR" -name '*.png' 2>/dev/null | wc -l | tr -d ' ')"
 
   # stdout/stderr are attached directly by simctl launch, so the DeviceRunner completion
@@ -341,7 +344,7 @@ rc="$gate_rc"
 # A streamed screenshot with no golden (missing_expected) keeps the goldens out
 # of sync; the central gate treats it as "extra" and ignores it, so fail here.
 if [ -f "$SUMMARY_OUT" ] && grep -q "^missing_expected|" "$SUMMARY_OUT"; then
-  me="$(grep -c "^missing_expected|" "$SUMMARY_OUT" 2>/dev/null || echo 0)"
+  me="$(grep -c "^missing_expected|" "$SUMMARY_OUT" 2>/dev/null || true)"
   rw_log "FATAL: $me screenshot(s) streamed with no stored golden (missing_expected) -- add them to scripts/ios/screenshots-watch."
   [ "$rc" -eq 0 ] && rc=17
 fi
