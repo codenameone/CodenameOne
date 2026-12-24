@@ -105,6 +105,22 @@ int cn1BackendCanPark(void) {
 #define CN1_SEND_FLAGS 0
 #endif
 
+/* Start-up milestones for CN1_STARTUP_PHASES, each printed once, the first time it
+   happens; unset, a milestone costs one relaxed load. The backend performance gate
+   sets it on every start it times, so a slow start names the interval that grew:
+   before main, main to listening, listening to the first accept, or the first
+   request's read to its answer. */
+static _Atomic int cn1PhaseListening;
+static _Atomic int cn1PhaseAccepted;
+static _Atomic int cn1PhaseRead;
+static _Atomic int cn1PhaseWritten;
+static void cn1BackendPhase(_Atomic int* seen, const char* name) {
+    if(!atomic_load_explicit(seen, memory_order_relaxed)
+            && !atomic_exchange_explicit(seen, 1, memory_order_relaxed)) {
+        cn1StartupPhase(name);
+    }
+}
+
 JAVA_INT com_codename1_backend_ServerSocket_bindImpl___java_lang_String_int_int_R_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT host, JAVA_INT port, JAVA_INT backlog) {
 #ifdef _WIN32
     (void)host; (void)port; (void)backlog;
@@ -156,6 +172,7 @@ JAVA_INT com_codename1_backend_ServerSocket_bindImpl___java_lang_String_int_int_
             setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, (const char*)&on, sizeof(on));
             if(bind(fd, it->ai_addr, it->ai_addrlen) == 0 && listen(fd, backlog) == 0) {
                 freeaddrinfo(res);
+                cn1BackendPhase(&cn1PhaseListening, "listening");
                 return fd;
             }
             close(fd);
@@ -184,6 +201,7 @@ JAVA_INT com_codename1_backend_ServerSocket_bindImpl___java_lang_String_int_int_
                 addr6.sin6_addr = in6addr_any;
                 if(bind(fd, (struct sockaddr*)&addr6, sizeof(addr6)) == 0
                         && listen(fd, backlog) == 0) {
+                    cn1BackendPhase(&cn1PhaseListening, "listening");
                     return fd;
                 }
             }
@@ -211,6 +229,7 @@ JAVA_INT com_codename1_backend_ServerSocket_bindImpl___java_lang_String_int_int_
         close(fd);
         return -1;
     }
+    cn1BackendPhase(&cn1PhaseListening, "listening");
     return fd;
 #endif
 }
@@ -455,6 +474,7 @@ JAVA_OBJECT com_codename1_backend_ServerSocket_readIntoThreadBufferImpl___int_in
     if(n <= 0) {
         return JAVA_NULL;
     }
+    cn1BackendPhase(&cn1PhaseRead, "firstRead");
     a->length = (int)n;
     return (JAVA_OBJECT)a;
 }
@@ -533,6 +553,7 @@ JAVA_INT com_codename1_backend_ServerSocket_acceptImpl___int_R_int(CODENAME_ONE_
     if(fd < 0) {
         return -1;
     }
+    cn1BackendPhase(&cn1PhaseAccepted, "firstAccept");
     /* Nagle batches small writes, which on a request/response protocol means the
        response header waits for the body. Off. */
     {
@@ -745,6 +766,7 @@ JAVA_INT com_codename1_backend_ServerSocket_readImpl___int_byte_1ARRAY_int_int_R
        fault (-2 instead of -3), and could equally hide a real error behind -3. */
     readErrno = errno;
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(buffer);
     if(n == 0) {
         return -1;
     }
@@ -753,6 +775,7 @@ JAVA_INT com_codename1_backend_ServerSocket_readImpl___int_byte_1ARRAY_int_int_R
            rather than a fault worth logging as one. */
         return (readErrno == EAGAIN || readErrno == EWOULDBLOCK) ? -3 : -2;
     }
+    cn1BackendPhase(&cn1PhaseRead, "firstRead");
     return (JAVA_INT)n;
 #endif
 }
@@ -829,15 +852,19 @@ JAVA_INT com_codename1_backend_ServerSocket_writeImpl___int_byte_1ARRAY_int_int_
                 continue;
             }
             CN1_RESUME_THREAD;
+            CN1_KEEP_ALIVE(buffer);
             return ready == 0 ? -3 : -1;    /* -3 is the deadline, as on the read side */
         }
         if(n <= 0) {
             CN1_RESUME_THREAD;
+            CN1_KEEP_ALIVE(buffer);
             return -1;
         }
         written += (JAVA_INT)n;
     }
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(buffer);
+    cn1BackendPhase(&cn1PhaseWritten, "firstWrite");
     return written;
 #endif
 }
@@ -870,6 +897,9 @@ JAVA_INT com_codename1_backend_ServerSocket_writeNowImpl___int_byte_1ARRAY_int_i
             return -1;
         }
         written += (JAVA_INT)n;
+    }
+    if(written > 0) {
+        cn1BackendPhase(&cn1PhaseWritten, "firstWrite");
     }
     return written;
 #endif

@@ -126,9 +126,12 @@ echo "run-gauntlet: modern reference Java $refFeature ($REF_JAVA); legacy refere
 TORTURES="SbTryCatch BceTryCatch BceHoisted NestThrow MapTorture MapTorture2 IdmTorture HtTorture SbTorture StrCmp FusedTest IbpTest ExcTest ThreadChurn SoeTest TaggedSync BoxEdge ConcatCorrupt ToCharT ForEachT LambdaT FeMin Latin1T SbLatin1T SbCapacityT PureClinitT MonitorChurnT SetTorture InstanceOfT WriterT StrQueryT LambdaDevirtT TwinProbe NullDeref ThrowingFinalizer"
 mkdir -p target/host-classes target/bin
 # FusedTest uses @com.codename1.annotations.Fused -- supply the annotation
-# source for the host compile (ParparVM's JavaAPI carries its own copy)
+# source for the host compile (ParparVM's JavaAPI carries its own copy). Fused is
+# itself marked @SharedWithBackend, so that annotation has to come along or javac
+# stops at "package com.codename1.impl does not exist" before any torture runs.
 "$J8/bin/javac" -nowarn -encoding UTF-8 -d target/host-classes \
     ../../CodenameOne/src/com/codename1/annotations/Fused.java \
+    ../../CodenameOne/src/com/codename1/impl/SharedWithBackend.java \
     common/src/main/java/com/bench/CommonWorkloads.java src/com/bench/*.java
 
 fail=0

@@ -12,17 +12,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libx11-dev libxcursor-dev libxrandr-dev libxi-dev libxinerama-dev libxkbcommon-dev libwayland-dev libudev-dev libasound2-dev \
     && rm -rf /var/lib/apt/lists/*
 ENV LIBGL_ALWAYS_SOFTWARE=1
-ARG HOSTDIST
-COPY build/out/dist /w/cn1dist
-RUN sed -i "s|^set(CN1_APP_SOURCE_ROOT .*|set(CN1_APP_SOURCE_ROOT /w/cn1dist/BenchGame-src)|" /w/cn1dist/CMakeLists.txt \
-    && grep -rl "$HOSTDIST" /w/cn1dist | xargs -r sed -i "s|$HOSTDIST|/w/cn1dist|g" \
-    && cmake -S /w/cn1dist -B /w/cn1build -DCMAKE_BUILD_TYPE=Release >/dev/null && cmake --build /w/cn1build -j12 2>&1 | tail -2; test -x /w/cn1build/BenchGame || echo CN1-FAILED
 COPY libgdx /w/libgdx
 RUN cd /w/libgdx && mvn -q -B package 2>&1 | tail -5; test -f /w/libgdx/target/game-1.jar || echo LIBGDX-FAILED
-RUN mkdir -p /w/godot-bin && cd /w/godot-bin && curl -sSfL -o g.zip https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.arm64.zip \
-    && unzip -q g.zip && rm g.zip && mv Godot_v4.3-stable_linux.arm64 godot && chmod +x godot || echo GODOT-FAILED
-COPY godot /w/godot
-RUN cd /w/godot && /w/godot-bin/godot --headless --import 2>&1 | tail -2 || true
 RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
 ENV PATH=/root/.cargo/bin:$PATH
 COPY bevy /w/bevy
@@ -38,3 +29,18 @@ RUN mkdir -p /w/godot-mono && cd /w/godot-mono && curl -sSfL -o g.zip https://gi
 COPY godot-cs /w/godot-cs
 RUN cd /w/godot-cs && PATH=/opt/dotnet:$PATH dotnet build bench.csproj -c Debug 2>&1 | tail -3 \
     && /w/godot-mono/godot --headless --import 2>&1 | tail -2; ls /w/godot-cs/.godot/mono/temp/bin/Debug/bench.dll || echo GODOT-CS-FAILED
+# Codename One last: it is the arm rebuilt most often, and anything after it would rebuild too.
+# Built the way LinuxNativeBuilder ships a Linux app: zig cc 0.14.1, which is clang on LLVM 19, with no LTO
+# (ParparVM turns ThinLTO off under zig). zig itself cannot build on bookworm: its glibc 2.28 headers pick up
+# the image's glibc 2.36 sys/cdefs.h, which lacks __COLD. So clang 19 from apt.llvm.org, ThinLTO off, stands
+# in for it -- the same LLVM, without zig's libc. Not the image's own compilers: Debian's clang is 14, and
+# its gcc measured about 2x slower than clang on this same code (5k step 400 vs 205 us). Bevy's rustc
+# brings its own, newer, LLVM.
+RUN curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key -o /usr/share/keyrings/llvm.asc \
+    && echo "deb [signed-by=/usr/share/keyrings/llvm.asc] http://apt.llvm.org/bookworm/ llvm-toolchain-bookworm-19 main" > /etc/apt/sources.list.d/llvm.list \
+    && apt-get update && apt-get install -y --no-install-recommends clang-19 lld-19 && rm -rf /var/lib/apt/lists/*
+ARG HOSTDIST
+COPY build/out/dist /w/cn1dist
+RUN sed -i "s|^set(CN1_APP_SOURCE_ROOT .*|set(CN1_APP_SOURCE_ROOT /w/cn1dist/BenchGame-src)|" /w/cn1dist/CMakeLists.txt \
+    && grep -rl "$HOSTDIST" /w/cn1dist | xargs -r sed -i "s|$HOSTDIST|/w/cn1dist|g" \
+    && cmake -S /w/cn1dist -B /w/cn1build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-19 -DCMAKE_ASM_COMPILER=clang-19 -DCN1_THIN_LTO=OFF >/dev/null && cmake --build /w/cn1build -j12 2>&1 | tail -2; test -x /w/cn1build/BenchGame || echo CN1-FAILED

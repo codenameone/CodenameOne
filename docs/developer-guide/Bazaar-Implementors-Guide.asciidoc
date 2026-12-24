@@ -545,7 +545,7 @@ store's own hostname. `SiteUrls.storeForHost` matches the `Host` header against
 it, `Storefront` maps `/`, `/collections/`, `/products/`, `/search` and `/cart` on
 that host onto the `/s/<handle>` handlers, and `StorefrontFiles` answers that
 store's own `robots.txt` and `sitemap.xml`. `SiteUrls.absolute` addresses those
-pages as `https://<domain>/...`, so canonical links and structured data follow.
+pages as `+https://<domain>/...+`, so canonical links and structured data follow.
 Other hosts see the platform as before.
 
 The app is a Codename One application, and a crawler that doesn't run

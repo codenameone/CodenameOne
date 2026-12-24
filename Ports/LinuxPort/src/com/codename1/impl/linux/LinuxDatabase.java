@@ -130,6 +130,9 @@ class LinuxDatabase extends Database {
     /// SQLite's "this is not a database file", which is what a wrong key looks like.
     private static final int SQLITE_NOTADB = 26;
 
+    /// SQLite's "out of memory".
+    private static final int SQLITE_NOMEM = 7;
+
     /** The file this connection is open on, for the shared registry a key change consults. */
     private final String openKey;
 
@@ -536,7 +539,10 @@ class LinuxDatabase extends Database {
             LinuxNative.sqlStmtFinalizeStatus(statements.put(sql, stmt));
             return super.executeStatus(sql, params, counts);
         }
-        String message = LinuxNative.sqlDbErrorText(peer);
+        // The run native returns SQLITE_NOMEM itself when its own buffers cannot be made, before
+        // SQLite is called, and the connection's error text is then the previous statement's.
+        // "out of memory" is SQLite's own text for that code, so it is right either way.
+        String message = rc == SQLITE_NOMEM ? "out of memory" : LinuxNative.sqlDbErrorText(peer);
         LinuxNative.sqlStmtFinalizeStatus(stmt);
         try {
             // As execute does after any run: ON CONFLICT ROLLBACK ends the transaction as it fails.

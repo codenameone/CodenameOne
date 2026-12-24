@@ -21,10 +21,8 @@
  * need additional information or have any questions.
  */
 
-package orders;
-
-// Game benchmark, Godot 4 (C#) arm: the GDScript arm (../godot/main.gd) line for line,
-// same world, algorithm and metrics. Vec is a class, so each step allocates one small
+// Game benchmark, Godot 4 (C#) arm: the same world, algorithm and metrics as the
+// Codename One and libGDX arms (BenchGame.java). Vec is a class, so each step allocates one small
 // heap object per entity for the .NET GC, as the other arms with a heap do.
 using System;
 using Godot;

@@ -712,6 +712,7 @@ JAVA_INT com_codename1_backend_FileIo_readImpl___int_byte_1ARRAY_int_int_R_int(C
         cn1BackendOffload(cn1ReadJob, &job);
     }
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(buffer);
     return (JAVA_INT)job.result;
 #endif
 }
@@ -834,6 +835,7 @@ JAVA_INT com_codename1_backend_FileIo_writeImpl___int_byte_1ARRAY_int_int_R_int(
         }
     }
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(buffer);
     return job.result < 0 ? -1 : length;
 #endif
 }
@@ -864,6 +866,7 @@ JAVA_INT com_codename1_backend_FileIo_preadImpl___int_byte_1ARRAY_int_int_long_R
         cn1BackendOffload(cn1PreadJob, &job);
     }
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(buffer);
     return (JAVA_INT)job.result;
 #endif
 }
