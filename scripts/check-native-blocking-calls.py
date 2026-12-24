@@ -232,7 +232,9 @@ Known gaps:
     what a name held only where it runs on every path to the region, and a
     struct is followed field by field (`job.data = p` makes job.data the
     holder, `job.result` is no use of it; an array of them,
-    `iov[0].iov_base = p`, is held whole).
+    `iov[0].iov_base = p`, is held whole); storage is followed forward from
+    where it is taken, so an assignment above that point which a loop comes
+    round to (`q = p;` then `p = CN1_ARRAY_DATA(a);` in one body) is not.
 
 Rules 5 and 6 (below) check the two kinds of reason that make a claim about
 OTHER code: "holders never wait" (every section of that lock, in every file)
@@ -2220,6 +2222,25 @@ def _assignments(code, lo, hi):
     return out
 
 
+@functools.lru_cache(maxsize=4)
+def _file_assignments(code):
+    found = sorted(_assignments(code, 0, len(code)))
+    return found, [a for a, _, _, _ in found]
+
+
+def _assignments_within(code, lo, hi):
+    """_assignments of the statements that start in [lo, hi), read once per file: one that runs on
+    past hi has its value cut there."""
+    found, starts = _file_assignments(code)
+    out = []
+    for a, b, holder, rhs in found[bisect.bisect_left(starts, lo):bisect.bisect_left(starts, hi)]:
+        if b > hi:
+            rhs = rhs[:max(0, len(rhs) - (b - hi))]
+            b = hi
+        out.append((a, b, holder, rhs))
+    return out
+
+
 def _close_brace(code, at, hi):
     """The offset of the brace that closes the one at `at`, or hi."""
     depth = 0
@@ -2244,9 +2265,7 @@ def _carried(rhs, names, messages, unknown=False):
         if not messages:
             if not _class_message(text):
                 return ' '
-            parts = re.split(r'\b(\w+)\s*:(?!:)', text[1:-1])
-            return ' %s ' % ' '.join(parts[i + 1] for i in range(1, len(parts) - 1, 2)
-                                     if parts[i] not in COPYING_KEYWORDS and parts[i] not in SCALAR_KEYWORDS)
+            return ' %s ' % _kept_args(text)
         if re.search(r'NoCopy\s*:', text):
             return ' %s ' % text[1:-1]
         return ' %s ' % k.group(1) if k.group(1) in names else ' '
@@ -2260,7 +2279,19 @@ def _carried(rhs, names, messages, unknown=False):
 
 
 WORD = re.compile(r'[A-Za-z_]\w*')
-MESSAGE_HEAD = re.compile(r'(?<![\w\])])\[\s*([a-z_]\w*(?:\.\w+)*)\s+(?=\w+\s*:)')
+MESSAGE_HEAD = re.compile(r'(?<![\w\])])\[\s*([a-z_]\w*(?:\s*(?:\.|->)\s*\w+|\s*\[[^\[\]]*\])*)\s+(?=\w+\s*:)')
+
+
+def _receiver_name(text):
+    """A receiver as a holder is named: `job->sink` and `job.sink` are job.sink, `sinks[0]` is sinks;
+    None for self or super themselves, which is every region of an Objective-C method."""
+    text = re.sub(r'\[[^\[\]]*\]', '', text)
+    m = re.match(r'\s*([A-Za-z_]\w*)(?:\s*(?:\.|->)\s*(\w+))?', text)
+    if m is None or m.group(2) is None and m.group(1) in ('self', 'super'):
+        return None
+    return m.group(1) + ('.' + m.group(2) if m.group(2) else '')
+
+
 FIRST_NAME = re.compile(r'^(?:\(\s*[\w\s*]+\)\s*)*&?\s*([A-Za-z_]\w*)')
 
 
@@ -2284,11 +2315,12 @@ def _keeping_sites(code, messages):
             continue
         first = FIRST_NAME.match(args[0])
         if first is None or CONSTANT_ARG.match(first.group(1)) or first.group(1) in ('self', 'super') \
-                or re.search(r'\b%s\s*\[[^\]]*\]\s*[;=,]' % first.group(1), code[max(0, m.start() - 4000):m.start()]):
+                or _local_array(code, first.group(1), m.start()):
             continue   # `char buf[256]; copy_utf8(buf, p, ...)`: an array holds no pointer it is handed
         out.append((m.start(), first.group(1), args[1:]))
     for m in MESSAGE_HEAD.finditer(code):
-        if m.group(1) in ('self', 'super'):
+        keeper = _receiver_name(m.group(1))
+        if keeper is None:
             continue
         close, depth = m.start(), 0
         for close in range(m.start(), len(code)):
@@ -2299,9 +2331,45 @@ def _keeping_sites(code, messages):
         args = [parts[i + 1] for i in range(1, len(parts) - 1, 2)
                 if parts[i] not in COPYING_KEYWORDS and parts[i] not in SCALAR_KEYWORDS]
         if args:
-            out.append((m.start(), m.group(1), args))
+            out.append((m.start(), keeper, args))
     return [(at, keeper, args, frozenset(WORD.findall(' '.join(args))))
             for at, keeper, args in sorted(out)]
+
+
+@functools.lru_cache(maxsize=4)
+def _bodies(code):
+    """Where each brace at the top level of the file opens, in order: a function body's among them."""
+    out, depth = [], 0
+    for i, c in enumerate(code):
+        if c == '{':
+            if depth == 0:
+                out.append(i)
+            depth += 1
+        elif c == '}':
+            depth = max(0, depth - 1)
+    return out
+
+
+def _local_array(code, name, at):
+    """Whether name is declared before at, in the function that holds at, as an array of something
+    other than pointers (`char buf[256];`): it holds no pointer it is handed. An element read
+    (`h[0]`) is not a declaration, and neither is an array of pointers (`char* parts[4];`)."""
+    bodies = _bodies(code)
+    k = bisect.bisect_right(bodies, at)
+    start = bodies[k - 1] if k else 0
+    return re.search(r'(?:^|[;{}])\s*(?:(?:const|static|unsigned|signed|volatile)\s+)*[A-Za-z_]\w*\s+%s\s*\[[^\]]*\]'
+                     r'(?:\s*\[[^\]]*\])*\s*[;=]' % re.escape(name), code[start:at]) is not None
+
+
+def _kept_args(text):
+    """The arguments of the message text that it keeps: under every keyword that neither copies nor
+    takes a number."""
+    parts = re.split(r'\b(\w+)\s*:(?!:)', text[1:-1])
+    return ' '.join(parts[i + 1] for i in range(1, len(parts) - 1, 2)
+                    if parts[i] not in COPYING_KEYWORDS and parts[i] not in SCALAR_KEYWORDS)
+
+
+ALLOC_MESSAGE = re.compile(r'\[\s*([A-Z]\w*)\s+(?:alloc|new)\s*\]$')
 
 
 def _flat_keep(text):
@@ -2310,6 +2378,11 @@ def _flat_keep(text):
     def one(k):
         if re.search(r'[\w)\]\x03]\s*$', text[:k.start()]):
             return '\x02' + k.group(0)[1:-1] + '\x03'   # a subscript: kept, its brackets hidden
+        alloc = ALLOC_MESSAGE.match(k.group(0))
+        if alloc:
+            return alloc.group(1)   # `[[NSData alloc] initWithBytesNoCopy:...]` is sent to the class
+        if _class_message(k.group(0)):
+            return ' %s ' % _kept_args(k.group(0))   # `[NSValue valueWithPointer:p]` keeps p
         return ' ' * len(k.group(0))
     while True:
         flat = re.sub(r'\[[^\[\]]*\]', one, text)
@@ -2354,7 +2427,7 @@ def _derived(code, lo, hi, names, messages=False, at=None, pairs=None, kept=Fals
     holder; `g(p, n)` makes nothing one), and one handed to a message
     that does not copy it makes a receiver that is not a class hold it (`[sink setData:d]`)."""
     names = set(names)
-    assigns = _assignments(code, lo, hi)
+    assigns = _assignments_within(code, lo, hi)
     sites = [t for t in _keeping_sites(code, messages) if lo <= t[0] < hi] if kept else ()
 
     def give(n, b):
@@ -2668,10 +2741,8 @@ def _keeper(message):
     """The receiver of the message text that keeps what it is handed, or None: a variable or one of
     its fields (`[sink ...]`, `[self.sink ...]`), never a class or self / super, which is every region
     of an Objective-C method."""
-    m = re.match(r'\[\s*([a-z_]\w*(?:\.\w+)*)\s', message)
-    if m is None or m.group(1) in ('self', 'super'):
-        return None
-    return m.group(1)
+    m = MESSAGE_HEAD.match(message)
+    return None if m is None else _receiver_name(m.group(1))
 
 
 def _message_copies(message):
@@ -2839,7 +2910,7 @@ def _reassigned_before(code, name, a, b, pairs):
             if code[j:j + 1] != '=' or code[j + 1:j + 2] == '=':
                 continue
         k = i   # the pattern starts at the `;`, brace or else before the name
-        while k > a and code[k - 1] in ' \t\r\n':
+        while k > a and code[k - 1] in ' \t\r\n\f\v':
             k -= 1
         for start in (k - 1, k - 4):
             m = pattern.match(code, start, b) if start >= a else None
@@ -4517,6 +4588,29 @@ def self_test():
         ('rule 8: self handed the storage is no holder', False, False,
          'void f(JAVA_OBJECT a, int n) {\n [self parse:CN1_ARRAY_DATA(a) length:n];\n'
          ' CN1_PARKED([self flush]);\n}\n'),
+        ('rule 8: a cached NSString set into a dictionary is retained by it', False, False,
+         'void f(JAVA_OBJECT str, NSMutableDictionary* d) {\n'
+         ' NSString* s = toNSString(CN1_THREAD_STATE_PASS_ARG str);\n [d setObject:s forKey:@"k"];\n'
+         ' CN1_PARKED([d writeToFile:@"x" atomically:NO]);\n}\n'),
+        ('rule 8: a cached NSString handed to a call is no handle', False, False,
+         'void f(JAVA_OBJECT str, Box* b) {\n NSString* s = toNSString(CN1_THREAD_STATE_PASS_ARG str);\n'
+         ' box_put(b, s);\n CN1_PARKED(box_flush(b));\n}\n'),
+        ('rule 8: the bytes of a cached NSString wrapped NoCopy', [2], False,
+         'void f(JAVA_OBJECT str, Sink* sink) {\n NSString* s = toNSString(CN1_THREAD_STATE_PASS_ARG str);\n'
+         ' const char* c = [s UTF8String];\n'
+         ' NSData* d = [NSData dataWithBytesNoCopy:(void*)c length:3 freeWhenDone:NO];\n'
+         ' CN1_PARKED([sink write:d]);\n}\n'),
+        ('rule 8: a NoCopy value set on a receiver keeps the storage', [2], False, 'void f(JAVA_OBJECT a, int n, Sink* sink, sqlite3_stmt* st, int fd) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n [sink setData:[NSData dataWithBytesNoCopy:p length:n freeWhenDone:NO]];\n CN1_PARKED([sink flush]);\n}\n'),
+        ('rule 8: a boxed pointer added to a collection keeps the storage', [2], False, 'void f(JAVA_OBJECT a, int n, Sink* sink, sqlite3_stmt* st, int fd, NSMutableArray* arr, Job* job) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n [arr addObject:[NSValue valueWithPointer:p]];\n CN1_PARKED([arr writeToFile:@"x" atomically:NO]);\n}\n'),
+        ('rule 8: an alloc/init NoCopy value set on a receiver keeps the storage', [2], False, 'void f(JAVA_OBJECT a, int n, Sink* sink, sqlite3_stmt* st, int fd, NSMutableArray* arr, Job* job) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n [sink setData:[[NSData alloc] initWithBytesNoCopy:p length:n freeWhenDone:NO]];\n CN1_PARKED([sink flush]);\n}\n'),
+        ('rule 8: a receiver reached through an arrow keeps the storage', [2], False, 'void f(JAVA_OBJECT a, int n, Job* job) {\n [job->sink setBuffer:CN1_ARRAY_DATA(a) length:n];\n CN1_PARKED([job->sink flush]);\n}\n'),
+        ('rule 8: a receiver taken from an array keeps the storage', [2], False, 'void f(JAVA_OBJECT a, int n, NSArray* sinks) {\n [sinks[0] setBuffer:CN1_ARRAY_DATA(a) length:n];\n CN1_PARKED([sinks[0] flush]);\n}\n'),
+        ('rule 8: an instance variable reached through self-> keeps the storage', [2], False, 'void f(JAVA_OBJECT a, int n) {\n [self->sink setBuffer:CN1_ARRAY_DATA(a) length:n];\n CN1_PARKED([self->sink flush]);\n}\n'),
+        ('rule 8: a holder set on a receiver reached through an arrow', [2], False, 'void f(JAVA_OBJECT a, int n, Job* job) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n [job->sink setBuffer:p length:n];\n CN1_PARKED([job->sink flush]);\n}\n'),
+        ('rule 8: an element read is no array declaration', [4], False, 'void f(JAVA_OBJECT a, int n, Sink** hs) {\n Sink* h = hs[0];\n int k = h[0];\n char* p = (char*) CN1_ARRAY_DATA(a);\n sink_set(h, p);\n CN1_PARKED(sink_flush(h));\n}\n'),
+        ('rule 8: an array of that name in another function is not this one', [3], False, 'static void g(void) { char st[16]; st[0] = 0; }\nvoid f(JAVA_OBJECT a, int n, sqlite3_stmt* st) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n sqlite3_bind_blob(st, 1, p, n, SQLITE_STATIC);\n CN1_PARKED(sqlite3_step(st));\n}\n'),
+        ('rule 8: an array of pointers holds the handle it is handed', [3], False, 'void f(JAVA_OBJECT a, int n) {\n sqlite3_stmt* st[2];\n char* p = (char*) CN1_ARRAY_DATA(a);\n sqlite3_bind_blob(st[0], 1, p, n, SQLITE_STATIC);\n CN1_PARKED(sqlite3_step(st[0]));\n}\n'),
+        ('rule 8: a reassignment after a form feed', False, False, 'void f(JAVA_OBJECT a, int n, int fd, char* buf, int c) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n n++;\x0c p = buf;\n CN1_PARKED(write(fd, p, n));\n}\n'),
     ]
     for case in rule8:
         label, want, sq, src = case[:4]
