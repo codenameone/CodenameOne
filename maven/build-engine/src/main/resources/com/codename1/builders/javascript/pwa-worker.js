@@ -147,10 +147,12 @@
             }, Promise.resolve(null));
         });
     }
+    // Not through open(), which would create a cache that has just been deleted again.
+    function inCache(key, url) {
+        return caches.match(url, {cacheName: key});
+    }
     function cachedFile(key, url, version) {
-        return caches.open(key).then(function (cache) {
-            return Promise.all([cache.match(url), cache.match(shell.href)]);
-        }).then(function (cached) {
+        return Promise.all([inCache(key, url), inCache(key, shell.href)]).then(function (cached) {
             if (!cached[0]) return null;
             return (cached[1] ? cached[1].text() : Promise.resolve('')).then(function (html) {
                 if (stampOf(html) === version) return cached[0];
@@ -171,9 +173,9 @@
             return Promise.all(known[2].filter(function (key) {
                 return known[1].indexOf(key) >= 0;
             }).map(function (key) {
-                return caches.open(key).then(function (cache) {
-                    return cache.match(shell.href);
-                }).then(function (response) { return response ? response.text() : ''; }).then(stampOf);
+                return inCache(key, shell.href).then(function (response) {
+                    return response ? response.text() : '';
+                }).then(stampOf);
             })).then(function (versions) { return versions.indexOf(page.version) >= 0; });
         });
     }

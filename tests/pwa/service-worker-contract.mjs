@@ -23,6 +23,7 @@ const context = {
         skipWaiting: async () => { skipped = true; }
     },
     caches: {
+        match: async (url, {cacheName}) => (await context.caches.open(cacheName)).match(url),
         open: async name => {
             const own = name === prefix + 'new';
             assert.ok(own || name === prefix + 'old', name);
@@ -196,6 +197,7 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
     context.self.cn1Pwa = {version:'new', bundle:'b1b1b1b1b1b1', startUrl:'./index.html',
         files:{'assets/theme.res': hash('new theme')}, assets:['index.html', 'assets/theme.res']};
     context.caches = {
+        match: async (url, {cacheName: name}) => stores.has(name) && stores.get(name).has(url) ? new Response(stores.get(name).get(url)) : undefined,
         keys: async () => Array.from(stores.keys()),
         delete: async name => { removed.push(name); return stores.delete(name); },
         open: async name => {
@@ -258,6 +260,7 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
     const hash = text => createHash('sha256').update(text).digest('hex').substring(0, 12);
     const stores = new Map(), names = () => Array.from(stores.keys()).map(name => name.substring(prefix.length)).sort().join();
     const caches = {
+        match: async (url, {cacheName: name}) => stores.has(name) && stores.get(name).has(url) ? new Response(stores.get(name).get(url)) : undefined,
         keys: async () => Array.from(stores.keys()),
         delete: async name => stores.delete(name),
         open: async name => {
@@ -358,8 +361,9 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
         else this.asked.push(message.command);
     }});
     const become = (w, state) => { w.state = state; w.dispatchEvent(new Event('statechange')); };
-    async function load(controller, registration, limit = 3000) {
-        const window = Object.assign(new EventTarget(), {told:[], reloads:0, location:{href: scope, reload() { window.reloads++; }}});
+    async function load(controller, registration, limit = 3000, stored = new Map()) {
+        const window = Object.assign(new EventTarget(), {told:[], reloads:0, sessionStorage:{
+            getItem: key => stored.get(key), setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key)}, location:{href: scope, reload() { window.reloads++; }}});
         const serviceWorker = Object.assign(new EventTarget(), {controller, register: async () => registration});
         window.addEventListener('cn1inbox', event => window.told.push(event.detail + ' ' + event.code));
         const document = {baseURI: scope, documentElement:{getAttribute: name => name === 'data-cn1-app-version' ? 'a' : null}};
@@ -429,12 +433,18 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
     assert.equal(other.window.reloads, 1);
 
     // Another tab switched while this page was loading.
-    const during = await load(worker('activated', 'b'), registrationOf({active:old}));
+    const tab = new Map(), during = await load(worker('activated', 'b'), registrationOf({active:old}), 3000, tab);
     assert.equal(await during.window.cn1AppUpdate.check(), true, 'the worker is not of this page\'s version');
     during.start();
     assert.deepEqual(during.window.told, ['cn1-update-ready 428']);
     assert.equal(during.window.cn1AppUpdate.start(), true);
     assert.equal(during.window.reloads, 1);
+    const again = await load(worker('activated', 'b'), registrationOf({active:old}), 3000, tab);
+    again.start();
+    assert.equal(await again.window.cn1AppUpdate.check(), false, 'the reload brought the same version');
+    assert.equal(again.window.cn1AppUpdate.start(), false);
+    assert.deepEqual(again.window.told, []);
+    assert.equal(tab.size, 0, 'which counts for that one load');
 
     // The worker did not replace the version of this page, which came from the server, and reloading it changes nothing.
     const served = await load(worker('activated', null), registrationOf({active:old}));

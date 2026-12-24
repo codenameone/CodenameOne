@@ -161,12 +161,14 @@ try {
             await new Promise(resolve => setTimeout(resolve, 100));
             count = await loads(tab).catch(() => count);
             switched = await tab.evaluate(async () => (await (await fetch('assets/theme.res')).text()) === 'theme-v2' &&
+                document.documentElement.getAttribute('data-cn1-app-version') === 'second-build' &&
                 !(await navigator.serviceWorker.ready).waiting).catch(() => false);
         }
         assert.ok(count <= 5, 'it keeps reloading');
         assert.ok(switched, 'it switches');
         await new Promise(resolve => setTimeout(resolve, 1000));
-        count = await loads(tab).catch(() => 99);
+        await tab.waitForLoadState();
+        count = await loads(tab);
         assert.ok(count <= 3, 'reloaded ' + count + ' times');
         await eager.close();
     }

@@ -40,6 +40,16 @@
     var newer = null;
     var announced = null;
 
+    // The version this page had before start() reloaded it. When that is still its version, the
+    // reload changed nothing and another one would not either: an application that switches
+    // without asking must not reload for ever, whatever the reason.
+    var marker = 'cn1-reloaded ' + script;
+    var reloadedFrom = null;
+    try {
+        reloadedFrom = window.sessionStorage.getItem(marker);
+        window.sessionStorage.removeItem(marker);
+    } catch (_) { /* storage is blocked */ }
+
     // The worker that controls this page. On a first visit that can be the one of another
     // application, whose scope this one's is part of: it says nothing about this one.
     function controller() {
@@ -47,8 +57,8 @@
         return worker && worker.scriptURL === script ? worker : null;
     }
 
-    // A worker of a version that does not know the question never answers. Asked about
-    // a page, one that did not replace the version of it answers null.
+    // A worker of a version that does not know the question never answers. Asked about a page, one that did
+    // not replace the version of it answers null.
     function askVersion(worker, page, answered) {
         var channel = new MessageChannel();
         channel.port1.onmessage = function (answer) {
@@ -59,8 +69,8 @@
     }
 
     // Another tab may have switched to a newer version while this page was loading, or before a
-    // worker claimed it: then none of the workers is this page's own. A page of a version the worker did
-    // not replace comes from the server and is the newer one: reloading it would change nothing.
+    // worker claimed it: then none of the workers is this page's own. A page of a version the
+    // worker did not replace comes from the server and is the newer one.
     function adopt(worker) {
         ownWorker = worker === newer ? {} : worker;
         if (!ownVersion || ownWorker !== worker) return;
@@ -68,7 +78,7 @@
             var limit = setTimeout(resolve, 3000);
             askVersion(worker, {url: window.location.href, version: ownVersion}, function (version) {
                 clearTimeout(limit);
-                if (version && version !== ownVersion) {
+                if (version && version !== ownVersion && reloadedFrom !== ownVersion) {
                     ownWorker = {};
                     announce(worker);
                 }
@@ -179,6 +189,9 @@
             var next = waiting();
             if (!next) {
                 if (!outdated()) return false;
+                try {
+                    if (ownVersion) window.sessionStorage.setItem(marker, ownVersion);
+                } catch (_) { /* storage is blocked */ }
                 window.location.reload();
                 return true;
             }
