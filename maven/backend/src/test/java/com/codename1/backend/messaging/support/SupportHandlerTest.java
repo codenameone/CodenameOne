@@ -22,6 +22,7 @@
  */
 package com.codename1.backend.messaging.support;
 
+import com.codename1.backend.TestPorts;
 import com.codename1.backend.Backend;
 import com.codename1.backend.Config;
 import com.codename1.backend.HttpServer;
@@ -35,7 +36,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.ServerSocket;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -65,9 +65,7 @@ class SupportHandlerTest {
     }
 
     private void start() throws Exception {
-        ServerSocket s = new ServerSocket(0);
-        port = s.getLocalPort();
-        s.close();
+        port = TestPorts.free();
         Properties settings = new Properties();
         settings.setProperty(Config.SERVER_PORT, String.valueOf(port));
         settings.setProperty("cn1.mail.from", "Support <support@example.com>");

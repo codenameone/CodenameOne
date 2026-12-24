@@ -32,7 +32,6 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
-import java.net.ServerSocket;
 import java.net.URL;
 import java.util.Properties;
 
@@ -342,9 +341,7 @@ class ErrorPageDispatchTest {
 
     private Properties settings(File dir) throws Exception {
         Properties settings = new Properties();
-        ServerSocket socket = new ServerSocket(0);
-        port = socket.getLocalPort();
-        socket.close();
+        port = TestPorts.free();
         settings.setProperty(Config.SERVER_PORT, String.valueOf(port));
         settings.setProperty(Config.STATIC_ROOT, dir.getAbsolutePath());
         settings.setProperty(Config.WEBAPP_ENABLED, "false");

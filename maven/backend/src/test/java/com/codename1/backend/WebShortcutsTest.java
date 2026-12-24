@@ -32,7 +32,6 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
-import java.net.ServerSocket;
 import java.net.URL;
 import java.nio.file.Files;
 import java.util.Properties;
@@ -66,9 +65,7 @@ class WebShortcutsTest {
                 new StaticFiles(second.getPath(), "/s", null, null));
         final ViewControllers shortcuts = new ViewControllers()
                 .redirect("/docs", "/docs/index.html").status("/favicon.ico", 204);
-        ServerSocket socket = new ServerSocket(0);
-        int port = socket.getLocalPort();
-        socket.close();
+        int port = TestPorts.free();
         Properties settings = new Properties();
         settings.setProperty(Config.SERVER_PORT, String.valueOf(port));
         Backend b = Backend.builder(Config.of(settings, "test")).quiet().handler(

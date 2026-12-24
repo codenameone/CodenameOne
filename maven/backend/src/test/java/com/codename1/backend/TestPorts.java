@@ -23,6 +23,7 @@
 package com.codename1.backend;
 
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.util.concurrent.ThreadLocalRandom;
@@ -43,8 +44,14 @@ public final class TestPorts {
     public static int free() throws IOException {
         for (int attempt = 0 ; attempt < COUNT ; attempt++) {
             int port = FIRST + (NEXT.getAndIncrement() & 0x7fffffff) % COUNT;
-            try (ServerSocket socket = new ServerSocket()) {
-                socket.bind(new InetSocketAddress(port));
+            // Both: macOS allows either beside the other.
+            try (ServerSocket all = new ServerSocket()) {
+                all.bind(new InetSocketAddress(port));
+            } catch (IOException taken) {
+                continue;
+            }
+            try (ServerSocket loopback = new ServerSocket()) {
+                loopback.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), port));
                 return port;
             } catch (IOException taken) {
                 continue;

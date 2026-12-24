@@ -1080,6 +1080,28 @@ class BackendHttpIntegrationTest {
     }
 
     @Test
+    @DisplayName("an HTTP/2 connection whose client says nothing more is closed")
+    void anIdleHttp2ConnectionIsClosed() throws Exception {
+        int idlePort = freePort();
+        Process server = startTight(idlePort, "idle-h2", 1, 0, "CN1_HTTP_TIMEOUT_MS", "1000");
+        try (Socket h2 = connect(idlePort, false)) {
+            ByteArrayOutputStream block = new ByteArrayOutputStream();
+            hpackLiteral(block, ":method", "GET");
+            hpackLiteral(block, ":path", "/healthz");
+            hpackLiteral(block, ":scheme", "http");
+            hpackLiteral(block, ":authority", "x");
+            OutputStream out = h2.getOutputStream();
+            out.write("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".getBytes(StandardCharsets.UTF_8));
+            out.write(frame(4, 0, 0, new byte[0]));
+            out.write(frame(1, 0x05, 1, block.toByteArray()));
+            out.flush();
+            assertTrue(readAll(h2).length() > 0);   // to the end, or its timeout throws
+        } finally {
+            stopTight(server);
+        }
+    }
+
+    @Test
     @DisplayName("an idle websocket is closed with an onClose, on virtual threads and on the pool")
     void anIdleWebSocketGetsItsOnClose() throws Exception {
         for (String mode : new String[] {"3", "0"}) {

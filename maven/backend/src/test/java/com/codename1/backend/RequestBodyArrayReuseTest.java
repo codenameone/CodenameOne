@@ -27,7 +27,6 @@ import org.junit.jupiter.api.Test;
 
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.ArrayList;
 import java.util.List;
@@ -53,13 +52,7 @@ class RequestBodyArrayReuseTest {
     }
 
     private int start() throws Exception {
-        int port;
-        ServerSocket probe = new ServerSocket(0);
-        try {
-            port = probe.getLocalPort();
-        } finally {
-            probe.close();
-        }
+        int port = TestPorts.free();
         Properties settings = new Properties();
         settings.setProperty(Config.SERVER_PORT, String.valueOf(port));
         backend = Backend.builder(Config.of(settings, "test")).quiet()

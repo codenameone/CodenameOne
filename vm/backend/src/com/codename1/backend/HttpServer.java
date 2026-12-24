@@ -5535,6 +5535,9 @@ public final class HttpServer {
                 try {
                     me.poller.add(fd, CONN_EVENTS);
                     me.setArmed(fd, true);
+                    // Idle from here, as armConnection counts it for the pool: an HTTP/2
+                    // client that said nothing more kept its connection for ever.
+                    me.setDeadline(fd, System.currentTimeMillis() + SOCKET_TIMEOUT_MILLIS);
                 } catch (IOException err) {
                     System.err.println("could not re-arm fd=" + fd
                             + " after its turn, so the connection was dropped: " + err);
@@ -6837,8 +6840,15 @@ public final class HttpServer {
         // through the one exit. Not parked: the turn running it finishes it.
         boolean parked;
         synchronized (liveConnections) {        // see dropSession
-            parked = webSockets.get(Integer.valueOf(fd)) == socket //NOPMD CompareObjectsWithEquals - identity of the session
-                    && parkedWebSockets.remove(Integer.valueOf(fd)) != null;
+            if (webSockets.get(Integer.valueOf(fd)) != socket) { //NOPMD CompareObjectsWithEquals - identity of the session
+                return;
+            }
+            parked = parkedWebSockets.remove(Integer.valueOf(fd)) != null;
+            // In the same step, or its worker could park it in between and leave: nobody
+            // would tell the endpoint.
+            if (!parked && liveConnections.remove(Integer.valueOf(fd)) == null) {
+                return;
+            }
         }
         if (parked) {
             reactor.remove(fd);
@@ -6846,7 +6856,7 @@ public final class HttpServer {
             finishClaimedWebSocket(fd, socket);
             return;
         }
-        dropSession(fd, socket);
+        dropClaimed(fd);
     }
 
     /// Descriptors whose close is waiting for a writer to leave.
