@@ -98,9 +98,11 @@ public class DefaultServerJourneyTest {
     @Test
     public void theAppConnectsToItsDefaultServerAndOffersItAsServer() throws Exception {
         // nothing answering: the app is as it was, with no dialog to dismiss
-        HttpServer closed = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        int nobody = closed.getAddress().getPort();
-        closed.stop(0);
+        // a socket closed again; a JDK HttpServer stopped without starting keeps listening,
+        // which is a server that never answers rather than none at all
+        java.net.ServerSocket closed = new java.net.ServerSocket(0, 0, java.net.InetAddress.getByName("127.0.0.1"));
+        int nobody = closed.getLocalPort();
+        closed.close();
         forget();
         launch("http://127.0.0.1:" + nobody);
         UserInput.settle();

@@ -24,6 +24,7 @@ package com.codenameone.office.server;
 
 import com.codename1.io.ConnectionRequest;
 import com.codename1.io.JSONParser;
+import com.codename1.io.NetworkEvent;
 import com.codename1.io.NetworkManager;
 import com.codename1.io.Preferences;
 import com.codename1.io.RequestAuthorizer;
@@ -37,6 +38,7 @@ import com.codename1.io.oidc.SecureStorageTokenStore;
 import com.codename1.io.oidc.TokenStore;
 import com.codename1.io.rest.RestClients;
 import com.codename1.ui.CN;
+import com.codename1.ui.events.ActionListener;
 import com.codenameone.office.api.AccountApi;
 import com.codenameone.office.api.ApiKeysApi;
 import com.codenameone.office.api.DocumentApi;
@@ -832,6 +834,7 @@ public final class OfficeServer {
 
     /// One unauthenticated request of the sign-in, read whatever its status.
     private static final class Step extends ConnectionRequest {
+        private static final int TIMEOUT = 20000;
         int status;
         String location;
         String session;
@@ -849,11 +852,37 @@ public final class OfficeServer {
             setDuplicateSupported(true);
             setFailSilently(true);
             setAuthorizer(RequestAuthorizer.NONE);
+            // A server that takes the connection and never answers -- hung, or behind a
+            // network that drops the packets -- held the step until the network gave up,
+            // which on a plain socket is never: NetworkManager's watchdog abandons a thread
+            // blocked waiting for the answer without ending its request. Both limits are
+            // since the last byte, so a slow answer that is still arriving is not cut off.
+            setTimeout(TIMEOUT);
+            setReadTimeout(TIMEOUT);
         }
 
         void send(Runnable next) {
             then = next;
-            NetworkManager.getInstance().addToQueue(this);
+            final NetworkManager network = NetworkManager.getInstance();
+            // A request that fails silently is never handed its own failure: NetworkManager
+            // only logs the IOException of a refused connection, a failed lookup or a plain
+            // http address iOS will not load, and postResponse() never runs -- the sign-in
+            // page then said "Signing in..." for good. Failing silently still keeps the
+            // failure out of the global error listeners, where addToQueueAndWait() takes any
+            // request's error for the end of its own wait. So the step learns it is over
+            // from its own completion event, which NetworkManager fires for every request,
+            // answered or not, and on the EDT after an answered one's postResponse().
+            network.addProgressListener(new ActionListener<NetworkEvent>() {
+                @Override
+                public void actionPerformed(NetworkEvent e) {
+                    if (e.getConnectionRequest() == Step.this //NOPMD CompareObjectsWithEquals - this request, not an equal one
+                            && e.getProgressType() == NetworkEvent.PROGRESS_TYPE_COMPLETED) {
+                        network.removeProgressListener(this);
+                        report();
+                    }
+                }
+            });
+            network.addToQueue(this);
         }
 
         String text() {
