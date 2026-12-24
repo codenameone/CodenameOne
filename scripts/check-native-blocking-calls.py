@@ -195,7 +195,8 @@ Known gaps:
     `p = skipws(p)` is taken to leave p holding), and a call outside COPIES
     (which has the read and write family) is taken to keep what it is handed
     in its first argument, the handle (`sqlite3_bind_blob(st, ...)`, not with
-    SQLITE_TRANSIENT, nor a local array) -- one that keeps it in another
+    SQLITE_TRANSIENT, nor a local array of a scalar type: an array of a
+    struct or of a typedef'd pointer counts as a handle) -- one that keeps it in another
     argument is not followed, and an unknown copying call over-reports; a
     message keeps what it is handed, in its value when sent to a class
     (`[NSValue valueWithPointer:p]`) and in a receiver that is a variable or
@@ -2262,6 +2263,9 @@ def _carried(rhs, names, messages, unknown=False):
     known to copy (`[NSValue valueWithPointer:p]`; not `[NSData dataWithBytes:p length:n]`)."""
     def message(k):
         text = k.group(0)
+        same = IDENTITY_MESSAGE.match(text)
+        if same and ':' not in text:
+            return ' %s ' % same.group(1)   # `[x autorelease]` is x
         if not messages:
             if not _class_message(text):
                 return ' '
@@ -2269,7 +2273,7 @@ def _carried(rhs, names, messages, unknown=False):
         if re.search(r'NoCopy\s*:', text):
             return ' %s ' % text[1:-1]
         return ' %s ' % k.group(1) if k.group(1) in names else ' '
-    rhs = _strip_calls(rhs, unknown)
+    rhs = _strip_calls(ALLOC_ANYWHERE.sub(r'\1', rhs), unknown)   # `[[NSData alloc] init...]`: sent to the class
     while True:
         # The receiver is a name, or a literal (`[@"file:" stringByAppendingString:ns]`, blanked).
         calls = re.sub(r'(?<![\w\])])\[\s*(?:@\s*|(\w+)\b)[^\[\]]*\]', message, rhs)
@@ -2338,7 +2342,8 @@ def _keeping_sites(code, messages):
 
 @functools.lru_cache(maxsize=4)
 def _bodies(code):
-    """Where each brace at the top level of the file opens, in order: a function body's among them."""
+    """Where each brace at the top level of the file opens, in order: a function body's among them
+    (in an `extern "C" {` block the block's; `_local_array` checks scope by itself)."""
     out, depth = [], 0
     for i, c in enumerate(code):
         if c == '{':
@@ -2350,15 +2355,32 @@ def _bodies(code):
     return out
 
 
+# Element types an array of which holds no pointer: `char buf[256]` is handed a pointer to copy into.
+SCALAR_TYPE = (r'(?:(?:const|static|unsigned|signed|volatile|long|short)\s+)*'
+               r'(?:char|short|int|long|float|double|size_t|ssize_t|BOOL|bool|unichar|Byte|UInt8|UInt16|UInt32'
+               r'|UInt64|SInt32|u?int(?:8|16|32|64)_t|JAVA_(?:BYTE|CHAR|SHORT|INT|LONG|FLOAT|DOUBLE|BOOLEAN)'
+               r'|GLfloat|GLint|GLuint|GLubyte|NSInteger|NSUInteger|CGFloat|unsigned|signed)')
+
+
 def _local_array(code, name, at):
     """Whether name is declared before at, in the function that holds at, as an array of something
-    other than pointers (`char buf[256];`): it holds no pointer it is handed. An element read
-    (`h[0]`) is not a declaration, and neither is an array of pointers (`char* parts[4];`)."""
+    of a scalar type (`char buf[256];`, SCALAR_TYPE) whose block is still open there: it holds no
+    pointer it is handed. An element read (`h[0]`) is not a declaration, and an array of pointers,
+    structs or a typedef the gate cannot see through (`char* parts[4]`, `CFTypeRef refs[2]`) may
+    hold one."""
     bodies = _bodies(code)
     k = bisect.bisect_right(bodies, at)
     start = bodies[k - 1] if k else 0
-    return re.search(r'(?:^|[;{}])\s*(?:(?:const|static|unsigned|signed|volatile)\s+)*[A-Za-z_]\w*\s+%s\s*\[[^\]]*\]'
-                     r'(?:\s*\[[^\]]*\])*\s*[;=]' % re.escape(name), code[start:at]) is not None
+    for d in re.finditer(r'(?:^|[;{}])\s*%s\s+%s\s*\[[^\]]*\](?:\s*\[[^\]]*\])*\s*[;=]'
+                         % (SCALAR_TYPE, re.escape(name)), code[start:at]):
+        depth = 0   # still in scope at `at`: no brace closes the block it was declared in
+        for c in code[start + d.end():at]:
+            depth += {'{': 1, '}': -1}.get(c, 0)
+            if depth < 0:
+                break
+        else:
+            return True
+    return False
 
 
 def _kept_args(text):
@@ -2370,6 +2392,10 @@ def _kept_args(text):
 
 
 ALLOC_MESSAGE = re.compile(r'\[\s*([A-Z]\w*)\s+(?:alloc|new)\s*\]$')
+ALLOC_ANYWHERE = re.compile(r'\[\s*([A-Z]\w*)\s+(?:alloc|new)\s*\]')
+# A message that answers its receiver: `[[[NSData alloc] initWithBytesNoCopy:...] autorelease]` is
+# the NoCopy value itself.
+IDENTITY_MESSAGE = re.compile(r'^\[(.*)\s(?:autorelease|retain)\s*\]$', re.S)
 
 
 def _flat_keep(text):
@@ -2378,6 +2404,9 @@ def _flat_keep(text):
     def one(k):
         if re.search(r'[\w)\]\x03]\s*$', text[:k.start()]):
             return '\x02' + k.group(0)[1:-1] + '\x03'   # a subscript: kept, its brackets hidden
+        same = IDENTITY_MESSAGE.match(k.group(0))
+        if same and ':' not in k.group(0):
+            return same.group(1)   # `[x autorelease]` is x
         alloc = ALLOC_MESSAGE.match(k.group(0))
         if alloc:
             return alloc.group(1)   # `[[NSData alloc] initWithBytesNoCopy:...]` is sent to the class
@@ -2405,12 +2434,22 @@ def _hands(arg, name):
     it (`p[i]`) or what a call made of it (`toNSString(p)`, `strlen(p)`)."""
     if name.split('.')[0] not in arg:
         return False
+    if INTEGER_CAST.match(arg):
+        return False   # `(int)(p - out)`: a number made of it
     carried = _carried_raw(arg)
     for u in _use_re(name).finditer(carried):
-        if re.match(r'\s*\[', carried[u.end():]) and not re.search(r'&\s*$', carried[:u.start()]):
-            continue
+        after, before = carried[u.end():], carried[:u.start()]
+        if re.match(r'\s*\[', after) and not re.search(r'&\s*$', before):
+            continue   # `p[i]`: an element
+        if re.search(r'(?:[*!]|[=!<>]=|[<>])\s*$', before) or re.match(r'\s*(?:[=!<>]=|<(?!<)|>(?!>))', after):
+            continue   # `*p`, `!p`, `p != NULL`: a value or a truth, not the pointer
         return True
     return False
+
+
+INTEGER_CAST = re.compile(r'\s*\(\s*(?:(?:unsigned|signed|long|short|const)\s+)*(?:int|long|short|char|size_t|ssize_t'
+                          r'|ptrdiff_t|NSInteger|NSUInteger|u?int(?:8|16|32|64)_t|BOOL|bool|double|float|unsigned|signed)'
+                          r'\s*\)')
 
 
 def _derived(code, lo, hi, names, messages=False, at=None, pairs=None, kept=False):
@@ -2711,7 +2750,10 @@ def _later_case(code, pairs, lo, hi, x):
 COPIES = frozenset('memcpy memmove memcmp strlen strnlen strcmp strncmp strcpy strncpy strlcpy strcat '
                    'strncat strlcat strdup strndup atoi atol atof strtol strtoul strtod '
                    'snprintf sprintf printf fprintf fwrite write send fread read recv recvfrom sendto pread '
-                   'pwrite readv writev SSL_read SSL_write SSL_peek crc32 adler32'.split())
+                   'pwrite readv writev SSL_read SSL_write SSL_peek crc32 adler32 CC_MD5_Update CC_SHA1_Update '
+                   'CC_SHA224_Update CC_SHA256_Update CC_SHA384_Update CC_SHA512_Update CCHmacUpdate SHA1_Update '
+                   'SHA256_Update SHA512_Update MD5_Update HMAC_Update EVP_DigestUpdate EVP_EncryptUpdate '
+                   'EVP_DecryptUpdate EVP_CipherUpdate CCCryptorUpdate CCCrypt'.split())
 # strchr and its kind keep nothing either, but answer a pointer into the storage: COPIES leaves them
 # out so that `q = strchr(CN1_ARRAY_DATA(a), '/')` makes q a holder (`_derived`, POINTS_INTO).
 
@@ -3056,6 +3098,24 @@ def _assigned_by(code, pos):
     return None
 
 
+def _identity_outer(code, pos):
+    """Where the `[` of a message that answers its receiver opens, when the message at pos is that
+    receiver (`[[NSData ... ] autorelease]`), or None."""
+    j = pos - 1
+    while j >= 0 and code[j] in ' \t\r\n':
+        j -= 1
+    if j < 0 or code[j] != '[' or code[pos:pos + 1] != '[':
+        return None
+    depth = 0
+    for e in range(pos, len(code)):
+        depth += {'[': 1, ']': -1}.get(code[e], 0)
+        if depth == 0:
+            break
+    else:
+        return None
+    return j if re.match(r'\s*(?:autorelease|retain)\s*\]', code[e + 1:]) else None
+
+
 def _message_of(code, pos):
     """The message whose argument pos is, from its `[` up to pos (`[NSData dataWithBytes:`), or None."""
     depth = 0
@@ -3372,6 +3432,11 @@ def _keep_alive_findings(code, path, fns, spans, parked, pairs, arms=None):
                             break
                         start -= len(message)   # a class made a value of it: who is that handed to?
                     else:
+                        same = _identity_outer(code, start)
+                        if same is not None:   # `[[... initWithBytesNoCopy:...] autorelease]`: the value itself
+                            start = same
+                            message = _message_of(code, start)
+                            continue
                         outer = _enclosing_call(code, start)
                         if outer is None or outer[0] in COPIES or outer[0] in POINTS_INTO:
                             break
@@ -4611,6 +4676,33 @@ def self_test():
         ('rule 8: an array of that name in another function is not this one', [3], False, 'static void g(void) { char st[16]; st[0] = 0; }\nvoid f(JAVA_OBJECT a, int n, sqlite3_stmt* st) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n sqlite3_bind_blob(st, 1, p, n, SQLITE_STATIC);\n CN1_PARKED(sqlite3_step(st));\n}\n'),
         ('rule 8: an array of pointers holds the handle it is handed', [3], False, 'void f(JAVA_OBJECT a, int n) {\n sqlite3_stmt* st[2];\n char* p = (char*) CN1_ARRAY_DATA(a);\n sqlite3_bind_blob(st[0], 1, p, n, SQLITE_STATIC);\n CN1_PARKED(sqlite3_step(st[0]));\n}\n'),
         ('rule 8: a reassignment after a form feed', False, False, 'void f(JAVA_OBJECT a, int n, int fd, char* buf, int c) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n n++;\x0c p = buf;\n CN1_PARKED(write(fd, p, n));\n}\n'),
+        ('rule 8: an alloc/init NoCopy value of a holder holds the storage', [2], False, 'void f(JAVA_OBJECT a, int n, Sink* sink) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n NSData* x = [[NSData alloc] initWithBytesNoCopy:p length:n freeWhenDone:NO];\n CN1_PARKED(write_data(x));\n}\n'),
+        ('rule 8: a NoCopy value through autorelease keeps the storage', [2], False, 'void f(JAVA_OBJECT a, int n, Sink* sink) {\n NSData* x = [[[NSData alloc] initWithBytesNoCopy:CN1_ARRAY_DATA(a) length:n freeWhenDone:NO] autorelease];\n CN1_PARKED([sink write:x]);\n}\n'),
+        ('rule 8: a holder made through autorelease holds the storage', [2], False, 'void f(JAVA_OBJECT a, int n, Sink* sink, NSMutableArray* arr, NSMutableDictionary* d) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n NSData* x = [[[NSData alloc] initWithBytesNoCopy:p length:n freeWhenDone:NO] autorelease];\n CN1_PARKED([sink write:x]);\n}\n'),
+        ('rule 8: an array of a pointer typedef holds the handle it is handed', [3], False, 'void f(JAVA_OBJECT a, int n, Job* job, Sink* sink, int fd) {\n CFTypeRef st[2];\n char* p = (char*) CN1_ARRAY_DATA(a);\n keep_in(st, p, n);\n CN1_PARKED(flush_h(st));\n}\n'),
+        ('rule 8: an extern "C" block is no function: a sibling array is not this one', [4], False, 'extern "C" {\nstatic void g(void) { char st[16]; st[0] = 0; }\nvoid f(JAVA_OBJECT a, int n, sqlite3_stmt* st) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n sqlite3_bind_blob(st, 1, p, n, SQLITE_STATIC);\n CN1_PARKED(sqlite3_step(st));\n}\n}\n'),
+        ('rule 8: a namespace block is no function', [4], False, 'namespace x {\nstatic void g(void) { char st[16]; st[0] = 0; }\nvoid f(JAVA_OBJECT a, int n, sqlite3_stmt* st) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n sqlite3_bind_blob(st, 1, p, n, SQLITE_STATIC);\n CN1_PARKED(sqlite3_step(st));\n}\n}\n'),
+        ('rule 8: an array whose block has closed is not in scope', [4], False, 'void f(JAVA_OBJECT a, int n, Job* job, Sink* sink, int fd) {\n { char st[64]; }\n Stmt* st;\n char* p = (char*) CN1_ARRAY_DATA(a);\n keep_in(st, p, n);\n CN1_PARKED(flush_h(st));\n}\n'),
+        ('rule 8: a dereferenced holder hands over a value', False, False, 'void f(JAVA_OBJECT a, int n, Sink* sink, NSMutableArray* arr, NSMutableDictionary* d) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n [sink setTag:*p];\n CN1_PARKED([sink flush]);\n}\n'),
+        ('rule 8: a comparison of a holder hands over a truth', False, False, 'void f(JAVA_OBJECT a, int n, int fd, int off, Ctx* ctx, Sink* sink, char* out) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n [sink setFlag:p != NULL];\n CN1_PARKED([sink flush]);\n}\n'),
+        ('rule 8: a digest update copies', False, False, 'void f(JAVA_OBJECT a, int n, int fd, int off, Ctx* ctx, Sink* sink, char* out) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n CC_SHA256_Update(ctx, p, n);\n CN1_PARKED(hash_final(out, ctx));\n}\n'),
+        ('rule 8: an array of a scalar type with qualifiers is no handle', False, False, 'void f(JAVA_OBJECT a, int n, Job* job, Sink* sink, int fd) {\n unsigned char st[64];\n char* p = (char*) CN1_ARRAY_DATA(a);\n memcpy_like(st, p, n);\n CN1_PARKED(rc_open(st));\n}\n'),
+        ('rule 8: a number made of a holder is no pointer', False, False,
+         'void f(JAVA_OBJECT a, int n, int fd, Sink* sink, char* out) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n'
+         ' sink_put(sink, (int)(p - out));\n CN1_PARKED(write(fd, p, n));\n CN1_KEEP_ALIVE(a);\n'
+         ' CN1_PARKED(sink_flush(sink));\n}\n'),
+        ('rule 8: a holder made NoCopy and autoreleased, set on a receiver', [2], False,
+         'void f(JAVA_OBJECT a, int n, Sink* sink) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n'
+         ' [sink setData:[[[NSData alloc] initWithBytesNoCopy:p length:n freeWhenDone:NO] autorelease]];\n'
+         ' CN1_PARKED([sink flush]);\n}\n'),
+        ('rule 8: storage made NoCopy and autoreleased, handed to a call', [2], False,
+         'void f(JAVA_OBJECT a, int n, Sink* sink) {\n'
+         ' sink_set(sink, [[[NSData alloc] initWithBytesNoCopy:CN1_ARRAY_DATA(a) length:n freeWhenDone:NO] autorelease]);\n'
+         ' CN1_PARKED(sink_flush(sink));\n}\n'),
+        ('rule 8: a receiver field keeps the storage, another field of its struct does not', False, False,
+         'void f(JAVA_OBJECT a, int n, int fd, Job* job) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n'
+         ' [job->sink setBuffer:p length:n];\n CN1_PARKED(write(fd, p, n));\n'
+         ' CN1_KEEP_ALIVE(a);\n CN1_PARKED(job_tick(fd, job->count));\n}\n'),
     ]
     for case in rule8:
         label, want, sq, src = case[:4]
