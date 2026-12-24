@@ -24,8 +24,10 @@ package com.codenameone.office.server.keys;
 
 import com.codename1.orm.repository.CrudRepository;
 import com.codename1.orm.repository.Repository;
+import java.util.List;
 
-/// Published device keys by account.
-@Repository(entity = DeviceKey.class, key = String.class)
-public interface DeviceKeyRepository extends CrudRepository<DeviceKey, String> {
+/// The devices of every account, one row each.
+@Repository(entity = AccountDevice.class, key = String.class)
+public interface AccountDeviceRepository extends CrudRepository<AccountDevice, String> {
+    List<AccountDevice> findByUsername(String username);
 }

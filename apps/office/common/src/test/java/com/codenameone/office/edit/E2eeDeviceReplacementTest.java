@@ -64,7 +64,12 @@ public class E2eeDeviceReplacementTest {
         assertNotNull(restored);
         assertEquals(alice2.publicKeys().serialize(), restored.publicKeys().serialize());
         E2eeClient a2 = new E2eeClient(restored, s.as("alice"), new KeyPins());
+        // the old device vouches for its successor in the account's chain -- a device the
+        // chain does not vouch for is never given a key -- and the successor's keys,
+        // which retire the old ones, take the old device's place on the server
+        a1.approve(restored.publicKeys());
         a2.publish();
+        assertTrue(a2.isTrusted());
 
         // bob's pin follows the signed change; sharing hands over every epoch and rotates
         assertTrue(b.share(bc, DOC, "alice"));

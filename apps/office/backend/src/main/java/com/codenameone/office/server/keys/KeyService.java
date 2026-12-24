@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.server.keys;
 
+import com.codename1.backend.Crypto;
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codenameone.office.api.KeyDto;
@@ -33,12 +34,32 @@ import com.codenameone.office.server.documents.OfficeDocument;
 import com.codenameone.office.server.documents.OfficeDocumentRepository;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 
 /// Stores and hands out end-to-end keys. Authorization: anyone signed in
 /// publishes their own keys; only members read a document's keys, and only
-/// their own wraps; only the owner stores wraps, and only for the current
-/// epoch (adding a member) or the next one (a rotation, as after an unshare).
+/// their own wraps. The owner stores wraps for the current epoch (adding a member),
+/// the next one (a rotation, as after an unshare), and any earlier one; any other
+/// member stores wraps only for their own account and only for epochs that exist.
+///
+/// #### Devices
+///
+/// An account has a device for each phone, tablet and computer it signed in on, and
+/// each device has keys of its own: the private half never leaves it. The server keeps
+/// one [AccountDevice] row per device, filed under the device id -- the hex SHA-256 of
+/// its KEM key, the key its wraps are encrypted to -- so a new device that publishes
+/// while it waits to be approved never replaces the keys of a device in use, and a
+/// device that moves to a new signing key replaces its own row. A bundle, as [#own]
+/// and [#members] hand it out, is every device's keys line in the order the devices
+/// first published, then the account's certificates.
+///
+/// A document key is wrapped for each device apart, since only that device's KEM key
+/// opens it; a device wrap's line ends in a field naming the device, and is stored
+/// under the document, the epoch, the account and that device. A device approved after
+/// a document was written gets its keys from a device of the same account that has
+/// them, which is why a member who is not the owner may store wraps for their own
+/// account at an existing epoch.
 @Component
 public class KeyService {
     /// The longest keys line accepted; certificates are counted apart.
@@ -51,14 +72,17 @@ public class KeyService {
     /// each, for hundreds of devices.
     static final int MAX_CERTIFICATES = 2000;
 
-    private final DeviceKeyRepository keys;
+    /// The most devices one account keeps published.
+    static final int MAX_DEVICES = 200;
+
+    private final AccountDeviceRepository keys;
     private final DocumentWrapRepository wraps;
     private final DeviceCertificateRepository certificates;
     private final Documents documents;
     private final OfficeDocumentRepository docs;
 
     /// The key service.
-    public KeyService(DeviceKeyRepository keys, DocumentWrapRepository wraps, Documents documents,
+    public KeyService(AccountDeviceRepository keys, DocumentWrapRepository wraps, Documents documents,
             OfficeDocumentRepository docs, DeviceCertificateRepository certificates) {
         this.keys = keys;
         this.certificates = certificates;
@@ -68,9 +92,11 @@ public class KeyService {
     }
 
     /// Publishes `text` as `username`'s keys; the text must name the caller. The
-    /// first line is the keys; every further line is a device certificate, stored as
-    /// a row of its own and added to the ones already stored, so a write from a stale
-    /// copy cannot drop another device's certificate or revocation.
+    /// first line is the keys of one device, which replace that device's earlier ones
+    /// and those of every device whose keys the line retires; the other devices
+    /// keep theirs. Every further line is a device certificate, stored as a row of its
+    /// own and added to the ones already stored, so a write from a stale copy cannot
+    /// drop another device's certificate or revocation.
     public KeyDto publish(String username, String text) throws IOException {
         if (text == null || !text.startsWith(username + "\t")) {
             throw new ResponseStatusException(400, "Publish your own keys");
@@ -80,6 +106,11 @@ public class KeyService {
         if (line.length() > MAX_KEYS) {
             throw new ResponseStatusException(400, "Publish your own keys");
         }
+        String[] k = split(line);
+        if (k.length < 4 || (k.length - 4) % 4 != 0) {
+            throw new ResponseStatusException(400, "Publish your own keys");
+        }
+        String device = deviceId(k[3]);
         List<String> certs = new ArrayList<String>();
         int at = nl < 0 ? text.length() : nl + 1;
         while (at < text.length()) {
@@ -113,26 +144,91 @@ public class KeyService {
             d.setLine(c);
             certificates.insert(d);
         }
-        DeviceKey row = keys.findById(username);
+        List<AccountDevice> devices = keys.findByUsername(username);
+        // a replaced device's keys go: its successor carries them, retired, in its own line
+        for (int r = 4; r < k.length; r += 4) {
+            String retired = deviceId(k[r + 2]);
+            if (!retired.equals(device) && keys.existsById(username + "/" + retired)) {
+                keys.deleteById(username + "/" + retired);
+            }
+        }
+        AccountDevice row = keys.findById(username + "/" + device);
         if (row == null) {
-            row = new DeviceKey();
+            long last = 0;
+            for (AccountDevice d : devices) {
+                last = Math.max(last, d.getSeq());
+            }
+            if (devices.size() >= MAX_DEVICES) {
+                throw new ResponseStatusException(400, "Too many devices");
+            }
+            row = new AccountDevice();
+            row.setId(username + "/" + device);
             row.setUsername(username);
+            row.setSeq(last + 1);
             row.setKeys(line);
             keys.insert(row);
         } else {
             row.setKeys(line);
             keys.save(row);
         }
-        return new KeyDto(username, bundle(username, line));
+        return own(username);
+    }
+
+    /// The device id of a keys line's base64 KEM key: the hex SHA-256 of the key.
+    static String deviceId(String signPublic) throws IOException {
+        byte[] key;
+        try {
+            key = Base64.getDecoder().decode(signPublic);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(400, "Publish your own keys", e);
+        }
+        return Ids.hex(Crypto.sha256(key));
     }
 
     /// The caller's own published bundle; its keys are null when none.
     public KeyDto own(String username) throws IOException {
-        DeviceKey row = keys.findById(username);
         // An account with nothing published yet is an answer, not a missing resource:
         // a null return is served as 404, which the client's await reports as a failure,
         // so every fresh account's first device setup failed. Keys null means "none yet".
-        return new KeyDto(username, row == null ? null : bundle(username, row.getKeys()));
+        return new KeyDto(username, bundle(username));
+    }
+
+    /// Removes the keys one device of the caller's account published: a request another
+    /// device turned down, or a device it revoked. Nothing is wrapped for them after.
+    ///
+    /// #### Parameters
+    ///
+    /// - `username`: the caller
+    /// - `device`: the device id
+    ///
+    /// #### Returns
+    ///
+    /// the caller's bundle as it is now
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the store fails
+    public KeyDto forgetDevice(String username, String device) throws IOException {
+        if (!isDeviceId(device)) {
+            throw new ResponseStatusException(400, "Not a device");
+        }
+        if (keys.existsById(username + "/" + device)) {
+            keys.deleteById(username + "/" + device);
+        }
+        return own(username);
+    }
+
+    private static boolean isDeviceId(String s) {
+        if (s == null || s.length() != 64) {
+            return false;
+        }
+        for (int i = 0; i < 64; i++) {
+            char c = s.charAt(i);
+            if ((c < '0' || c > '9') && (c < 'a' || c > 'f')) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /// The published keys of the document's owner and every member.
@@ -148,9 +244,9 @@ public class KeyService {
     }
 
     private void add(List<KeyDto> out, String user) throws IOException {
-        DeviceKey row = keys.findById(user);
-        if (row != null) {
-            out.add(new KeyDto(user, bundle(user, row.getKeys())));
+        String b = bundle(user);
+        if (b != null) {
+            out.add(new KeyDto(user, b));
         }
     }
 
@@ -177,38 +273,58 @@ public class KeyService {
 
     /// Stores newline separated `W1` lines for `epoch`.
     public List<WrapDto> rotate(String username, String id, int epoch, String lines) throws IOException {
-        if (!Documents.OWNER.equals(documents.role(username, id))) {
+        boolean owner = Documents.OWNER.equals(documents.role(username, id));
+        int current = epoch(id);
+        if (!owner && epoch > current) {
             throw new ResponseStatusException(403, "Only the owner changes the document key");
         }
-        int current = epoch(id);
-        if (epoch < 1 || lines == null || epoch != current && epoch != current + 1) {
+        if (epoch < 1 || lines == null || epoch > current + 1) {
             throw new ResponseStatusException(409, "The document key changed; fetch it again");
         }
+        List<String[]> parsed = new ArrayList<String[]>();
         int at = 0;
         while (at < lines.length()) {
             int end = lines.indexOf('\n', at);
             if (end < 0) {
                 end = lines.length();
             }
-            store(username, id, epoch, lines.substring(at, end));
+            String line = lines.substring(at, end);
+            if (line.length() > 0) {
+                parsed.add(check(username, id, epoch, line, owner));
+            }
             at = end + 1;
+        }
+        // every line is checked before any is stored: a refused batch stores nothing
+        for (String[] f : parsed) {
+            store(id, epoch, f);
         }
         return wraps(username, id);
     }
 
-    private void store(String username, String id, int epoch, String line) throws IOException {
-        if (line.length() == 0) {
-            return;
-        }
-        String[] f = fields(line);
-        if (f.length != 4 || !"W1".equals(f[0]) || !String.valueOf(epoch).equals(f[1]) || !username.equals(f[2])) {
+    // the fields of a wrap the caller may store, or the refusal
+    private String[] check(String username, String id, int epoch, String line, boolean owner) throws IOException {
+        String[] f = split(line);
+        if (f.length != 7 && f.length != 8 || !"W1".equals(f[0]) || !String.valueOf(epoch).equals(f[1])
+                || !username.equals(f[2]) || f.length == 8 && !isDeviceId(f[7])) {
             throw new ResponseStatusException(400, "Not a key wrap for this epoch");
         }
         String recipient = Accounts.email(f[3]);
+        if (!owner && !recipient.equals(username)) {
+            throw new ResponseStatusException(403, "Only the owner shares the document key");
+        }
         if (!recipient.equals(username) && !documents.isMember(id, recipient)) {
             throw new ResponseStatusException(400, "Wraps go to members only");
         }
-        String key = id + "/" + epoch + "/" + recipient;
+        return new String[] {recipient, f.length == 8 ? f[7] : null, line};
+    }
+
+    private void store(String id, int epoch, String[] wrap) throws IOException {
+        String recipient = wrap[0];
+        String line = wrap[2];
+        // A key column holds 255 characters on MySQL, and an account name is up to 190 of
+        // them before the 64 of a device id: the pair is hashed into one.
+        String key = wrap[1] == null ? id + "/" + epoch + "/" + recipient
+                : id + "/" + epoch + "/" + Ids.sha256(recipient + "/" + wrap[1]);
         DocumentWrap row = wraps.findById(key);
         if (row == null) {
             row = new DocumentWrap();
@@ -243,8 +359,8 @@ public class KeyService {
     /// - `user`: the account
     public void forgetAccount(String user) throws IOException {
         String u = Accounts.email(user);
-        if (keys.existsById(u)) {
-            keys.deleteById(u);
+        for (AccountDevice d : keys.findByUsername(u)) {
+            keys.deleteById(d.getId());
         }
         for (DeviceCertificate c : certificates.findByUsername(u)) {
             certificates.deleteById(c.getId());
@@ -266,7 +382,21 @@ public class KeyService {
         }
     }
 
-    private String bundle(String user, String keysLine) throws IOException {
+    // every device's keys line, oldest first, then the certificates; null for no device
+    private String bundle(String user) throws IOException {
+        AccountDevice[] devices = keys.findByUsername(user).toArray(new AccountDevice[0]);
+        if (devices.length == 0) {
+            return null;
+        }
+        for (int i = 1; i < devices.length; i++) {
+            AccountDevice d = devices[i];
+            int j = i - 1;
+            while (j >= 0 && devices[j].getSeq() > d.getSeq()) {
+                devices[j + 1] = devices[j];
+                j--;
+            }
+            devices[j + 1] = d;
+        }
         DeviceCertificate[] sorted = certificates.findByUsername(user).toArray(new DeviceCertificate[0]);
         for (int i = 1; i < sorted.length; i++) {
             DeviceCertificate d = sorted[i];
@@ -277,24 +407,30 @@ public class KeyService {
             }
             sorted[j + 1] = d;
         }
-        StringBuilder sb = new StringBuilder(keysLine);
+        StringBuilder sb = new StringBuilder();
+        for (AccountDevice d : devices) {
+            if (sb.length() > 0) {
+                sb.append('\n');
+            }
+            sb.append(d.getKeys());
+        }
         for (DeviceCertificate d : sorted) {
             sb.append('\n').append(d.getLine());
         }
         return sb.toString();
     }
 
-    private static String[] fields(String line) {
-        String[] out = new String[4];
+    private static String[] split(String line) {
+        List<String> out = new ArrayList<String>();
         int at = 0;
-        for (int i = 0; i < 4; i++) {
+        while (true) {
             int tab = line.indexOf('\t', at);
             if (tab < 0) {
-                return new String[0];
+                out.add(line.substring(at));
+                return out.toArray(new String[0]);
             }
-            out[i] = line.substring(at, tab);
+            out.add(line.substring(at, tab));
             at = tab + 1;
         }
-        return out;
     }
 }

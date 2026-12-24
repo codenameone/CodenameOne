@@ -36,6 +36,8 @@ public final class MemberKeys {
     /// the current one and content those keys signed still verifies.
     final java.util.List<MemberKeys> retired = new java.util.ArrayList<MemberKeys>();
     byte[] successorSig;
+    // computed on first use; EDT only
+    private String deviceId;
 
     /// The keys of a member.
     ///
@@ -84,6 +86,23 @@ public final class MemberKeys {
     public String serializeBase() {
         return member + "\t" + signAlgorithm + "\t" + Base64.encodeNoNewline(signPublic) + "\t"
                 + Base64.encodeNoNewline(kemPublic);
+    }
+
+    /// The id of the device these keys are: the hex SHA-256 of the KEM key, which is
+    /// what a key wrapped for the device is encrypted to. The server files the device's
+    /// keys under it and a wrap names it. It is not the id the account chain vouches
+    /// under (that one is the signing key's): a stored identity migrated to a new signing
+    /// algorithm keeps its KEM keys, so it stays the same device, and the wraps already
+    /// written for it still reach it.
+    ///
+    /// #### Returns
+    ///
+    /// 64 hex digits
+    public String deviceId() {
+        if (deviceId == null) {
+            deviceId = AccountChain.hex(com.codename1.security.Hash.sha256(kemPublic));
+        }
+        return deviceId;
     }
 
     /// The first bytes of the signing key in hex, for people to compare.

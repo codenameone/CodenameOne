@@ -168,6 +168,33 @@ public final class AccountChain {
         return nl < 0 ? bundle : bundle.substring(0, nl);
     }
 
+    /// The keys lines of a published bundle: one for each device of the account the server
+    /// keeps, in the order they first asked.
+    ///
+    /// #### Parameters
+    ///
+    /// - `bundle`: the bundle, or null
+    ///
+    /// #### Returns
+    ///
+    /// the lines, empty for none
+    public static List<String> keysLines(String bundle) {
+        List<String> out = new ArrayList<String>();
+        int at = 0;
+        while (bundle != null && at < bundle.length()) {
+            int end = bundle.indexOf('\n', at);
+            if (end < 0) {
+                end = bundle.length();
+            }
+            String l = bundle.substring(at, end);
+            if (l.length() > 0 && !l.startsWith("D1\t")) {
+                out.add(l);
+            }
+            at = end + 1;
+        }
+        return out;
+    }
+
     /// The chain lines of a published bundle, or "" when it carries none.
     public static String chainText(String bundle) {
         int nl = bundle == null ? -1 : bundle.indexOf('\n');

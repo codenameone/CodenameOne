@@ -39,7 +39,8 @@ public final class E2eeClient {
         /// Publishes this device's keys.
         void publish(String keys) throws IOException;
 
-        /// The published keys of every member, one `MemberKeys` line each.
+        /// The published bundle of every member: one `MemberKeys` line for each device
+        /// of the account, then the account's [AccountChain].
         List<String> members(String documentId) throws IOException;
 
         /// The `W1` lines addressed to this user.
@@ -53,6 +54,18 @@ public final class E2eeClient {
         default String own() throws IOException {
             return null;
         }
+
+        /// Removes the keys one device of the caller's account published: a request turned
+        /// down, or a device revoked.
+        ///
+        /// #### Parameters
+        ///
+        /// - `deviceId`: the device's [MemberKeys#deviceId()]
+        ///
+        /// #### Throws
+        ///
+        /// - `IOException`: when the server cannot be reached
+        void forgetDevice(String deviceId) throws IOException;
     }
 
     private final DeviceIdentity identity;
@@ -143,16 +156,77 @@ public final class E2eeClient {
     }
 
     /// The keys of a device of this account waiting for approval: published under
-    /// the account but not vouched for. Null when there is none.
+    /// the account but not vouched for, the one that asked first. Null when there is none.
     public MemberKeys pendingDevice() throws IOException {
+        List<MemberKeys> all = pendingDevices();
+        return all.isEmpty() ? null : all.get(0);
+    }
+
+    /// Every other device of this account waiting for approval, in the order they asked.
+    ///
+    /// #### Returns
+    ///
+    /// the devices, empty for none and before the account's chain was read
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the server cannot be reached
+    public List<MemberKeys> pendingDevices() throws IOException {
+        List<MemberKeys> out = new ArrayList<MemberKeys>();
         String own = exchange.own();
-        MemberKeys k = own == null ? null : MemberKeys.parse(AccountChain.keysLine(own));
-        if (k == null || chain == null || !identity.getMember().equals(k.getMember())) {
-            return null;
+        if (own == null || chain == null) {
+            return out;
         }
         chain.merge(AccountChain.chainText(own));
         AccountChain.Trust t = chain.verify();
-        return t == null || t.accepts(k) ? null : k;
+        if (t == null) {
+            return out;
+        }
+        String me = identity.publicKeys().deviceId();
+        for (String line : AccountChain.keysLines(own)) {
+            MemberKeys k = MemberKeys.parse(line);
+            if (k != null && identity.getMember().equals(k.getMember()) && !me.equals(k.deviceId())
+                    && !t.accepts(k)) {
+                out.add(k);
+            }
+        }
+        return out;
+    }
+
+    /// Whether the server still holds the keys this device published: while it waits for
+    /// approval, false once a trusted device turned the request down ([#decline]).
+    ///
+    /// #### Returns
+    ///
+    /// true while the request stands
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the server cannot be reached
+    public boolean requestStands() throws IOException {
+        String me = identity.publicKeys().deviceId();
+        for (String line : AccountChain.keysLines(exchange.own())) {
+            MemberKeys k = MemberKeys.parse(line);
+            if (k != null && me.equals(k.deviceId())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// Turns down a device of this account that waits for approval: its keys leave the
+    /// server, so nothing is ever wrapped for them, and the device learns it from
+    /// [#requestStands()].
+    ///
+    /// #### Parameters
+    ///
+    /// - `device`: the waiting device
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the server cannot be reached
+    public void decline(MemberKeys device) throws IOException {
+        exchange.forgetDevice(device.deviceId());
     }
 
     /// Vouches for a new device of this account after the user compared
@@ -200,18 +274,21 @@ public final class E2eeClient {
     }
 
     /// Revokes a device of this account with the recovery key, as for a lost root
-    /// device, and republishes the chain.
+    /// device, republishes the chain and removes the device's keys from the server.
     public void revokeWithRecovery(MemberKeys device, RecoveryKey key) throws IOException {
         refresh();
         chain.revoke(device, key.signer());
         publish();
+        exchange.forgetDevice(device.deviceId());
     }
 
-    /// Revokes a device of this account and republishes the chain.
+    /// Revokes a device of this account, republishes the chain and removes the device's
+    /// keys from the server.
     public void revoke(MemberKeys device) throws IOException {
         refresh();
         chain.revoke(device, identity.getSigner());
         publish();
+        exchange.forgetDevice(device.deviceId());
     }
 
     /// The account-level safety number with `member`, which stays the same when
@@ -244,37 +321,149 @@ public final class E2eeClient {
         legacyReaders = check;
     }
 
-    /// Starts a new document's first epoch and stores its wrap.
+    /// Starts a new document's first epoch and stores its wraps: one for every device of
+    /// this account the chain vouches for, so the person's other devices open it too.
     public DocumentCrypto create(String documentId) throws IOException {
         DocumentCrypto c = new DocumentCrypto(documentId, identity);
         c.setLegacyReaders(legacyReaders);
+        addOwnDevices(c, exchange.own());
         exchange.store(documentId, 1, c.createFirstEpoch());
         return c;
     }
 
     /// Opens an existing document: fetches the members' keys and the wraps
     /// addressed to this user. Null when no wrap opens, as for a revoked member.
+    /// A device of this account that lacks the key of an epoch this device holds --
+    /// approved after the document was written -- is handed it on the way; a failure to
+    /// store that is left to the next open.
     public DocumentCrypto open(String documentId) throws IOException {
+        return open(documentId, false);
+    }
+
+    /// Opens a document and hands every device of this account the epoch keys it lacks,
+    /// as after a new device was approved.
+    ///
+    /// #### Parameters
+    ///
+    /// - `documentId`: the document
+    ///
+    /// #### Returns
+    ///
+    /// false when this device cannot open the document itself
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the server cannot be reached, or refuses a wrap
+    public boolean handOver(String documentId) throws IOException {
+        return open(documentId, true) != null;
+    }
+
+    private DocumentCrypto open(String documentId, boolean strict) throws IOException {
         DocumentCrypto c = new DocumentCrypto(documentId, identity);
         c.setLegacyReaders(legacyReaders);
+        List<String> listed = exchange.members(documentId);
+        // this account's other devices first: a wrap one of them wrote is verified by its key
+        for (String line : listed) {
+            addOwnDevices(c, line);
+        }
         List<String> wraps = exchange.wraps(documentId);
-        // This device's own wraps first: they carry the roster, with the account root
+        // This account's own wraps next: they carry the roster, with the account root
         // each reader was shared under, and that has to be known before the server's
         // list of members is read, or its answer would be pinned on first sight.
-        String own = "\t" + identity.getMember() + "\t";
         for (String line : wraps) {
             // only this account's: the other senders' keys are not known yet
-            int tab = line.indexOf('\t', line.indexOf('\t') + 1);
-            if (tab > 0 && line.startsWith(own, tab)) {
+            if (identity.getMember().equals(wrapSender(line))) {
                 c.acceptWrap(line);
             }
         }
-        loadMembers(c, documentId);
+        loadMembers(c, listed);
         boolean any = c.getEpoch() > 0;
         for (String line : wraps) {
             any |= c.acceptWrap(line);
         }
-        return any ? c : null;
+        if (!any) {
+            return null;
+        }
+        try {
+            handOver(c, documentId, wraps);
+        } catch (IOException e) {
+            if (strict) {
+                throw e;
+            }
+            // the document is open; the next open stores what this one could not
+        }
+        return c;
+    }
+
+    private static String wrapSender(String line) {
+        String[] f = Envelope.fields(line, 8);
+        if (f == null) {
+            f = Envelope.fields(line, 7);
+        }
+        return f == null ? null : f[2];
+    }
+
+    // wraps the epoch keys this device holds for this account's devices that have none
+    private void handOver(DocumentCrypto c, String documentId, List<String> wraps) throws IOException {
+        java.util.Set<String> have = new java.util.HashSet<String>();
+        for (String w : wraps) {
+            String device = DocumentCrypto.wrapDevice(w);
+            if (device != null && identity.getMember().equals(DocumentCrypto.wrapRecipient(w))) {
+                have.add(DocumentCrypto.wrapEpoch(w) + "/" + device);
+            }
+        }
+        String me = identity.publicKeys().deviceId();
+        java.util.TreeMap<Integer, List<String>> missing = new java.util.TreeMap<Integer, List<String>>();
+        for (MemberKeys d : c.devicesOf(identity.getMember())) {
+            if (me.equals(d.deviceId())) {
+                continue;
+            }
+            for (String line : c.shareHistory(d)) {
+                int ep = DocumentCrypto.wrapEpoch(line);
+                if (!have.contains(ep + "/" + d.deviceId())) {
+                    List<String> at = missing.get(Integer.valueOf(ep));
+                    if (at == null) {
+                        at = new ArrayList<String>();
+                        missing.put(Integer.valueOf(ep), at);
+                    }
+                    at.add(line);
+                }
+            }
+        }
+        for (java.util.Map.Entry<Integer, List<String>> e : missing.entrySet()) {
+            exchange.store(documentId, e.getKey().intValue(), e.getValue());
+        }
+    }
+
+    // The devices of this account in a published bundle that the account's chain vouches
+    // for under this device's own root: their wraps carry the document's roster, so they
+    // are believed only under that root, never under a chain the server presents for the
+    // first time.
+    private List<MemberKeys> ownDevices(String bundle) {
+        List<MemberKeys> out = new ArrayList<MemberKeys>();
+        AccountChain.Trust mine = chain == null ? null : chain.verify();
+        if (bundle == null || mine == null) {
+            return out;
+        }
+        AccountChain.Trust trust = AccountChain.parse(identity.getMember(), AccountChain.chainText(bundle)).verify();
+        if (trust == null || !mine.getRoot().equals(trust.getRoot())) {
+            return out;
+        }
+        String me = identity.publicKeys().deviceId();
+        for (String line : AccountChain.keysLines(bundle)) {
+            MemberKeys k = MemberKeys.parse(line);
+            if (k != null && identity.getMember().equals(k.getMember()) && !me.equals(k.deviceId())
+                    && trust.accepts(k)) {
+                out.add(k);
+            }
+        }
+        return out;
+    }
+
+    private void addOwnDevices(DocumentCrypto c, String bundle) {
+        for (MemberKeys k : ownDevices(bundle)) {
+            c.addMember(k);
+        }
     }
 
     /// Shares the current key with `member`, whose published keys must be
@@ -308,15 +497,13 @@ public final class E2eeClient {
         if (confirmed == null || !member.equals(confirmed.getMember())) {
             return false;
         }
-        MemberKeys now = loadMembers(c, documentId).get(member);
-        if (now == null) {
-            now = changedKeys.get(member);
-        }
-        if (now == null || !same(now, confirmed)) {
+        List<MemberKeys> now = loadMembers(c, documentId).get(member);
+        boolean listed = contains(now, confirmed);
+        if (!listed && (changedKeys.get(member) == null || !same(changedKeys.get(member), confirmed))) {
             return false;
         }
         if (changed.contains(member)) {
-            accept(now);
+            accept(confirmed);
         }
         return share(c, documentId, member, confirmed);
     }
@@ -325,35 +512,58 @@ public final class E2eeClient {
         return a.serialize().equals(b.serialize());
     }
 
+    private static boolean contains(List<MemberKeys> devices, MemberKeys k) {
+        if (devices != null) {
+            for (MemberKeys d : devices) {
+                if (same(d, k)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private boolean share(DocumentCrypto c, String documentId, String member, MemberKeys expected)
             throws IOException {
-        MemberKeys k = loadMembers(c, documentId).get(member);
-        if (k == null || changed.contains(member) || expected != null && !same(k, expected)) {
+        List<MemberKeys> devices = loadMembers(c, documentId).get(member);
+        if (devices == null || devices.isEmpty() || changed.contains(member)
+                || expected != null && !contains(devices, expected)) {
             return false;
         }
         // the person asked for this member by name: that, and nothing the server
         // lists, is what puts them on the document's roster
         c.addReader(member, roots.get(member));
         if (rotated.contains(member)) {
-            // A replaced device: hand the new key every epoch, then start a new one so
-            // the retired key's epochs end (see DocumentCrypto's floor).
-            int ep = 1;
-            for (String line : c.shareHistory(k)) {
-                String[] f = Envelope.fields(line, 7);
-                List<String> w = new ArrayList<String>();
-                w.add(line);
-                exchange.store(documentId, f != null ? Envelope.parseInt(f[1]) : ep, w);
-                ep++;
+            // A replaced device: hand the member's devices every epoch, then start a new
+            // one so the retired key's epochs end (see DocumentCrypto's floor).
+            java.util.TreeMap<Integer, java.util.Map<String, String>> byEpoch
+                    = new java.util.TreeMap<Integer, java.util.Map<String, String>>();
+            for (MemberKeys k : devices) {
+                for (String line : c.shareHistory(k)) {
+                    Integer ep = Integer.valueOf(DocumentCrypto.wrapEpoch(line));
+                    java.util.Map<String, String> at = byEpoch.get(ep);
+                    if (at == null) {
+                        at = new java.util.LinkedHashMap<String, String>();
+                        byEpoch.put(ep, at);
+                    }
+                    // this account's own wraps come back once per device: one of each
+                    at.put(DocumentCrypto.wrapRecipient(line) + "/" + DocumentCrypto.wrapDevice(line), line);
+                }
+            }
+            for (java.util.Map.Entry<Integer, java.util.Map<String, String>> e : byEpoch.entrySet()) {
+                exchange.store(documentId, e.getKey().intValue(), new ArrayList<String>(e.getValue().values()));
             }
             exchange.store(documentId, c.getEpoch() + 1, c.rotate(Collections.<String>emptyList()));
             rotated.remove(member);
             return true;
         }
-        List<String> one = new ArrayList<String>();
-        one.add(c.share(k));
-        // and this device's own wrap again, which is where the roster is kept
-        one.add(c.selfWrap());
-        exchange.store(documentId, c.getEpoch(), one);
+        List<String> lines = new ArrayList<String>();
+        for (MemberKeys k : devices) {
+            lines.add(c.share(k));
+        }
+        // and this account's own wraps again, which is where the roster is kept
+        lines.addAll(c.ownWraps());
+        exchange.store(documentId, c.getEpoch(), lines);
         return true;
     }
 
@@ -363,93 +573,137 @@ public final class E2eeClient {
         exchange.store(documentId, c.getEpoch() + 1, c.rotate(Collections.singletonList(member)));
     }
 
-    private java.util.Map<String, MemberKeys> loadMembers(DocumentCrypto c, String documentId) throws IOException {
-        java.util.Map<String, MemberKeys> out = new java.util.HashMap<String, MemberKeys>();
+    private java.util.Map<String, List<MemberKeys>> loadMembers(DocumentCrypto c, String documentId)
+            throws IOException {
+        return loadMembers(c, exchange.members(documentId));
+    }
+
+    // Every member's devices a key may be wrapped for, by account, from the bundles the
+    // server lists; each also goes into `c`. An account's chain decides which of its
+    // devices count. One the chain does not vouch for beside one it does is a request
+    // nobody approved yet, or a revoked device, and is passed over without a word; an
+    // account none of whose devices is vouched for is a keys change (see
+    // [#getChangedMembers]).
+    private java.util.Map<String, List<MemberKeys>> loadMembers(DocumentCrypto c, List<String> listed) {
+        java.util.Map<String, List<MemberKeys>> out = new java.util.HashMap<String, List<MemberKeys>>();
         changed.clear();
         changedKeys.clear();
         changedRoots.clear();
-        for (String line : exchange.members(documentId)) {
-            MemberKeys k = MemberKeys.parse(AccountChain.keysLine(line));
-            if (k == null) {
-                continue;
-            }
-            AccountChain.Trust trust = AccountChain.parse(k.getMember(), AccountChain.chainText(line)).verify();
-            boolean vouched = trust != null && trust.accepts(k);
-            if (k.getMember().equals(identity.getMember())) {
-                // This account's own other devices: their wraps carry the document's
-                // roster, so they are believed only under this device's own account
-                // root, never under a chain the server presents for the first time.
-                if (k.serialize().equals(identity.publicKeys().serialize())) {
-                    // this device, which the document already knows
-                    pins.check(k);
-                    out.put(k.getMember(), k);
-                    continue;
+        for (String line : listed) {
+            List<MemberKeys> rows = new ArrayList<MemberKeys>();
+            String member = null;
+            for (String l : AccountChain.keysLines(line)) {
+                MemberKeys k = MemberKeys.parse(l);
+                if (k != null && (member == null || member.equals(k.getMember()))) {
+                    member = k.getMember();
+                    rows.add(k);
                 }
-                AccountChain.Trust mine = chain == null ? null : chain.verify();
-                if (mine == null || !vouched || !mine.getRoot().equals(trust.getRoot())) {
-                    continue;
+            }
+            if (member == null) {
+                continue;
+            }
+            if (member.equals(identity.getMember())) {
+                List<MemberKeys> mine = new ArrayList<MemberKeys>();
+                for (MemberKeys k : rows) {
+                    if (k.serialize().equals(identity.publicKeys().serialize())) {
+                        // this device, which the document already knows
+                        pins.check(k);
+                        mine.add(k);
+                    }
                 }
-                out.put(k.getMember(), k);
-                c.addMember(k);
+                for (MemberKeys k : ownDevices(line)) {
+                    mine.add(k);
+                    c.addMember(k);
+                }
+                out.put(member, mine);
                 continue;
             }
-            if (!vouched && (trust != null || !pins.matches(k))) {
-                // Not vouched for by a device of the member's account: the server's
-                // keys, a device nobody approved yet, or a revoked one. Never pinned,
-                // never shared to. A hand acceptance after comparing the safety number
-                // ([#accept]) stands in for a vouch only on an account with no chain
-                // yet (a legacy one): where a chain exists it alone decides, so a
-                // revocation always wins over an earlier acceptance.
-                changed.add(k.getMember());
-                changedKeys.put(k.getMember(), k);
+            AccountChain.Trust trust = AccountChain.parse(member, AccountChain.chainText(line)).verify();
+            List<MemberKeys> vouched = new ArrayList<MemberKeys>();
+            for (MemberKeys k : rows) {
+                // A hand acceptance after comparing the safety number ([#accept]) stands in
+                // for a vouch only on an account with no chain yet (a legacy one): where a
+                // chain exists it alone decides, so a revocation always wins over an
+                // earlier acceptance.
+                if (trust != null ? trust.accepts(k) : pins.matches(k)) {
+                    vouched.add(k);
+                }
+            }
+            if (vouched.isEmpty()) {
+                // Nothing a device of the member's account vouched for: the server's keys,
+                // devices nobody approved yet, or revoked ones. Never pinned, never shared to.
+                changed.add(member);
+                changedKeys.put(member, rows.get(0));
                 continue;
             }
-            if (!vouched) {
-                out.put(k.getMember(), k);
-                c.addMember(k);
+            if (trust == null) {
+                put(c, out, member, vouched);
                 continue;
             }
-            String shared = c.rosterRoot(k.getMember());
-            if (shared != null && !pins.hasRoot(k.getMember())) {
+            String shared = c.rosterRoot(member);
+            if (shared != null && !pins.hasRoot(member)) {
                 // a device that never met this reader pins the root the owner shared
                 // under, as the document records it, before the server's answer is read
-                pins.acceptRoot(k.getMember(), shared);
+                pins.acceptRoot(member, shared);
             }
-            int rootSeen = pins.checkRoot(k.getMember(), trust.getRoot());
-            int seen = pins.check(k);
-            boolean continues = seen == KeyPins.CHANGED && pins.continues(k);
+            int rootSeen = pins.checkRoot(member, trust.getRoot());
+            // the pin is one device key of the account: present, replaced, or neither
+            int seen = KeyPins.NEW;
+            MemberKeys successor = null;
+            for (MemberKeys k : vouched) {
+                int s = pins.peek(k);
+                if (s == KeyPins.SAME) {
+                    seen = s;
+                    break;
+                }
+                if (s == KeyPins.CHANGED) {
+                    seen = s;
+                    if (successor == null && pins.continues(k)) {
+                        successor = k;
+                    }
+                }
+            }
+            boolean continues = seen == KeyPins.CHANGED && successor != null;
             if (rootSeen == KeyPins.CHANGED && !continues) {
-                changed.add(k.getMember());
-                changedKeys.put(k.getMember(), k);
-                changedRoots.put(k.getMember(), trust.getRoot());
+                changed.add(member);
+                changedKeys.put(member, vouched.get(0));
+                changedRoots.put(member, trust.getRoot());
                 continue;
             }
             if (rootSeen == KeyPins.CHANGED) {
-                pins.acceptRoot(k.getMember(), trust.getRoot());
+                pins.acceptRoot(member, trust.getRoot());
             }
-            roots.put(k.getMember(), trust.getRoot());
-            if (continues) {
-                pins.pin(k);
-                if (!rotated.contains(k.getMember())) {
-                    rotated.add(k.getMember());
+            roots.put(member, trust.getRoot());
+            if (seen == KeyPins.NEW) {
+                pins.pin(vouched.get(0));
+            } else if (continues) {
+                pins.pin(successor);
+                if (!rotated.contains(member)) {
+                    rotated.add(member);
                 }
             } else if (seen == KeyPins.CHANGED && rootSeen == KeyPins.SAME) {
-                // Another device of the same account, vouched for under the pinned root.
-                pins.pin(k);
+                // other devices of the same account, vouched for under the pinned root
+                pins.pin(vouched.get(0));
             } else if (seen == KeyPins.CHANGED) {
-                changed.add(k.getMember());
-                changedKeys.put(k.getMember(), k);
+                changed.add(member);
+                changedKeys.put(member, vouched.get(0));
                 continue;
             }
-            out.put(k.getMember(), k);
-            c.addMember(k);
+            put(c, out, member, vouched);
         }
         return out;
     }
 
+    private static void put(DocumentCrypto c, java.util.Map<String, List<MemberKeys>> out, String member,
+            List<MemberKeys> devices) {
+        out.put(member, devices);
+        for (MemberKeys k : devices) {
+            c.addMember(k);
+        }
+    }
 
-    /// A member's public keys as the server lists them now, including keys that differ
-    /// from the pin (see [#getChangedMembers], refreshed by this call).
+    /// A member's public keys as the server lists them now -- the device that asked first,
+    /// of those the account vouches for -- including keys that differ from the pin (see [#getChangedMembers], refreshed by this call).
     ///
     /// #### Parameters
     ///
@@ -460,8 +714,8 @@ public final class E2eeClient {
     ///
     /// the keys, or `null` when the member published none
     public MemberKeys memberKeys(String documentId, String member) throws IOException {
-        MemberKeys k = loadMembers(new DocumentCrypto(documentId, identity), documentId).get(member);
-        return k != null ? k : changedKeys.get(member);
+        List<MemberKeys> k = loadMembers(new DocumentCrypto(documentId, identity), documentId).get(member);
+        return k != null && !k.isEmpty() ? k.get(0) : changedKeys.get(member);
     }
 
     /// The safety number of this device and `keys`, for the two people to compare.

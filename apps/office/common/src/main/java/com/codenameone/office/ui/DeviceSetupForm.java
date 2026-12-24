@@ -236,7 +236,7 @@ public final class DeviceSetupForm {
             busy = true;
             try {
                 if (provider.approvePendingDevice(shown[0])) {
-                    approved("The new device is approved");
+                    handOver();
                     return;
                 }
                 String now = provider.pendingDeviceCode();
@@ -257,7 +257,7 @@ public final class DeviceSetupForm {
         });
         Button no = new Button("Not mine");
         no.setName("device.decline");
-        no.addActionListener(e -> decline());
+        no.addActionListener(e -> decline(shown[0]));
         card.add(title).add(who).add(code).add(means).add(problem).add(yes).add(no);
         reveal(title);
     }
@@ -266,15 +266,58 @@ public final class DeviceSetupForm {
             + "and try again.";
 
     private static final String TURNED_DOWN = "This device is not waiting for approval any more: a device "
-            + "already signed in to your account turned it down, or a newer device asked after it.";
+            + "already signed in to your account turned it down.";
 
-    private void decline() {
+    // A document key is wrapped for each device apart, so the device just approved opens
+    // nothing written before it until a device that can gives it the keys. That happens
+    // here, and says so when some could not be handed over.
+    private void handOver() {
+        int failed;
+        try {
+            failed = provider.handOverDocuments();
+        } catch (IOException ex) {
+            failed = -1;
+        }
+        if (failed == 0) {
+            approved("The new device is approved");
+            return;
+        }
+        column.removeAll();
+        Container card = card();
+        SignInForm.spaceAbove(card, 4);
+        Label title = title("The new device is approved", FontImage.MATERIAL_DEVICES);
+        SpanLabel what = new SpanLabel(failed < 0
+                ? "Your encrypted documents could not be handed to it yet: the server could not be reached."
+                : (failed == 1 ? "One of your encrypted documents" : failed + " of your encrypted documents")
+                + " could not be handed to it yet. Each is handed over the next time a device that can "
+                + "open it opens it.");
+        what.setName("device.handOver");
+        Button again = primary("Try again", "device.handOverAgain");
+        again.addActionListener(e -> {
+            if (busy || done) {
+                return;
+            }
+            busy = true;
+            try {
+                handOver();
+            } finally {
+                busy = false;
+            }
+        });
+        Button fine = new Button("Done");
+        fine.setName("device.handOverDone");
+        fine.addActionListener(e -> finish());
+        card.add(title).add(what).add(again).add(fine);
+        reveal(title);
+    }
+
+    private void decline(String code) {
         if (busy || done) {
             return;
         }
         busy = true;
         try {
-            provider.declinePendingDevice();
+            provider.declinePendingDevice(code);
             CN.announceForAccessibility(heading, "The new device was not approved");
             finish();
         } catch (IOException e) {

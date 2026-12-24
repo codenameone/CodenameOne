@@ -37,8 +37,11 @@ import com.codenameone.office.api.RotateDto;
 import com.codenameone.office.api.ShareDto;
 import com.codenameone.office.api.TicketDto;
 import com.codenameone.office.api.WrapDto;
+import com.codenameone.office.e2ee.AccountChain;
 import com.codenameone.office.e2ee.DeviceIdentity;
+import com.codenameone.office.e2ee.DocumentCrypto;
 import com.codenameone.office.e2ee.E2eeClient;
+import com.codenameone.office.e2ee.FakeKeyRows;
 import com.codenameone.office.e2ee.KeyPins;
 import org.junit.jupiter.api.Test;
 
@@ -80,7 +83,7 @@ public class ServerStorageEndToEndTest {
     static final class Server {
         final Map<String, Doc> docs = new HashMap<String, Doc>();
         final Map<String, Doc> trashed = new HashMap<String, Doc>();
-        final Map<String, String> keys = new HashMap<String, String>();
+        final FakeKeyRows keys = new FakeKeyRows();
         final List<String[]> wraps = new ArrayList<String[]>();
         final List<String> bodies = new ArrayList<String>();
         // the live sessions' blobs, by document and name, and the quota of each document
@@ -278,14 +281,19 @@ public class ServerStorageEndToEndTest {
             public void publish(KeyDto k, OnComplete<Response<KeyDto>> c) {
                 boolean ok = user.equals(k.username());
                 if (ok) {
-                    s.keys.put(user, k.keys());
+                    s.keys.publish(user, k.keys());
                 }
                 answer(c, ok, k);
             }
 
             public void own(OnComplete<Response<KeyDto>> c) {
-                String k = s.keys.get(user);
+                String k = s.keys.bundle(user);
                 answer(c, true, k == null ? null : new KeyDto(user, k));
+            }
+
+            public void forgetDevice(String device, OnComplete<Response<KeyDto>> c) {
+                s.keys.forget(user, device);
+                answer(c, true, new KeyDto(user, s.keys.bundle(user)));
             }
 
             public void members(String id, OnComplete<Response<List<KeyDto>>> c) {
@@ -295,8 +303,8 @@ public class ServerStorageEndToEndTest {
                     List<String> all = new ArrayList<String>(d.shared);
                     all.add(d.owner);
                     for (String m : all) {
-                        if (s.keys.containsKey(m)) {
-                            out.add(new KeyDto(m, s.keys.get(m)));
+                        if (s.keys.has(m)) {
+                            out.add(new KeyDto(m, s.keys.bundle(m)));
                         }
                     }
                 }
@@ -314,8 +322,12 @@ public class ServerStorageEndToEndTest {
             }
 
             public void rotate(String id, RotateDto r, OnComplete<Response<List<WrapDto>>> c) {
+                // as KeyService: the owner up to the next epoch, another member only for their
+                // own account and only at an epoch that exists; a wrap replaces the one stored
+                // for the same epoch, account and device
                 int cur = s.epoch(id);
-                boolean ok = s.docs.get(id).owner.equals(user) && (r.epoch() == cur || r.epoch() == cur + 1);
+                boolean owner = s.docs.get(id).owner.equals(user);
+                boolean ok = s.member(user, id) && r.epoch() >= 1 && r.epoch() <= cur + (owner ? 1 : 0);
                 String lines = r.lines();
                 int at = 0;
                 while (ok && at < lines.length()) {
@@ -323,9 +335,17 @@ public class ServerStorageEndToEndTest {
                     end = end < 0 ? lines.length() : end;
                     String line = lines.substring(at, end);
                     String to = field(line, 3);
-                    if (!s.member(to, id)) {
+                    if (!s.member(to, id) || !owner && !to.equals(user)) {
                         ok = false;
                     } else {
+                        String device = DocumentCrypto.wrapDevice(line);
+                        for (int i = s.wraps.size() - 1; i >= 0; i--) {
+                            String[] w = s.wraps.get(i);
+                            if (w[0].equals(id) && w[1].equals(String.valueOf(r.epoch())) && w[2].equals(to)
+                                    && String.valueOf(device).equals(String.valueOf(DocumentCrypto.wrapDevice(w[3])))) {
+                                s.wraps.remove(i);
+                            }
+                        }
                         s.wraps.add(new String[]{id, String.valueOf(r.epoch()), to, line});
                     }
                     at = end + 1;
@@ -472,16 +492,26 @@ public class ServerStorageEndToEndTest {
         bob.save(id, "Plan", edited);
         assertArrayEquals(edited, alice.load(id));
 
-        // bob on a new device: it shows its code and waits; nothing is sent to it, and
-        // alice accepting its keys by hand does not stand in for bob's own approval
+        // bob on a new device: it shows its code and waits, and nothing is sent to it. A
+        // device waiting for approval is no keys change: a share goes on to the device
+        // bob approved, and the waiting one is passed over.
         DeviceIdentity bobNew = DeviceIdentity.generate("bob");
         ServerStorageProvider bob2 = client(s, bobNew, new KeyPins());
         assertEquals(ServerStorageProvider.DEVICE_WAITING, bob2.deviceSetup());
         refused(bob2, id);
+        assertEquals(ServerStorageProvider.SHARED, alice.shareWith(id, "bob", "editor"));
+        assertFalse(alice.isKeyChanged(id, "bob"));
+        refused(bob2, id);
+        assertArrayEquals(edited, bob.load(id));
+        // the server serving the waiting device's keys in place of bob's is a keys change,
+        // and alice accepting them by hand does not stand in for bob's own approval
+        s.keys.replace("bob", AccountChain.bundle(bobNew.publicKeys(),
+                AccountChain.parse("bob", AccountChain.chainText(s.keys.bundle("bob")))));
         assertEquals(ServerStorageProvider.KEY_CHANGED, alice.shareWith(id, "bob", "editor"));
         assertTrue(alice.isKeyChanged(id, "bob"));
         assertEquals(ServerStorageProvider.KEY_CHANGED, alice.acceptKeys(id, "bob"));
         refused(bob2, id);
+        s.keys.restore("bob");
         // bob's existing device is prompted with the same code, and approves it
         assertEquals(bob2.ownApprovalCode(), bob.pendingDeviceCode());
         assertFalse(bob.approvePendingDevice("x" + bob2.ownApprovalCode()));
@@ -489,7 +519,9 @@ public class ServerStorageEndToEndTest {
         assertNull(bob.pendingDeviceCode());
         assertEquals(ServerStorageProvider.SHARED, alice.shareWith(id, "bob", "editor"));
         assertFalse(alice.isKeyChanged(id, "bob"));
-        // a snapshot signed by the replaced device no longer verifies; the owner re-seals it
+        // both of bob's devices now open it, and what alice saves next
+        assertArrayEquals(edited, bob2.load(id));
+        assertArrayEquals(edited, bob.load(id));
         alice.save(id, "Plan", edited);
         assertArrayEquals(edited, bob2.load(id));
 
@@ -583,13 +615,17 @@ public class ServerStorageEndToEndTest {
         ServerStorageProvider alice = client(s, DeviceIdentity.generate("alice"), new KeyPins());
         String id = alice.save(null, "Plan", utf8("not for the server"));
         ServerStorageProvider bob = client(s, DeviceIdentity.generate("bob"), new KeyPins());
-        final ServerStorageProvider forged = client(s, DeviceIdentity.generate("bob"), new KeyPins());
+        final DeviceIdentity forgedId = DeviceIdentity.generate("bob");
+        final ServerStorageProvider forged = client(s, forgedId, new KeyPins());
         assertEquals(ServerStorageProvider.NO_KEYS, alice.shareVerified(id, "bob", "editor", (w, n) -> true));
         refused(bob, id); // publishes bob's device keys
         final String doc = id;
         int r = alice.shareVerified(id, "bob", "editor", (who, number) -> {
-            // the server answers the comparison with bob's keys and then with others
+            // the server answers the comparison with bob's keys and then with others: a
+            // device of the account that nobody approved, in place of bob's
             refused(forged, doc);
+            s.keys.replace("bob", AccountChain.bundle(forgedId.publicKeys(),
+                    AccountChain.parse("bob", AccountChain.chainText(s.keys.bundle("bob")))));
             return true;
         });
         assertEquals(ServerStorageProvider.CHANGED_WHILE_COMPARING, r, "the key went to keys nobody compared");
@@ -597,6 +633,17 @@ public class ServerStorageEndToEndTest {
         // bob was shared with before (the first call, which found no keys), so that
         // share is what stays; the real bob still has no key either
         refused(bob, id);
+
+        // served beside bob's keys, the device nobody approved is passed over: the key
+        // goes to the keys compared, and to nothing else
+        s.keys.restore("bob");
+        assertEquals(ServerStorageProvider.SHARED, alice.shareVerified(id, "bob", "editor", (who, number) -> {
+            refused(forged, doc);
+            return true;
+        }));
+        bob.list();
+        assertArrayEquals(utf8("not for the server"), bob.load(id));
+        refused(forged, id);
     }
 
     /// Saying no to the comparison for somebody who already had the document leaves

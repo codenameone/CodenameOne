@@ -52,6 +52,11 @@ public class KeyEndpoint implements KeyApiServer {
     }
 
     @Override
+    public KeyDto forgetDevice(String device) throws Exception {
+        return keys.forgetDevice(Caller.name(), device);
+    }
+
+    @Override
     public List<KeyDto> members(String id) throws Exception {
         return keys.members(Caller.name(), id);
     }

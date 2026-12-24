@@ -26,10 +26,10 @@ import com.codename1.backend.annotations.Autowired;
 import com.codename1.backend.test.BackendTest;
 import com.codenameone.office.server.documents.OfficeDocument;
 import com.codenameone.office.server.documents.OfficeDocumentRepository;
+import com.codenameone.office.server.keys.AccountDevice;
+import com.codenameone.office.server.keys.AccountDeviceRepository;
 import com.codenameone.office.server.keys.DeviceCertificate;
 import com.codenameone.office.server.keys.DeviceCertificateRepository;
-import com.codenameone.office.server.keys.DeviceKey;
-import com.codenameone.office.server.keys.DeviceKeyRepository;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -42,7 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 @BackendTest
 class LargeRowsTest {
     @Autowired
-    private DeviceKeyRepository keys;
+    private AccountDeviceRepository keys;
     @Autowired
     private DeviceCertificateRepository certificates;
     @Autowired
@@ -59,8 +59,10 @@ class LargeRowsTest {
     @Test
     void fiftyDeviceChainAndItsKeyLineSurvive() throws Exception {
         String user = "chain-" + Ids.next() + "@test";
-        DeviceKey key = new DeviceKey();
+        AccountDevice key = new AccountDevice();
+        key.setId(user + "/" + text(64, 3));
         key.setUsername(user);
+        key.setSeq(1);
         key.setKeys(text(256 * 1024, 1));
         keys.insert(key);
         for (int iter = 0; iter < 50; iter++) {
@@ -71,7 +73,7 @@ class LargeRowsTest {
             c.setLine(text(4096, iter));
             certificates.insert(c);
         }
-        assertEquals(key.getKeys(), keys.findById(user).getKeys());
+        assertEquals(key.getKeys(), keys.findById(key.getId()).getKeys());
         List<DeviceCertificate> chain = certificates.findByUsername(user);
         assertEquals(50, chain.size());
         for (DeviceCertificate c : chain) {

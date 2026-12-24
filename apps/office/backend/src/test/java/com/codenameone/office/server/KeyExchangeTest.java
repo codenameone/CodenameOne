@@ -30,14 +30,22 @@ import com.codenameone.office.server.keys.KeyService;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-/// Key exchange authorization: members read keys and only their own wraps,
-/// only the owner stores wraps, epochs advance one at a time, and an unshared
-/// member loses access to both.
+/// Key exchange authorization: members read keys and only their own wraps, only
+/// the owner moves the key to a new epoch or wraps it for another account, epochs
+/// advance one at a time, and an unshared member loses access to both. Each device
+/// of an account keeps keys and wraps of its own.
 @BackendTest
 class KeyExchangeTest {
+    // the device ids of the KEM keys "AAAA", "CCCC" and "EEEE": the hex SHA-256 of the
+    // decoded key, as MemberKeys.deviceId() computes it on the client (E2eeDeviceIdTest)
+    static final String DEV_A = "709e80c88487a2411e1ee4dfb9f22a861492d20c4765150c0c794abd70f8147c";
+    static final String DEV_C = "167fde551ceb2526f04cf9d1d7c73209329c879f5dae478d2f4f4ffc79cd7002";
+    static final String DEV_E = "fbca5009dfa90ca29bd8edbd650bc24ecee274b3fe1eb2bc0b4d9e09e25f48d5";
+
     @Autowired
     private Documents documents;
     @Autowired
@@ -91,6 +99,89 @@ class KeyExchangeTest {
         assertEquals(full, keys.own(carol).keys());
         keys.publish(carol, carol + "\t2\tAAAA\tBBBB\nD1\tREV\t" + carol + "\t3\tx");
         assertEquals(full + "\nD1\tREV\t" + carol + "\t3\tx", keys.own(carol).keys());
+    }
+
+    private static String wrap(int epoch, String from, String to, String device) {
+        return "W1\t" + epoch + "\t" + from + "\t" + to + "\t2\tx\ty\t" + device;
+    }
+
+    /// A second device's keys go beside the first's, never over them; a device that
+    /// moves to a new signing key keeps its row, and a line that retires a device's keys
+    /// takes that device's row away.
+    @Test
+    void eachDeviceKeepsItsOwnKeys() throws Exception {
+        String dana = Http.account(accounts, "dana-devices");
+        keys.publish(dana, dana + "\t2\tBBBB\tAAAA\nD1\tROOT\tx");
+        keys.publish(dana, dana + "\t2\tDDDD\tCCCC");
+        assertEquals(dana + "\t2\tBBBB\tAAAA\n" + dana + "\t2\tDDDD\tCCCC\nD1\tROOT\tx", keys.own(dana).keys());
+        // the first device on a new signing key: the same KEM key, so its own row
+        keys.publish(dana, dana + "\t2\tBBBC\tAAAA");
+        assertEquals(dana + "\t2\tBBBC\tAAAA\n" + dana + "\t2\tDDDD\tCCCC\nD1\tROOT\tx", keys.own(dana).keys());
+        // the second replaced: its successor carries the old keys, retired
+        keys.publish(dana, dana + "\t2\tFFFF\tEEEE\t2\tDDDD\tCCCC\tsig");
+        assertEquals(dana + "\t2\tBBBC\tAAAA\n" + dana + "\t2\tFFFF\tEEEE\t2\tDDDD\tCCCC\tsig\nD1\tROOT\tx",
+                keys.own(dana).keys());
+        refused(() -> keys.publish(dana, dana + "\t2\tBBBB"));
+        refused(() -> keys.publish(dana, dana + "\t2\tBBBB\t!!!!"));
+        String erin = Http.account(accounts, "erin-devices");
+        String id = documents.create(dana, "Ledger", "", true).id();
+        documents.share(dana, id, erin, Documents.EDITOR);
+        // another account's device with the same KEM key is a row of that account
+        keys.publish(erin, erin + "\t2\tBBBB\tAAAA");
+        assertEquals(2, keys.members(erin, id).size());
+        assertEquals(keys.own(dana).keys(), keys.members(erin, id).get(0).keys());
+        assertEquals(erin + "\t2\tBBBB\tAAAA", keys.own(erin).keys());
+    }
+
+    /// One wrap per device of an epoch, each kept; a member who is not the owner may
+    /// hand their own devices the key of an epoch that exists, and nothing more.
+    @Test
+    void wrapsAreKeptPerDeviceAndMembersHandTheirOwnDevicesTheKey() throws Exception {
+        String dana = Http.account(accounts, "dana-wraps");
+        String erin = Http.account(accounts, "erin-wraps");
+        String id = documents.create(dana, "Ledger", "", true).id();
+        documents.share(dana, id, erin, Documents.EDITOR);
+        keys.rotate(dana, id, 1, wrap(1, dana, dana, DEV_A) + "\n" + wrap(1, dana, dana, DEV_C));
+        assertEquals(2, keys.wraps(dana, id).size());
+        // the same device and epoch again replaces its wrap
+        keys.rotate(dana, id, 1, wrap(1, dana, dana, DEV_A));
+        assertEquals(2, keys.wraps(dana, id).size());
+        refused(() -> keys.rotate(dana, id, 1, wrap(1, dana, dana, "../" + DEV_A.substring(3))));
+        keys.rotate(dana, id, 1, wrap(1, dana, erin, DEV_A));
+        keys.rotate(erin, id, 1, wrap(1, erin, erin, DEV_C));
+        assertEquals(2, keys.wraps(erin, id).size());
+        // nobody else's devices, and no new epoch
+        refused(() -> keys.rotate(erin, id, 1, wrap(1, erin, dana, DEV_E)));
+        refused(() -> keys.rotate(erin, id, 2, wrap(2, erin, erin, DEV_E)));
+        // a batch with one refused line stores none of it
+        refused(() -> keys.rotate(erin, id, 1, wrap(1, erin, erin, DEV_E) + "\n" + wrap(1, erin, dana, DEV_E)));
+        assertEquals(2, keys.wraps(erin, id).size());
+        // the owner hands a device approved later the key of an earlier epoch
+        keys.rotate(dana, id, 2, wrap(2, dana, dana, DEV_A));
+        keys.rotate(dana, id, 1, wrap(1, dana, dana, DEV_E));
+        assertEquals(2, keys.epoch(id));
+        assertEquals(4, keys.wraps(dana, id).size());
+    }
+
+    /// A request turned down and a device revoked leave the account's other keys; a
+    /// deleted account leaves none.
+    @Test
+    void forgettingADeviceKeepsTheOthers() throws Exception {
+        String fay = Http.account(accounts, "fay-forget");
+        keys.publish(fay, fay + "\t2\tBBBB\tAAAA");
+        keys.publish(fay, fay + "\t2\tDDDD\tCCCC");
+        assertEquals(fay + "\t2\tBBBB\tAAAA", keys.forgetDevice(fay, DEV_C).keys());
+        assertEquals(fay + "\t2\tBBBB\tAAAA", keys.forgetDevice(fay, DEV_C).keys());
+        refused(() -> keys.forgetDevice(fay, "../" + DEV_A.substring(3)));
+        String hal = Http.account(accounts, "hal-forget");
+        keys.publish(hal, hal + "\t2\tBBBB\tAAAA");
+        // another account's device of the same key is its own row
+        keys.forgetDevice(hal, DEV_A);
+        assertNull(keys.own(hal).keys());
+        assertEquals(fay + "\t2\tBBBB\tAAAA", keys.own(fay).keys());
+        keys.publish(fay, fay + "\t2\tDDDD\tCCCC");
+        keys.forgetAccount(fay);
+        assertNull(keys.own(fay).keys());
     }
 
     interface Call {

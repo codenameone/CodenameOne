@@ -54,6 +54,15 @@ public final class KeyPins {
         return pinned.equals(fp) ? SAME : CHANGED;
     }
 
+    /// [#check] without pinning a first sighting.
+    int peek(MemberKeys keys) {
+        String pinned = pins.get(keys.getMember());
+        if (pinned == null) {
+            return NEW;
+        }
+        return pinned.equals(digest(keys)) ? SAME : CHANGED;
+    }
+
     /// True when `keys` differ from the pin only because the member replaced a device:
     /// the pinned keys are in their signed history, so continuity is proven by the old
     /// key itself rather than by the server.

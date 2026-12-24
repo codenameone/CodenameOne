@@ -23,22 +23,23 @@
 package com.codenameone.office.edit;
 
 import com.codename1.testing.junit.CodenameOneTest;
+import com.codenameone.office.e2ee.AccountChain;
 import com.codenameone.office.e2ee.DeviceIdentity;
 import com.codenameone.office.e2ee.DocumentCrypto;
 import com.codenameone.office.e2ee.E2eeClient;
+import com.codenameone.office.e2ee.FakeKeyRows;
 import com.codenameone.office.e2ee.KeyPins;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -50,22 +51,27 @@ public class E2eeKeyExchangeTest {
     private static final String DOC = "d1";
 
     static final class Server {
-        final Map<String, String> keys = new HashMap<String, String>();
+        final FakeKeyRows keys = new FakeKeyRows();
         final Set<String> members = new HashSet<String>();
+        // recipient, wrap line, document id
         final List<String[]> wraps = new ArrayList<String[]>();
 
         E2eeClient.Exchange as(final String user) {
             return new E2eeClient.Exchange() {
                 public void publish(String k) {
-                    keys.put(user, k);
+                    keys.publish(user, k);
+                }
+
+                public void forgetDevice(String deviceId) {
+                    keys.forget(user, deviceId);
                 }
 
                 public List<String> members(String id) throws IOException {
                     require(user);
                     List<String> out = new ArrayList<String>();
                     for (String m : members) {
-                        if (keys.containsKey(m)) {
-                            out.add(keys.get(m));
+                        if (keys.has(m)) {
+                            out.add(keys.bundle(m));
                         }
                     }
                     return out;
@@ -75,17 +81,21 @@ public class E2eeKeyExchangeTest {
                     require(user);
                     List<String> out = new ArrayList<String>();
                     for (String[] w : wraps) {
-                        if (w[0].equals(user)) {
+                        if (w[0].equals(user) && w[2].equals(id)) {
                             out.add(w[1]);
                         }
                     }
                     return out;
                 }
 
+                public String own() {
+                    return keys.bundle(user);
+                }
+
                 public void store(String id, int epoch, List<String> lines) {
                     for (String l : lines) {
                         int a = l.indexOf('\t', l.indexOf('\t', l.indexOf('\t') + 1) + 1);
-                        wraps.add(new String[] {l.substring(a + 1, l.indexOf('\t', a + 1)), l});
+                        wraps.add(new String[] {l.substring(a + 1, l.indexOf('\t', a + 1)), l, id});
                     }
                 }
             };
@@ -155,14 +165,16 @@ public class E2eeKeyExchangeTest {
         DocumentCrypto ac = a.create(DOC);
 
         // the server swaps alice's listed keys and plants a newer own wrap naming mallory
-        s.keys.put("alice", forged.publicKeys().serialize());
+        s.keys.replace("alice", forged.publicKeys().serialize());
         s.members.add("mallory");
         DocumentCrypto planted = new DocumentCrypto(DOC, forged);
         planted.addMember(mallory.publicKeys());
         planted.addReader("mallory", null);
         for (String w : planted.createFirstEpoch()) {
             if (w.split("\t")[3].equals("alice")) {
-                s.wraps.add(new String[] {"alice", w.replace("W1\t1\t", "W1\t2\t")});
+                // addressed to alice's real device, so that only the signature can refuse it
+                String toAlice = w.substring(0, w.lastIndexOf('\t') + 1) + alice.publicKeys().deviceId();
+                s.wraps.add(new String[] {"alice", toAlice.replace("W1\t1\t", "W1\t2\t"), DOC});
             }
         }
         DocumentCrypto again = new E2eeClient(alice, s.as("alice"), pins).open(DOC);
@@ -208,10 +220,19 @@ public class E2eeKeyExchangeTest {
         }
         assertTrue(refused);
 
-        // bob's published keys change (or the server swaps them): detected, not shared to
+        // a device of bob's that nobody approved, published beside his: passed over
         s.members.add("bob");
         DeviceIdentity bob2 = DeviceIdentity.generate("bob");
         new E2eeClient(bob2, s.as("bob"), new KeyPins()).publish();
+        assertTrue(a.share(ac, DOC, "bob"));
+        assertTrue(a.getChangedMembers().isEmpty());
+        for (String[] w : s.wraps) {
+            assertNotEquals(bob2.publicKeys().deviceId(), DocumentCrypto.wrapDevice(w[1]), w[1]);
+        }
+
+        // bob's published keys swapped for those, the server's doing: detected, not shared to
+        s.keys.replace("bob", AccountChain.bundle(bob2.publicKeys(),
+                AccountChain.parse("bob", AccountChain.chainText(s.keys.bundle("bob")))));
         assertFalse(a.share(ac, DOC, "bob"));
         assertEquals(1, a.getChangedMembers().size());
         KeyPins restored = KeyPins.parse(a.getPins().serialize());

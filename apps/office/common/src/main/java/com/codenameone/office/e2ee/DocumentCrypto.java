@@ -53,9 +53,15 @@ import java.util.Map;
 /// decrypts.
 ///
 /// A document key reaches a member as a wrap line,
-/// `W1 TAB epoch TAB sender TAB recipient TAB alg TAB body TAB signature`, the key
-/// encrypted under a secret only the recipient's hybrid KEM key recovers, signed by
-/// the sharer so the server cannot hand a member a key of its own choosing.
+/// `W1 TAB epoch TAB sender TAB recipient TAB alg TAB body TAB signature TAB device`, the
+/// key encrypted under a secret only the recipient device's hybrid KEM key recovers,
+/// signed by the sharer's device so the server cannot hand a member a key of its own
+/// choosing. An account has a device for each phone, tablet and computer it signed in
+/// on, and each gets a wrap of its own, named by `device` ([MemberKeys#deviceId()]); the
+/// field is not signed because the KEM already binds a wrap to the one device that can
+/// open it. A wrap without it was written before devices were told apart, for the
+/// account's only device. The sender and the sender of a sealed message are accounts:
+/// whichever of the account's devices signed is found by trying them.
 ///
 /// Who receives a key is the document's own record, never the server's member list.
 /// The owner's wrap to themselves carries the *roster* after the key: every reader the
@@ -79,7 +85,12 @@ public final class DocumentCrypto {
 
     private final String documentId;
     private final DeviceIdentity identity;
+    // every device whose keys this document knows, by account and device id
     private final Map<String, MemberKeys> members = new LinkedHashMap<String, MemberKeys>();
+    // the device a sender account's messages from one replica verified under, so the
+    // account's devices are tried once per replica rather than for every message
+    private final Map<String, MemberKeys> signers = new HashMap<String, MemberKeys>();
+    private final String device;
     /// The readers the owner shared with, each with the account root seen then ("" when
     /// the account had no certificate chain). This device is always a reader.
     private final Map<String, String> roster = new LinkedHashMap<String, String>();
@@ -136,16 +147,39 @@ public final class DocumentCrypto {
     public DocumentCrypto(String documentId, DeviceIdentity identity) {
         this.documentId = documentId;
         this.identity = identity;
-        addMember(identity.publicKeys());
+        MemberKeys mine = identity.publicKeys();
+        this.device = mine.deviceId();
+        addMember(mine);
     }
 
-    /// Adds or replaces a member's public keys.
+    /// Adds or replaces the public keys of one of a member's devices; every device of an
+    /// account added here is a device a new key is wrapped for.
     ///
     /// #### Parameters
     ///
-    /// - `keys`: the member's keys
+    /// - `keys`: the device's keys
     public void addMember(MemberKeys keys) {
-        members.put(keys.member, keys.verifyHistory() ? keys : keys.base());
+        members.put(keys.member + "\n" + keys.deviceId(), keys.verifyHistory() ? keys : keys.base());
+    }
+
+    // the devices of `account` this document knows
+    List<MemberKeys> devicesOf(String account) {
+        List<MemberKeys> out = new ArrayList<MemberKeys>();
+        for (MemberKeys m : members.values()) {
+            if (m.member.equals(account)) {
+                out.add(m);
+            }
+        }
+        return out;
+    }
+
+    private boolean hasAccount(String account) {
+        for (MemberKeys m : members.values()) {
+            if (m.member.equals(account)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// Starts the document's first epoch with a fresh random key.
@@ -170,10 +204,17 @@ public final class DocumentCrypto {
     public List<String> rotate(Collection<String> removed) {
         for (String m : removed) {
             if (!m.equals(identity.getMember())) {
-                members.remove(m);
+                // every device of the account: a member's tablet keeps no key the phone lost
+                java.util.Iterator<MemberKeys> it = members.values().iterator();
+                while (it.hasNext()) {
+                    if (it.next().member.equals(m)) {
+                        it.remove();
+                    }
+                }
                 roster.remove(m);
             }
         }
+        signers.clear();
         return newEpoch();
     }
 
@@ -217,7 +258,7 @@ public final class DocumentCrypto {
     /// true for a reader
     public boolean isReader(String member) {
         return identity.getMember().equals(member) || roster.containsKey(member)
-                || rosterLegacy && members.containsKey(member);
+                || rosterLegacy && hasAccount(member);
     }
 
     /// The account root `member` had when the owner shared with them, for a device
@@ -248,14 +289,21 @@ public final class DocumentCrypto {
         }
     }
 
-    /// This device's own wrap of the current epoch, which carries the roster. Stored
-    /// again after every change to who the document is shared with.
+    /// The current epoch's key wrapped again for every device of this account the document
+    /// knows, this one included: those wraps carry the roster, so they are stored again
+    /// after every change to who the document is shared with, or another device of the
+    /// account would rotate the key for the readers it last saw.
     ///
     /// #### Returns
     ///
-    /// the wrap line
-    public String selfWrap() {
-        return wrap(identity.publicKeys(), epoch, keys.get(Integer.valueOf(epoch)));
+    /// the wrap lines
+    public List<String> ownWraps() {
+        List<String> out = new ArrayList<String>();
+        byte[] key = keys.get(Integer.valueOf(epoch));
+        for (MemberKeys m : devicesOf(identity.getMember())) {
+            out.add(wrap(m, epoch, key));
+        }
+        return out;
     }
 
     // member TAB root, one reader a line; neither can hold a TAB or a line break
@@ -305,17 +353,18 @@ public final class DocumentCrypto {
         return wrap(recipient, epoch, keys.get(Integer.valueOf(epoch)));
     }
 
-    /// The wrap of every epoch key this device holds for `recipient`, a member who
-    /// replaced a device; follow it with [#rotate] so the retired key's epochs end.
+    /// The wrap of every epoch key this device holds for `recipient`: a device a member
+    /// added, which has to read what was written before it came, or one that replaced its
+    /// keys -- follow that with [#rotate] so the retired key's epochs end.
     ///
     /// #### Parameters
     ///
-    /// - `recipient`: the member's new keys
+    /// - `recipient`: the device's keys
     ///
     /// #### Returns
     ///
-    /// the wrap lines, oldest epoch first, then this device's own wrap of the current
-    /// epoch with the roster
+    /// the wrap lines, oldest epoch first, then the current epoch's wraps for this
+    /// account's own devices, with the roster, when the recipient is someone else's
     public List<String> shareHistory(MemberKeys recipient) {
         addMember(recipient);
         List<String> out = new ArrayList<String>();
@@ -326,10 +375,81 @@ public final class DocumentCrypto {
             }
         }
         if (epoch > 0 && !recipient.member.equals(identity.getMember())) {
-            // and this device's own wrap again: it is where the roster is kept
-            out.add(selfWrap());
+            // and this account's own wraps again: they are where the roster is kept
+            out.addAll(ownWraps());
         }
         return out;
+    }
+
+    /// The epoch a wrap line is for.
+    ///
+    /// #### Parameters
+    ///
+    /// - `line`: a wrap line
+    ///
+    /// #### Returns
+    ///
+    /// the epoch, or -1 when it is no wrap line
+    public static int wrapEpoch(String line) {
+        String[] f = wrapFields(line);
+        return f == null ? -1 : Envelope.parseInt(f[1]);
+    }
+
+    /// The account a wrap line is for.
+    ///
+    /// #### Parameters
+    ///
+    /// - `line`: a wrap line
+    ///
+    /// #### Returns
+    ///
+    /// the account, or null when it is no wrap line
+    public static String wrapRecipient(String line) {
+        String[] f = wrapFields(line);
+        return f == null ? null : f[3];
+    }
+
+    /// The device a wrap line is for.
+    ///
+    /// #### Parameters
+    ///
+    /// - `line`: a wrap line
+    ///
+    /// #### Returns
+    ///
+    /// its [MemberKeys#deviceId()], or null for a wrap written before devices were told
+    /// apart, and for what is no wrap line
+    public static String wrapDevice(String line) {
+        String[] f = wrapFields(line);
+        return f == null || f.length < 8 ? null : f[7];
+    }
+
+    private static String[] wrapFields(String line) {
+        String[] f = Envelope.fields(line, 8);
+        if (f == null) {
+            f = Envelope.fields(line, 7);
+        }
+        return f == null || !"W1".equals(f[0]) ? null : f;
+    }
+
+    // the device of `account` that signed `message`, under its current key; null for none
+    private MemberKeys signedBy(String account, int alg, byte[] message, byte[] sig) {
+        for (MemberKeys d : devicesOf(account)) {
+            if (alg == d.signAlgorithm && HybridSigner.verify(alg, d.signPublic, message, sig)) {
+                return d;
+            }
+        }
+        return null;
+    }
+
+    // the device of `account` that signed `message` under a key it retired; null for none
+    private MemberKeys signedBeforeBy(String account, int alg, byte[] message, byte[] sig) {
+        for (MemberKeys d : devicesOf(account)) {
+            if (retiredVerify(d, alg, message, sig)) {
+                return d;
+            }
+        }
+        return null;
     }
 
     private static boolean retiredVerify(MemberKeys sender, int alg, byte[] message, byte[] sig) {
@@ -350,14 +470,14 @@ public final class DocumentCrypto {
         byte[][] kem = HybridKem.encapsulate(to.kemPublic);
         byte[] kek = Hkdf.derive(HASH, null, kem[0], info, 32);
         byte[] iv = SecureRandom.bytes(12);
-        // this device's own wrap carries the roster after the key
+        // this account's own wraps carry the roster after the key
         byte[] plain = to.member.equals(identity.getMember()) && writeRoster
                 ? Envelope.concat(key, rosterBytes()) : key;
         byte[] body = Envelope.concat(Envelope.concat(kem[1], iv), Aes.gcmEncrypt(kek, iv, info, plain));
         Signer s = identity.getSigner();
         byte[] sig = s.sign(Envelope.concat(info, body));
         return "W1\t" + ep + "\t" + identity.getMember() + "\t" + to.member + "\t" + s.algorithm() + "\t"
-                + Base64.encodeNoNewline(body) + "\t" + Base64.encodeNoNewline(sig);
+                + Base64.encodeNoNewline(body) + "\t" + Base64.encodeNoNewline(sig) + "\t" + to.deviceId();
     }
 
     /// Takes a wrapped epoch key addressed to this device.
@@ -368,25 +488,30 @@ public final class DocumentCrypto {
     ///
     /// #### Returns
     ///
-    /// false when it is not for this member, not signed by a member, or does not decrypt
+    /// false when it is not for this member, not signed by a device of a member, or does
+    /// not decrypt -- each counted in [#getRejected()] -- and, without counting it, when it
+    /// is for another device of this account
     public boolean acceptWrap(String line) {
-        String[] f = Envelope.fields(line, 7);
-        if (f == null || !"W1".equals(f[0]) || !identity.getMember().equals(f[3])) {
+        String[] f = wrapFields(line);
+        if (f == null || !identity.getMember().equals(f[3])) {
             return reject();
         }
+        if (f.length == 8 && !device.equals(f[7])) {
+            // the account's other devices' wraps come back with this one's: nothing wrong
+            return false;
+        }
         int ep = Envelope.parseInt(f[1]);
-        MemberKeys sender = members.get(f[2]);
         int alg = Envelope.parseInt(f[4]);
         byte[] body = Envelope.b64(f[5]);
         byte[] sig = Envelope.b64(f[6]);
         int head = HybridKem.CIPHERTEXT_BYTES + 12;
-        if (ep < 1 || sender == null || alg < 0 || body == null || body.length <= head) {
+        if (ep < 1 || !hasAccount(f[2]) || alg < 0 || body == null || body.length <= head) {
             return reject();
         }
         byte[] info = Envelope.utf8(wrapInfo(documentId, ep, f[2], f[3]));
-        boolean current = alg == sender.signAlgorithm
-                && HybridSigner.verify(alg, sender.signPublic, Envelope.concat(info, body), sig);
-        if (!current && !retiredVerify(sender, alg, Envelope.concat(info, body), sig)) {
+        byte[] signed = Envelope.concat(info, body);
+        boolean current = signedBy(f[2], alg, signed, sig) != null;
+        if (!current && signedBeforeBy(f[2], alg, signed, sig) == null) {
             return reject();
         }
         byte[] ct = new byte[HybridKem.CIPHERTEXT_BYTES];
@@ -546,21 +671,28 @@ public final class DocumentCrypto {
         long seq = at > 0 ? Envelope.parseLong(f[1].substring(0, at)) : -1;
         String replica = at > 0 ? f[1].substring(at + 1) : "";
         int ep = Envelope.parseInt(f[2]);
-        MemberKeys sender = members.get(f[3]);
         int alg = Envelope.parseInt(f[5]);
         byte[] iv = Envelope.b64(f[6]);
         byte[] ct = Envelope.b64(f[7]);
         byte[] sig = Envelope.b64(f[8]);
         byte[] key = keys.get(Integer.valueOf(ep));
-        if (seq < 0 || replica.length() == 0 || sender == null || alg < 0 || iv == null
+        if (seq < 0 || replica.length() == 0 || !hasAccount(f[3]) || alg < 0 || iv == null
                 || iv.length != 12 || ct == null || key == null) {
             return refuse();
         }
         byte[] aad = Envelope.utf8(aad(documentId, ep, kind, f[3], replica, seq));
         byte[] signed = Envelope.concat(Envelope.concat(aad, iv), ct);
-        boolean current = alg == sender.signAlgorithm && HybridSigner.verify(alg, sender.signPublic, signed, sig);
-        if (!current && (ep >= floor || !retiredVerify(sender, alg, signed, sig))) {
+        // a replica is one device's, so the device that signed its last message is tried first
+        String signer = f[3] + "\n" + replica;
+        MemberKeys known = signers.get(signer);
+        MemberKeys sender = known != null && alg == known.signAlgorithm
+                && HybridSigner.verify(alg, known.signPublic, signed, sig) ? known : signedBy(f[3], alg, signed, sig);
+        boolean current = sender != null;
+        if (!current && (ep >= floor || signedBeforeBy(f[3], alg, signed, sig) == null)) {
             return refuse();
+        }
+        if (current) {
+            signers.put(signer, sender);
         }
         String slot = f[3] + "\n" + replica + "\n" + kind;
         Long last = lastSeq.get(slot);

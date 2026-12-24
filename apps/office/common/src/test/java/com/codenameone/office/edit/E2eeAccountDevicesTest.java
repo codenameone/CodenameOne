@@ -27,15 +27,14 @@ import com.codenameone.office.e2ee.AccountChain;
 import com.codenameone.office.e2ee.DeviceIdentity;
 import com.codenameone.office.e2ee.DocumentCrypto;
 import com.codenameone.office.e2ee.E2eeClient;
+import com.codenameone.office.e2ee.FakeKeyRows;
 import com.codenameone.office.e2ee.KeyPins;
 import com.codenameone.office.e2ee.MemberKeys;
 import com.codenameone.office.e2ee.RecoveryKey;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -48,31 +47,49 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// with a certificate chain to the account root they pinned.
 @CodenameOneTest
 public class E2eeAccountDevicesTest {
-    private static final String DOC = "d1";
-
-    /// One published bundle per account, as the backend keeps it.
+    /// A row of keys per device, as the backend keeps them; every account is a member, and
+    /// every wrap is kept and handed to the account it names, for its own document.
     static final class Server {
-        final Map<String, String> keys = new HashMap<String, String>();
+        final FakeKeyRows keys = new FakeKeyRows();
+        // document id, wrap line
+        final List<String[]> wraps = new ArrayList<String[]>();
 
         E2eeClient.Exchange as(final String user) {
             return new E2eeClient.Exchange() {
                 public void publish(String k) {
-                    keys.put(user, k);
+                    keys.publish(user, k);
+                }
+
+                public void forgetDevice(String deviceId) {
+                    keys.forget(user, deviceId);
                 }
 
                 public List<String> members(String id) {
-                    return new ArrayList<String>(keys.values());
+                    List<String> out = new ArrayList<String>();
+                    for (String u : keys.accounts()) {
+                        out.add(keys.bundle(u));
+                    }
+                    return out;
                 }
 
                 public List<String> wraps(String id) {
-                    return new ArrayList<String>();
+                    List<String> out = new ArrayList<String>();
+                    for (String[] w : wraps) {
+                        if (w[0].equals(id) && user.equals(DocumentCrypto.wrapRecipient(w[1]))) {
+                            out.add(w[1]);
+                        }
+                    }
+                    return out;
                 }
 
                 public void store(String id, int epoch, List<String> lines) {
+                    for (String l : lines) {
+                        wraps.add(new String[] {id, l});
+                    }
                 }
 
                 public String own() {
-                    return keys.get(user);
+                    return keys.bundle(user);
                 }
             };
         }
@@ -82,21 +99,43 @@ public class E2eeAccountDevicesTest {
         return new E2eeClient(id, s.as(id.getMember()), new KeyPins());
     }
 
-    private static boolean bobShares(E2eeClient bob, DeviceIdentity bobId) throws Exception {
-        return bob.share(bob.create(DOC), DOC, "alice");
+    private static int docs;
+
+    // bob shares a new document with alice: its id, or null when he could not
+    private static String bobShares(E2eeClient bob) throws Exception {
+        String doc = "d" + (++docs);
+        return bob.share(bob.create(doc), doc, "alice") ? doc : null;
     }
 
+    private static boolean opens(E2eeClient device, String doc) throws Exception {
+        return doc != null && device.open(doc) != null;
+    }
+
+    private static void noWrapNames(Server s, DeviceIdentity device) {
+        for (String[] w : s.wraps) {
+            assertNotEquals(device.publicKeys().deviceId(), DocumentCrypto.wrapDevice(w[1]), w[1]);
+        }
+    }
+
+    /// A device waiting for approval is not a keys change: a share goes to the account's
+    /// approved device, and the waiting one is given nothing.
     @Test
-    public void unvouchedDeviceIsRejectedByPeers() throws Exception {
+    public void aDeviceNobodyApprovedGetsNoKey() throws Exception {
         Server s = new Server();
-        client(s, DeviceIdentity.generate("alice")).publish();
-        DeviceIdentity alice2 = DeviceIdentity.generate("alice");
-        client(s, alice2).publish();
+        E2eeClient alice1 = client(s, DeviceIdentity.generate("alice"));
+        alice1.publish();
+        DeviceIdentity alice2Id = DeviceIdentity.generate("alice");
+        E2eeClient alice2 = client(s, alice2Id);
+        alice2.publish();
         DeviceIdentity bobId = DeviceIdentity.generate("bob");
         E2eeClient bob = client(s, bobId);
         bob.publish();
-        assertFalse(bobShares(bob, bobId));
-        assertTrue(bob.getChangedMembers().contains("alice"));
+        String doc = bobShares(bob);
+        assertNotNull(doc);
+        assertTrue(bob.getChangedMembers().isEmpty(), bob.getChangedMembers().toString());
+        assertTrue(opens(alice1, doc));
+        assertFalse(opens(alice2, doc));
+        noWrapNames(s, alice2Id);
     }
 
     @Test
@@ -108,7 +147,8 @@ public class E2eeAccountDevicesTest {
         DeviceIdentity bobId = DeviceIdentity.generate("bob");
         E2eeClient bob = client(s, bobId);
         bob.publish();
-        assertTrue(bobShares(bob, bobId));
+        String before = bobShares(bob);
+        assertTrue(opens(alice1, before));
 
         DeviceIdentity alice2Id = DeviceIdentity.generate("alice");
         E2eeClient alice2 = client(s, alice2Id);
@@ -118,15 +158,34 @@ public class E2eeAccountDevicesTest {
         assertEquals(AccountChain.approvalCode(alice2Id.publicKeys()), AccountChain.approvalCode(pending));
         alice1.approve(pending);
         assertNull(alice1.pendingDevice());
-        assertTrue(bobShares(bob, bobId));
+        String after = bobShares(bob);
+        assertNotNull(after);
         assertTrue(bob.getChangedMembers().isEmpty());
+        // both of alice's devices were given the key
+        assertTrue(opens(alice2, after));
+        assertTrue(opens(alice1, after));
+        // what bob shared before alice2 was approved reaches it from alice1, the next time
+        // alice1 opens it
+        assertFalse(opens(alice2, before));
+        assertTrue(opens(alice1, before));
+        assertTrue(opens(alice2, before));
 
         alice1.revoke(alice2Id.publicKeys());
         assertFalse(alice1.getTrust().accepts(alice2Id.publicKeys()));
         assertTrue(alice1.getTrust().accepts(alice1Id.publicKeys()));
-        // the server relays the revoked device's keys with the current chain: refused
-        s.keys.put("alice", AccountChain.bundle(alice2Id.publicKeys(), AccountChain.parse("alice", alice1.getChainText())));
-        assertFalse(bobShares(bob, bobId));
+        // the revoked device's keys left the server with the revocation
+        assertFalse(s.keys.bundle("alice").contains(alice2Id.publicKeys().serialize()));
+        // it writes them back, beside alice1's: only alice1 is given the next key
+        alice2.publish();
+        String revoked = bobShares(bob);
+        assertNotNull(revoked);
+        assertTrue(bob.getChangedMembers().isEmpty());
+        assertTrue(opens(alice1, revoked));
+        assertFalse(opens(alice2, revoked));
+        // the server relays the revoked device's keys alone, with the current chain: refused
+        s.keys.replace("alice", AccountChain.bundle(alice2Id.publicKeys(), AccountChain.parse("alice", alice1.getChainText())));
+        assertNull(bobShares(bob));
+        assertTrue(bob.getChangedMembers().contains("alice"));
     }
 
     @Test
@@ -142,7 +201,7 @@ public class E2eeAccountDevicesTest {
         alice1.revoke(alice2Id.publicKeys());
         // alice2 still holds the chain from before the revocation and writes again
         alice2.publish();
-        AccountChain.Trust t = AccountChain.parse("alice", AccountChain.chainText(s.keys.get("alice"))).verify();
+        AccountChain.Trust t = AccountChain.parse("alice", AccountChain.chainText(s.keys.bundle("alice"))).verify();
         assertFalse(t.accepts(alice2Id.publicKeys()));
     }
 
@@ -154,11 +213,19 @@ public class E2eeAccountDevicesTest {
         DeviceIdentity bobId = DeviceIdentity.generate("bob");
         E2eeClient bob = client(s, bobId);
         bob.publish();
-        assertTrue(bobShares(bob, bobId));
+        assertNotNull(bobShares(bob));
         DeviceIdentity injected = DeviceIdentity.generate("alice");
-        s.keys.put("alice", AccountChain.bundle(injected.publicKeys(), AccountChain.parse("alice", alice.getChainText())));
-        assertFalse(bobShares(bob, bobId));
+        // beside alice's real device: passed over, and the real device alone is given the key
+        s.keys.publish("alice", AccountChain.bundle(injected.publicKeys(), AccountChain.parse("alice", alice.getChainText())));
+        String doc = bobShares(bob);
+        assertNotNull(doc);
+        assertTrue(opens(alice, doc));
+        noWrapNames(s, injected);
+        // in place of it: refused, and a keys change for bob to look at
+        s.keys.replace("alice", AccountChain.bundle(injected.publicKeys(), AccountChain.parse("alice", alice.getChainText())));
+        assertNull(bobShares(bob));
         assertTrue(bob.getChangedMembers().contains("alice"));
+        noWrapNames(s, injected);
     }
 
     @Test
@@ -177,15 +244,18 @@ public class E2eeAccountDevicesTest {
         DeviceIdentity alice3Id = DeviceIdentity.generate("alice");
         E2eeClient alice3 = client(s, alice3Id);
         alice3.publish();
-        assertFalse(bobShares(bob, bobId));
+        assertFalse(opens(alice3, bobShares(bob)));
         alice3.approveWithRecovery(alice3Id.publicKeys(), typed);
-        assertTrue(bobShares(bob, bobId));
+        assertTrue(opens(alice3, bobShares(bob)));
         // a recovery key the root never certified vouches for nothing
         DeviceIdentity alice4Id = DeviceIdentity.generate("alice");
         E2eeClient alice4 = client(s, alice4Id);
         alice4.publish();
         alice4.approveWithRecovery(alice4Id.publicKeys(), RecoveryKey.generate());
-        assertFalse(bobShares(bob, bobId));
+        String later = bobShares(bob);
+        assertTrue(opens(alice1, later));
+        assertFalse(opens(alice4, later));
+        noWrapNames(s, alice4Id);
     }
 
     @Test
@@ -196,23 +266,23 @@ public class E2eeAccountDevicesTest {
         DeviceIdentity bobId = DeviceIdentity.generate("bob");
         E2eeClient bob = client(s, bobId);
         bob.publish();
-        assertTrue(bobShares(bob, bobId));
+        assertNotNull(bobShares(bob));
         String before = bob.accountSafetyNumber("alice");
         assertNotNull(before);
 
         // the server drops the account's chain and roots a new one of its own
         DeviceIdentity fake = DeviceIdentity.generate("alice");
-        s.keys.put("alice", AccountChain.bundle(fake.publicKeys(),
+        s.keys.replace("alice", AccountChain.bundle(fake.publicKeys(),
                 AccountChain.root(fake.publicKeys(), fake.getSigner())));
-        assertFalse(bobShares(bob, bobId));
+        assertNull(bobShares(bob));
         assertTrue(bob.getChangedMembers().contains("alice"));
         KeyPins restored = KeyPins.parse(bob.getPins().serialize());
-        AccountChain.Trust t = AccountChain.parse("alice", AccountChain.chainText(s.keys.get("alice"))).verify();
+        AccountChain.Trust t = AccountChain.parse("alice", AccountChain.chainText(s.keys.bundle("alice"))).verify();
         assertEquals(KeyPins.CHANGED, restored.checkRoot("alice", t.getRoot()));
         assertNotEquals(before, KeyPins.safetyNumber(t.getRoot(), alice.getTrust().getRoot()));
     }
 
-    /// A device the user accepted by hand stays rejected once the account has a
+    /// A device the user accepted by hand stays without a key once the account has a
     /// chain, and above all once that chain revokes it.
     @Test
     public void revocationOverridesHandAcceptance() throws Exception {
@@ -222,19 +292,22 @@ public class E2eeAccountDevicesTest {
         DeviceIdentity bobId = DeviceIdentity.generate("bob");
         E2eeClient bob = client(s, bobId);
         bob.publish();
-        assertTrue(bobShares(bob, bobId));
+        assertNotNull(bobShares(bob));
         DeviceIdentity alice2Id = DeviceIdentity.generate("alice");
         E2eeClient alice2 = client(s, alice2Id);
         alice2.publish();
-        assertFalse(bobShares(bob, bobId));
+        assertFalse(opens(alice2, bobShares(bob)));
         bob.accept(alice2Id.publicKeys());
-        assertFalse(bobShares(bob, bobId));
+        assertFalse(opens(alice2, bobShares(bob)));
         alice1.approve(alice1.pendingDevice());
-        assertTrue(bobShares(bob, bobId));
+        assertTrue(opens(alice2, bobShares(bob)));
         alice1.revoke(alice2Id.publicKeys());
         alice2.publish();
         bob.accept(alice2Id.publicKeys());
-        assertFalse(bobShares(bob, bobId));
+        String doc = bobShares(bob);
+        assertNotNull(doc);
+        assertTrue(opens(alice1, doc));
+        assertFalse(opens(alice2, doc));
     }
 
     /// A revoked root vouches for nobody; the recovery key hands the root to a new
@@ -249,7 +322,7 @@ public class E2eeAccountDevicesTest {
         DeviceIdentity bobId = DeviceIdentity.generate("bob");
         E2eeClient bob = client(s, bobId);
         bob.publish();
-        assertTrue(bobShares(bob, bobId));
+        assertNotNull(bobShares(bob));
         String oldRoot = alice1.getTrust().getRoot();
 
         DeviceIdentity alice3Id = DeviceIdentity.generate("alice");
@@ -258,17 +331,19 @@ public class E2eeAccountDevicesTest {
         alice3.revokeWithRecovery(alice1Id.publicKeys(), rk);
         assertFalse(alice3.getTrust().accepts(alice1Id.publicKeys()));
         alice1.publish();
-        assertFalse(bobShares(bob, bobId));
+        assertNull(bobShares(bob));
         alice1.approve(alice3Id.publicKeys());
-        assertFalse(bobShares(bob, bobId));
+        assertNull(bobShares(bob));
 
         alice3.takeRootWithRecovery(rk);
         assertNotEquals(oldRoot, alice3.getTrust().getRoot());
         assertTrue(alice3.getTrust().accepts(alice3Id.publicKeys()));
-        assertFalse(bobShares(bob, bobId));
+        assertNull(bobShares(bob));
         assertTrue(bob.getChangedMembers().contains("alice"));
         bob.accept(alice3Id.publicKeys());
-        assertTrue(bobShares(bob, bobId));
+        String doc = bobShares(bob);
+        assertNotNull(doc);
+        assertTrue(opens(alice3, doc));
     }
 
     /// The root can hand itself over before it is revoked; after its revocation an

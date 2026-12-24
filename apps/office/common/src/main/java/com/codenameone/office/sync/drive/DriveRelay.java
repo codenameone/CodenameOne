@@ -137,7 +137,9 @@ public final class DriveRelay {
     public void writeWraps(Collection<String> wraps) throws IOException {
         for (String w : wraps) {
             String[] f = split(w);
-            // W1, epoch, sender, recipient, ...
+            // W1, epoch, sender, recipient, ... -- the recipient's device is not in the
+            // name: a folder knows one device per account (DriveSession pins the first
+            // keys it reads under a name and refuses any other), so it names one wrap
             if (f.length < 4) {
                 continue;
             }

@@ -262,7 +262,7 @@ public class DeviceSetupPagesTest {
         assertNull(UserInput.byName("device.turnedDown"), "turned down before anyone did");
         UserInput.onEdt(() -> {
             try {
-                first.declinePendingDevice();
+                first.declinePendingDevice(first.pendingDeviceCode());
             } catch (java.io.IOException e) {
                 throw new IllegalStateException(e);
             }
@@ -348,8 +348,16 @@ public class DeviceSetupPagesTest {
             assertEquals("plain", text(again.load(ids[1])));
             assertEquals("old", text(again.load(ids[0])));
             assertTrue(again.approvePendingDevice(next.ownApprovalCode()));
+            assertEquals(0, again.handOverDocuments());
         });
         io(() -> assertEquals(ServerStorageProvider.DEVICE_TRUSTED, next.deviceSetup()));
+        // and the device approved last opens what the phone wrote while it waited
+        io(() -> {
+            next.list();
+            assertEquals("new", text(next.load(ids[2])));
+            assertEquals("plain", text(next.load(ids[1])));
+            assertEquals("old", text(next.load(ids[0])));
+        });
     }
 
     /// A device already open -- a desktop, a phone that kept the app -- is asked about a

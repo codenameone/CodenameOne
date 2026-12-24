@@ -678,48 +678,84 @@ public final class ServerStorageProvider implements StorageProvider {
         return k == null ? null : AccountChain.approvalCode(k);
     }
 
-    /// Approves the waiting device the user compared `code` with; false when the
-    /// waiting device no longer shows that code.
+    /// Approves the waiting device the user compared `code` with; false when no waiting
+    /// device shows that code any more. Follow it with [#handOverDocuments()], or the
+    /// device opens only what is written from now on.
     public boolean approvePendingDevice(String code) throws IOException {
-        if (e2ee() == null) {
-            return false;
-        }
-        e2ee().load();
-        MemberKeys k = e2ee().pendingDevice();
-        if (k == null || !AccountChain.approvalCode(k).equals(code)) {
+        MemberKeys k = waiting(code);
+        if (k == null) {
             return false;
         }
         e2ee().approve(k);
         return true;
     }
 
-    /// Turns down the device of this account that waits for approval: this device's keys go
-    /// back over its request. Until then nobody can share a new document with the account,
-    /// since a share is wrapped for the keys the account published and nothing vouches for
-    /// the waiting ones; and every start of a trusted device would ask again. The device
-    /// turned down learns it from [#ownRequestStands()].
-    public void declinePendingDevice() throws IOException {
-        if (e2ee() != null) {
-            e2ee().publish();
-            published = true;
+    // the device of this account that waits for approval and shows `code`, or null
+    private MemberKeys waiting(String code) throws IOException {
+        if (e2ee() == null || code == null) {
+            return null;
+        }
+        e2ee().load();
+        for (MemberKeys k : e2ee().pendingDevices()) {
+            if (AccountChain.approvalCode(k).equals(code)) {
+                return k;
+            }
+        }
+        return null;
+    }
+
+    /// Hands every device of this account the keys of the end-to-end encrypted documents
+    /// it lacks and this device holds, as after [#approvePendingDevice]: a key is wrapped
+    /// for each device apart, so a device approved after a document was written cannot
+    /// open it until a device that can gives it the key.
+    ///
+    /// #### Returns
+    ///
+    /// how many documents could not be handed over: ones this device cannot open
+    /// either, and ones the server could not be reached for
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the documents cannot be listed
+    public int handOverDocuments() throws IOException {
+        if (e2ee() == null) {
+            return 0;
+        }
+        if (sealed.isEmpty()) {
+            list();
+        }
+        int failed = 0;
+        for (String id : new ArrayList<String>(sealed)) {
+            try {
+                if (!e2ee().handOver(id)) {
+                    failed++;
+                }
+            } catch (IOException e) {
+                failed++;
+            }
+        }
+        return failed;
+    }
+
+    /// Turns down the device of this account that waits for approval showing `code`: its
+    /// keys leave the server, so nothing is ever wrapped for them. The device turned down
+    /// learns it from [#ownRequestStands()].
+    public void declinePendingDevice(String code) throws IOException {
+        MemberKeys k = waiting(code);
+        if (k != null) {
+            e2ee().decline(k);
         }
     }
 
-    /// While this device waits for approval: whether its request is still the one the
-    /// account holds. False once a trusted device turned it down, or a newer device of the
-    /// account asked after it; then nothing will ever approve it until it asks again
-    /// ([#askAgain()]).
+    /// While this device waits for approval: whether its request still stands. False once
+    /// a trusted device turned it down; then nothing will ever approve it until it asks
+    /// again ([#askAgain()]).
     public boolean ownRequestStands() throws IOException {
         if (e2ee() == null) {
             return false;
         }
-        MemberKeys k = e2ee().pendingDevice();
-        if (k == null) {
-            // nothing unvouched is waiting: either approved since, when the chain just read
-            // vouches for this device, or the record holds a trusted device's keys again
-            return e2ee().isTrusted();
-        }
-        return AccountChain.approvalCode(k).equals(e2ee().approvalCode());
+        e2ee().load();
+        return e2ee().isTrusted() || e2ee().requestStands();
     }
 
     /// Puts this device's request back after [#ownRequestStands()] turned false. The code
@@ -730,27 +766,10 @@ public final class ServerStorageProvider implements StorageProvider {
         }
     }
 
-    // a device the account's chain vouches for, starting, while another device of the
-    // account waits for approval
-    private boolean awaitsApproval() throws IOException {
-        e2ee().load();
-        return e2ee().isTrusted() && e2ee().pendingDevice() != null;
-    }
-
     private void publishOnce() throws IOException {
         if (!published && e2ee() != null) {
-            // The account has one published record, and a new device of it leaves its keys
-            // there to be approved. A trusted device publishing its own replaced them: the
-            // request the person opened this device to approve was gone before it was
-            // asked, and the new device waited for good. So a trusted device that finds one
-            // waiting publishes nothing this run -- not at start, and not for a list, an
-            // open or a new document before the start's own step either. Approving
-            // publishes for the new device; turning it down ([#declinePendingDevice()])
-            // puts this device's keys back.
-            if (awaitsApproval()) {
-                published = true;
-                return;
-            }
+            // the server keeps each device's keys apart, so this never touches a request
+            // another device of the account left there to be approved
             e2ee().publish();
             published = true;
         }

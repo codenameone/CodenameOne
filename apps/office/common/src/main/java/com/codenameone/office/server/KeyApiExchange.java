@@ -64,6 +64,11 @@ final class KeyApiExchange implements E2eeClient.Exchange {
     }
 
     @Override
+    public void forgetDevice(final String deviceId) throws IOException {
+        ServerStorageProvider.<KeyApi, KeyDto>await(api, (a, d) -> a.forgetDevice(deviceId, d));
+    }
+
+    @Override
     public List<String> members(final String documentId) throws IOException {
         List<KeyDto> keys = ServerStorageProvider.<KeyApi, List<KeyDto>>await(api, (a, d) -> a.members(documentId, d));
         List<String> out = new ArrayList<String>();

@@ -23,6 +23,7 @@
 package com.codenameone.office.api;
 
 import com.codename1.annotations.rest.Body;
+import com.codename1.annotations.rest.DELETE;
 import com.codename1.annotations.rest.GET;
 import com.codename1.annotations.rest.POST;
 import com.codename1.annotations.rest.PUT;
@@ -37,7 +38,8 @@ import java.util.List;
 /// wrapped document keys only; it never holds a key that opens a document.
 @RestClient
 public interface KeyApi {
-    /// Publishes the caller's device public keys, replacing earlier ones.
+    /// Publishes the public keys of one of the caller's devices, replacing that device's
+    /// earlier ones; the account's other devices keep theirs.
     @PUT("/api/keys")
     void publish(@Body KeyDto keys, OnComplete<Response<KeyDto>> callback);
 
@@ -45,6 +47,11 @@ public interface KeyApi {
     /// can find the account chain and an existing one a device awaiting approval.
     @GET("/api/keys")
     void own(OnComplete<Response<KeyDto>> callback);
+
+    /// Removes the keys one device of the caller's account published: a request turned
+    /// down, or a device revoked. `device` is the hex SHA-256 of the device's KEM key.
+    @DELETE("/api/keys/{device}")
+    void forgetDevice(@Path("device") String device, OnComplete<Response<KeyDto>> callback);
 
     /// The published keys of every member of a document; members only.
     @GET("/api/documents/{id}/keys")
@@ -54,7 +61,8 @@ public interface KeyApi {
     @GET("/api/documents/{id}/wraps")
     void wraps(@Path("id") String id, OnComplete<Response<List<WrapDto>>> callback);
 
-    /// Stores wraps for the current or the next epoch; the owner only.
+    /// Stores wraps: the owner's for any epoch up to the next, another member's only for
+    /// their own account's devices and only for an epoch that exists.
     @POST("/api/documents/{id}/wraps")
     void rotate(@Path("id") String id, @Body RotateDto wraps, OnComplete<Response<List<WrapDto>>> callback);
 }
