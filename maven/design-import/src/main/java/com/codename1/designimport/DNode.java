@@ -112,8 +112,8 @@ public final class DNode {
     /// this one: what the design pins to the bottom or centres stays there at any height.
     public boolean freeBefore;
     public boolean freeAfter;
-    /// The padding above and below its children that a column has in the design, when what was
-    /// measured has the free height in it.
+    /// The padding above and below its children that a column of a design tool has there. What was
+    /// measured may have free height in it.
     double[] ownPadding;
 
     public String text;

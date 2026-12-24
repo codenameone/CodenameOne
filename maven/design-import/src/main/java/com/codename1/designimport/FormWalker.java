@@ -213,8 +213,9 @@ final class FormWalker {
             return 0;
         }
         if (n.centerCross) {
-            boolean centresItself = ch.role == DNode.Role.LABEL && !ch.multiline && ch.background == null
-                    || ch.role == DNode.Role.ICON || ch.role == DNode.Role.IMAGE;
+            // What it paints behind itself would be as high as the row.
+            boolean centresItself = ch.background == null && ch.borderColor == null
+                    && (ch.role == DNode.Role.LABEL && !ch.multiline || ch.role == DNode.Role.ICON || ch.role == DNode.Role.IMAGE);
             return centresItself ? 0 : 4;
         }
         m[0] = Math.max(0, ch.y - n.y - n.padding[0]);

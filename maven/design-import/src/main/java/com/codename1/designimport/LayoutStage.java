@@ -151,18 +151,19 @@ final class LayoutStage {
     static final String STAGE = "layout";
     private final ImportSession session;
     private final List<String> usedFields = new ArrayList<String>();
-    /// The height of the screen being laid out.
-    private double height;
 
     LayoutStage(ImportSession session) {
         this.session = session;
     }
 
     void run(DNode root) {
-        height = root.h;
         hoistWrapper(root);
         wrapLongText(root, root);
         visit(root);
+        // A design taller than a phone is a page that scrolls, with no height to spare on any.
+        if (root.h <= root.w * (root.w < 600 ? 2.5 : 1.5)) {
+            free(root);
+        }
         stretchRows(root);
         fitToScreen(root, root);
         screen(root);
@@ -363,20 +364,35 @@ final class LayoutStage {
         edge(n, ch.subList(grow + 1, ch.size()), "Bottom", "SOUTH");
     }
 
-    /// A child that grows has no free height where its column scrolls as a whole: it keeps what
-    /// the design has around its children.
+    /// Nothing in a column grows when the column scrolls as a whole: it keeps what the design has
+    /// around its children.
     private void keepHeight(DNode root, DNode n) {
-        DNode g = null;
+        int growing = 0;
         double edges = 0;
         for (DNode c : n.children) {
-            edges += c.before + c.h;
-            g = c.grow && c.ownPadding != null ? c : g;
+            if (c.grow) {
+                growing++;
+            } else {
+                edges += c.before + c.h;
+            }
         }
-        if (g != null && !fits(root, edges - g.before - g.h)) {
-            g.ownPadding = null;
-            g.freeAfter = false;
-            for (DNode c : g.children) {
-                c.freeBefore = false;
+        if (n.layout == DNode.Layout.BOX_Y && n.ownPadding != null && growing > 0 && (growing > 1 || !fits(root, edges))) {
+            still(n);
+        }
+    }
+
+    private static void still(DNode n) {
+        if (n.layout != DNode.Layout.BOX_Y) {
+            return;
+        }
+        for (DNode c : n.children) {
+            if (c.grow) {
+                c.grow = false;
+                c.freeAfter = false;
+                for (DNode k : c.children) {
+                    k.freeBefore = false;
+                }
+                still(c);
             }
         }
     }
@@ -472,7 +488,7 @@ final class LayoutStage {
         if (n.layout == DNode.Layout.BOX_X) {
             double left = n.children.get(0).x - n.x;
             double right = n.right() - n.children.get(n.children.size() - 1).right();
-            n.centerMain = !n.scrollX && Math.abs(left - right) <= Math.max(2, n.w * 0.02);
+            n.centerMain = !n.scrollX && (centred(n) || Math.abs(left - right) <= Math.max(2, n.w * 0.02));
             if (!n.centerMain && !auto(n)) {
                 n.padding[1] = Math.min(n.padding[1], n.padding[3]);
             }
@@ -503,6 +519,13 @@ final class LayoutStage {
                 }
             }
         }
+    }
+
+    /// Whether the design says a row has its free space on both sides. The words in it may be
+    /// drawn narrower than their box there, and are off its middle then.
+    private static boolean centred(DNode n) {
+        return auto(n) && n.source != null && "CENTER".equals(primary(n)) && !hugs(n)
+                && !"HUG".equals(n.source.getAttribute("layoutSizingHorizontal"));
     }
 
     /// Whether a row that has the same room on both sides of what is in it is at the start of a
@@ -809,7 +832,9 @@ final class LayoutStage {
             if (n.layout == DNode.Layout.BOX_X) {
                 growingRow(n);
             } else if (n.layout == DNode.Layout.BOX_Y) {
-                free(n);
+                n.ownPadding = new double[]{ImportSession.dbl(s.getAttribute("paddingTop"), 0),
+                    ImportSession.dbl(s.getAttribute("paddingBottom"), 0)};
+                distances(n);
             }
             session.log("layout: " + n.name + " uses the design's auto layout (" + Text.lower(n.layout.name()) + ")");
             return;
@@ -820,18 +845,20 @@ final class LayoutStage {
         }
     }
 
-    /// Marks where a column leaves its free height, as the reader of a page does: before its
-    /// children, after them or between them, or where an empty layer takes it, which draws nothing.
-    /// Only a column about as high as the screen is higher on a higher one.
-    private void free(DNode n) {
-        if (n.h < height * 0.6) {
+    /// Marks where the screen's column leaves its free height, as the reader of a page does:
+    /// before its children, after them or between them, or where an empty layer takes it, which
+    /// draws nothing. Only the screen is as high as the phone, and in it what grows: any other
+    /// column is as high as the design has it.
+    private static void free(DNode n) {
+        if (n.ownPadding == null || n.layout != DNode.Layout.BOX_Y || n.layoutLocked || n.children.isEmpty()) {
             return;
         }
-        justified(n);
+        boolean grows = false;
         for (DNode c : n.children) {
-            if (c.grow && c.source != null && "VERTICAL".equals(c.source.getAttribute("layoutMode")) && !c.children.isEmpty()) {
-                justified(c);
-            }
+            grows |= c.grow;
+        }
+        if (!grows) {
+            justified(n);
         }
         for (int i = n.children.size() - 1; i >= 0 && n.children.size() > 1; i--) {
             DNode c = n.children.get(i);
@@ -844,29 +871,55 @@ final class LayoutStage {
                 }
             }
         }
+        for (DNode c : n.children) {
+            if (c.grow) {
+                free(c);
+            }
+        }
     }
 
     /// The free height of a column that has its children at its end, in its middle or far apart.
     private static void justified(DNode n) {
-        ArtNode s = n.source;
-        String primary = s.getAttribute("primaryAxisAlignItems");
-        double top = ImportSession.dbl(s.getAttribute("paddingTop"), 0);
-        double bottom = ImportSession.dbl(s.getAttribute("paddingBottom"), 0);
-        double left = n.h - top - bottom - ImportSession.dbl(s.getAttribute("itemSpacing"), 0) * (n.children.size() - 1);
-        for (DNode c : n.children) {
-            left -= c.h;
+        String primary = primary(n);
+        DNode first = n.children.get(0);
+        DNode last = n.children.get(n.children.size() - 1);
+        double top = first.y - n.y - n.ownPadding[0];
+        double bottom = n.bottom() - n.ownPadding[1] - last.bottom();
+        if ("CENTER".equals(primary) || "MAX".equals(primary)) {
+            first.freeBefore = top > 1;
+            n.freeAfter = first.freeBefore && "CENTER".equals(primary);
+        } else if ("SPACE_BETWEEN".equals(primary)) {
+            // A status bar that was left out had the edge, and there is space next to it.
+            first.freeBefore = top > 1;
+            n.freeAfter = bottom > 1;
+            for (int i = 1; i < n.children.size(); i++) {
+                n.children.get(i).freeBefore = true;
+            }
         }
-        if (n.children.isEmpty() || primary == null || left <= 2 || "HUG".equals(s.getAttribute("layoutSizingVertical"))) {
-            return;
+    }
+
+    /// The distances in a column with an empty layer in it, or with its children far apart, are
+    /// not the design's one gap, nor those around children in its middle its padding.
+    private static void distances(DNode n) {
+        String primary = primary(n);
+        boolean between = "SPACE_BETWEEN".equals(primary);
+        if ("CENTER".equals(primary) || "MAX".equals(primary)) {
+            n.padding[0] = Math.max(0, n.children.get(0).y - n.y);
+            n.padding[2] = Math.max(0, n.bottom() - n.children.get(n.children.size() - 1).bottom());
         }
-        n.ownPadding = new double[]{top, bottom};
-        boolean centred = "CENTER".equals(primary);
-        if (centred || "MAX".equals(primary)) {
-            n.children.get(0).freeBefore = true;
-            n.freeAfter = centred;
-        }
-        for (int i = 1; i < n.children.size() && "SPACE_BETWEEN".equals(primary); i++) {
-            n.children.get(i).freeBefore = true;
+        boolean skipped = false;
+        double end = n.y + n.padding[0];
+        for (int i = 0; i < n.children.size(); i++) {
+            DNode c = n.children.get(i);
+            if (c.role == DNode.Role.SPACER) {
+                skipped = true;
+                continue;
+            }
+            if (skipped || between && i > 0) {
+                c.before = Math.max(0, c.y - end);
+            }
+            skipped = false;
+            end = c.bottom();
         }
     }
 
@@ -1136,6 +1189,8 @@ final class LayoutStage {
             root.padding[1] = c.padding[1] + root.insetRight;
             root.padding[2] = c.padding[2] + Math.max(0, root.bottom() - c.bottom());
             root.padding[3] = c.padding[3] + root.insetLeft;
+            root.ownPadding = c.ownPadding == null ? null : new double[]{c.ownPadding[0] + Math.max(0, c.y - root.y),
+                c.ownPadding[1] + Math.max(0, root.bottom() - c.bottom())};
         }
     }
 
@@ -1203,8 +1258,20 @@ final class LayoutStage {
         List<DNode> ch = root.children;
         DNode north = !ch.isEmpty() && ch.get(0).role == DNode.Role.TOOLBAR ? ch.get(0) : null;
         DNode south = ch.size() > 1 && ch.get(ch.size() - 1).role == DNode.Role.TABS ? ch.get(ch.size() - 1) : null;
+        // A sheet at the bottom of the screen has its header with it, far from the top.
+        if (north != null && north.freeBefore && north.y - root.y > root.h / 10) {
+            north = null;
+        }
+        if (south != null && root.freeAfter && root.bottom() - south.bottom() > root.h / 10) {
+            south = null;
+        }
         if (north == null && south == null) {
             return;
+        }
+        if (root.ownPadding != null && (ch.get(0).freeBefore || root.freeAfter)) {
+            // The bars are at the edges, and what is between them has the free height.
+            root.padding[0] = root.ownPadding[0];
+            root.padding[2] = root.ownPadding[1];
         }
         List<DNode> middle = new ArrayList<DNode>();
         for (int i = 0; i < ch.size(); i++) {
@@ -1225,7 +1292,7 @@ final class LayoutStage {
         content.flow = root.flow;
         content.insetLeft = root.insetLeft;
         content.insetRight = root.insetRight;
-        content.freeAfter = south == null && root.freeAfter;
+        content.freeAfter = root.freeAfter || south != null && south.freeBefore;
         set(content);
         if (!middle.isEmpty()) {
             if (middle.get(0).freeBefore || content.freeAfter) {

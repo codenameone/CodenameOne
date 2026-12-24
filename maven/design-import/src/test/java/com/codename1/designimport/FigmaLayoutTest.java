@@ -269,6 +269,162 @@ class FigmaLayoutTest {
         assertEquals(100, wide.get("go")[1], 6, "a button at the bottom is no wider on a wider screen");
     }
 
+    /// A body under a header is as high as the design has it, and no part of it is free height:
+    /// the login form stays in its middle, and the button at its end.
+    @Test
+    void aBodyUnderAHeaderKeepsItsHeight() throws Exception {
+        String header = "{'id':'header','type':'FRAME','name':'Header'," + fill(0.9) + "," + box(0, 0, 390, 100)
+                + ",'children':[" + at(text("hello", 24), 30) + "]}";
+        for (String padding : new String[]{"", "'paddingTop':24,'paddingBottom':24,"}) {
+            assertY(place(header + "," + high("CENTER", padding, 100, 744, at(chip("a", 24, 342), 424), at(chip("b", 24, 342), 480)), 390),
+                    "a", 424, "b", 480);
+        }
+        assertY(place(header + "," + high("MAX", "", 100, 744, at(chip("a", 24, 342), 748), at(chip("b", 24, 342), 804)), 390),
+                "a", 748, "b", 804);
+        assertY(place(header + "," + high("SPACE_BETWEEN", "", 100, 744, at(chip("a", 24, 342), 100), at(chip("b", 24, 342), 804)), 390),
+                "a", 100, "b", 804);
+    }
+
+    /// The free height around a screen's one group is not padding, which a lower phone has no
+    /// room for.
+    @Test
+    void whatIsInTheMiddleOfAScreenIsReachedOnALowerPhone() throws Exception {
+        String tabs = tabs(465);
+        for (String screen : new String[]{high("CENTER", "", 0, 844, at(chip("a", 24, 342), 340), at(text("words", 24), 396), at(chip("b", 24, 342), 452)),
+            high("CENTER", "", 0, 844, at(chip("a", 24, 342), 296), at(text("words", 24), 352), tabs),
+            high("MAX", "", 0, 844, at(chip("a", 24, 342), 649), at(text("words", 24), 705), tabs(761))}) {
+            File f = design(screen);
+            try {
+                Reach.everything(open(f).getSession());
+            } finally {
+                f.delete();
+            }
+        }
+    }
+
+    /// Where a child takes the free height there is none left, whatever the column says, and also
+    /// when the status bar was left out.
+    @Test
+    void aColumnWithSomethingThatGrowsHasNoFreeHeight() throws Exception {
+        String status = "{'id':'status','type':'FRAME','name':'Status Bar','fills':[]," + box(0, 0, 390, 44) + ",'children':["
+                + at(text("clock", 24), 2) + "]}";
+        String list = "{'id':'list','type':'FRAME','name':'List','fills':[],'layoutMode':'VERTICAL','itemSpacing':8,'layoutGrow':1,"
+                + "'layoutSizingHorizontal':'FILL'," + box(24, 116, 342, 672) + ",'children':[" + at(chip("l1", 24, 342), 116) + ","
+                + at(chip("l2", 24, 342), 164) + "]}";
+        for (String primary : new String[]{"MIN", "CENTER", "MAX", "SPACE_BETWEEN"}) {
+            Map<String, double[]> p = place(high(primary, "", 0, 844, status, at(chip("title", 24, 342), 60), list, at(chip("go", 24, 342), 804)), 390);
+            assertEquals(56, p.get("l1")[2] - p.get("title")[2], 6, primary);
+            assertEquals(804, p.get("go")[2], 12, primary);
+        }
+    }
+
+    /// Bars keep to the edges with the free height between them, unless they are drawn elsewhere.
+    @Test
+    void theFreeHeightIsBetweenTheBars() throws Exception {
+        assertY(place(high("SPACE_BETWEEN", "", 0, 844, at(chip("title", 24, 342), 0), at(chip("card", 24, 342), 380), tabs(761)), 390),
+                "title", 0, "card", 380, "tabs", 761);
+        String bar = "{'id':'bar','type':'FRAME','name':'Navigation Bar'," + fill(0.9) + "," + box(24, 676, 342, 56) + ",'children':["
+                + at(text("filters", 40), 684) + "]}";
+        assertY(place(high("MAX", "", 0, 844, bar, at(chip("a", 24, 342), 748), at(chip("b", 24, 342), 804)), 390),
+                "a", 748, "b", 804);
+    }
+
+    /// An empty layer in what grows keeps the last of it at the bottom of any phone.
+    @Test
+    void anEmptyLayerInWhatGrowsTakesItsHeight() throws Exception {
+        String space = "{'id':'space','type':'FRAME','name':'Space','fills':[],'layoutGrow':1," + box(24, 112, 342, 676) + ",'children':[]}";
+        String main = "{'id':'main','type':'FRAME','name':'Main','fills':[],'layoutMode':'VERTICAL','itemSpacing':16,'layoutGrow':1,"
+                + "'primaryAxisAlignItems':'CENTER','layoutSizingHorizontal':'FILL'," + box(24, 56, 342, 788) + ",'children':["
+                + at(chip("a", 24, 342), 56) + "," + space + "," + at(chip("b", 24, 342), 804) + "]}";
+        String screen = high("MIN", "", 0, 844, at(chip("title", 24, 342), 0), main);
+        assertY(place(screen, 390), "title", 0, "a", 56, "b", 804);
+        assertY(place(950, screen, 390), "title", 0, "a", 56, "b", 910);
+    }
+
+    /// A tab is one button, which looks like the caption in it and has it in its middle.
+    @Test
+    void aTabHasItsCaptionInItsMiddle() throws Exception {
+        String icon = "{'id':'icon','type':'FRAME','name':'Icon'," + fill(0.4) + "," + box(83, 779, 24, 24) + ",'children':[]}";
+        String[] tabs = new String[2];
+        for (int i = 0; i < tabs.length; i++) {
+            tabs[i] = "{'id':'tab" + i + "','type':'FRAME','name':'Tab','fills':[],'layoutMode':'VERTICAL','itemSpacing':4,'layoutGrow':1,"
+                    + "'layoutAlign':'STRETCH','primaryAxisAlignItems':'CENTER','counterAxisAlignItems':'CENTER'," + box(i * 195, 761, 195, 83)
+                    + ",'children':[" + icon.replace("'icon'", "'icon" + i + "'").replace("'x':83", "'x':" + (i * 195 + 85)) + ","
+                    + text("caption" + i, i * 195 + 80).replace("'y':0", "'y':807").replace("'height':40", "'height':18")
+                            .replace(fill(0), fill(0.6)) + "]}";
+        }
+        String bar = "{'id':'bar','type':'FRAME','name':'Tab Bar'," + fill(0.9) + ",'layoutMode':'HORIZONTAL','layoutAlign':'STRETCH',"
+                + box(0, 761, 390, 83) + ",'children':[" + String.join(",", tabs) + "]}";
+        File f = design(at(chip("title", 24, 342), 60) + "," + bar);
+        try {
+            DesignImportService service = open(f);
+            int[] look = new int[2];
+            CN.callSeriallyAndWait(() -> {
+                Component tab = Preview.build(service.getSession(), 390).components.get("tab1");
+                look[0] = tab.getUnselectedStyle().getAlignment();
+                look[1] = tab.getUnselectedStyle().getFgColor();
+            });
+            // Not in the call: what is thrown there is never heard of here, and the wait never ends.
+            assertEquals(Component.CENTER, look[0]);
+            assertEquals(0x999999, look[1]);
+        } finally {
+            f.delete();
+        }
+    }
+
+    /// A dot at the end of a row is as high as it is wide, and a line in the middle of one is
+    /// there although a phone's font makes it narrower than its box.
+    @Test
+    void aRowKeepsWhatIsInItsMiddle() throws Exception {
+        String dot = "{'id':'dot','type':'RECTANGLE','name':'Dot'," + fill(0.2) + ",'cornerRadius':4," + box(348, 81, 8, 8) + "}";
+        String row = "{'id':'row','type':'FRAME','name':'Row'," + fill(0.9) + ",'layoutMode':'HORIZONTAL','paddingLeft':14,'paddingRight':14,"
+                + "'primaryAxisAlignItems':'SPACE_BETWEEN','counterAxisAlignItems':'CENTER','layoutAlign':'STRETCH'," + box(24, 60, 342, 50)
+                + ",'children':[" + text("words", 38).replace("'y':0", "'y':76").replace("'height':40", "'height':18") + "," + dot + "]}";
+        String line = "{'id':'line','type':'FRAME','name':'Line','fills':[],'layoutMode':'HORIZONTAL','primaryAxisAlignItems':'CENTER',"
+                + "'layoutAlign':'STRETCH'," + box(24, 200, 342, 18) + ",'children':["
+                + text("version", 165).replace("'y':0", "'y':200").replace("'width':34,'height':40", "'width':60,'height':18") + "]}";
+        Map<String, double[]> placed = place(body("", row, line), 390);
+        assertEquals(8, placed.get("dot")[3], 2);
+        double[] version = placed.get("version");
+        assertEquals(195, version[0] + version[1] / 2, 6);
+    }
+
+    /// A design much higher than a phone is a page that scrolls: none of its ends stays.
+    @Test
+    void aLongPageScrollsWhole() throws Exception {
+        String[] sections = new String[9];
+        for (int i = 0; i < sections.length; i++) {
+            sections[i] = at(chip("s" + i, 24, 342), i * 220);
+        }
+        File f = design(high("SPACE_BETWEEN", "", 0, 1800, sections));
+        try {
+            String text = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+            Files.write(f.toPath(), text.replace("\"height\":844", "\"height\":1800").getBytes(StandardCharsets.UTF_8));
+            DNode root = open(f).getSession().variants.get(0).root;
+            assertEquals(DNode.Layout.BOX_Y, root.layout);
+            assertTrue(root.scrolls);
+        } finally {
+            f.delete();
+        }
+    }
+
+    private static String tabs(int y) {
+        return "{'id':'tabs','type':'FRAME','name':'Tab Bar'," + fill(0.9) + "," + box(24, y, 342, 83) + ",'children':["
+                + at(text("home", 40), y + 20) + "," + at(text("find", 180), y + 20) + "," + at(text("me", 320), y + 20) + "]}";
+    }
+
+    private static String high(String primary, String padding, int y, int h, String... children) {
+        return "{'id':'high','type':'FRAME','name':'Body','fills':[],'layoutMode':'VERTICAL','itemSpacing':16,'paddingLeft':24,"
+                + "'paddingRight':24,'primaryAxisAlignItems':'" + primary + "'," + padding + box(0, y, 390, h) + ",'children':["
+                + String.join(",", children) + "]}";
+    }
+
+    private static void assertY(Map<String, double[]> placed, Object... expected) {
+        for (int i = 0; i < expected.length; i += 2) {
+            assertEquals(((Integer) expected[i + 1]).doubleValue(), placed.get(expected[i])[2], 12, "y of " + expected[i]);
+        }
+    }
+
     /// A frame as big as the screen becomes the screen, with what the user set for the frame.
     @Test
     void whatIsSetForAFrameThatBecomesTheScreenIsKept() throws Exception {
@@ -347,6 +503,10 @@ class FigmaLayoutTest {
 
     /// Every part's x, width, y and height in the design's pixels, on a screen this wide.
     private static Map<String, double[]> place(String column, int width, Object... set) throws Exception {
+        return place(844, column, width, set);
+    }
+
+    private static Map<String, double[]> place(int height, String column, int width, Object... set) throws Exception {
         File f = design(column);
         Map<String, double[]> placed = new LinkedHashMap<String, double[]>();
         try {
@@ -362,7 +522,7 @@ class FigmaLayoutTest {
                 Preview p = Preview.build(s.getSession(), width);
                 double dp = Fidelity.dpPixels();
                 p.hideScrollBars();
-                p.snapshot((int) Math.round(width * dp), (int) Math.round(844 * dp));
+                p.snapshot((int) Math.round(width * dp), (int) Math.round(height * dp));
                 for (Map.Entry<String, Component> e : p.components.entrySet()) {
                     Component c = e.getValue();
                     placed.put(e.getKey(), new double[]{(c.getAbsoluteX() - p.root.getAbsoluteX()) / dp, c.getWidth() / dp,

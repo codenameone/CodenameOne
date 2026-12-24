@@ -217,7 +217,9 @@ final class StyleStage {
 
     private String rule(DNode n, DNode parent) {
         StringBuilder sb = new StringBuilder();
-        DNode t = n.text != null ? n : n.role == DNode.Role.BUTTON || n.role == DNode.Role.TEXT_FIELD
+        // A tab is one component, its picture over its caption, whatever it is made of.
+        boolean tab = parent != null && parent.role == DNode.Role.TABS && n.text == null && n.role != DNode.Role.BUTTON;
+        DNode t = n.text != null ? n : tab || n.role == DNode.Role.BUTTON || n.role == DNode.Role.TEXT_FIELD
                 || n.role == DNode.Role.CHECKBOX || n.role == DNode.Role.SWITCH ? textChild(n) : null;
         if (n.background != null && n.backgroundAlpha > 0.02 && !n.imageBackground) {
             color(n.background.intValue());
@@ -268,7 +270,7 @@ final class StyleStage {
             if (t.underline) {
                 prop(sb, "text-decoration", "underline");
             }
-            int align = t == n ? t.textAlign : textAlignInBox(n, t);
+            int align = t == n ? t.textAlign : tab ? 0 : textAlignInBox(n, t);
             if (n.role == DNode.Role.CHECKBOX || n.role == DNode.Role.SWITCH) {
                 // The caption follows its box; where it sits in the row is the row's business.
                 align = -1;
@@ -297,7 +299,7 @@ final class StyleStage {
                 pad[2] = v;
             }
         }
-        if (t != null && t != n) { // NOPMD CompareObjectsWithEquals - identity
+        if (t != null && t != n && !tab) { // NOPMD CompareObjectsWithEquals - identity
             pad = new double[]{Math.max(0, t.y - n.y), Math.max(0, n.right() - t.right()),
                 Math.max(0, n.bottom() - t.bottom()), Math.max(0, t.x - n.x)};
             // The room around the caption is the design's font's leftover. A device font set a
