@@ -285,6 +285,35 @@ class FigmaLayoutTest {
                 "a", 100, "b", 804);
     }
 
+    /// What is alone between the bars has all of the height there, and its content is in the
+    /// middle or at the bottom of it.
+    @Test
+    void aBodyBetweenTheBarsHasTheHeight() throws Exception {
+        String bar = "{'id':'bar','type':'FRAME','name':'Navigation Bar'," + fill(0.9) + "," + box(0, 0, 390, 56)
+                + ",'children':[" + at(text("title", 170), 8) + "]}";
+        for (int bars = 1; bars < 4; bars++) {
+            int top = (bars & 1) == 0 ? 0 : 56;
+            int bottom = (bars & 2) == 0 ? 844 : 761;
+            String before = "{'id':'all','type':'FRAME','name':'All','fills':[],'layoutMode':'VERTICAL'," + box(0, 0, 390, 844)
+                    + ",'children':[" + (top == 0 ? "" : bar + ",");
+            String after = (bottom == 844 ? "" : "," + tabs(761).replace("'x':24", "'x':0").replace("'width':342", "'width':390")) + "]}";
+            int middle = (top + bottom) / 2 - 48;
+            for (String padding : new String[]{"", "'paddingTop':24,'paddingBottom':24,"}) {
+                int p = padding.isEmpty() ? 0 : 24;
+                assertY(place(before + takesTheRest(high("CENTER", padding, top, bottom - top, at(chip("a", 24, 342), middle),
+                        at(chip("b", 24, 342), middle + 56))) + after, 390), "a", middle, "b", middle + 56);
+                assertY(place(before + takesTheRest(high("MAX", padding, top, bottom - top, at(chip("a", 24, 342), bottom - p - 96),
+                        at(chip("b", 24, 342), bottom - p - 40))) + after, 390), "a", bottom - p - 96, "b", bottom - p - 40);
+                assertY(place(before + takesTheRest(high("SPACE_BETWEEN", padding, top, bottom - top, at(chip("a", 24, 342), top + p),
+                        at(chip("b", 24, 342), bottom - p - 40))) + after, 390), "a", top + p, "b", bottom - p - 40);
+            }
+        }
+    }
+
+    private static String takesTheRest(String column) {
+        return column.replace("'id':'high',", "'id':'high','layoutGrow':1,'layoutAlign':'STRETCH',");
+    }
+
     /// The free height around a screen's one group is not padding, which a lower phone has no
     /// room for.
     @Test

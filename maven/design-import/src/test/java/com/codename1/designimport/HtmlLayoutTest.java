@@ -109,7 +109,7 @@ class HtmlLayoutTest {
     @Test
     void allOfAPageIsReachedOnALowerPhone() throws Exception {
         for (String page : new String[]{"index.html", "done.html", "../orders/index.html", "../tall/free.html",
-            "../tall/layers.html", "../tall/margins.html", "../tall/narrow.html"}) {
+            "../tall/layers.html", "../tall/margins.html", "../tall/narrow.html", "../tall/center.html"}) {
             Reach.everything(service(page).getSession());
         }
     }
@@ -260,6 +260,14 @@ class HtmlLayoutTest {
         double[] button = middles("../orders/index.html", "Order now");
         assertEquals(844 - 24 - 25, button[0], 4);
         assertEquals(667 - 24 - 25, button[1], 4);
+    }
+
+    /// What is alone under a header has all of the height there to be in the middle of.
+    @Test
+    void whatIsAloneUnderAHeaderIsInTheMiddle() throws Exception {
+        double[] words = middles("../tall/center.html", "Nothing here yet");
+        assertEquals(56 + (844 - 56) / 2.0 - 15, words[0], 6);
+        assertEquals((844 - 667) / 2.0, words[0] - words[1], 4);
     }
 
     /// The vertical middle, in dp, of the component saying `words` on a phone 844 dp high and

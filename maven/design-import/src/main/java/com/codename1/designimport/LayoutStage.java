@@ -333,7 +333,12 @@ final class LayoutStage {
                 grow = grow == -1 ? i : -2;
             }
         }
-        if (grow < 0 || n.children.size() < 2 || !"VERTICAL".equals(mode(n))) {
+        if (grow < 0 || !"VERTICAL".equals(mode(n))) {
+            return;
+        }
+        if (n.children.size() < 2 && n.children.get(0).layout != DNode.Layout.BORDER) {
+            // It has all of the height as it is, and only needs it for what it has in its middle
+            // or at its bottom.
             return;
         }
         List<DNode> ch = new ArrayList<DNode>(n.children);
@@ -1289,6 +1294,9 @@ final class LayoutStage {
         content.confidence = 1;
         content.reason = "the screen between its bars";
         measure(root, content);
+        if (root.ownPadding != null) {
+            content.ownPadding = new double[]{content.padding[0], content.padding[2]};
+        }
         content.flow = root.flow;
         content.insetLeft = root.insetLeft;
         content.insetRight = root.insetRight;
