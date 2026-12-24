@@ -49,20 +49,17 @@ jobs:
     # library. Keep both ARC modes and both AdMob link destinations.
     needs: select
     if: ${{ github.event.pull_request.draft != true && ((needs.select.outputs.libraries != '')) }}
-    runs-on: xcode-27
+    runs-on: macos-15
+    env:
+      # Off the scarce xcode-27 image: Xcode 26 on macos-15 (see
+      # .github/actions/select-xcode).
+      CN1_XCODE_MAJOR: '26'
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v6
+      - uses: ./.github/actions/select-xcode
       - name: Use Google's copy of Maven Central first
         uses: ./.github/actions/maven-central-mirror
-      # The xcode-27 image carries Xcode 27 only; take the newest installed.
-      - name: Select Xcode
-        run: |
-          set -euo pipefail
-          XCODE_PATH=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1)
-          test -n "$XCODE_PATH"
-          sudo xcode-select -s "$XCODE_PATH/Contents/Developer"
-          xcodebuild -version
       - name: Install xcodegen once
         if: needs.select.outputs.libraries != ''
         run: command -v xcodegen || brew install xcodegen

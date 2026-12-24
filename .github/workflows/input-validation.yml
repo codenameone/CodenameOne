@@ -56,14 +56,18 @@ jobs:
     needs: build-port
     permissions:
       contents: read
-    runs-on: xcode-27
+    runs-on: macos-15
     timeout-minutes: 35
     env:
+      # Off the scarce xcode-27 image: Xcode 26 on macos-15 (see
+      # .github/actions/select-xcode).
+      CN1_XCODE_MAJOR: '26'
       GITHUB_TOKEN: ${{ secrets.CN1SS_GH_TOKEN }}
       GH_TOKEN: ${{ secrets.CN1SS_GH_TOKEN }}
       CN1_APP_DIR: scripts/input-validation-app
     steps:
       - uses: actions/checkout@v6
+      - uses: ./.github/actions/select-xcode
 
       - name: Use Google's copy of Maven Central first
         uses: ./.github/actions/maven-central-mirror

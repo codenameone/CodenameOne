@@ -202,12 +202,16 @@ jobs:
     # are the scarce pool, and the Linux job above already holds every other
     # target to Maven/Gradle parity on the pull request.
     if: ${{ github.event.pull_request.draft != true && ((github.event_name != 'pull_request')) }}
-    runs-on: xcode-27
+    runs-on: macos-15
     timeout-minutes: 60
     env:
+      # Off the scarce xcode-27 image: Xcode 26 on macos-15 (see
+      # .github/actions/select-xcode).
+      CN1_XCODE_MAJOR: '26'
       CN1_GRADLE_REQUIRED: '1'
     steps:
       - uses: actions/checkout@v6
+      - uses: ./.github/actions/select-xcode
       - name: Set up JDK 17 for Gradle
         uses: actions/setup-java@v5
         with:

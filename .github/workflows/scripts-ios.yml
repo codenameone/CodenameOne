@@ -69,22 +69,25 @@ jobs:
     with:
       # One test server for every suite job of the run; see the step there.
       test_server: true
-      # The macOS suite runs in the same Apple job, from the same bundle.
+      # The macOS suite runs in apple-xcode26, from the same bundle.
       mac_port: true
 
   apple:
-    name: Apple suites (iOS Metal, watchOS, tvOS, macOS, fidelity)
-    # ONE macOS runner for every Apple screenshot suite, on the one bundle
-    # build-port produced (iOS and macOS ports together). The suites run in
+    name: Apple suites (iOS Metal, fidelity)
+    # The suites that need Xcode 27: the iOS Metal screenshots (iOS 27, the
+    # default theme generation) and the ios-27-metal fidelity goldens. Every
+    # other Apple job runs on macos-15 with Xcode 26 (apple-xcode26 below, the
+    # port build, native, packaging): `xcode-27` is a small pool GitHub
+    # sometimes cannot fill for hours, and with all 18 macOS jobs on it a
+    # nightly died waiting for its port build. The suites run in
     # sequence and the job STOPS at the first failure: a red step ends it, and
     # only the failed suite's own uploads (gated on that suite having run) and
     # the uploads of screenshots that have no golden follow. Running every later suite after a
     # failure cost an hour or more per red run and buried the failure under
     # their output. xcodebuild output goes to files (cn1_xcodebuild_quiet in
     # scripts/lib/xcode.sh) and is uploaded with each suite's artifacts; the job
-    # log carries only errors and verdicts. Runners on the scarce `xcode-27`
-    # preview image (actions/runner-images#14404) drop from five to one.
-    if: ${{ needs.select.outputs.any == 'true' && needs.build-port.result == 'success' }}
+    # log carries only errors and verdicts.
+    if: ${{ !inputs.watch_only && needs.select.outputs.any == 'true' && needs.build-port.result == 'success' && (needs.select.outputs.metal27 == 'true' || needs.select.outputs.fidelity == 'true') }}
     needs: [select, build-port]
     permissions:
       contents: read
@@ -602,355 +605,6 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
 
-      # ---- watchOS + tvOS build ----
-      # The Metal build above generates this same project (build-ios-app.sh with
-      # the same inputs: ios.themeGeneration's default is 27) and it already
-      # holds the watch and tv targets, so the watch and tv suites use it. This
-      # step builds only when the Metal leg did not run (watch_only, or the
-      # selector skipped Metal); it used to regenerate the project for ~19 min.
-      - name: Build sample iOS app (watchOS and tvOS targets)
-        if: ${{ steps.build-metal.outcome != 'success' && success() && ((needs.select.outputs.watch == 'true') || (!inputs.watch_only && needs.select.outputs.tv == 'true')) }}
-        id: build-watchtv
-        run: ./scripts/build-ios-app.sh -q -DskipTests
-        # One step builds the watch and the tvOS targets, which were two jobs
-        # of 14 and 17 minutes on macos-15; on xcode-27 together they ran past
-        # the 30 the single target used to need.
-        timeout-minutes: 50
-
-      # ---- watchOS ----
-      - name: Ensure watchOS simulator runtime
-        if: ${{ success() && (needs.select.outputs.watch == 'true') && (steps.build-metal.outcome == 'success' || steps.build-watchtv.outcome == 'success') }}
-        run: |
-          set -euo pipefail
-          if ! xcrun simctl list runtimes available 2>/dev/null | grep -qi watchOS; then
-            echo "No watchOS runtime found; attempting download"
-            xcodebuild -downloadPlatform watchOS || true
-          fi
-          xcrun simctl list runtimes available 2>/dev/null | grep -i watchOS || true
-          xcrun simctl list devices available 2>/dev/null | grep -i "Apple Watch" || true
-
-      - name: Run watchOS UI screenshot tests
-        id: watch-tests
-        if: ${{ success() && (needs.select.outputs.watch == 'true') && (steps.build-metal.outcome == 'success' || steps.build-watchtv.outcome == 'success') }}
-        env:
-          # The watch app the Metal build compiled (empty when Metal did not run).
-          CN1_WATCH_PREBUILT_PRODUCTS: ${{ steps.metal-tests.outputs.products_dir }}
-          ARTIFACTS_DIR: ${{ github.workspace }}/artifacts/watch-ui-tests
-          SCREENSHOT_REF_DIR: ${{ github.workspace }}/scripts/ios/screenshots-watch
-          CN1SS_COMMENT_MARKER: '<!-- CN1SS_IOS_WATCH_COMMENT -->'
-          CN1SS_PREVIEW_SUBDIR: ios-watch
-          CN1SS_REPORT_TITLE: 'Apple Watch (watchOS) screenshot updates'
-          CN1SS_SUCCESS_MESSAGE: '✅ Native Apple Watch (watchOS, Core Graphics) screenshot tests passed.'
-          CN1SS_COMMENT_LOG_PREFIX: '[run-watch-ui-tests]'
-          CN1SS_FAIL_ON_MISMATCH: '1'
-          CN1SS_WATCH_TIMEOUT: '2400'
-          # A missing frame is an incomplete run, not an allowed result.
-          CN1SS_ALLOWED_MISSING: '0'
-        run: |
-          set -euo pipefail
-          mkdir -p "${ARTIFACTS_DIR}"
-          echo "workspace='${{ steps.build-metal.outputs.workspace || steps.build-watchtv.outputs.workspace }}'"
-          echo "scheme='${{ steps.build-metal.outputs.scheme || steps.build-watchtv.outputs.scheme }}'"
-          ./scripts/run-watch-ui-tests.sh \
-            "${{ steps.build-metal.outputs.workspace || steps.build-watchtv.outputs.workspace }}" \
-            "${{ steps.build-metal.outputs.scheme || steps.build-watchtv.outputs.scheme }}"
-        timeout-minutes: 90
-
-      - name: Upload watchOS port status
-        if: ${{ !cancelled() && (needs.select.outputs.watch == 'true') && (steps.build-watchtv.outcome == 'failure' || steps.watch-tests.outcome == 'success' || steps.watch-tests.outcome == 'failure') }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: port-status-watchos
-          path: artifacts/watch-ui-tests/port-status-watchos.json
-          if-no-files-found: warn
-          retention-days: 14
-
-      - name: Upload watch artifacts
-        # A suite step that hits its timeout-minutes ends 'cancelled', not 'failure',
-        # and that is exactly the hang whose device log and sample are needed:
-        # the 2026-12-22 nightly and run 51464625082 both lost theirs here.
-        if: ${{ (!cancelled() || steps.watch-tests.outcome == 'cancelled') && (needs.select.outputs.watch == 'true') && (steps.build-watchtv.outcome == 'failure' || steps.watch-tests.outcome == 'success' || steps.watch-tests.outcome == 'failure' || steps.watch-tests.outcome == 'cancelled') }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: watch-ui-tests
-          path: |
-            artifacts/watch-ui-tests
-            artifacts/*.log
-            artifacts/*-stats.txt
-            artifacts/vm_time.txt
-            artifacts/xcodebuild-list.txt
-          if-no-files-found: warn
-          retention-days: 14
-
-      # Upload what the capture holds so far before the next suite starts: a
-      # macOS runner lost mid-suite ("lost communication with the server", seen
-      # in tvOS) ends the job without running any later step, the end-of-job
-      # upload included, and every image the earlier suites rendered was lost
-      # with it. A missing golden is copied from this artifact.
-      - name: Upload screenshots that have no golden so far (watch)
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: cn1ss-capture-apple-watch
-          path: artifacts/cn1ss-capture
-          if-no-files-found: ignore
-          overwrite: true
-
-      # ---- tvOS ----
-      # The tvOS half of the private-API gate, and the tvOS compile gate. A tvOS slice compiles
-      # the port with whatever switches the iOS app turned on, and the iOS jobs compile it only
-      # for iOS -- where every `#if TARGET_OS_TV` branch is preprocessed away -- so a feature
-      # whose code tvOS cannot compile (contacts, NFC, the photo picker, StoreKit's identifier
-      # payments ...) broke every TV build of an app using it, unseen. This compiles every
-      # native with every gate on against BOTH tvOS SDKs: the device SDK differs (it has no
-      # LocalAuthentication) and no job builds it. The tvOS app itself is binary-checked by
-      # run-tv-ui-tests.sh after its build.
-      - name: Check the port compiles for tvOS and references no private Apple API
-        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.tv == 'true') && (steps.build-metal.outcome == 'success' || steps.build-watchtv.outcome == 'success') }}
-        run: |
-          set -euo pipefail
-          # shellcheck source=/dev/null
-          source scripts/lib/xcode.sh
-          cn1_select_xcode || exit 1
-          for sdk in appletvos appletvsimulator; do
-            scripts/check-ios-private-api.py \
-              --developer-dir "$DEVELOPER_DIR" --sdk "$sdk" \
-              --project-dir "$(dirname "${{ steps.build-metal.outputs.workspace || steps.build-watchtv.outputs.workspace }}")"/*-src
-          done
-        timeout-minutes: 20
-
-      # The runner was lost ("lost communication with the server") inside the
-      # tvOS suite on two runs in a row, about 3.5 h into the job, and a lost
-      # runner leaves no log at all. The watch suite's cleanup terminates its
-      # app but leaves the watch simulator booted, so the tvOS build (about 32
-      # minutes of xcodebuild) ran beside every simulator booted so far. Shut
-      # them all down (run-tv-ui-tests.sh boots its own again), drop the
-      # finished suites' scratch output, and print disk and memory, so the next
-      # loss at least shows what was left.
-      - name: Free the finished suites before tvOS
-        if: ${{ !cancelled() && (!inputs.watch_only && needs.select.outputs.tv == 'true') }}
-        run: |
-          xcrun simctl shutdown all >/dev/null 2>&1 || true
-          rm -rf "${TMPDIR:-/tmp}"/cn1-ios-tests-* "${TMPDIR:-/tmp}"/cn1-watch-* 2>/dev/null || true
-          df -h / "${TMPDIR:-/tmp}" || true
-          vm_stat | head -8 || true
-          memory_pressure -Q 2>/dev/null | tail -1 || true
-        timeout-minutes: 5
-
-      - name: Ensure tvOS simulator runtime
-        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.tv == 'true') && (steps.build-metal.outcome == 'success' || steps.build-watchtv.outcome == 'success') }}
-        run: |
-          set -euo pipefail
-          if ! xcrun simctl list runtimes available 2>/dev/null | grep -qi tvOS; then
-            echo "No tvOS runtime found; attempting download"
-            xcodebuild -downloadPlatform tvOS || true
-          fi
-          xcrun simctl list runtimes available 2>/dev/null | grep -i tvOS || true
-          xcrun simctl list devices available 2>/dev/null | grep -i "Apple TV" || true
-
-      - name: Run tvOS UI screenshot tests
-        id: tv-tests
-        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.tv == 'true') && (steps.build-metal.outcome == 'success' || steps.build-watchtv.outcome == 'success') }}
-        env:
-          ARTIFACTS_DIR: ${{ github.workspace }}/artifacts/tv-ui-tests
-          SCREENSHOT_REF_DIR: ${{ github.workspace }}/scripts/ios/screenshots-tv
-          CN1SS_COMMENT_MARKER: '<!-- CN1SS_IOS_TV_COMMENT -->'
-          CN1SS_PREVIEW_SUBDIR: ios-tv
-          CN1SS_REPORT_TITLE: 'Apple TV (tvOS) screenshot updates'
-          CN1SS_SUCCESS_MESSAGE: '✅ Native Apple TV (tvOS, Metal) screenshot tests passed.'
-          CN1SS_COMMENT_LOG_PREFIX: '[run-tv-ui-tests]'
-          CN1SS_FAIL_ON_MISMATCH: '1'
-          # A missing frame is an incomplete run, not an allowed result.
-          CN1SS_ALLOWED_MISSING: '0'
-        run: |
-          set -euo pipefail
-          mkdir -p "${ARTIFACTS_DIR}"
-          echo "workspace='${{ steps.build-metal.outputs.workspace || steps.build-watchtv.outputs.workspace }}'"
-          echo "scheme='${{ steps.build-metal.outputs.scheme || steps.build-watchtv.outputs.scheme }}'"
-          ./scripts/run-tv-ui-tests.sh \
-            "${{ steps.build-metal.outputs.workspace || steps.build-watchtv.outputs.workspace }}" \
-            "${{ steps.build-metal.outputs.scheme || steps.build-watchtv.outputs.scheme }}"
-        # The step builds the tvOS app (about 32 minutes on xcode-27) and then runs
-        # the whole suite (about 35 more). At 45 it was killed a third of the way
-        # through every run, and the runner was then lost before the later suites.
-        timeout-minutes: 100
-
-      - name: Upload tvOS port status
-        if: ${{ !cancelled() && (!inputs.watch_only && needs.select.outputs.tv == 'true') && (steps.build-watchtv.outcome == 'failure' || steps.tv-tests.outcome == 'success' || steps.tv-tests.outcome == 'failure') }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: port-status-tvos
-          path: artifacts/tv-ui-tests/port-status-tvos.json
-          if-no-files-found: warn
-          retention-days: 14
-
-      - name: Upload tv artifacts
-        # A suite step that hits its timeout-minutes ends 'cancelled', not 'failure',
-        # and that is exactly the hang whose device log and sample are needed:
-        # the 2026-12-22 nightly and run 51464625082 both lost theirs here.
-        if: ${{ (!cancelled() || steps.tv-tests.outcome == 'cancelled') && (!inputs.watch_only && needs.select.outputs.tv == 'true') && (steps.build-watchtv.outcome == 'failure' || steps.tv-tests.outcome == 'success' || steps.tv-tests.outcome == 'failure' || steps.tv-tests.outcome == 'cancelled') }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: tv-ui-tests
-          path: |
-            artifacts/tv-ui-tests
-            artifacts/*.log
-            artifacts/*-stats.txt
-            artifacts/vm_time.txt
-            artifacts/xcodebuild-list.txt
-          if-no-files-found: warn
-          retention-days: 14
-
-      # Upload what the capture holds so far before the next suite starts: a
-      # macOS runner lost mid-suite ("lost communication with the server", seen
-      # in tvOS) ends the job without running any later step, the end-of-job
-      # upload included, and every image the earlier suites rendered was lost
-      # with it. A missing golden is copied from this artifact.
-      - name: Upload screenshots that have no golden so far (tv)
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: cn1ss-capture-apple-tv
-          path: artifacts/cn1ss-capture
-          if-no-files-found: ignore
-          overwrite: true
-
-      # ---- macOS (AppKit) ----
-      - name: Build sample macOS app and compile workspace
-        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.macos == 'true') }}
-        id: build-macos-app
-        run: ./scripts/build-macos-app.sh -q -DskipTests
-        timeout-minutes: 30
-
-      # ParparVM against JDK 25 on this runner: the HelloCodenameOne classes the step
-      # above just built, the translator translating itself, and every Bench workload.
-      # Before the screenshot step, whose PR comment carries the table
-      # (CN1SS_EXTRA_MARKDOWN); the job's last step fails it on a regression. The
-      # workspace JDK 8 comes from setup-workspace's env.sh, exactly as the app build
-      # got it, and JDK 25 is fetched privately so no later step sees a different JDK.
-      - name: ParparVM vs JDK 25 (performance gate)
-        id: perf-gate
-        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.macos == 'true') }}
-        # Names this pull request's overlay (perf-baseline/pr/<number>.json) in the
-        # comment. A workflow_dispatch run carries no pull request, so the gate asks gh.
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -u
-          # The iOS, watchOS and tvOS suites above leave their simulators booted;
-          # on this 3-core runner they took CPU from the timed rounds (one
-          # benchmark read 0.90x to 1.34x across five rounds). The fidelity
-          # step boots its own device again.
-          xcrun simctl shutdown all >/dev/null 2>&1 || true
-          ENV_FILE="${TMPDIR%/}/codenameone-tools/tools/env.sh"
-          if [ -f "$ENV_FILE" ]; then . "$ENV_FILE"; fi
-          export JDK_8_HOME="$JAVA_HOME"
-          export PATH="${MAVEN_HOME:+$MAVEN_HOME/bin:}$PATH"
-          vm/selfhost/ci-perf-gate.sh run macos-arm64 artifacts/macos-ui-tests/perf
-
-      - name: Run macOS UI screenshot tests
-        id: macos-tests
-        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.macos == 'true') && steps.build-macos-app.outcome == 'success' }}
-        env:
-          ARTIFACTS_DIR: ${{ github.workspace }}/artifacts/macos-ui-tests
-          CN1SS_EXTRA_MARKDOWN: ${{ github.workspace }}/artifacts/macos-ui-tests/perf/perf-comment.md
-          # Strict screenshot gating: every expected frame must be captured and
-          # compared. Enforced centrally in scripts/lib/cn1ss.sh.
-          CN1SS_FAIL_ON_MISMATCH: '1'
-          CN1SS_ALLOWED_MISSING: '0'
-        run: |
-          set -euo pipefail
-          mkdir -p "${ARTIFACTS_DIR}"
-
-          echo "workspace='${{ steps.build-macos-app.outputs.workspace }}'"
-          echo "scheme='${{ steps.build-macos-app.outputs.scheme }}'"
-
-          ./scripts/run-macos-ui-tests.sh \
-            "${{ steps.build-macos-app.outputs.workspace }}" \
-            "" \
-            "${{ steps.build-macos-app.outputs.scheme }}"
-        # The script's own suite budget is already 1500s (25m); add app
-        # launch + post-processing (compare 122 images, render report, post
-        # comment) and a slow runner tips just over the old 30m step cap and
-        # gets SIGKILLed mid-compare -- a flaky timeout, not a real mismatch.
-        # 45m lets the script's internal timeout govern gracefully instead.
-        timeout-minutes: 45
-
-      - name: Upload macOS port status
-        if: ${{ !cancelled() && (!inputs.watch_only && needs.select.outputs.macos == 'true') && (steps.build-macos-app.outcome == 'failure' || steps.macos-tests.outcome == 'success' || steps.macos-tests.outcome == 'failure') }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: port-status-macos
-          path: artifacts/macos-ui-tests/port-status-macos.json
-          if-no-files-found: warn
-          retention-days: 14
-
-      - name: Publish macOS screenshot summary
-        if: ${{ !cancelled() && (!inputs.watch_only && needs.select.outputs.macos == 'true') && (steps.build-macos-app.outcome == 'failure' || steps.macos-tests.outcome == 'success' || steps.macos-tests.outcome == 'failure') }}
-        # Surfaces run-macos-ui-tests.sh's comparison result in the
-        # job's GitHub Actions summary page so the Mac slice status is
-        # visible at a glance without digging into the artifact zip.
-        # Reuses the existing metal-screenshot-summary.py helper because
-        # the JSON schema is identical -- the summary text says "iOS
-        # Metal" so the wrapper here overrides the headline manually.
-        env:
-          COMPARE_JSON: ${{ github.workspace }}/artifacts/macos-ui-tests/screenshot-compare.json
-          COMMENT_MD: ${{ github.workspace }}/artifacts/macos-ui-tests/screenshot-comment.md
-        run: |
-          set -eu
-          {
-            echo "## macOS screenshot comparison"
-            echo
-            echo "Ran against \`scripts/hellocodenameone\` as a native macOS (AppKit) build."
-            echo "Golden images: \`scripts/macos/screenshots/\` (see the README there for the seeding workflow)."
-            echo
-            if [ -s "$COMPARE_JSON" ]; then
-              python3 scripts/ci/metal-screenshot-summary.py --markdown "$COMPARE_JSON"
-            elif [ -s "$COMMENT_MD" ]; then
-              cat "$COMMENT_MD"
-            else
-              echo "_No screenshot comparison artifact was produced. See the upload step output for details._"
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
-          if [ -s "$COMPARE_JSON" ]; then
-            NOTICE="$(python3 scripts/ci/metal-screenshot-summary.py --headline "$COMPARE_JSON" || true)"
-            if [ -n "$NOTICE" ]; then
-              echo "::notice title=macOS screenshot comparison::${NOTICE}"
-            fi
-          fi
-
-      - name: Upload macOS artifacts
-        # A suite step that hits its timeout-minutes ends 'cancelled', not 'failure',
-        # and that is exactly the hang whose device log and sample are needed:
-        # the 2026-12-22 nightly and run 51464625082 both lost theirs here.
-        if: ${{ (!cancelled() || steps.macos-tests.outcome == 'cancelled') && (!inputs.watch_only && needs.select.outputs.macos == 'true') && (steps.build-macos-app.outcome == 'failure' || steps.macos-tests.outcome == 'success' || steps.macos-tests.outcome == 'failure' || steps.macos-tests.outcome == 'cancelled') }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: macos-ui-tests
-          path: |
-            artifacts/macos-ui-tests
-            artifacts/*.log
-            artifacts/*-stats.txt
-            artifacts/vm_time.txt
-            artifacts/xcodebuild-list.txt
-          if-no-files-found: warn
-          retention-days: 14
-
-      # Read by perf-baseline.yml's nightly tighten job, which lowers a baseline once
-      # master has beaten it consistently, so a win cannot be given back unnoticed.
-      - name: Upload the performance gate results
-        if: ${{ !cancelled() && (!inputs.watch_only && needs.select.outputs.macos == 'true') && (steps.perf-gate.outcome == 'success' || steps.perf-gate.outcome == 'failure') }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: perf-results-macos-arm64
-          path: artifacts/macos-ui-tests/perf/perf-results.json
-          if-no-files-found: ignore
-          retention-days: 14
-
-      - name: Fail on a ParparVM performance regression
-        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.macos == 'true') }}
-        run: vm/selfhost/ci-perf-gate.sh verdict artifacts/macos-ui-tests/perf
-
       # Last, because it regenerates the native themes in the workspace.
       # ---- Native theme fidelity (iOS Modern 27, Metal) ----
       - name: Regenerate native themes from CSS
@@ -1083,6 +737,503 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: cn1ss-capture-apple
+          path: artifacts/cn1ss-capture
+          if-no-files-found: ignore
+          overwrite: true
+
+  apple-xcode26:
+    name: Apple suites (watchOS, tvOS, macOS)
+    # The Apple suites that do not need Xcode 27, on the plentiful macos-15
+    # image with Xcode 26 (CN1_XCODE_MAJOR below; scripts/lib/xcode.sh defaults
+    # to 27). Same rules as the job above: one runner, the shared port bundle,
+    # and the job STOPS at the first failure, so do not put `!cancelled()` on a
+    # suite step. Their goldens were rendered on the xcode-27 image (macOS 27,
+    # watchOS and tvOS 27) until this job moved here; a different OS generation
+    # renders different SF glyphs, so they are re-seeded from this job's
+    # cn1ss-capture artifacts, never rendered by hand.
+    if: ${{ needs.select.outputs.any == 'true' && needs.build-port.result == 'success' && (needs.select.outputs.watch == 'true' || needs.select.outputs.tv == 'true' || needs.select.outputs.macos == 'true') }}
+    needs: [select, build-port]
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    runs-on: macos-15
+    timeout-minutes: 360
+    env:
+      CN1_XCODE_MAJOR: '26'
+      GITHUB_TOKEN: ${{ secrets.CN1SS_GH_TOKEN }}
+      # See the job above.
+      CN1SS_FAIL_ON_TEST_PROBLEMS: '1'
+      GH_TOKEN: ${{ secrets.CN1SS_GH_TOKEN }}
+      GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+    steps:
+      - uses: actions/checkout@v6
+      # Some steps below run xcrun simctl and xcodebuild without sourcing
+      # xcode.sh; this points them at the same Xcode 26.
+      - uses: ./.github/actions/select-xcode
+
+      - name: Use Google's copy of Maven Central first
+        uses: ./.github/actions/maven-central-mirror
+
+      - name: Cache CocoaPods and user gems
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gem
+            ~/Library/Caches/CocoaPods
+            ~/.cocoapods/repos
+          key: ${{ runner.os }}-pods-v1-${{ hashFiles('scripts/setup-workspace.sh') }}
+          restore-keys: |
+            ${{ runner.os }}-pods-v1-
+
+      - name: Ensure CocoaPods tooling
+        run: |
+          mkdir -p ~/.codenameone
+          cp maven/UpdateCodenameOne.jar ~/.codenameone/
+          set -euo pipefail
+          if ! command -v ruby >/dev/null; then
+            echo "ruby not found"; exit 1
+          fi
+          GEM_USER_DIR="$(ruby -e 'print Gem.user_dir')"
+          export PATH="$GEM_USER_DIR/bin:$PATH"
+          if ! command -v pod >/dev/null 2>&1; then
+            gem install cocoapods xcodeproj --no-document --user-install
+          fi
+          pod --version
+
+      - name: Compute setup-workspace hash
+        id: setup_hash
+        run: |
+          set -euo pipefail
+          echo "hash=$(shasum -a 256 scripts/setup-workspace.sh | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+
+      - name: Set TMPDIR
+        run: echo "TMPDIR=${{ runner.temp }}" >> $GITHUB_ENV
+
+      - name: Cache Maven repository
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-m2-${{ hashFiles('maven/**/pom.xml', 'vm/*/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-m2-
+
+      - name: Restore cn1-binaries cache
+        uses: actions/cache@v5
+        with:
+          path: ../cn1-binaries
+          key: cn1-binaries-${{ runner.os }}-${{ steps.setup_hash.outputs.hash }}
+          restore-keys: |
+            cn1-binaries-${{ runner.os }}-
+
+      - name: Download built CN1 + iOS port bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: cn1-built-bundle
+          path: ${{ runner.temp }}
+
+      - name: Restore built CN1 + iOS port tree
+        run: |
+          set -euo pipefail
+          # Replaces the evictable cn1-built cache restore with the artifact
+          # build-port handed off (not LRU-evicted, survives --failed re-runs).
+          # The tar was created relative to / so this restores
+          # ~/.m2/com/codenameone + Themes + Ports/iOSPort/nativeSources to
+          # their original absolute paths.
+          tar -C / -xf "$RUNNER_TEMP/cn1-built-bundle.tar"
+          # The test server build-port built for the whole run, when it did.
+          # Without it the suite script builds its own, as it always has.
+          if [ -f "$RUNNER_TEMP/cn1ss-server.tar" ]; then
+            tar -C / -xf "$RUNNER_TEMP/cn1ss-server.tar"
+          fi
+          if [ -d "$RUNNER_TEMP/cn1ss-server/classes" ]; then
+            echo "CN1SS_SERVER_DIST=$RUNNER_TEMP/cn1ss-server" >> "$GITHUB_ENV"
+            echo "Using the prebuilt test server in $RUNNER_TEMP/cn1ss-server"
+          else
+            echo "No prebuilt test server in the bundle; the suite builds its own."
+          fi
+
+      # The tvOS and macOS apps compile Metal shaders. Selecting the Xcode is
+      # what downloads its toolchain (cn1_ensure_metal_toolchain); this is where
+      # a missing one stops the job, before the builds that need it.
+      - name: Install Metal Toolchain
+        run: |
+          set -euo pipefail
+          # shellcheck source=/dev/null
+          source scripts/lib/xcode.sh
+          cn1_select_xcode || exit 1
+          if ! xcrun metal --version >/dev/null 2>&1; then
+            echo "::error::Xcode $CN1_XCODE_VERSION has no Metal Toolchain and it could not be downloaded."
+            exit 1
+          fi
+        timeout-minutes: 15
+
+      - name: Collect screenshots that have no golden
+        uses: ./.github/actions/cn1ss-capture
+
+      # ---- watchOS + tvOS build ----
+      # The sample's generated project holds the watch and tv targets, so one
+      # build serves both suites.
+      - name: Build sample iOS app (watchOS and tvOS targets)
+        if: ${{ success() && ((needs.select.outputs.watch == 'true') || (!inputs.watch_only && needs.select.outputs.tv == 'true')) }}
+        id: build-watchtv
+        run: ./scripts/build-ios-app.sh -q -DskipTests
+        # One step builds the watch and the tvOS targets, which were two jobs
+        # of 14 and 17 minutes on macos-15; on xcode-27 together they ran past
+        # the 30 the single target used to need.
+        timeout-minutes: 50
+
+      # ---- watchOS ----
+      - name: Ensure watchOS simulator runtime
+        if: ${{ success() && (needs.select.outputs.watch == 'true') && steps.build-watchtv.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          if ! xcrun simctl list runtimes available 2>/dev/null | grep -qi watchOS; then
+            echo "No watchOS runtime found; attempting download"
+            xcodebuild -downloadPlatform watchOS || true
+          fi
+          xcrun simctl list runtimes available 2>/dev/null | grep -i watchOS || true
+          xcrun simctl list devices available 2>/dev/null | grep -i "Apple Watch" || true
+
+      - name: Run watchOS UI screenshot tests
+        id: watch-tests
+        if: ${{ success() && (needs.select.outputs.watch == 'true') && steps.build-watchtv.outcome == 'success' }}
+        env:
+          ARTIFACTS_DIR: ${{ github.workspace }}/artifacts/watch-ui-tests
+          SCREENSHOT_REF_DIR: ${{ github.workspace }}/scripts/ios/screenshots-watch
+          CN1SS_COMMENT_MARKER: '<!-- CN1SS_IOS_WATCH_COMMENT -->'
+          CN1SS_PREVIEW_SUBDIR: ios-watch
+          CN1SS_REPORT_TITLE: 'Apple Watch (watchOS) screenshot updates'
+          CN1SS_SUCCESS_MESSAGE: '✅ Native Apple Watch (watchOS, Core Graphics) screenshot tests passed.'
+          CN1SS_COMMENT_LOG_PREFIX: '[run-watch-ui-tests]'
+          CN1SS_FAIL_ON_MISMATCH: '1'
+          CN1SS_WATCH_TIMEOUT: '2400'
+          # A missing frame is an incomplete run, not an allowed result.
+          CN1SS_ALLOWED_MISSING: '0'
+        run: |
+          set -euo pipefail
+          mkdir -p "${ARTIFACTS_DIR}"
+          echo "workspace='${{ steps.build-watchtv.outputs.workspace }}'"
+          echo "scheme='${{ steps.build-watchtv.outputs.scheme }}'"
+          ./scripts/run-watch-ui-tests.sh \
+            "${{ steps.build-watchtv.outputs.workspace }}" \
+            "${{ steps.build-watchtv.outputs.scheme }}"
+        timeout-minutes: 90
+
+      - name: Upload watchOS port status
+        if: ${{ !cancelled() && (needs.select.outputs.watch == 'true') && (steps.build-watchtv.outcome == 'failure' || steps.watch-tests.outcome == 'success' || steps.watch-tests.outcome == 'failure') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: port-status-watchos
+          path: artifacts/watch-ui-tests/port-status-watchos.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload watch artifacts
+        # A suite step that hits its timeout-minutes ends 'cancelled', not 'failure',
+        # and that is exactly the hang whose device log and sample are needed:
+        # the 2026-12-22 nightly and run 51464625082 both lost theirs here.
+        if: ${{ (!cancelled() || steps.watch-tests.outcome == 'cancelled') && (needs.select.outputs.watch == 'true') && (steps.build-watchtv.outcome == 'failure' || steps.watch-tests.outcome == 'success' || steps.watch-tests.outcome == 'failure' || steps.watch-tests.outcome == 'cancelled') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: watch-ui-tests
+          path: |
+            artifacts/watch-ui-tests
+            artifacts/*.log
+            artifacts/*-stats.txt
+            artifacts/vm_time.txt
+            artifacts/xcodebuild-list.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+      # Upload what the capture holds so far before the next suite starts: a
+      # macOS runner lost mid-suite ("lost communication with the server", seen
+      # in tvOS) ends the job without running any later step, the end-of-job
+      # upload included, and every image the earlier suites rendered was lost
+      # with it. A missing golden is copied from this artifact.
+      - name: Upload screenshots that have no golden so far (watch)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cn1ss-capture-apple-watch
+          path: artifacts/cn1ss-capture
+          if-no-files-found: ignore
+          overwrite: true
+
+      # ---- tvOS ----
+      # The tvOS half of the private-API gate, and the tvOS compile gate. A tvOS slice compiles
+      # the port with whatever switches the iOS app turned on, and the iOS jobs compile it only
+      # for iOS -- where every `#if TARGET_OS_TV` branch is preprocessed away -- so a feature
+      # whose code tvOS cannot compile (contacts, NFC, the photo picker, StoreKit's identifier
+      # payments ...) broke every TV build of an app using it, unseen. This compiles every
+      # native with every gate on against BOTH tvOS SDKs: the device SDK differs (it has no
+      # LocalAuthentication) and no job builds it. The tvOS app itself is binary-checked by
+      # run-tv-ui-tests.sh after its build.
+      - name: Check the port compiles for tvOS and references no private Apple API
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.tv == 'true') && steps.build-watchtv.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          # shellcheck source=/dev/null
+          source scripts/lib/xcode.sh
+          cn1_select_xcode || exit 1
+          for sdk in appletvos appletvsimulator; do
+            scripts/check-ios-private-api.py \
+              --developer-dir "$DEVELOPER_DIR" --sdk "$sdk" \
+              --project-dir "$(dirname "${{ steps.build-watchtv.outputs.workspace }}")"/*-src
+          done
+        timeout-minutes: 20
+
+      # The runner was lost ("lost communication with the server") inside the
+      # tvOS suite on two runs in a row, about 3.5 h into the job, and a lost
+      # runner leaves no log at all. The watch suite's cleanup terminates its
+      # app but leaves the watch simulator booted, so the tvOS build (about 32
+      # minutes of xcodebuild) ran beside every simulator booted so far. Shut
+      # them all down (run-tv-ui-tests.sh boots its own again), drop the
+      # finished suites' scratch output, and print disk and memory, so the next
+      # loss at least shows what was left.
+      - name: Free the finished suites before tvOS
+        if: ${{ !cancelled() && (!inputs.watch_only && needs.select.outputs.tv == 'true') }}
+        run: |
+          xcrun simctl shutdown all >/dev/null 2>&1 || true
+          rm -rf "${TMPDIR:-/tmp}"/cn1-ios-tests-* "${TMPDIR:-/tmp}"/cn1-watch-* 2>/dev/null || true
+          df -h / "${TMPDIR:-/tmp}" || true
+          vm_stat | head -8 || true
+          memory_pressure -Q 2>/dev/null | tail -1 || true
+        timeout-minutes: 5
+
+      - name: Ensure tvOS simulator runtime
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.tv == 'true') && steps.build-watchtv.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          if ! xcrun simctl list runtimes available 2>/dev/null | grep -qi tvOS; then
+            echo "No tvOS runtime found; attempting download"
+            xcodebuild -downloadPlatform tvOS || true
+          fi
+          xcrun simctl list runtimes available 2>/dev/null | grep -i tvOS || true
+          xcrun simctl list devices available 2>/dev/null | grep -i "Apple TV" || true
+
+      - name: Run tvOS UI screenshot tests
+        id: tv-tests
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.tv == 'true') && steps.build-watchtv.outcome == 'success' }}
+        env:
+          ARTIFACTS_DIR: ${{ github.workspace }}/artifacts/tv-ui-tests
+          SCREENSHOT_REF_DIR: ${{ github.workspace }}/scripts/ios/screenshots-tv
+          CN1SS_COMMENT_MARKER: '<!-- CN1SS_IOS_TV_COMMENT -->'
+          CN1SS_PREVIEW_SUBDIR: ios-tv
+          CN1SS_REPORT_TITLE: 'Apple TV (tvOS) screenshot updates'
+          CN1SS_SUCCESS_MESSAGE: '✅ Native Apple TV (tvOS, Metal) screenshot tests passed.'
+          CN1SS_COMMENT_LOG_PREFIX: '[run-tv-ui-tests]'
+          CN1SS_FAIL_ON_MISMATCH: '1'
+          # A missing frame is an incomplete run, not an allowed result.
+          CN1SS_ALLOWED_MISSING: '0'
+        run: |
+          set -euo pipefail
+          mkdir -p "${ARTIFACTS_DIR}"
+          echo "workspace='${{ steps.build-watchtv.outputs.workspace }}'"
+          echo "scheme='${{ steps.build-watchtv.outputs.scheme }}'"
+          ./scripts/run-tv-ui-tests.sh \
+            "${{ steps.build-watchtv.outputs.workspace }}" \
+            "${{ steps.build-watchtv.outputs.scheme }}"
+        # The step builds the tvOS app (about 32 minutes on xcode-27) and then runs
+        # the whole suite (about 35 more). At 45 it was killed a third of the way
+        # through every run, and the runner was then lost before the later suites.
+        timeout-minutes: 100
+
+      - name: Upload tvOS port status
+        if: ${{ !cancelled() && (!inputs.watch_only && needs.select.outputs.tv == 'true') && (steps.build-watchtv.outcome == 'failure' || steps.tv-tests.outcome == 'success' || steps.tv-tests.outcome == 'failure') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: port-status-tvos
+          path: artifacts/tv-ui-tests/port-status-tvos.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload tv artifacts
+        # A suite step that hits its timeout-minutes ends 'cancelled', not 'failure',
+        # and that is exactly the hang whose device log and sample are needed:
+        # the 2026-12-22 nightly and run 51464625082 both lost theirs here.
+        if: ${{ (!cancelled() || steps.tv-tests.outcome == 'cancelled') && (!inputs.watch_only && needs.select.outputs.tv == 'true') && (steps.build-watchtv.outcome == 'failure' || steps.tv-tests.outcome == 'success' || steps.tv-tests.outcome == 'failure' || steps.tv-tests.outcome == 'cancelled') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: tv-ui-tests
+          path: |
+            artifacts/tv-ui-tests
+            artifacts/*.log
+            artifacts/*-stats.txt
+            artifacts/vm_time.txt
+            artifacts/xcodebuild-list.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+      # Upload what the capture holds so far before the next suite starts: a
+      # macOS runner lost mid-suite ("lost communication with the server", seen
+      # in tvOS) ends the job without running any later step, the end-of-job
+      # upload included, and every image the earlier suites rendered was lost
+      # with it. A missing golden is copied from this artifact.
+      - name: Upload screenshots that have no golden so far (tv)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cn1ss-capture-apple-tv
+          path: artifacts/cn1ss-capture
+          if-no-files-found: ignore
+          overwrite: true
+
+      # ---- macOS (AppKit) ----
+      - name: Build sample macOS app and compile workspace
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.macos == 'true') }}
+        id: build-macos-app
+        run: ./scripts/build-macos-app.sh -q -DskipTests
+        timeout-minutes: 30
+
+      # ParparVM against JDK 25 on this runner: the HelloCodenameOne classes the step
+      # above just built, the translator translating itself, and every Bench workload.
+      # Before the screenshot step, whose PR comment carries the table
+      # (CN1SS_EXTRA_MARKDOWN); the job's last step fails it on a regression. The
+      # workspace JDK 8 comes from setup-workspace's env.sh, exactly as the app build
+      # got it, and JDK 25 is fetched privately so no later step sees a different JDK.
+      - name: ParparVM vs JDK 25 (performance gate)
+        id: perf-gate
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.macos == 'true') }}
+        # Names this pull request's overlay (perf-baseline/pr/<number>.json) in the
+        # comment. A workflow_dispatch run carries no pull request, so the gate asks gh.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          # The watchOS and tvOS suites above leave their simulators booted;
+          # on a 3-core runner they took CPU from the timed rounds (one
+          # benchmark read 0.90x to 1.34x across five rounds).
+          xcrun simctl shutdown all >/dev/null 2>&1 || true
+          ENV_FILE="${TMPDIR%/}/codenameone-tools/tools/env.sh"
+          if [ -f "$ENV_FILE" ]; then . "$ENV_FILE"; fi
+          export JDK_8_HOME="$JAVA_HOME"
+          export PATH="${MAVEN_HOME:+$MAVEN_HOME/bin:}$PATH"
+          vm/selfhost/ci-perf-gate.sh run macos-arm64 artifacts/macos-ui-tests/perf
+
+      - name: Run macOS UI screenshot tests
+        id: macos-tests
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.macos == 'true') && steps.build-macos-app.outcome == 'success' }}
+        env:
+          ARTIFACTS_DIR: ${{ github.workspace }}/artifacts/macos-ui-tests
+          CN1SS_EXTRA_MARKDOWN: ${{ github.workspace }}/artifacts/macos-ui-tests/perf/perf-comment.md
+          # Strict screenshot gating: every expected frame must be captured and
+          # compared. Enforced centrally in scripts/lib/cn1ss.sh.
+          CN1SS_FAIL_ON_MISMATCH: '1'
+          CN1SS_ALLOWED_MISSING: '0'
+        run: |
+          set -euo pipefail
+          mkdir -p "${ARTIFACTS_DIR}"
+
+          echo "workspace='${{ steps.build-macos-app.outputs.workspace }}'"
+          echo "scheme='${{ steps.build-macos-app.outputs.scheme }}'"
+
+          ./scripts/run-macos-ui-tests.sh \
+            "${{ steps.build-macos-app.outputs.workspace }}" \
+            "" \
+            "${{ steps.build-macos-app.outputs.scheme }}"
+        # The script's own suite budget is already 1500s (25m); add app
+        # launch + post-processing (compare 122 images, render report, post
+        # comment) and a slow runner tips just over the old 30m step cap and
+        # gets SIGKILLed mid-compare -- a flaky timeout, not a real mismatch.
+        # 45m lets the script's internal timeout govern gracefully instead.
+        timeout-minutes: 45
+
+      - name: Upload macOS port status
+        if: ${{ !cancelled() && (!inputs.watch_only && needs.select.outputs.macos == 'true') && (steps.build-macos-app.outcome == 'failure' || steps.macos-tests.outcome == 'success' || steps.macos-tests.outcome == 'failure') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: port-status-macos
+          path: artifacts/macos-ui-tests/port-status-macos.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Publish macOS screenshot summary
+        if: ${{ !cancelled() && (!inputs.watch_only && needs.select.outputs.macos == 'true') && (steps.build-macos-app.outcome == 'failure' || steps.macos-tests.outcome == 'success' || steps.macos-tests.outcome == 'failure') }}
+        # Surfaces run-macos-ui-tests.sh's comparison result in the
+        # job's GitHub Actions summary page so the Mac slice status is
+        # visible at a glance without digging into the artifact zip.
+        # Reuses the existing metal-screenshot-summary.py helper because
+        # the JSON schema is identical -- the summary text says "iOS
+        # Metal" so the wrapper here overrides the headline manually.
+        env:
+          COMPARE_JSON: ${{ github.workspace }}/artifacts/macos-ui-tests/screenshot-compare.json
+          COMMENT_MD: ${{ github.workspace }}/artifacts/macos-ui-tests/screenshot-comment.md
+        run: |
+          set -eu
+          {
+            echo "## macOS screenshot comparison"
+            echo
+            echo "Ran against \`scripts/hellocodenameone\` as a native macOS (AppKit) build."
+            echo "Golden images: \`scripts/macos/screenshots/\` (see the README there for the seeding workflow)."
+            echo
+            if [ -s "$COMPARE_JSON" ]; then
+              python3 scripts/ci/metal-screenshot-summary.py --markdown "$COMPARE_JSON"
+            elif [ -s "$COMMENT_MD" ]; then
+              cat "$COMMENT_MD"
+            else
+              echo "_No screenshot comparison artifact was produced. See the upload step output for details._"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -s "$COMPARE_JSON" ]; then
+            NOTICE="$(python3 scripts/ci/metal-screenshot-summary.py --headline "$COMPARE_JSON" || true)"
+            if [ -n "$NOTICE" ]; then
+              echo "::notice title=macOS screenshot comparison::${NOTICE}"
+            fi
+          fi
+
+      - name: Upload macOS artifacts
+        # A suite step that hits its timeout-minutes ends 'cancelled', not 'failure',
+        # and that is exactly the hang whose device log and sample are needed:
+        # the 2026-12-22 nightly and run 51464625082 both lost theirs here.
+        if: ${{ (!cancelled() || steps.macos-tests.outcome == 'cancelled') && (!inputs.watch_only && needs.select.outputs.macos == 'true') && (steps.build-macos-app.outcome == 'failure' || steps.macos-tests.outcome == 'success' || steps.macos-tests.outcome == 'failure' || steps.macos-tests.outcome == 'cancelled') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-ui-tests
+          path: |
+            artifacts/macos-ui-tests
+            artifacts/*.log
+            artifacts/*-stats.txt
+            artifacts/vm_time.txt
+            artifacts/xcodebuild-list.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+      # Read by perf-baseline.yml's nightly tighten job, which lowers a baseline once
+      # master has beaten it consistently, so a win cannot be given back unnoticed.
+      - name: Upload the performance gate results
+        if: ${{ !cancelled() && (!inputs.watch_only && needs.select.outputs.macos == 'true') && (steps.perf-gate.outcome == 'success' || steps.perf-gate.outcome == 'failure') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: perf-results-macos-arm64
+          path: artifacts/macos-ui-tests/perf/perf-results.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Fail on a ParparVM performance regression
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.macos == 'true') }}
+        run: vm/selfhost/ci-perf-gate.sh verdict artifacts/macos-ui-tests/perf
+
+      # Every suite above ran whatever an earlier one did; any failed step has
+      # already failed the job. This lists which ones, in one place.
+      - name: Suite outcomes
+        if: ${{ failure() }}
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          bad = [k for k, v in json.loads(os.environ['STEPS']).items() if v.get('outcome') == 'failure']
+          print('failed steps: ' + (', '.join(bad) if bad else 'none'))
+          PY
+
+      # One capture artifact for every suite of the job: each image is filed at
+      # its golden's repository path, so the legs cannot collide.
+      - name: Upload screenshots that have no golden
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cn1ss-capture-apple-xcode26
           path: artifacts/cn1ss-capture
           if-no-files-found: ignore
           overwrite: true

@@ -37,7 +37,7 @@ jobs:
     needs: [build-port]
     permissions:
       contents: read
-    runs-on: xcode-27
+    runs-on: macos-15
     # This job runs device Release and simulator UI builds in sequence. The
     # numbers below are from when a third build, for the notification tests,
     # followed them; it is gone (see the end of the job) and the limit has been
@@ -59,6 +59,9 @@ jobs:
     # The pod is MBProgressHUD, not AFNetworking: AFNetworking is archived and
     # includes netinet6/in6.h directly, which the iOS 27 SDK rejects with modules on.
     env:
+      # Off the scarce xcode-27 image: Xcode 26 on macos-15 (see
+      # .github/actions/select-xcode).
+      CN1_XCODE_MAJOR: '26'
       IOS_DEPENDENCY_ARGS: >-
         -Dcodename1.arg.ios.dependencyManager=both
         -Dcodename1.arg.ios.pods=MBProgressHUD
@@ -68,6 +71,7 @@ jobs:
 
     steps:
       - uses: actions/checkout@v6
+      - uses: ./.github/actions/select-xcode
 
       - name: Use Google's copy of Maven Central first
         uses: ./.github/actions/maven-central-mirror

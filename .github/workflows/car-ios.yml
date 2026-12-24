@@ -35,17 +35,21 @@ jobs:
     name: Car CarPlay
     permissions:
       contents: read
-    runs-on: xcode-27
+    runs-on: macos-15
     # 75 was 25 minutes over a normal night, not enough for a slow macOS host:
     # 2026-12-12 ran the same "Setup workspace" in 47 minutes instead of 22 and
     # was cancelled mid-build with nothing wrong.
     timeout-minutes: 110
     env:
+      # Off the scarce xcode-27 image: Xcode 26 on macos-15 (see
+      # .github/actions/select-xcode).
+      CN1_XCODE_MAJOR: '26'
       GITHUB_TOKEN: ${{ secrets.CN1SS_GH_TOKEN }}
       GH_TOKEN: ${{ secrets.CN1SS_GH_TOKEN }}
       CN1SS_SKIP_COMMENT: '1'
     steps:
       - uses: actions/checkout@v6
+      - uses: ./.github/actions/select-xcode
       - name: Use Google's copy of Maven Central first
         uses: ./.github/actions/maven-central-mirror
       - name: Cache CocoaPods and user gems
