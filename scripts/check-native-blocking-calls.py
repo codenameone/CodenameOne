@@ -191,11 +191,15 @@ Known gaps:
     if and loop heads and initializers too) and the file's own helpers, not
     through a struct field written by one function and read by another, nor
     across files; what a call answers carries what it is handed only for the
-    strchr family and the copying calls that answer their destination, and
-    what a message answers only for a *NoCopy: one (but `p = skipws(p)` is
-    taken to leave p holding); a cached NSString is followed only from
-    toNSString's value or the receiver of a message sent to it, never from a
-    message that takes it as an argument;
+    strchr family and the copying calls that answer their destination (but
+    `p = skipws(p)` is taken to leave p holding), and a call that keeps it is
+    taken to keep it in its first argument, the handle (`sqlite3_bind_blob(st,
+    ...)`); a message keeps what it is handed, in its value and in a receiver
+    that is not a class, unless the keyword it goes under is one known to copy
+    (COPYING_KEYWORDS) -- a copying selector missing from that list
+    over-reports; a cached NSString is followed only from toNSString's value
+    or the receiver of a message sent to it, never from a message that takes
+    it as an argument, which retains it;
   * CN1_KEEP_ALIVE of an array is accepted for storage read out of one of its
     ELEMENTS, although another thread can replace that element while the
     region runs; the binding copies such a slot by hand (cn1DbOwnSlot);
@@ -219,10 +223,11 @@ Known gaps:
     holds the region, a goto to its label), a use in another arm of an
     if / else than the jump is not on its path, nor is an exit in an arm or
     a later case (after the region's own case jumps) that the region is not
-    in; a reassignment ends what a name held only where it runs on every path
-    to the region, and a struct is followed field by field (`job.data = p`
-    makes job.data the holder, `job.result` is no use of it; an array of
-    them, `iov[0].iov_base = p`, is held whole).
+    in, unless a loop holds both and comes round to it; a reassignment ends
+    what a name held only where it runs on every path to the region, and a
+    struct is followed field by field (`job.data = p` makes job.data the
+    holder, `job.result` is no use of it; an array of them,
+    `iov[0].iov_base = p`, is held whole).
 
 Rules 5 and 6 (below) check the two kinds of reason that make a claim about
 OTHER code: "holders never wait" (every section of that lock, in every file)
@@ -2225,11 +2230,18 @@ def _close_brace(code, at, hi):
 def _carried(rhs, names, messages, unknown=False):
     """What of the expression rhs can carry storage: without its calls (but what a POINTS_INTO call is
     handed; with `unknown`, `_strip_calls`) and its messages (but, with `messages`, the receiver of
-    one sent to one of names, and what a *NoCopy: message is handed, which it keeps)."""
+    one sent to one of names, and what a *NoCopy: message is handed, which it keeps). Without
+    `messages` (raw storage, not a retained NSString), a message keeps every argument it is not
+    known to copy (`[NSValue valueWithPointer:p]`; not `[NSData dataWithBytes:p length:n]`)."""
     def message(k):
-        if re.search(r'NoCopy\s*:', k.group(0)):
-            return ' %s ' % k.group(0)[1:-1]
-        return ' %s ' % k.group(1) if messages and k.group(1) in names else ' '
+        text = k.group(0)
+        if not messages:
+            parts = re.split(r'\b(\w+)\s*:(?!:)', text[1:-1])
+            return ' %s ' % ' '.join(parts[i + 1] for i in range(1, len(parts) - 1, 2)
+                                     if parts[i] not in COPYING_KEYWORDS)
+        if re.search(r'NoCopy\s*:', text):
+            return ' %s ' % text[1:-1]
+        return ' %s ' % k.group(1) if k.group(1) in names else ' '
     rhs = _strip_calls(rhs, unknown)
     while True:
         # The receiver is a name, or a literal (`[@"file:" stringByAppendingString:ns]`, blanked).
@@ -2239,7 +2251,10 @@ def _carried(rhs, names, messages, unknown=False):
         rhs = _strip_calls(calls, unknown)
 
 
-def _derived(code, lo, hi, names, messages=False, at=None, pairs=None):
+MESSAGE_HEAD = re.compile(r'(?<![\w\])])\[\s*([a-z_]\w*)\s+(?=\w+\s*:)')
+
+
+def _derived(code, lo, hi, names, messages=False, at=None, pairs=None, kept=False):
     """names, and every variable assigned in [lo, hi) from an expression that carries one of them:
     `bytes = n ? (const void*)data : ""` carries data; `rc = f(data)` and `d = [NSData
     dataWithBytes:data length:n]` do not -- a call or a message uses it, and `data[i]` carries it.
@@ -2247,9 +2262,21 @@ def _derived(code, lo, hi, names, messages=False, at=None, pairs=None):
     NSString answers can be its own storage. One that only takes it as an argument does not.
     With `at` (name -> where it was given what it carries) and `pairs`, a name carries nothing
     once a statement that runs on every path to the use gave it another value (`q = p + off;
-    p = NULL;` leaves q holding it, and p not), and `at` is filled in for every name found."""
+    p = NULL;` leaves q holding it, and p not), and `at` is filled in for every name found.
+    With `kept`, one handed to a call outside COPIES makes the call's first argument, the handle
+    such APIs keep it in, hold it (`sqlite3_bind_blob(st, 1, p, n, SQLITE_STATIC)` makes st a
+    holder; `g(p, n)` makes nothing one), and one handed to a message
+    that does not copy it makes a receiver that is not a class hold it (`[sink setData:d]`)."""
     names = set(names)
     assigns = _assignments(code, lo, hi)
+
+    def give(n, b):
+        if at is not None and at.get(n, -1) < b:
+            at[n] = b
+        if n not in names:
+            names.add(n)
+            return True
+        return False
 
     def carries(n, t):
         if at is None or pairs is None or n not in at:
@@ -2264,11 +2291,36 @@ def _derived(code, lo, hi, names, messages=False, at=None, pairs=None):
             rhs = _carried(rhs, names, messages)
             if not any(_use_re(n).search(rhs) and carries(n, a) for n in names):
                 continue
-            if at is not None and at.get(lhs, -1) < b:
-                at[lhs] = b   # its `;`, where a reassignment that follows starts
-            if lhs not in names:
-                names.add(lhs)
-                grew = True
+            grew = give(lhs, b) or grew   # at: its `;`, where a reassignment that follows starts
+        if not kept:
+            continue
+        for m in CALL_HEAD.finditer(code, lo, hi):
+            if m.group(1) in C_WORDS or m.group(1) in COPIES or m.group(1) in POINTS_INTO:
+                continue
+            args = [a for a in _call_args(code, m) if a != 'threadStateData']
+            if len(args) < 2 or not args[0] or args[0] in names or CONSTANT_ARG.match(args[0]):
+                continue
+            if any(a in names and carries(a, m.start()) for a in args[1:] if a):
+                b = code.find(';', m.end())
+                grew = give(args[0], hi if b < 0 else min(b, hi)) or grew
+        for m in (() if messages else MESSAGE_HEAD.finditer(code, lo, hi)):   # an NSString is retained
+            close = m.start()
+            depth = 0
+            for close in range(m.start(), hi):
+                depth += {'[': 1, ']': -1}.get(code[close], 0)
+                if depth == 0:
+                    break
+            for n in list(names):
+                for u in _use_re(n).finditer(code, m.end(), close):
+                    # The keyword's argument itself (`setBuffer:p`, `setBuffer:(void*) p + off`), not
+                    # an element of it or what a call made of it (`addObject:toNSString(p[i])`).
+                    if not re.search(r':\s*(?:\(\s*[\w\s*]+\)\s*)*$', code[m.start():u.start()]) \
+                            or re.match(r'\s*[\[(]', code[u.end():]):
+                        continue
+                    if carries(n, u.start()) and not _message_copies(code[m.start():u.start()]):
+                        b = code.find(';', close)
+                        grew = give(m.group(1), hi if b < 0 else min(b, hi)) or grew
+                        break
     return names
 
 
@@ -2419,10 +2471,11 @@ def _dominates(code, pairs, a, b):
         return False
     if any(_innermost_open(pairs, c.start()) < a for c in CASE_LABEL.finditer(code, a, b)):
         return False
-    return GOTO_LABEL.search(code, a, b) is None
+    return not any(g.group(0)[0] != '{' or not code[max(0, g.start() - 40):g.start()].rstrip().endswith('@')
+                   for g in GOTO_LABEL.finditer(code, a, b))   # `@{ key: v }`, `@ { ... }`: no label
 
 
-GOTO_LABEL = re.compile(r'(?:[;}]|(?<!@)\{)\s*(?!default\b|case\b)\w+\s*:(?!:)')   # not `@{ key: v }`
+GOTO_LABEL = re.compile(r'[;{}]\s*(?!default\b|case\b)\w+\s*:(?!:)')
 
 
 def _exclusive(code, pairs, u, x):
@@ -2452,12 +2505,50 @@ def _exclusive(code, pairs, u, x):
 
 
 ELSE_ARM = re.compile(r'\s*else\b\s*(if\s*\()?')
-CASE_JUMP = re.compile(r'(?<![\w@])(?:break|return|goto|continue)\b')
+# What ends a case without falling into the next. Not continue: inside a loop it comes round again.
+CASE_JUMP = re.compile(r'(?<![\w@])(?:break|return|goto)\b')
+
+
+def _opens_loop(code, o):
+    """Whether the brace at o opens a loop's body: its statement is only `for (...)`, `while (...)`
+    or `do`, not `for (...) if (...)`."""
+    head = _statement_head(code, 0, o).strip()
+    if head == 'do':
+        return True
+    m = re.match(r'(?:for|while)\s*\(', head)
+    return m is not None and _close_paren(head, m.end() - 1) == len(head) - 1
+
+
+UNBRACED_LOOP = re.compile(r'\b(?:for|while)\s*\(|\bdo\b')
+
+
+def _looped(code, pairs, u, x):
+    """Whether a loop may hold both u and x (u < x), so a path can come round from u to x on the next
+    iteration: a braced loop body holding both, or a loop head in the statement that opens a block
+    holding u (`for (;;) if (c) { ... } else return;`, an unbraced body). A region that is no braced
+    block's is in no arm `_exclusive` reads, so its own statement needs no look."""
+    for o, c in pairs.items():
+        if not o < u < c:
+            continue
+        if _opens_loop(code, o):
+            if x < c:
+                return True
+        elif UNBRACED_LOOP.search(_statement_head(code, 0, o)):
+            return True   # the block is an arm of an unbraced loop's body: `for (;;) if (c) { ... }`
+    return False
+
+
+def _off_path(code, pairs, u, x):
+    """Whether no path runs u and then x: they sit in different arms of one if / else chain and no
+    loop holds them both."""
+    return _exclusive(code, pairs, u, x) and not _looped(code, pairs, u, x)
 
 
 def _later_case(code, pairs, lo, hi, x):
     """Whether x is under a later case label of the switch that holds the region, and the region's
     case ends in a jump of its own before that label, so no path from the region falls through."""
+    if _looped(code, pairs, lo, x):
+        return False
     for c in CASE_LABEL.finditer(code, hi, x):
         sw = _innermost_open(pairs, c.start())
         if not (sw < lo and x < pairs.get(sw, -1)):
@@ -2480,12 +2571,37 @@ COPIES = frozenset('memcpy memmove memcmp strlen strnlen strcmp strncmp strcpy s
 # out so that `q = strchr(CN1_ARRAY_DATA(a), '/')` makes q a holder (`_derived`, POINTS_INTO).
 
 
+# Selector keywords whose argument is read and copied, nothing of it kept once the message returns:
+# the messages' COPIES. Any other message keeps what it is handed, as a call outside COPIES does.
+COPYING_KEYWORDS = frozenset('dataWithBytes initWithBytes appendBytes withBytes getBytes stringWithUTF8String '
+                             'initWithUTF8String stringWithCString initWithCString stringWithCharacters '
+                             'initWithCharacters getCharacters getCString stringWithFormat initWithFormat '
+                             'appendFormat write read setBytes setVertexBytes setFragmentBytes '
+                             'newBufferWithBytes'.split())
+
+
+def _message_copies(message):
+    """Whether the message text (from its `[` to an argument) copies that argument: the keyword it is
+    handed under is one of COPYING_KEYWORDS (`initWithBytesNoCopy:` is not)."""
+    keywords = re.findall(r'(\w+)\s*:(?!:)', _flat(message[1:]))
+    return bool(keywords) and keywords[-1] in COPYING_KEYWORDS
+
+
+def _flat(text):
+    """text without what parentheses and brackets hold: its own top level."""
+    while True:
+        flat = re.sub(r'\([^()]*\)|\[[^\[\]]*\]', ' ', text)
+        if flat == text:
+            return text
+        text = flat
+
+
 def _copied(code, m):
     """Whether the storage at m is handed to what copies it: a message but a *NoCopy: one, or a
     COPIES call that answers something else (memcpy answers its destination, which may be this)."""
     message = _message_of(code, m.start())
     if message is not None:
-        return 'NoCopy' not in message
+        return _message_copies(message)
     into = _enclosing_call(code, m.start())
     return into is not None and into[0] in COPIES and into[0] not in ANSWERS_FIRST
 
@@ -2498,7 +2614,7 @@ def _taken(code, m):
         return False
     message = _message_of(code, m.start())
     if message is not None:
-        return 'NoCopy' in message   # `[NSData dataWithBytes:...]` copies, dataWithBytesNoCopy: keeps
+        return not _message_copies(message)   # `[NSData dataWithBytes:...]` copies; others keep it
     if _assigned_by(code, m.start()):
         return True
     into = _enclosing_call(code, m.start())
@@ -2614,14 +2730,14 @@ def _exit_findings(code, path, s, e, lo, hi, kept_at, uses, keeps, obj, kind, ke
     out = []
     memo = {}
     for x in FUNCTION_EXIT.finditer(code, hi, kept_at):
-        if elsewhere(x.start()) or _exclusive(code, pairs, lo, x.start()) or _later_case(code, pairs, lo, hi, x.start()):
+        if elsewhere(x.start()) or _off_path(code, pairs, lo, x.start()) or _later_case(code, pairs, lo, hi, x.start()):
             continue
         went = _leaves_past(code, pairs, s, e, lo, x.start())
         if went is None or (went != LEAVES_FUNCTION and _lands_kept(code, pairs, s, e, lo, went, keeps, memo)):
             continue
         end = code.find(';', x.start())
         end = kept_at if end < 0 else min(end, kept_at)
-        before = [u for u in uses if hi <= u < end and not _exclusive(code, pairs, u, x.start())]
+        before = [u for u in uses if hi <= u < end and not _off_path(code, pairs, u, x.start())]
         last = max(before) if before else hi
         if any(keeps(k) and _dominates(code, pairs, k.start(), x.start())
                for k in KEPT_ALIVE.finditer(code, last, x.start())):
@@ -2750,7 +2866,7 @@ def _message_of(code, pos):
     before = re.search(r'(?:(\w+)|[\])])\s*$', code[max(0, i - 40):i])
     if before and (before.group(1) is None or before.group(1) not in C_WORDS):
         return None   # a subscript: `p[...]`, `f(x)[...]`; not `return [...]`
-    return code[i:pos]
+    return code[i:pos]   # a C++ capture list, `[p = (char*) ..., n]`, has no keyword: it keeps it
 
 
 def parked_findings(raw, path='<text>', helpers=frozenset(), java_macros=frozenset(), sqlite=True,
@@ -3019,7 +3135,7 @@ def _keep_alive_findings(code, path, fns, spans, parked, pairs, arms=None):
                 if parked(m.start()) or _element_access(code, m):
                     continue
                 message = _message_of(code, m.start())
-                if message is not None and 'NoCopy' not in message:
+                if message is not None and _message_copies(message):
                     continue   # `[NSData dataWithBytes:...]` copies; dataWithBytesNoCopy: keeps it
                 held = _assigned_by(code, m.start())
                 # Handed straight to a call: kept in that call's other arguments, unless it copies --
@@ -3030,9 +3146,22 @@ def _keep_alive_findings(code, path, fns, spans, parked, pairs, arms=None):
                 if into is not None and into[0] not in COPIES:
                     others = {a for a in into[1] if a and a not in (m.group(1), 'threadStateData')
                               and not CONSTANT_ARG.match(a)}
-                receiver = re.match(r'\[\s*([a-z_]\w*)', message) if message else None
-                if receiver:   # `[data setBytesNoCopy:...]`: the receiver keeps it (not a class)
-                    others.add(receiver.group(1))
+                start = m.start()
+                for _ in range(4):   # `[sink setData:[NSData dataWithBytesNoCopy:...]]`: handed on
+                    if message is None:
+                        break
+                    receiver = re.match(r'\[\s*(\w+)', message)
+                    if receiver and receiver.group(1)[0].islower():
+                        others.add(receiver.group(1))   # `[sink setBuffer:...]`: the receiver keeps it
+                        break
+                    start -= len(message)   # a class made a value of it: who is that handed to?
+                    outer = _enclosing_call(code, start)
+                    if outer is not None and outer[0] not in COPIES:
+                        others |= {a for a in outer[1] if a and a != 'threadStateData'
+                                   and not CONSTANT_ARG.match(a)}
+                    message = _message_of(code, start)
+                    if message is not None and _message_copies(message):
+                        break
                 if held or others:
                     need.append((m.start(), m.group(1), ({held} if held else set()) | others, 'the storage', False))
             for m in PEER_OF.finditer(code, s, lo):
@@ -3059,7 +3188,7 @@ def _keep_alive_findings(code, path, fns, spans, parked, pairs, arms=None):
                 taken_end = code.find(';', where)   # the `;` itself: `_reassignment_re` starts at one
                 taken_end = where if taken_end < 0 else taken_end
                 given = {h: taken_end for h in held}
-                held = _derived(code, where, lo, held, messages, given, pairs)
+                held = _derived(code, where, lo, held, messages, given, pairs, kept=True)
                 held = {h for h in held if _reassigned_before(code, h, given.get(h, taken_end), lo, pairs) is None}
                 if not any(_use_re(h).search(code, lo, hi) for h in held):
                     continue   # nothing taken reaches the region
@@ -4174,6 +4303,49 @@ def self_test():
         ('rule 8: a break inside a block of the case still falls through', [9], False,
          KH + ' switch (n) {\n case 1:\n  CN1_PARKED(rc = g(p, n));\n  if (rc) { break; }\n case 2:\n  return;\n }\n'
          ' CN1_KEEP_ALIVE(a);\n}\n'),
+        ('rule 8: a return in the else arm reached when the loop comes round', [8], False, 'void f(JAVA_OBJECT a, int n) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n int rc;\n while (n--) {\n  if (n & 1) {\n   CN1_PARKED(rc = g(p, n));\n  } else {\n   return;\n  }\n }\n CN1_KEEP_ALIVE(a);\n}\n'),
+        ('rule 8: a return in a later case reached when the loop comes round', [10], False, 'void f(JAVA_OBJECT a, int n) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n int rc;\n for (;;) {\n  switch (n) {\n  case 1:\n   CN1_PARKED(rc = g(p, n));\n   break;\n  case 2:\n   return;\n  }\n  n = next(n);\n }\n CN1_KEEP_ALIVE(a);\n}\n'),
+        ('rule 8: a case that continues the loop reaches a later case', [11], False, 'void f(JAVA_OBJECT a, int n) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n int rc;\n while (n) {\n  switch (n) {\n  case 1:\n   CN1_PARKED(rc = g(p, n));\n   n = 2;\n   continue;\n  case 2:\n   return;\n  }\n }\n CN1_KEEP_ALIVE(a);\n}\n'),
+        ('rule 8: a do-while brings the region round to the other arm', [8], False, 'void f(JAVA_OBJECT a, int n) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n int rc;\n do {\n  if (n & 1) {\n   CN1_PARKED(rc = g(p, n));\n  } else {\n   return;\n  }\n } while (--n);\n CN1_KEEP_ALIVE(a);\n}\n'),
+        ('rule 8: an unbraced for brings the region round to the other arm', [8], False, 'void f(JAVA_OBJECT a, int n) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n int rc;\n for (; n; n--)\n  if (n & 1) {\n   CN1_PARKED(rc = g(p, n));\n  } else\n   return;\n CN1_KEEP_ALIVE(a);\n}\n'),
+        ('rule 8: a hand-written region in a loop reaches the other arm', [10], False, 'void f(JAVA_OBJECT a, int fd, int n) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n int rc;\n while (n--) {\n  if (n & 1) {\n   CN1_YIELD_THREAD;\n   rc = read(fd, p, n);\n   CN1_RESUME_THREAD;\n  } else {\n   return;\n  }\n }\n CN1_KEEP_ALIVE(a);\n}\n', {'path': 'Ports/LinuxPort/nativeSources/x.c'}),
+        ('rule 8: a C++ init-capture is no message', [3], False, 'void f(JAVA_OBJECT a, int n) {\n int rc;\n auto task = [p = (char*) CN1_ARRAY_DATA(a), n]() { return g(p, n); };\n CN1_PARKED(rc = run(task));\n}\n', {'path': 'Ports/WindowsPort/nativeSources/x.cpp'}),
+        ('rule 8: a message that does not copy keeps the pointer it is handed', [2], False, 'void f(JAVA_OBJECT a, int n) {\n NSValue* v = [NSValue valueWithPointer:CN1_ARRAY_DATA(a)];\n CN1_PARKED(run(v, n));\n}\n'),
+        ('rule 8: the receiver of a message that does not copy holds the storage', [2], False, 'void f(JAVA_OBJECT a, int n, Sink* sink) {\n [sink setBuffer:CN1_ARRAY_DATA(a) length:n];\n CN1_PARKED([sink flush]);\n}\n'),
+        ('rule 8: a helper returning a message that does not copy keeps the storage', [5], False, 'NSValue* wrap(JAVA_OBJECT a) {\n return [NSValue valueWithPointer:CN1_ARRAY_DATA(a)];\n}\nvoid f(JAVA_OBJECT a, int n) {\n NSValue* v = wrap(a);\n CN1_PARKED(run(v, n));\n}\n'),
+        ('rule 8: a NoCopy value handed on to another receiver', [2], False, 'void f(JAVA_OBJECT a, int n, Sink* sink) {\n [sink setData:[NSData dataWithBytesNoCopy:CN1_ARRAY_DATA(a) length:n freeWhenDone:NO]];\n CN1_PARKED([sink flush]);\n}\n'),
+        ('rule 8: a holder bound to a statement makes the statement hold it', [3], False, 'void f(JAVA_OBJECT a, sqlite3_stmt* st, int n) {\n int rc;\n const void* p = CN1_ARRAY_DATA(a);\n sqlite3_bind_blob(st, 1, p, n, SQLITE_STATIC);\n CN1_PARKED(rc = sqlite3_step(st));\n}\n'),
+        ('rule 8: a holder set on a handle makes the handle hold it', [3], False, 'void f(JAVA_OBJECT s, CURL* c) {\n int rc;\n const char* body = cn1StrChars(s);\n curl_easy_setopt(c, CURLOPT_POSTFIELDS, body);\n CN1_PARKED(rc = curl_easy_perform(c));\n}\n'),
+        ('rule 8: a dictionary key after `@ {` is no label', False, False, 'void f(JAVA_OBJECT a, int n) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n int rc;\n CN1_PARKED(rc = g(p, n));\n if (rc) {\n  CN1_KEEP_ALIVE(a);\n  NSDictionary* u = @ { NSLocalizedDescriptionKey: @"x" };\n  return;\n }\n CN1_KEEP_ALIVE(a);\n}\n'),
+        ('rule 8: a holder handed to a message that does not copy it', [2], False,
+         KH + ' NSValue* v = [NSValue valueWithPointer:p];\n CN1_PARKED(run(v, n));\n}\n'),
+        ('rule 8: a holder handed to a message that copies it', False, False,
+         KH + ' NSData* d = [NSData dataWithBytes:p length:n];\n CN1_PARKED([d writeToFile:@"x" atomically:NO]);\n}\n'),
+        ('rule 8: a holder handed to a message makes its receiver hold it', [2], False,
+         KH + ' [sink setBuffer:p length:n];\n CN1_PARKED([sink flush]);\n}\n'),
+        ('rule 8: a NoCopy value handed to a call', [2], False,
+         'void f(JAVA_OBJECT a, int n, Sink* sink) {\n'
+         ' sink_set(sink, [NSData dataWithBytesNoCopy:CN1_ARRAY_DATA(a) length:n freeWhenDone:NO]);\n'
+         ' CN1_PARKED(sink_flush(sink));\n}\n'),
+        ('rule 8: a copying keyword is read past a message nested before the storage', False, False,
+         'void f(JAVA_OBJECT a, int n, NSString* path) {\n'
+         ' NSData* d = [NSData dataWithBytes:[w offsetFor:n] + (char*) CN1_ARRAY_DATA(a) length:n];\n'
+         ' CN1_PARKED([d writeToFile:path atomically:NO]);\n}\n'),
+        ('rule 8: an unbraced loop whose body is the region\'s if', [4], False,
+         KH + ' while (n--) if (n & 1) CN1_PARKED(rc = g(p, n)); else return;\n CN1_KEEP_ALIVE(a);\n}\n'),
+        ('rule 8: a loop inside one arm does not bring the region to the other', False, False,
+         KH + ' if (n) {\n  while (n--) {\n   CN1_PARKED(rc = g(p, n));\n  }\n } else {\n  return;\n }\n'
+         ' CN1_KEEP_ALIVE(a);\n}\n'),
+        ('rule 8: an element read into a call that copies is no holder', False, False,
+         'void f(JAVA_OBJECT a, int n) {\n NSMutableArray* ids = [NSMutableArray array];\n'
+         ' JAVA_ARRAY_OBJECT* d = (JAVA_ARRAY_OBJECT*) CN1_ARRAY_DATA((JAVA_ARRAY) a);\n'
+         ' for (int i = 0; i < n; i++) { [ids addObject:toNSString(CN1_THREAD_STATE_PASS_ARG d[i])]; }\n'
+         ' CN1_PARKED([b fetch:ids]);\n}\n'),
+        ('rule 8: a cached NSString handed to a message is retained, not held', False, False,
+         'void f(JAVA_OBJECT s, NSURL* to) {\n NSFileManager* files = [NSFileManager defaultManager];\n'
+         ' NSString* src = toNSString(threadStateData, s);\n'
+         ' CN1_PARKED([files copyItemAtURL:[NSURL fileURLWithPath:src] toURL:to error:nil]);\n'
+         ' CN1_KEEP_ALIVE(s);\n CN1_PARKED([files removeItemAtURL:to error:nil]);\n}\n'),
     ]
     for case in rule8:
         label, want, sq, src = case[:4]
