@@ -28,7 +28,8 @@
     if (!('serviceWorker' in navigator)) return;
     var workers = navigator.serviceWorker;
     // The worker of this page's version: it loaded the page, or claimed it on a first visit.
-    var ownWorker = workers.controller;
+    var ownWorker = null;
+    var adopted = Promise.resolve();
     var appStarted = !!window.cn1Started;
     var tellApp = false;
     var watched = null;
@@ -36,10 +37,35 @@
     var current = null;
     var ownVersion = document.documentElement.getAttribute('data-cn1-app-version');
     var newer = null;
+    var announced = null;
 
+    // A worker of a version that does not know the question never answers.
+    function askVersion(worker, answered) {
+        var channel = new MessageChannel();
+        channel.port1.onmessage = function (answer) {
+            channel.port1.close();
+            answered(answer.data);
+        };
+        worker.postMessage({command: 'cn1Version'}, [channel.port2]);
+    }
+
+    // Another tab may have switched to a newer version while this page was loading, or before a
+    // worker claimed it: then none of the workers is this page's own.
+    function adopt(worker) {
+        ownWorker = worker === newer ? {} : worker;
+        if (!ownVersion || ownWorker !== worker) return;
+        adopted = new Promise(function (resolve) {
+            var limit = setTimeout(resolve, 3000);
+            askVersion(worker, function (version) {
+                clearTimeout(limit);
+                if (version && version !== ownVersion) ownWorker = {};
+                resolve();
+            });
+        });
+    }
+    if (workers.controller) adopt(workers.controller);
     workers.addEventListener('controllerchange', function () {
-        // Claimed by a version that is newer than this page: none of the workers is its own.
-        if (!ownWorker) ownWorker = workers.controller === newer ? {} : workers.controller;
+        if (!ownWorker && workers.controller) adopt(workers.controller);
     });
 
     // The worker of a newer version, once isNewer() has answered for it.
@@ -49,19 +75,19 @@
 
     // Whether an installed worker is of a newer version than this page. A page no worker controls
     // came from the server, on a first visit or a forced reload, and what is installed then may
-    // be the version it runs, so that worker is asked. One that does not answer is no newer.
+    // be the version it runs, so that worker is asked. One that does not answer is no newer, and
+    // one that answers late, on a slow device, is announced then.
     function isNewer(worker) {
         if (workers.controller) return Promise.resolve(true);
         return new Promise(function (resolve) {
-            var channel = new MessageChannel();
-            var limit = setTimeout(function () { resolve(false); }, 3000);
-            channel.port1.onmessage = function (answer) {
+            var late = false;
+            var limit = setTimeout(function () { late = true; resolve(false); }, 3000);
+            askVersion(worker, function (version) {
                 clearTimeout(limit);
-                channel.port1.close();
-                if (ownVersion && answer.data && answer.data !== ownVersion) newer = worker;
+                if (ownVersion && version && version !== ownVersion) newer = worker;
+                if (late && waiting() === worker) announce(worker);
                 resolve(newer === worker);
-            };
-            worker.postMessage({command: 'cn1Version'}, [channel.port2]);
+            });
         });
     }
     function newVersionWaits() {
@@ -74,10 +100,17 @@
         return !!ownWorker && workers.controller !== ownWorker;
     }
 
-    // Held back until the application's start() returned: before that it has no listener.
-    function announce() {
+    // Once for each new version.
+    function announce(worker) {
+        if (worker === announced) return;
+        announced = worker;
         tellApp = true;
-        if (!appStarted) return;
+        tell();
+    }
+
+    // Held back until the application's start() returned: before that it has no listener.
+    function tell() {
+        if (!tellApp || !appStarted) return;
         tellApp = false;
         var event = new CustomEvent('cn1inbox', {detail: 'cn1-update-ready'});
         event.code = 428;
@@ -86,11 +119,11 @@
 
     window.addEventListener('aftercn1start', function () {
         appStarted = true;
-        if (tellApp) announce();
+        tell();
     });
 
     function announceWaiting() {
-        newVersionWaits().then(function (waits) { if (waits) announce(); });
+        newVersionWaits().then(function (waits) { if (waits) announce(waiting()); });
     }
 
     function watch(worker) {
@@ -121,7 +154,7 @@
     window.cn1AppUpdate = {
         // Whether a new version is ready; asks the server when none is known yet.
         check: function () {
-            return registered.then(newVersionWaits).then(function (waits) {
+            return registered.then(function () { return adopted; }).then(newVersionWaits).then(function (waits) {
                 if (waits || outdated()) return true;
                 return current.update().then(function () {
                     return downloaded(current.installing);

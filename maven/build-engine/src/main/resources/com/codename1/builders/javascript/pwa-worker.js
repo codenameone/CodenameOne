@@ -23,7 +23,8 @@
 // Each application and each complete bundle has its own cache. A new version does not activate
 // by itself while an older page still uses its worker/runtime/chunks. When the application asks
 // for it (cn1-pwa.js), the page that asked reloads; pages of an older version that stay open keep
-// getting their own files from their own cache, which is deleted once they are gone.
+// getting their own files from their own cache, which is deleted the next time a page is opened
+// after they are gone.
 (function () {
     'use strict';
     var prefix = 'cn1-pwa:' + encodeURIComponent(self.registration.scope) + ':';
@@ -89,6 +90,20 @@
                         });
                     });
                 }));
+            });
+        });
+    }
+    // The version that runs may have deleted that cache meanwhile, having read its list before.
+    // What was written since is gone, and the name now stands for an empty cache: without its
+    // files this version could not start offline. Failing makes the browser install it again.
+    function stillComplete() {
+        return caches.open(cacheName).then(function (cache) {
+            return cache.keys();
+        }).then(function (requests) {
+            var held = new Set(requests.map(function (request) { return request.url; }));
+            if (Array.from(assets).every(function (url) { return held.has(url); })) return null;
+            return caches.delete(cacheName).then(function () {
+                throw new Error('The cache of this version was deleted during its installation');
             });
         });
     }
@@ -198,7 +213,7 @@
                 if (hadCache) throw error;
                 return caches.delete(cacheName).then(function () { throw error; });
             });
-        }).then(noteOlderCaches));
+        }).then(noteOlderCaches).then(stillComplete));
     });
     self.addEventListener('activate', function (event) {
         // The pages this worker controls already are the ones it took over from an older version.
@@ -212,6 +227,8 @@
     });
     self.addEventListener('message', function (event) {
         if (!event.data) return;
+        // Only pages with ?v= URLs send this: every port that can ask for the switch has them. So
+        // the pages that stay open name the version of each file they want (see fetch).
         if (event.data.command === 'cn1ActivateUpdate') event.waitUntil(self.skipWaiting());
         if (event.data.command === 'cn1Version') event.ports[0].postMessage(self.cn1Pwa.bundle);
     });
