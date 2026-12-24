@@ -40,6 +40,8 @@ import com.codenameone.office.UserInput;
 import com.codenameone.office.api.AdminApi;
 import com.codenameone.office.api.AdminUserDto;
 import com.codenameone.office.api.ServerHealthDto;
+import com.codenameone.office.api.StorageAccountDto;
+import com.codenameone.office.api.StorageDefaultsDto;
 import com.codenameone.office.api.StorageUsageDto;
 import com.codenameone.office.api.UserUsageDto;
 import com.codenameone.office.ui.CloudOnboarding;
@@ -252,6 +254,32 @@ public class AdminDashboardTest {
             u.add(new UserUsageDto("alice@x.test", 12, 4200000L));
             u.add(new UserUsageDto("carol@x.test", 4, 920000L));
             callback.completed(TestResponses.of(200, new StorageUsageDto(23620000L, 46, u)));
+        }
+
+        @Override
+        public void storageAccounts(OnComplete<Response<List<StorageAccountDto>>> callback) {
+            callback.completed(TestResponses.of(200, (List<StorageAccountDto>) new ArrayList<StorageAccountDto>()));
+        }
+
+        @Override
+        public void grantStorage(StorageAccountDto account, OnComplete<Response<StorageAccountDto>> callback) {
+            callback.completed(TestResponses.of(200, account));
+        }
+
+        @Override
+        public void revokeStorage(StorageAccountDto account,
+                OnComplete<Response<List<StorageAccountDto>>> callback) {
+            callback.completed(TestResponses.of(200, (List<StorageAccountDto>) new ArrayList<StorageAccountDto>()));
+        }
+
+        @Override
+        public void storageDefaults(StorageDefaultsDto defaults, OnComplete<Response<StorageDefaultsDto>> callback) {
+            callback.completed(TestResponses.of(200, defaults));
+        }
+
+        @Override
+        public void recountStorage(OnComplete<Response<StorageUsageDto>> callback) {
+            storage(callback);
         }
 
         @Override

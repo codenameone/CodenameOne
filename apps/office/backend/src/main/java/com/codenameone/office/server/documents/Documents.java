@@ -42,12 +42,14 @@ import com.codenameone.office.api.ShareDto;
 import com.codenameone.office.server.Ids;
 import com.codenameone.office.server.account.Accounts;
 import com.codenameone.office.server.policy.Policies;
+import com.codenameone.office.server.quota.StoragePlans;
 import com.codenameone.office.server.settings.ServerSettings;
 import com.codenameone.office.server.storage.OfficeStorage;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.codenameone.office.server.scim.Groups;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -56,6 +58,7 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -102,6 +105,7 @@ public class Documents {
     private OfficeStorage sessionStorage;
     private final Groups groups;
     private final ServerSettings serverSettings;
+    private final StoragePlans plans;
     private final String storageUrl;
     private final String storageDir;
     private final String storageBucket;
@@ -120,7 +124,7 @@ public class Documents {
     /// content stays in the row as before.
     public Documents(OfficeDocumentRepository documents, DocumentShareRepository shares,
             DocumentLinkRepository links,
-            Accounts accounts, Policies policies, Groups groups, ServerSettings serverSettings,
+            Accounts accounts, Policies policies, Groups groups, ServerSettings serverSettings, StoragePlans plans,
             @Value("${office.compaction.ops:2000}") String compactAfter,
             @Value("${office.storage.url:}") String storageUrl,
             @Value("${office.storage.dir:data/blobs}") String storageDir,
@@ -133,6 +137,7 @@ public class Documents {
         this.policies = policies;
         this.groups = groups;
         this.serverSettings = serverSettings;
+        this.plans = plans;
         this.storageUrl = storageUrl == null ? "" : storageUrl.trim();
         this.storageDir = storageDir;
         this.storageBucket = storageBucket;
@@ -184,7 +189,7 @@ public class Documents {
     /// `data` becomes `@<length>:<token>`, which no Base64 text can be. For a row
     /// nobody else can write yet (a new document) or one written whole (a conversion).
     private void storeData(OfficeDocument document, String data) throws IOException {
-        String stub = stubFor(data);
+        String stub = stubFor(data, document.getOwner());
         putData(stub, document.getId(), data);
         document.setData(stub);
         // a stub is the same for any content of the same length; the version is not
@@ -193,9 +198,15 @@ public class Documents {
 
     /// What the row holds for content `data`: the content itself, or the stub naming
     /// where [OfficeStorage] keeps it.
-    private String stubFor(String data) throws IOException {
+    private String stubFor(String data, String owner) throws IOException {
         if (storage == null) {
             return data;
+        }
+        // An account with a store of its own names it in the tail; a hosted account (every
+        // one until such stores can be connected) writes exactly the stub written before.
+        String own = plans.storeTail(plans.resolve(owner));
+        if (own.length() > 0) {
+            return STORED + data.length() + ":" + Ids.next() + "\t" + own;
         }
         String dir = storageUrl.startsWith("file:") ? serverSettings.get(ServerSettings.STORAGE_DIR, storageDir) : storageDir;
         return STORED + data.length() + ":" + Ids.next() + (dir.equals(storageDir) ? "" : "\t" + dir);
@@ -209,7 +220,7 @@ public class Documents {
         // The storage directory an administrator stores in the settings applies to a
         // file: store and to content written from then on; the stub names a directory
         // other than the configured one, so what was written before stays readable.
-        store(stubDir(stub)).put(blobKey(id, stub), data.getBytes(StandardCharsets.ISO_8859_1));
+        storeOf(stub).put(blobKey(id, stub), data.getBytes(StandardCharsets.ISO_8859_1));
     }
 
     /// After a compare-and-set moved the row from `replaced` to `written`: removes
@@ -246,7 +257,7 @@ public class Documents {
             return;
         }
         try {
-            store(stubDir(stub)).delete(blobKey(id, stub));
+            storeOf(stub).delete(blobKey(id, stub));
         } catch (IOException ignored) {
             // left behind; see above
         }
@@ -264,7 +275,7 @@ public class Documents {
         String id = document.getId();
         for (int attempt = 0; ; attempt++) {
             try {
-                return new String(store(stubDir(d)).get(blobKey(id, d)), StandardCharsets.ISO_8859_1);
+                return new String(storeOf(d).get(blobKey(id, d)), StandardCharsets.ISO_8859_1);
             } catch (IOException gone) {
                 // A write that committed after this row was read removes the content it
                 // replaced, so a stale stub can name nothing; the row as it is now names
@@ -283,7 +294,7 @@ public class Documents {
 
     private void removeData(OfficeDocument document) throws IOException {
         if (storage != null && document.getData().startsWith(STORED)) {
-            store(stubDir(document.getData())).delete(blobKey(document.getId(), document.getData()));
+            storeOf(document.getData()).delete(blobKey(document.getId(), document.getData()));
         }
     }
 
@@ -315,8 +326,13 @@ public class Documents {
         if (next > blobQuota) {
             throw new ResponseStatusException(413, "The document's session blobs are over their quota");
         }
+        // session blobs count against the document's account like its content
+        OfficeDocument owned = documents.findById(id);
+        ensureCounted();
+        plans.check(owned.getOwner(), next - usage, username);
         s.put(key, data);
         s.put(usageKey, Long.toString(next).getBytes(StandardCharsets.ISO_8859_1));
+        charge(id);
     }
 
     /// One blob of a document's live session, for anyone the document is shared with.
@@ -371,6 +387,19 @@ public class Documents {
 
     private static final String STORED = "@";
 
+    /// The store the content a stub names lives in. The tail after a tab is a
+    /// directory of the `file:` store (`\t<dir>`), or [StoragePlans#ACCOUNT_TAIL] and
+    /// an account id for an account's own store; no tail is the configured store. A
+    /// tail naming a hosted account, or one since removed, is the server's own store.
+    private OfficeStorage storeOf(String stub) throws IOException {
+        int tab = stub.indexOf('\t');
+        if (tab >= 0 && stub.startsWith(StoragePlans.ACCOUNT_TAIL, tab + 1)) {
+            OfficeStorage own = plans.accountStore(stub.substring(tab + 1 + StoragePlans.ACCOUNT_TAIL.length()));
+            return own == null ? storage : own;
+        }
+        return store(stubDir(stub));
+    }
+
     /// The directory a stub names, or the configured one.
     private String stubDir(String stub) {
         int tab = stub.indexOf('\t');
@@ -424,6 +453,7 @@ public class Documents {
                 shares.deleteByDocumentId(document.getId());
                 links.deleteByDocumentId(document.getId());
                 documents.deleteById(document.getId());
+                plans.charge(document.getId(), document.getOwner(), -1);
                 policies.record("system", Policies.PURGED, document.getId(),
                         "retention " + policy.retentionDays() + " days");
                 purged++;
@@ -451,6 +481,7 @@ public class Documents {
             shares.deleteByDocumentId(document.getId());
             links.deleteByDocumentId(document.getId());
             documents.deleteById(document.getId());
+            plans.charge(document.getId(), owner, -1);
             gone.add(document);
         }
         for (DocumentShare given : shares.findByUsername(owner)) {
@@ -618,9 +649,13 @@ public class Documents {
         document.setId(Ids.next());
         document.setOwner(owner);
         document.setTitle(endToEnd ? sealedTitle(title, ENCRYPTED_TITLE) : title(title, "Untitled"));
-        storeData(document, data(data));
+        String content = data(data);
+        ensureCounted();
+        plans.check(owner, content.length(), owner);
+        storeData(document, content);
         document.setUpdatedAt(Instant.now());
         documents.insert(document);
+        charge(document.getId());
         return describe(document, OWNER);
     }
 
@@ -637,10 +672,10 @@ public class Documents {
 
     @Transactional(rollbackFor = IOException.class)
     public DocumentDto save(String username, String id, ContentDto content) throws IOException {
-        return saveAs(role(username, id), id, content);
+        return saveAs(role(username, id), id, content, username);
     }
 
-    private DocumentDto saveAs(String role, String id, ContentDto content) throws IOException {
+    private DocumentDto saveAs(String role, String id, ContentDto content, String caller) throws IOException {
         if (!canWrite(role)) {
             throw new ResponseStatusException(403, "This document is shared with you to read");
         }
@@ -661,8 +696,12 @@ public class Documents {
             String stub = readData;
             long version = readVersion;
             if (data != null) {
+                // a save that grows what the document keeps is refused over quota; one
+                // that shrinks it always passes
+                ensureCounted();
+                plans.check(read.getOwner(), data.length() - dataLength(readData), caller);
                 // the content goes under a key of its own before the row names it
-                stub = stubFor(data);
+                stub = stubFor(data, read.getOwner());
                 putData(stub, id, data);
                 version++;
             }
@@ -679,6 +718,7 @@ public class Documents {
                 read.setData(stub);
                 read.setContentVersion(version);
                 read.setUpdatedAt(now);
+                charge(id);
                 return describe(read, role);
             }
             if (data != null) {
@@ -730,13 +770,18 @@ public class Documents {
             links.deleteByDocumentId(id);
         }
         String replaced = document.getData();
-        storeData(document, data(mode.data()));
+        String next = data(mode.data());
+        ensureCounted();
+        // the log and the snapshot go with the old form
+        plans.check(document.getOwner(), next.length() - storedSize(document), username);
+        storeData(document, next);
         document.setOps("");
         document.setSnapshot("");
         document.setSnapshotVersion("");
         document.setUpdatedAt(Instant.now());
         documents.save(document);
         swapped(replaced, document.getData(), id);
+        charge(id);
         return describe(document, OWNER);
     }
 
@@ -750,6 +795,8 @@ public class Documents {
         OfficeDocument document = documents.findById(id);
         document.setTrashedAt(Instant.now());
         documents.save(document);
+        // a trashed document counts nothing, so trashing always frees its space
+        charge(id);
         policies.record(username, Policies.TRASHED, id, serverTitle(document));
         return describe(document, OWNER);
     }
@@ -777,8 +824,11 @@ public class Documents {
                 || !document.getOwner().equals(username)) {
             throw notFound();
         }
+        ensureCounted();
+        plans.check(document.getOwner(), storedSize(document) + blobUsage(id), username);
         document.setTrashedAt(Instant.EPOCH);
         documents.save(document);
+        charge(id);
         policies.record(username, Policies.RESTORED, id, serverTitle(document));
         return describe(document, OWNER);
     }
@@ -897,7 +947,7 @@ public class Documents {
     @Transactional(rollbackFor = IOException.class)
     public DocumentDto saveByLink(String token, ContentDto content) throws IOException {
         DocumentLink link = byLink(token);
-        return saveAs(link.getRole(), link.getDocumentId(), content);
+        return saveAs(link.getRole(), link.getDocumentId(), content, null);
     }
 
     private DocumentLink byLink(String token) throws IOException {
@@ -982,6 +1032,14 @@ public class Documents {
     /// the row since it was read, the lines are checked again against the row as it is
     /// now, so none is lost and none is appended to a log a fold already merged.
     public String appendOps(String id, String text) throws IOException {
+        return appendOps(id, text, null);
+    }
+
+    /// [#appendOps(String, String)] for `caller`, who is named in a quota refusal's
+    /// `canUpgrade`. Lines that would take the document's account over its quota are
+    /// refused whole with [com.codenameone.office.server.quota.QuotaExceededException].
+    @Transactional(rollbackFor = IOException.class)
+    public String appendOps(String id, String text, String caller) throws IOException {
         for (int attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
             OfficeDocument document = documents.findById(id);
             if (document == null || text == null) {
@@ -991,9 +1049,12 @@ public class Documents {
             if (accepted.isEmpty()) {
                 return accepted;
             }
+            ensureCounted();
+            plans.check(document.getOwner(), accepted.length(), caller);
             String log = document.getOps();
             if (documents.replaceOps(id, log + accepted, Instant.now(), log, document.getSnapshotVersion(),
                     document.getContentVersion()) == 1) {
+                charge(id);
                 if (!document.isEndToEnd() && compactAfter > 0 && lines(log + accepted) > compactAfter) {
                     foldAndSave(id);
                 }
@@ -1246,7 +1307,7 @@ public class Documents {
             if (race != null) {
                 race.run();
             }
-            String data = folded == null ? seen.getData() : stubFor(folded);
+            String data = folded == null ? seen.getData() : stubFor(folded, read.getOwner());
             if (folded != null) {
                 putData(data, id, folded);
             }
@@ -1261,6 +1322,9 @@ public class Documents {
                 if (folded != null) {
                     swapped(seen.getData(), data, id);
                 }
+                // counted, never refused: a fold is housekeeping, and it runs when a
+                // reader opens the document
+                charge(id);
                 document.setData(data);
                 document.setContentVersion(contentVersion);
                 document.setOps(next.getOps());
@@ -1369,6 +1433,75 @@ public class Documents {
         return new DocumentDto(document.getId(), document.getTitle(), document.getOwner(), role,
                 document.getUpdatedAt().toEpochMilli(), dataLength(document.getData()) / 4L * 3L,
                 document.isEndToEnd());
+    }
+
+    /// The bytes the document's row makes the server keep: its content (a stub's
+    /// declared length when the content lives in object storage), its log and its
+    /// snapshot. Its session blobs are [#blobUsage].
+    ///
+    /// #### Parameters
+    ///
+    /// - `document`: the row
+    ///
+    /// #### Returns
+    ///
+    /// the size in bytes
+    public static long storedSize(OfficeDocument document) {
+        return dataLength(document.getData()) + document.getOps().length() + document.getSnapshot().length();
+    }
+
+    /// The bytes the document's live-session blobs take, from their usage counter.
+    /// Opens no store, and creates no directory, on a server that never stored one.
+    long blobUsage(String id) throws IOException {
+        OfficeStorage s = storage != null ? storage : sessionStorage;
+        if (s == null) {
+            if (!new File(storageDir).exists()) {
+                return 0;
+            }
+            s = blobStore();
+        }
+        String key = "session-blobs/" + id + "/.usage";
+        return s.exists(key) ? parseUsage(s.get(key)) : 0;
+    }
+
+    /// Brings the document's storage charge to what its row and blobs hold now; see
+    /// [StoragePlans#charge]. Called after every successful write, never before, so a
+    /// write that lost its compare-and-set and retried charges once.
+    private void charge(String id) throws IOException {
+        OfficeDocument d = documents.findById(id);
+        if (d == null) {
+            plans.charge(id, null, -1);
+        } else {
+            plans.charge(id, d.getOwner(), d.isTrashed() ? 0 : storedSize(d) + blobUsage(id));
+        }
+    }
+
+    /// Counts every document the first time a quota is checked, so an install
+    /// upgraded with documents already stored starts from what they hold, not 0.
+    public void ensureCounted() throws IOException {
+        if (!plans.isCounted()) {
+            recountStorage();
+        }
+    }
+
+    /// Rebuilds every storage charge and counter from the documents: the
+    /// administrator's recount, the first count of an upgraded install, and an hourly
+    /// pass that moves documents to a new payer once a plan lapsed or a membership
+    /// changed (a write moves its own document at once).
+    ///
+    /// #### Returns
+    ///
+    /// the bytes charged to each payer, by payer key
+    @Scheduled(fixedDelay = 3600000, initialDelay = 600000)
+    @Transactional(rollbackFor = IOException.class)
+    public Map<String, Long> recountStorage() throws IOException {
+        Map<String, String> owners = new HashMap<String, String>();
+        Map<String, Long> sizes = new HashMap<String, Long>();
+        for (OfficeDocument d : documents.findAll()) {
+            owners.put(d.getId(), d.getOwner());
+            sizes.put(d.getId(), d.isTrashed() ? 0L : storedSize(d) + blobUsage(d.getId()));
+        }
+        return plans.rebuild(owners, sizes);
     }
 
     private static long dataLength(String data) {

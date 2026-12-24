@@ -35,11 +35,16 @@ import com.codename1.backend.security.core.userdetails.UserDetails;
 import com.codenameone.office.api.AdminApiServer;
 import com.codenameone.office.api.AdminUserDto;
 import com.codenameone.office.api.ServerHealthDto;
+import com.codenameone.office.api.StorageAccountDto;
+import com.codenameone.office.api.StorageDefaultsDto;
 import com.codenameone.office.api.StorageUsageDto;
 import com.codenameone.office.api.UserUsageDto;
 import com.codenameone.office.server.account.Accounts;
+import com.codenameone.office.server.documents.Documents;
 import com.codenameone.office.server.documents.OfficeDocument;
 import com.codenameone.office.server.documents.OfficeDocumentRepository;
+import com.codenameone.office.server.quota.StorageAccount;
+import com.codenameone.office.server.quota.StoragePlans;
 import com.codenameone.office.server.relay.RelayHub;
 
 import java.io.IOException;
@@ -68,17 +73,21 @@ public class AdminEndpoint implements AdminApiServer {
     private final Grants grants;
     private final OfficeDocumentRepository documents;
     private final RelayHub relay;
+    private final Documents store;
+    private final StoragePlans plans;
     private final String version;
     private final long started = System.currentTimeMillis();
 
     public AdminEndpoint(DataSource db, JdbcUserDetailsManager users, Grants grants,
-            OfficeDocumentRepository documents, RelayHub relay,
+            OfficeDocumentRepository documents, RelayHub relay, Documents store, StoragePlans plans,
             @Value("${office.version:development}") String version) {
         this.db = db;
         this.users = users;
         this.grants = grants;
         this.documents = documents;
         this.relay = relay;
+        this.store = store;
+        this.plans = plans;
         this.version = version;
     }
 
@@ -119,7 +128,65 @@ public class AdminEndpoint implements AdminApiServer {
         }
         out.sort((a, b) -> a.bytes() == b.bytes() ? a.name().compareTo(b.name())
                 : Long.compare(b.bytes(), a.bytes()));
-        return new StorageUsageDto(total, count, out);
+        store.ensureCounted();
+        return new StorageUsageDto(total, count, out, storageAccounts(), plans.freeQuota());
+    }
+
+    @Override
+    public List<StorageAccountDto> storageAccounts() throws Exception {
+        admin();
+        List<StorageAccountDto> out = new ArrayList<>();
+        for (StorageAccount a : plans.accounts()) {
+            out.add(dto(a));
+        }
+        out.sort((a, b) -> a.id().compareTo(b.id()));
+        return out;
+    }
+
+    private StorageAccountDto dto(StorageAccount a) throws IOException {
+        return new StorageAccountDto(a.getId(), a.getOwnerKind(), a.getOwnerId(), plans.nameOf(a), a.getPlan(),
+                a.getQuotaBytes(), a.getPaidUntil(), a.getBackend(), plans.used(a.getId()));
+    }
+
+    @Override
+    public StorageAccountDto grantStorage(StorageAccountDto in) throws Exception {
+        admin();
+        if (in == null) {
+            throw new ResponseStatusException(400, "Send the account to grant");
+        }
+        StorageAccount a = plans.grant(Caller.name(), in.ownerKind(), in.ownerId(), in.quotaBytes(),
+                in.paidUntil(), in.plan());
+        // documents already charged to another payer move to this one
+        store.recountStorage();
+        return dto(a);
+    }
+
+    @Override
+    public List<StorageAccountDto> revokeStorage(StorageAccountDto in) throws Exception {
+        admin();
+        if (in == null) {
+            throw new ResponseStatusException(400, "Send the account to revoke");
+        }
+        plans.revoke(Caller.name(), in.ownerKind(), in.ownerId());
+        store.recountStorage();
+        return storageAccounts();
+    }
+
+    @Override
+    public StorageDefaultsDto storageDefaults(StorageDefaultsDto in) throws Exception {
+        admin();
+        if (in == null) {
+            throw new ResponseStatusException(400, "Send the defaults");
+        }
+        plans.setFreeQuota(Caller.name(), in.freeQuotaBytes());
+        return new StorageDefaultsDto(plans.freeQuota());
+    }
+
+    @Override
+    public StorageUsageDto recountStorage() throws Exception {
+        admin();
+        store.recountStorage();
+        return storage();
     }
 
     @Override
@@ -193,7 +260,8 @@ public class AdminEndpoint implements AdminApiServer {
         for (OfficeDocument d : documents.findAll()) {
             long[] u = per.computeIfAbsent(d.getOwner(), k -> new long[2]);
             u[0]++;
-            u[1] += len(d.getData()) + len(d.getOps()) + len(d.getSnapshot()) + len(d.getTitle());
+            // what the quotas count, so the two views agree: a stub's declared length
+            u[1] += Documents.storedSize(d) + len(d.getTitle());
         }
         return per;
     }

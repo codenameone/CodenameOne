@@ -27,6 +27,7 @@ import com.codename1.backend.WebSocketSession;
 import com.codename1.backend.annotations.Component;
 import com.codenameone.office.server.account.Accounts;
 import com.codenameone.office.server.documents.Documents;
+import com.codenameone.office.server.quota.QuotaExceededException;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -111,6 +112,10 @@ public class RelayHub {
         send(others(peer.documentId, session), "{\"type\":\"join\",\"user\":\"" + escape(peer.username) + "\"}");
     }
 
+    /// The close code of a connection whose operations the document's storage
+    /// account has no room for.
+    public static final int QUOTA_CLOSE = 4413;
+
     /// How long a recipient's role is trusted before it is read again.
     private static final long ROLE_FRESH_MILLIS = 15000L;
 
@@ -129,6 +134,7 @@ public class RelayHub {
             throws IOException {
         List<WebSocketSession> revoked = new ArrayList<WebSocketSession>();
         boolean refused;
+        boolean overQuota = false;
         synchronized (this) {
             refused = !holds(peer, 0L) || !Documents.canWrite(peer.role);
             if (!refused) {
@@ -141,14 +147,23 @@ public class RelayHub {
                         to.add(other);
                     }
                 }
-                String accepted = documents.appendOps(peer.documentId, text);
+                String accepted;
+                try {
+                    accepted = documents.appendOps(peer.documentId, text, peer.username);
+                } catch (QuotaExceededException full) {
+                    // Nothing was stored, so nothing is acknowledged: the sender keeps the
+                    // lines, and close code 4413 tells the app the document's account is
+                    // full; it reads the details from GET /api/storage.
+                    accepted = "";
+                    overQuota = true;
+                }
                 if (accepted.length() > 0) {
                     send(to, accepted);
                 }
                 // appendOps has stored every well-formed line of the frame, or found it
                 // stored already: the sender may now forget them. Sent after the write,
                 // never before.
-                String ack = ack(text);
+                String ack = overQuota ? null : ack(text);
                 if (ack != null) {
                     from.sendText(ack);
                 }
@@ -157,6 +172,9 @@ public class RelayHub {
         // closed outside the lock, as dropUser does: a close comes back into the hub
         if (refused) {
             from.close(4403, "access");
+        }
+        if (overQuota) {
+            from.close(QUOTA_CLOSE, "quota");
         }
         for (WebSocketSession session : revoked) {
             session.close(4403, "access");

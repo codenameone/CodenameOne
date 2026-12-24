@@ -294,6 +294,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(AntPathRequestMatcher.antMatcher("POST",
                                 "/api/account/register")).permitAll()
+                        // the billing hook checks its own HMAC signature (BillingEndpoint)
+                        .requestMatchers(AntPathRequestMatcher.antMatcher("POST",
+                                com.codenameone.office.server.quota.BillingEndpoint.PATH)).permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.decoder(
                         AccountSecurity.tokenDecoder(signingKeys,
