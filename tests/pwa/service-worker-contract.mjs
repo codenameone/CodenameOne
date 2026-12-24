@@ -375,7 +375,10 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
         }
         window.addEventListener('cn1inbox', event => window.told.push(event.detail + ' ' + event.code));
         const document = {baseURI: scope, documentElement:{getAttribute: name => name === 'data-cn1-app-version' ? 'a' : null, hasAttribute: name => attributes.has(name)}};
-        vm.runInNewContext(page, {window, document, navigator:{serviceWorker}, CustomEvent, MessageChannel, MutationObserver, Promise, URL, setTimeout: work => setTimeout(work, limit), clearTimeout, console:{warn() {}}});
+        // A sandboxed frame has the origin 'null', and reading its serviceWorker throws.
+        const sandboxed = visit.origin === 'null';
+        const navigator = sandboxed ? {get serviceWorker() { throw new Error('sandboxed'); }} : {serviceWorker};
+        vm.runInNewContext(page, {self: {origin: visit.origin || new URL(scope).origin}, window, document, navigator, CustomEvent, MessageChannel, MutationObserver, Promise, URL, setTimeout: work => setTimeout(work, limit), clearTimeout, console:{warn() {}}});
         await settle();
         return {window, serviceWorker, start: () => window.dispatchEvent(new Event('aftercn1start')),
             formShows: () => { attributes.add('data-cn1-started'); observers.forEach(observer => observer.changed()); }};
@@ -383,6 +386,11 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
     const registrationOf = parts => Object.assign(new EventTarget(), {scope, active:null, waiting:null, installing:null, update: async () => {}}, parts);
     const install = (registration, w) => { registration.installing = w; registration.dispatchEvent(new Event('updatefound')); };
     const installed = (registration, w) => { registration.installing = null; registration.waiting = w; become(w, 'installed'); };
+
+    const framed = await load(null, registrationOf({}), 3000, new Map(), {origin: 'null'});
+    framed.start();
+    await settle();
+    assert.equal(framed.serviceWorker.registrations, 0, 'a sandboxed frame registers no worker');
 
     const firstWorker = worker('installing', 'a');
     const first = registrationOf({});
