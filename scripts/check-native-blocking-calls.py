@@ -205,7 +205,10 @@ Known gaps:
     selector missing from those lists over-reports; a cached NSString is
     followed only from toNSString's value or the receiver of a message sent
     to it, never from a message that takes it as an argument, which retains
-    it;
+    it; an integer cast of one name less another (`(int)(p - out)`, with
+    arithmetic after it) is taken as a distance, not the address, so
+    `(long)(p - n)` of an int n is missed -- the gate has no types to tell
+    them apart;
   * CN1_KEEP_ALIVE of an array is accepted for storage read out of one of its
     ELEMENTS, although another thread can replace that element while the
     region runs; the binding copies such a slot by hand (cn1DbOwnSlot);
@@ -2451,14 +2454,17 @@ def _hands(arg, name):
 
 def _pointer_distance(arg):
     """Whether arg is a number made of the distance between two pointers: an integer cast of a
-    parenthesized difference whose right side is a name, with arithmetic after it (`(int)(p - out)`,
-    `(int)(p - out) + 1`, `(int)(p + n - out)`, `(int)((p - out))`)."""
+    group that is one name less another and nothing else, with arithmetic after it (`(int)(p - out)`,
+    `(int)(p - out) + 1`, `(int)((p - out))`). Without types `(long)(p - n)` cannot be told from it,
+    so anything more -- `(long)(p + (n - m))`, `(int)(p + n - out)` -- is taken as the address."""
     m = INTEGER_CAST.match(arg)
     if m is None:
         return False
     close = _close_paren(arg, m.end() - 1)
-    inner = arg[m.end():close]
-    return re.search(r'[\w)\]]\s*-(?!>)\s*[A-Za-z_]', inner) is not None \
+    inner = arg[m.end():close].strip()
+    while inner.startswith('(') and _close_paren(inner, 0) == len(inner) - 1:
+        inner = inner[1:-1].strip()
+    return re.match(r'[A-Za-z_][\w.]*(?:\s*->\s*\w+)*\s*-(?!>)\s*[A-Za-z_][\w.]*(?:\s*->\s*\w+)*$', inner) is not None \
         and re.match(r'\s*(?:[-+*/%]\s*[\w.]+\s*)*$', arg[close + 1:]) is not None
 
 
@@ -4751,7 +4757,7 @@ def self_test():
          ' [sink setData:[[NSData dataWithBytesNoCopy:p length:n freeWhenDone:NO] copy]];\n'
          ' CN1_PARKED([sink flush]);\n}\n'),
         ('rule 8: arithmetic on a pointer distance is a number', False, False, 'void f(JAVA_OBJECT a, int n, Sink* sink, int fd, char* out, Ctx* ctx) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n set_len(sink, (int)(p - out) + 1);\n CN1_PARKED(sink_flush(sink));\n}\n'),
-        ('rule 8: a distance taken across an offset is a number', False, False, 'void f(JAVA_OBJECT a, int n, Sink* sink, int fd, char* out, Ctx* ctx) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n set_len(sink, (int)(p + n - out));\n CN1_PARKED(sink_flush(sink));\n}\n'),
+        ('rule 8: a distance taken across an offset is taken as the address', [2], False, 'void f(JAVA_OBJECT a, int n, Sink* sink, int fd, char* out, Ctx* ctx) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n set_len(sink, (int)(p + n - out));\n CN1_PARKED(sink_flush(sink));\n}\n'),
         ('rule 8: an array declared after a pointer name is no handle', False, False, 'void f(JAVA_OBJECT a, int n) {\n char *q, st[4];\n char* p = (char*) CN1_ARRAY_DATA(a);\n copy_into(st, p, n);\n CN1_PARKED(rc_open(st));\n}\n'),
         ('rule 8: an array declared after an initialized array is no handle', False, False, 'void f(JAVA_OBJECT a, int n) {\n char a[2] = {1, 2}, st[4];\n char* p = (char*) CN1_ARRAY_DATA(a);\n copy_into(st, p, n);\n CN1_PARKED(rc_open(st));\n}\n'),
         ('rule 8: stringWithString to a Foundation class copies', False, False, 'void f(JAVA_OBJECT a, int n, Sink* sink, NSString* peer) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n NSString* s = [[NSString alloc] initWithBytesNoCopy:p length:n encoding:4 freeWhenDone:NO];\n [sink setName:[NSMutableString stringWithString:s]];\n [s release];\n CN1_PARKED([sink flush]);\n}\n'),
@@ -4762,6 +4768,12 @@ def self_test():
         ('rule 8: an address less a constant, cast to an integer, is still the address', [2], False,
          'void f(JAVA_OBJECT a, int n, Sink* sink, char* out) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n'
          ' keep_ptr(sink, (long)(p - 1));\n CN1_PARKED(sink_flush(sink));\n}\n'),
+        ('rule 8: an address plus a difference is the address', [2], False,
+         'void f(JAVA_OBJECT a, int n, int m, Sink* sink) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n'
+         ' keep_ptr(sink, (long)(p + (n - m)));\n CN1_PARKED(sink_flush(sink));\n}\n'),
+        ('rule 8: a distance between fields is a number', False, False,
+         'void f(JAVA_OBJECT a, Sink* sink, Buf* b) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n'
+         ' set_len(sink, (int)(p - b->start));\n CN1_PARKED(sink_flush(sink));\n}\n'),
     ]
     for case in rule8:
         label, want, sq, src = case[:4]
