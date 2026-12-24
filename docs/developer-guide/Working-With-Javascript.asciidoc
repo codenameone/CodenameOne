@@ -265,7 +265,7 @@ This tells Apache to proxy all requests for '/app' to the domain https://www.mye
 [id="splash_screen", reftext="Customizing the Splash Screen"]
 === Customizing the splash screen
 
-While the application downloads and starts, the page shows a loading screen: the app icon, an animated progress bar and a "Loading" label. It stays up until the first form is shown.
+While the application downloads and starts, the page shows a loading screen: the app icon with a quiet animation around it, and the name of the app below. It fades out when the first form is shown. An app that still has the icon of a new project shows the animation without an icon.
 
 Build hints set its look, so the settings survive every build instead of being edited into each generated bundle:
 
@@ -279,7 +279,7 @@ Build hints set its look, so the settings survive every build instead of being e
 
 |`javascript.splash.background`, `javascript.splash.textColor`, `javascript.splash.accentColor`
 |`#ffffff`, `#666666`, `#0072ff`
-|The page background, the label and the progress bar in the light appearance.
+|The page background, the app name and the animation in the light appearance.
 
 |`javascript.splash.darkBackground`, `javascript.splash.darkTextColor`, `javascript.splash.darkAccentColor`
 |`#121212`, `#b3b3b3`, `#4da3ff`
@@ -301,7 +301,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/g
 
 The choice is kept in the browser's local storage and applies only in `auto` mode.
 
-For anything the hints don't cover, the markup is the `cn1-splash` `div` in the generated `index.html`; edit it there if you host the bundle yourself.
+For anything the hints don't cover, the markup is the `cn1-splash` `div` in the generated `index.html`; edit it there if you host the bundle yourself. A server can also change the logo, the name and the colors for each request without another build. A comment in the page's `head` explains the marker comments to replace: `cn1-splash-logo`, `cn1-splash-name` and `cn1-splash-custom`.
 
 === Blocking code and performance
 

@@ -386,6 +386,23 @@ public class LocalForage {
     }
     
     
+    /**
+     * Gives up a write that failed. The browser replaces an item whole or, when the storage is
+     * full, leaves the one that was there.
+     *
+     * @param writing a stream of {@link #openOutputStream(String)}, or null if it never opened
+     * @return true when the item is as it was before that stream
+     */
+    public static boolean abandon(OutputStream writing) {
+        if (writing instanceof ItemOutputStream) {
+            ItemOutputStream out = (ItemOutputStream) writing;
+            // Closing it later must not store the part that was written so far.
+            out.abandoned = true;
+            return !out.saved;
+        }
+        return writing == null;
+    }
+
     public void removeItem(String key) throws IOException {
         removeItem(impl, key);
     }
@@ -512,6 +529,8 @@ public class LocalForage {
 
         private String key;
         private LocalForage inst;
+        private boolean saved;
+        private boolean abandoned;
 
         ItemOutputStream(LocalForage inst, String key) {
             this.inst = inst;
@@ -525,11 +544,15 @@ public class LocalForage {
         }
 
         private void save() throws IOException {
+            if (abandoned) {
+                return;
+            }
             byte[] bytes = this.toByteArray();
             // Bulk-copy the Java byte[] into a Uint8Array in one JS
             // call instead of paying a JSO virtual dispatch per byte.
             Uint8Array arr = BlobUtil.byteArrayToUint8Array(bytes);
             inst.setItem(key, arr);
+            saved = true;
         }
 
         @Override

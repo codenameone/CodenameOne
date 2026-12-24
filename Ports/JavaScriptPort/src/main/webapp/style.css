@@ -316,6 +316,30 @@ div#cn1-video-capture > video {
     background: var(--cn1-selection-background, #1967d2);
 }
 
+/* The hint of a field under a native editor (HTML5Implementation.EditorHint). The browser
+   drops it with the first letter; the worker that runs the application hears about that
+   letter later. */
+.cn1-selection-editor::placeholder, .cn1-edit-string::placeholder {
+    color: var(--cn1-hint-color, transparent);
+    font: var(--cn1-hint-font, inherit);
+    opacity: 1;
+}
+input.cn1-selection-editor:placeholder-shown, input.cn1-edit-string:placeholder-shown {
+    text-overflow: ellipsis;
+}
+/* A hint a placeholder cannot show, one with an icon for instance, drawn into a canvas. */
+.cn1-editor-hint {
+    display: none;
+    visibility: hidden;
+    position: absolute;
+    overflow: hidden;
+    pointer-events: none;
+}
+.cn1-selection-editor:placeholder-shown + .cn1-editor-hint,
+.cn1-edit-string:placeholder-shown + .cn1-editor-hint {
+    display: block;
+}
+
 #cn1-desktop-chrome {
     position: fixed;
     left: 0;

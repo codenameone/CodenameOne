@@ -32,6 +32,12 @@ public class JavaScriptSelectionApp extends Lifecycle {
         JavaScriptPortBootstrap.bootstrap(new JavaScriptSelectionApp());
     }
 
+    private static <T extends TextArea> T hintField(T field, String name) {
+        field.setName(name);
+        field.getHintLabel().getAllStyles().setFgColor(0xff0000);
+        return field;
+    }
+
     @Override
     public void init(Object context) {
         String query = Display.getInstance().getProperty("browser.window.location.search", "");
@@ -833,6 +839,127 @@ public class JavaScriptSelectionApp extends Lifecycle {
                 rtl.getAllStyles().setAlignment(align);
                 form.add(rtl);
             }
+        } else if (query.indexOf("review=editorhint") >= 0) {
+            // scripts/test-javascript-editor-hint.mjs. A hint is the only red thing on the page.
+            TextField plain = hintField(new TextField("", "Search classes"), "hintPlain");
+            TextField icon = hintField(new TextField("", "Pick a time"), "hintIcon");
+            Image dot = Image.createImage(24, 24, 0xffff0000);
+            icon.setHint("Pick a time", dot);
+            TextField iconOnly = hintField(new TextField("", ""), "hintIconOnly");
+            iconOnly.setHint("", dot);
+            TextArea area = new TextArea("", 3, 20);
+            area.setHint("Tell us more");
+            hintField(area, "hintArea");
+            TextField rtl = hintField(new TextField("", "Search classes"), "hintRtl");
+            // Showing the form gives every component the direction of the look and feel.
+            form.addShowListener(e -> {
+                rtl.setRTL(true);
+                rtl.getHintLabel().setRTL(true);
+                form.repaint();
+            });
+            TextField padded = hintField(new TextField("", "Search classes"), "hintPadded");
+            padded.getHintLabel().getAllStyles().setPaddingUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_PIXELS);
+            padded.getHintLabel().getAllStyles().setPadding(0, 0, 60, 0);
+            // An application that rewrites what is typed, as a formatted number field does.
+            TextField upper = new TextField();
+            upper.setName("upper");
+            upper.addDataChangedListener((type, index) -> {
+                String text = upper.getText(), wanted = text.replace('y', 'Y').replace('o', 'O')
+                        .replace('g', 'G').replace('a', 'A');
+                if (!wanted.equals(text)) upper.setText(wanted);
+            });
+            Button change = new Button("Change hint");
+            change.addActionListener(e -> {
+                plain.setHint("Find a teacher");
+                plain.getHintLabel().getAllStyles().setFgColor(0xcc0000);
+            });
+            Button read = new Button("Read back");
+            read.addActionListener(e -> Display.getInstance().screenshot(image -> {
+                int red = 0;
+                int[] pixels = image.getRGB();
+                for (int y = plain.getAbsoluteY(); y < plain.getAbsoluteY() + plain.getHeight(); y++) {
+                    for (int x = plain.getAbsoluteX(); x < plain.getAbsoluteX() + plain.getWidth(); x++) {
+                        int p = pixels[y * image.getWidth() + x];
+                        if (((p >> 16) & 255) > 150 && ((p >> 8) & 255) < 110) red++;
+                    }
+                }
+                status.setText("Red pixels " + red);
+                form.revalidate();
+            }));
+            Button report = new Button("Report models");
+            report.addActionListener(e -> {
+                status.setText("Models " + plain.getText() + "," + icon.getText() + "," + area.getText()
+                        + "," + upper.getText() + ".");
+                form.revalidate();
+            });
+            // A browser in the page: from then on the canvas paints every text.
+            Container frame = new Container(new com.codename1.ui.layouts.BorderLayout());
+            frame.setPreferredH(40);
+            TextArea words = new TextArea("A text that nobody writes in");
+            words.setName("words");
+            words.setEditable(false);
+            words.getAllStyles().setFgColor(0xff0000);
+            Button browse = new Button("Add a frame");
+            Runnable join = () -> {
+                com.codename1.ui.BrowserComponent b = new com.codename1.ui.BrowserComponent();
+                b.setPage("<p>Frame</p>", null);
+                frame.add(com.codename1.ui.layouts.BorderLayout.CENTER, b);
+                frame.layoutContainer();
+                frame.repaint();
+            };
+            browse.addActionListener(e -> {
+                if (frame.getComponentCount() == 0) {
+                    join.run();
+                    return;
+                }
+                // Another one takes its place, and only the texts are painted in between.
+                frame.removeAll();
+                words.repaint();
+                plain.repaint();
+                com.codename1.ui.util.UITimer.timer(400, false, form, join);
+            });
+            form.addAll(frame, browse, words, status, change, read, report, plain, icon, iconOnly, area, rtl, padded, upper);
+        } else if (query.indexOf("review=storage") >= 0) {
+            com.codename1.io.Storage storage = com.codename1.io.Storage.getInstance();
+            Button small = new Button("Store a little");
+            small.addActionListener(e -> {
+                status.setText("Stored " + storage.writeObject("kept", "a little"));
+                form.revalidate();
+            });
+            Button large = new Button("Store a lot");
+            large.addActionListener(e -> {
+                StringBuilder lot = new StringBuilder();
+                for (int i = 0; i < 6000; i++) lot.append("0123456789");
+                boolean stored = storage.writeObject("kept", lot.toString());
+                storage.clearCache();
+                status.setText("Stored " + stored + ", kept " + storage.readObject("kept"));
+                form.revalidate();
+            });
+            form.addAll(status, small, large);
+        } else if (query.indexOf("review=hintfont") >= 0) {
+            // The icon makes the port show the hint as a picture.
+            TextField lettered = hintField(new TextField("", ""), "hintLettered");
+            lettered.setHint("Search classes", Image.createImage(24, 24, 0xffff0000));
+            lettered.getHintLabel().getAllStyles().setFont(
+                    com.codename1.ui.Font.createTrueTypeFont("Handlee", "Handlee-Regular.ttf").derive(40, 0));
+            form.add(lettered);
+        } else if (query.indexOf("review=grid") >= 0) {
+            com.codename1.ui.table.DefaultTableModel names = new com.codename1.ui.table.DefaultTableModel(
+                    new String[] {"Name"}, new Object[][] {{"Anna"}, {"Dan"}}, true);
+            com.codename1.ui.table.DataGrid grid = new com.codename1.ui.table.DataGrid(names);
+            grid.setPreferredH(300);
+            Button edit = new Button("Edit the name");
+            edit.addActionListener(e -> {
+                // As a double click does: Enter acts on the row that is chosen.
+                grid.setSelectedRow(0);
+                grid.editCellAt(0, 0);
+            });
+            Button told = new Button("Tell");
+            told.addActionListener(e -> {
+                status.setText("Name " + names.getValueAt(0, 0) + ", editing " + grid.isEditing());
+                form.revalidate();
+            });
+            form.addAll(status, edit, told, grid);
         } else if (query.indexOf("review=exclusions") >= 0) {
             TextField.setUseNativeTextInput(false);
             TextField lightweight = new TextField("Lightweight value");

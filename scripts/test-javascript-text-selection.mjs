@@ -973,14 +973,21 @@ async function exercise(context, name, host, mobileDevice = null) {
       await page.waitForFunction(text => window.__cn1TextDraws.concat(
         [...document.querySelectorAll('#cn1-text-layer span')].map(el => el.textContent)).includes(text), text);
     }
-    await waitForHint('Styled empty hint');
-    await waitForHint('Multiline empty hint');
+    // The browser shows the hint of an empty field (test-javascript-editor-hint.mjs).
+    async function waitForPlaceholder(name, text) {
+      await page.waitForFunction(({ name, text }) => {
+        const el = document.querySelector(`.cn1-selection-editor[aria-label="${name}"]`);
+        return el && el.placeholder === text && el.matches(':placeholder-shown');
+      }, { name, text });
+    }
+    await waitForPlaceholder('reviewHint', 'Styled empty hint');
+    await waitForPlaceholder('reviewMultilineHint', 'Multiline empty hint');
     await hint.fill('Entered value');
     await page.waitForTimeout(300);
     await page.evaluate(() => { window.__cn1TextDraws = []; });
     await clickButton('Clear hint field');
     await page.waitForFunction(() => document.querySelector('.cn1-selection-editor[aria-label="reviewHint"]').value === '');
-    await waitForHint('Styled empty hint');
+    await waitForPlaceholder('reviewHint', 'Styled empty hint');
     for (const [align, expected] of [[1, 'right'], [3, 'left'], [4, 'center']]) {
       const rtl = page.locator(`.cn1-selection-editor[aria-label="rtl${align}"]`);
       assert.equal(await rtl.evaluate(el => getComputedStyle(el).textAlign), expected);

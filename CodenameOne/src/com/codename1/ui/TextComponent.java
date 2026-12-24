@@ -85,14 +85,8 @@ public class TextComponent extends InputComponent {
     private Runnable hintAnimationCleanup;
     private final TextField field = new TextField() {
         @Override
-        void paintHint(Graphics g) {
-            if (isFocusAnimation()) {
-                if (!hasFocus()) {
-                    super.paintHint(g);
-                }
-            } else {
-                super.paintHint(g);
-            }
+        boolean isHintPainted() {
+            return !isFocusAnimation() || !hasFocus();
         }
 
         @Override

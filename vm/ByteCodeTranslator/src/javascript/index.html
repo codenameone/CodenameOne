@@ -6,16 +6,31 @@
 <title>__APP_TITLE__</title>
 <link rel="stylesheet" href="style.css">
 <!--__SPLASH_THEME__-->
+<!--
+  The loading screen. It is up while the worker downloads and starts, until the host's
+  __cn1_hide_splash__ handler (browser_bridge.js) fades it out over the first form. The
+  animation is pure CSS, so it moves whatever the worker is doing, and nothing is fetched but
+  the logo.
+
+  TO CHANGE IT WITHOUT A REBUILD, for a server that sends this file per customer, replace what
+  is between these pairs of marker comments, each written NAME and /NAME. All of it is in place
+  before the first paint:
+
+    cn1-splash-logo    in the body: the logo, <img class='cn1-splash-logo' src='URL' alt=''>.
+                       Nothing there means no logo, and the animation is shown by itself.
+    cn1-splash-name    in the body: <p class='cn1-splash-name'>NAME</p>, or nothing.
+                       Escape NAME for HTML.
+    cn1-splash-custom  in the head: other colours. It is empty in a build and comes last, so it
+                       wins over the light and the dark colours alike:
+                       <style>:root:root{--cn1-splash-accent:#e91e63}</style>
+
+  The colours are --cn1-splash-background, --cn1-splash-text (the name) and
+  --cn1-splash-accent (the animation). The build writes them just above from the
+  javascript.splash.* hints (JavascriptBundleWriter.splashTheme). A server that also sends the
+  Content-Security-Policy generated with this bundle adds the hash of its style element to
+  style-src, and the origin of its logo to img-src.
+-->
 <style>
-  /* Indeterminate progress bar shown until HTML5Implementation.hideSplash
-     runs and the host-bridge ``__cn1_hide_splash__`` handler removes
-     #cn1-splash. Pure CSS so it animates regardless of whether the worker
-     is still downloading translated_app.js or busy initialising the
-     framework -- both phases sit on the splash and the old static
-     "Loading..." left users wondering whether the page had hung.
-     The colours are the --cn1-splash-* variables the build writes from the
-     javascript.splash.* hints just above (JavascriptBundleWriter.splashTheme),
-     so a dark app never opens on a white page. */
   html {
     background: var(--cn1-splash-background, #ffffff);
   }
@@ -24,58 +39,153 @@
     background: none;
   }
   #cn1-splash {
+    top: 0; left: 0; right: 0; bottom: 0;
+    transform: none;
+    /* Above the canvas, which it fades out over; never in the way of a click. */
+    z-index: 2147483645;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: var(--cn1-splash-background, #ffffff);
     color: var(--cn1-splash-text, #666666);
+    transition: opacity 0.22s ease-out;
+  }
+  #cn1-splash.cn1-splash-done {
+    opacity: 0;
+  }
+  #cn1-splash .cn1-splash-mark {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: cn1-splash-enter 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
   #cn1-splash .cn1-splash-logo {
     display: block;
-    width: 6em;
-    height: 6em;
-    max-width: 40vw;
-    max-height: 40vw;
-    margin: 0 auto 1.2em;
+    position: relative;
+    z-index: 1;
+    width: 88px;
+    height: 88px;
     border-radius: 22%;
     object-fit: contain;
+    filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.18));
+    animation: cn1-splash-breathe 2.8s ease-in-out infinite;
   }
-  #cn1-splash .cn1-progress {
-    width: 16em;
-    max-width: 60vw;
-    height: 6px;
-    border-radius: 3px;
-    /* The track is the text colour at low opacity, painted by ::before:
-       works on every browser (color-mix() would not before 2023) and reads
-       as the empty part of the bar on any background. */
+  /* By itself: a thin ring with a turning arc. */
+  #cn1-splash .cn1-splash-pulse {
+    width: 40px;
+    height: 40px;
     position: relative;
-    overflow: hidden;
-    margin: 1em auto 0.6em;
   }
-  #cn1-splash .cn1-progress::before {
+  #cn1-splash .cn1-splash-pulse::before, #cn1-splash .cn1-splash-pulse::after {
     content: "";
     position: absolute;
     top: 0; left: 0; right: 0; bottom: 0;
-    background: currentColor;
-    opacity: 0.2;
+    box-sizing: border-box;
+    border-radius: 50%;
+    border: 3px solid var(--cn1-splash-accent, #0072ff);
   }
-  #cn1-splash .cn1-progress-bar {
-    position: relative;
-    width: 33%;
+  #cn1-splash .cn1-splash-pulse::before {
+    opacity: 0.16;
+  }
+  #cn1-splash .cn1-splash-pulse::after {
+    border-right-color: transparent;
+    border-bottom-color: transparent;
+    border-left-color: transparent;
+    animation: cn1-splash-turn 1.1s linear infinite;
+  }
+  /* Behind a logo: two outlines of its shape that leave it and fade. */
+  #cn1-splash .cn1-splash-logo ~ .cn1-splash-pulse {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
     height: 100%;
-    background: var(--cn1-splash-accent, #0072ff);
-    border-radius: 3px;
-    animation: cn1-progress-slide 1.4s ease-in-out infinite;
   }
-  @keyframes cn1-progress-slide {
-    0%   { transform: translateX(-110%); }
-    100% { transform: translateX(310%); }
+  #cn1-splash .cn1-splash-logo ~ .cn1-splash-pulse::before,
+  #cn1-splash .cn1-splash-logo ~ .cn1-splash-pulse::after {
+    border: 2px solid var(--cn1-splash-accent, #0072ff);
+    border-radius: 22%;
+    opacity: 0;
+    animation: cn1-splash-ripple 2.8s ease-out infinite;
+  }
+  #cn1-splash .cn1-splash-logo ~ .cn1-splash-pulse::after {
+    animation-delay: 1.4s;
+  }
+  #cn1-splash .cn1-splash-name {
+    margin: 32px 24px 0;
+    max-width: 80vw;
+    font: 500 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    letter-spacing: 0.01em;
+    overflow-wrap: anywhere;
+    animation: cn1-splash-appear 0.6s ease-out 0.15s both;
+  }
+  @keyframes cn1-splash-enter {
+    from { opacity: 0; transform: scale(0.92); }
+    to   { opacity: 1; transform: none; }
+  }
+  @keyframes cn1-splash-appear {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+  @keyframes cn1-splash-breathe {
+    0%, 100% { transform: none; }
+    50%      { transform: scale(1.03); }
+  }
+  @keyframes cn1-splash-turn {
+    to { transform: rotate(360deg); }
+  }
+  @keyframes cn1-splash-ripple {
+    0%   { opacity: 0; transform: none; }
+    15%  { opacity: 0.45; }
+    100% { opacity: 0; transform: scale(1.55); }
+  }
+  /* Nothing moves; the animation is a slow change of opacity. */
+  @media (prefers-reduced-motion: reduce) {
+    #cn1-splash {
+      transition: none;
+    }
+    #cn1-splash .cn1-splash-mark, #cn1-splash .cn1-splash-logo, #cn1-splash .cn1-splash-name,
+    #cn1-splash .cn1-splash-pulse::after {
+      animation: none;
+    }
+    #cn1-splash .cn1-splash-logo ~ .cn1-splash-pulse::before,
+    #cn1-splash .cn1-splash-logo ~ .cn1-splash-pulse::after {
+      animation: none;
+    }
+    #cn1-splash .cn1-splash-logo ~ .cn1-splash-pulse::before {
+      transform: scale(1.18);
+      opacity: 0.3;
+    }
+    #cn1-splash .cn1-splash-pulse {
+      animation: cn1-splash-glow 2.8s ease-in-out infinite;
+    }
+  }
+  @keyframes cn1-splash-glow {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: 0.5; }
   }
 </style>
+<!--cn1-splash-custom--><!--/cn1-splash-custom-->
+<script>
+// A logo that does not load would leave the browser's broken-image box; without the element the
+// loading screen is the one for no logo.
+window.addEventListener('error', function(e) {
+  var el = e.target;
+  if (el && el.className === 'cn1-splash-logo' && el.parentNode) {
+    el.parentNode.removeChild(el);
+  }
+}, true);
+</script>
 </head>
 <body>
 <div id="cn1-splash">
-  <!--__SPLASH_LOGO__-->
-  <div class="cn1-progress" role="progressbar" aria-label="Loading application">
-    <div class="cn1-progress-bar"></div>
+  <div class="cn1-splash-mark">
+    <!--cn1-splash-logo--><!--__SPLASH_LOGO__--><!--/cn1-splash-logo-->
+    <div class="cn1-splash-pulse" role="progressbar" aria-label="Loading application"></div>
   </div>
-  <p>Loading&#8230;</p>
+  <!--cn1-splash-name--><!--__APP_NAME__--><!--/cn1-splash-name-->
 </div>
 <canvas id="codenameone-canvas" width="320" height="480"></canvas>
 <script>

@@ -2773,6 +2773,38 @@
     }
   }
 
+  // HTMLInputElement.cn1ReplaceValue: the worker replaces ``known``, the value it last knew the
+  // control to hold, with ``value``. When that is a rewrite of what was typed, letters typed after
+  // ``known`` was read are not the worker's to erase. Typed behind it, they stay behind the new
+  // value; after any other edit the browser's value wins. A text the app sets by itself wins
+  // over both. Either way an input event tells the worker what the control holds.
+  function replaceEditorValue(el, known, value, rewrite) {
+    var current = String(el.value);
+    value = value == null ? '' : String(value);
+    // A control may keep a value in another form than it was given (an <input> drops line
+    // breaks), which is not an edit.
+    var written = el.__cn1WrittenValue;
+    var stale = known != null && current !== known
+      && !(written && written.given === known && written.kept === current);
+    var next = value;
+    if (stale && rewrite) {
+      next = current;
+      if (current.indexOf(known) === 0) {
+        // Setting a value ignores maxlength, which typing did not.
+        var room = el.maxLength >= 0 ? Math.max(0, el.maxLength - value.length) : Infinity;
+        next = value + current.substring(known.length).substring(0, room);
+      }
+    }
+    if (next !== current) {
+      el.value = next;
+    }
+    el.__cn1WrittenValue = { given: next, kept: String(el.value) };
+    if (stale) {
+      el.dispatchEvent(new global.Event('input', { bubbles: true }));
+    }
+    return null;
+  }
+
   hostBridge.register('__cn1_jso_bridge__', function(request) {
     var payload = request || {};
     var receiver = resolveHostRef(payload.receiver);
@@ -2852,6 +2884,9 @@
       if (fieldSwitch && isFieldEditor(receiver)) return null;
       receiver.focus({ preventScroll: true });
       return null;
+    }
+    if (member === 'cn1ReplaceValue') {
+      return replaceEditorValue(receiver, args[0], args[1], !!args[2]);
     }
     var value;
     if (kind === 'getter') {
@@ -4386,10 +4421,8 @@
   // directly, but the worker context has no jQuery (and no DOM).
   // The corresponding worker-side ``bindCiFallback`` in port.js
   // detects the missing jQuery and routes to this host handler so
-  // the actual splash removal happens on the main thread where
-  // jQuery / the DOM are available. Falls back to a manual remove
-  // when jQuery isn't loaded on the main thread either (e.g. when
-  // the bundle is served standalone without the website wrapper).
+  // the actual splash removal happens on the main thread, where
+  // the DOM is.
   hostBridge.register('__cn1_hide_splash__', function() {
     var doc = (global.window || global).document || global.document;
     if (!doc) {
@@ -4414,18 +4447,16 @@
     if (!splash) {
       return null;
     }
-    var jq = (global.window || global).jQuery || global.jQuery;
-    if (typeof jq === 'function') {
-      try {
-        jq(splash).fadeOut(100, function() { jq(this).remove(); });
-        return null;
-      } catch (_e) {
-        // Fall through to manual remove on jQuery error.
+    // index.html fades it over the running application, which takes clicks and keys from now
+    // on: the screen never catches pointer events and never holds the focus. Removed on a
+    // timer, because a transition that does not run -- a hidden tab, reduced motion, a page
+    // with a loading screen of its own -- never reports its end.
+    splash.className += ' cn1-splash-done';
+    setTimeout(function() {
+      if (splash.parentNode) {
+        splash.parentNode.removeChild(splash);
       }
-    }
-    if (splash.parentNode) {
-      splash.parentNode.removeChild(splash);
-    }
+    }, 260);
     return null;
   });
 
@@ -7701,6 +7732,8 @@
             var ff = new FontFace(fontName, descriptor);
             ff.load().then(function(loaded) {
               try { document.fonts.add(loaded); } catch (_err) {}
+              // What was painted before now has another font in it.
+              try { global.dispatchEvent(new global.Event('cn1fontloaded')); } catch (_err) {}
               resolve({ loaded: true, path: 'FontFace' });
             }, function(err) {
               if (typeof console !== 'undefined' && typeof console.warn === 'function') {

@@ -84,6 +84,17 @@ public class Accessor {
         c.hideNativeOverlay();
     }
 
+    /**
+     * The label an empty field shows as its hint, aligned the way the field paints it, or
+     * null while the field shows none (no hint set, or a floating label has taken it over).
+     */
+    public static Label getNativeEditorHint(TextArea ta) {
+        Label hint = ta.getHintLabelImpl();
+        if (hint == null || !ta.isHintPainted()) return null;
+        ta.alignHintLabel();
+        return hint;
+    }
+
     /** Bitmap fonts have no browser font representation. */
     public static boolean isBitmapFont(Font font) {
         return font instanceof CustomFont;
