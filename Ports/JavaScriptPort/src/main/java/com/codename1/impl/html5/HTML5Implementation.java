@@ -1821,6 +1821,10 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     lastScrollY = Integer.MIN_VALUE;
                 }
                 hint.hidePicture(true);
+                // What it showed is the canvas's to paint now. That goes by itself only when the
+                // component is what changed: a browser that joins the form, or leaves it, says
+                // nothing to a text elsewhere on the page.
+                if (wasVisible) ta.repaint();
                 return;
             }
             if (el.getParentNode() == null) {

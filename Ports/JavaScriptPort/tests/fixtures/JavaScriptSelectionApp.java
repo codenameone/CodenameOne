@@ -892,7 +892,33 @@ public class JavaScriptSelectionApp extends Lifecycle {
                         + "," + upper.getText() + ".");
                 form.revalidate();
             });
-            form.addAll(status, change, read, report, plain, icon, iconOnly, area, rtl, padded, upper);
+            // A browser in the page: from then on the canvas paints every text.
+            Container frame = new Container(new com.codename1.ui.layouts.BorderLayout());
+            frame.setPreferredH(40);
+            TextArea words = new TextArea("A text that nobody writes in");
+            words.setName("words");
+            words.setEditable(false);
+            words.getAllStyles().setFgColor(0xff0000);
+            Button browse = new Button("Add a frame");
+            Runnable join = () -> {
+                com.codename1.ui.BrowserComponent b = new com.codename1.ui.BrowserComponent();
+                b.setPage("<p>Frame</p>", null);
+                frame.add(com.codename1.ui.layouts.BorderLayout.CENTER, b);
+                frame.layoutContainer();
+                frame.repaint();
+            };
+            browse.addActionListener(e -> {
+                if (frame.getComponentCount() == 0) {
+                    join.run();
+                    return;
+                }
+                // Another one takes its place, and only the texts are painted in between.
+                frame.removeAll();
+                words.repaint();
+                plain.repaint();
+                com.codename1.ui.util.UITimer.timer(400, false, form, join);
+            });
+            form.addAll(frame, browse, words, status, change, read, report, plain, icon, iconOnly, area, rtl, padded, upper);
         } else if (query.indexOf("review=exclusions") >= 0) {
             TextField.setUseNativeTextInput(false);
             TextField lightweight = new TextField("Lightweight value");

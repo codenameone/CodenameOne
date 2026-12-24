@@ -115,7 +115,7 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
         // The editor on demand has no element before it is asked for; the fixture's order tells
         // the accessible twins apart.
         || [...document.querySelectorAll('#cn1-accessibility-tree [role="textbox"]')]
-          [['hintPlain', 'hintIcon', 'hintIconOnly', 'hintArea', 'hintRtl', 'hintPadded', 'upper'].indexOf(name)];
+          [['words', 'hintPlain', 'hintIcon', 'hintIconOnly', 'hintArea', 'hintRtl', 'hintPadded', 'upper'].indexOf(name)];
       if (!el) throw new Error('no field ' + name);
       const r = el.getBoundingClientRect();
       return { x: Math.floor(r.x), y: Math.floor(r.y), width: Math.ceil(r.width), height: Math.ceil(r.height) };
@@ -193,6 +193,29 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
       }
     });
     if (!legacy) {
+      // The elements that show text step back when the page gets a frame of its own. What they
+      // showed has to be painted at that moment, though nothing about it has changed.
+      await check(`${label}: a text is still there when the page gets a frame`, async () => {
+        const page = await open();
+        const clips = [await box(page, 'words'), await box(page, 'hintPlain')];
+        const seen = async when => {
+          for (const clip of clips) {
+            const { count } = await red(await page.screenshot({ clip, path: `${artifacts}/${engine}-frame.png` }));
+            assert.ok(count > 20, `${when} the frame, at ${clip.y}: ${count}`);
+          }
+        };
+        await seen('before');
+        await press(page, 'Add a frame');
+        await page.waitForFunction(() => document.querySelector('iframe'));
+        await page.waitForTimeout(1500);
+        await seen('after');
+        await press(page, 'Add a frame');
+        await page.waitForFunction(() => !document.querySelector('iframe'));
+        await page.waitForFunction(() => document.querySelector('iframe'));
+        await page.waitForTimeout(1500);
+        await seen('after another');
+        await page.context().close();
+      });
       await check(`${label}: a canvas readback contains the hint of an empty field, once`, async () => {
         const page = await open();
         const clip = await box(page, 'hintPlain');
