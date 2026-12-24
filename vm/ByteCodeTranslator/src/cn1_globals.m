@@ -17485,6 +17485,7 @@ static void cn1GcDiagFlushAtExit(void) {
 static int cn1GcDiagStart(void) {
     static int atexitRegistered = 0;
     int fds[2];
+    int i;
     pthread_attr_t attr;
     pthread_t copier;
     // A process started with stderr closed has nowhere to send these, and pipe() would hand
@@ -17501,6 +17502,21 @@ static int cn1GcDiagStart(void) {
         close(fds[0]);
         close(fds[1]);
         return 0;
+    }
+    // Likewise with stdin or stdout closed: pipe() hands out the lowest free descriptors, so an
+    // end could be 0 or 1, and the process's next read of stdin would take diagnostic lines, or
+    // its next write to stdout would go out through the copier. Such an end moves above 2.
+    for(i = 0; i < 2; i++) {
+        if(fds[i] < 3) {
+            int moved = fcntl(fds[i], F_DUPFD, 3);
+            if(moved < 0) {
+                close(fds[0]);
+                close(fds[1]);
+                return 0;
+            }
+            close(fds[i]);
+            fds[i] = moved;
+        }
     }
     if(fcntl(fds[0], F_SETFD, FD_CLOEXEC) != 0 || fcntl(fds[1], F_SETFD, FD_CLOEXEC) != 0
             || fcntl(fds[1], F_SETFL, fcntl(fds[1], F_GETFL) | O_NONBLOCK) != 0) {

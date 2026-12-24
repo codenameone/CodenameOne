@@ -129,9 +129,13 @@ read -r -t 30 poller <&"${POLLER[0]}" && [ "$poller" = ready ] \
 # over any answer to an earlier request.
 POLL_SEQ=0
 poll_answer() {
-    local deadline=$((SECONDS + $2)) seq reply
+    local deadline=$((SECONDS + $2)) seq reply left
     while [ $SECONDS -lt $deadline ]; do
-        read -r -t $((deadline - SECONDS)) seq reply <&"${POLLER[0]}" || return 1
+        # At least a second: SECONDS can tick between the test and here, and `read -t 0`
+        # only asks whether input is waiting -- it fails at once on an answer still coming.
+        left=$((deadline - SECONDS))
+        [ $left -ge 1 ] || left=1
+        read -r -t $left seq reply <&"${POLLER[0]}" || return 1
         if [ "$seq" = "$1" ]; then start=$reply; return 0; fi
     done
     return 1

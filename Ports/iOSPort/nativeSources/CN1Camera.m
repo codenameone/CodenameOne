@@ -894,6 +894,7 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_cn1CameraStartVideo___long_java_la
         result = [cam startVideoToPath:path captureAudio:captureAudio];
     });
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(filePath);
     return result;
 #else
     return JAVA_FALSE;

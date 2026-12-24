@@ -3755,14 +3755,18 @@ extern struct ThreadLocalData* cn1ThreadLocalDataIfAttached(void);
         __VA_ARGS__; \
         if (cn1ParkedTs != 0) { CN1_RESUME_THREAD_TS(cn1ParkedTs); } } while (0)
 
-/* Keeps a Java object reachable up to this point; place it after the last CN1_PARKED of a
- * native that hands a native peer of that object to the parked call. toNSString returns the
- * String's own cached NSString, owned by the String alone and released when the String's
- * slot is reclaimed. The collector scans a parked thread from its capture, and a parameter
- * the optimizer no longer needs is in no register or stack slot by then -- so without this
- * the String can be swept, and its peer freed, while Foundation is still reading it. A fresh
- * peer is safe anyway (the native's pool holds it); a cached one is not. Emits no
- * instruction; the memory clobber keeps it from being moved above the call. */
+/* Keeps a Java object reachable up to this point; place it after a parked region -- a
+ * CN1_PARKED, or each CN1_RESUME_THREAD that ends a CN1_YIELD_THREAD region -- of a native
+ * that hands something the object owns to the code running in it: an array's storage
+ * (CN1_ARRAY_DATA, a pointer into the body that no scan resolves to its array), or a
+ * String's cached NSString (toNSString returns the String's own peer, owned by the String
+ * alone and released when the String's slot is reclaimed). The collector scans a parked
+ * thread from its capture, and a parameter the optimizer no longer needs is in no register
+ * or stack slot by then -- so without this the object can be swept while the blocking call,
+ * or Foundation, is still using what it owns. A fresh peer is safe anyway (the native's pool
+ * holds it); a cached one is not. Rule 8 of scripts/check-native-blocking-calls.py holds
+ * every native to it. Emits no instruction; the memory clobber keeps it from being moved
+ * above the call. */
 #if defined(__GNUC__) || defined(__clang__)
 #define CN1_KEEP_ALIVE(obj) __asm__ __volatile__("" : : "r"(obj) : "memory")
 #else

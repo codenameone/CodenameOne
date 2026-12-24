@@ -4422,6 +4422,7 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_canExecute___java_lang_String(CN1_
         POOL_END();
     });
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(url);
     return result;
 #else
     // watchOS has no UIApplication openURL pipeline.
@@ -5377,6 +5378,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createPeerImage___long_int_1ARRAY(CN1
         POOL_END();
     });
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(arr);
     return (JAVA_LONG)(uintptr_t)((BRIDGE_CAST void*)g);
 #else
 #if !TARGET_OS_WATCH
@@ -5405,6 +5407,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createPeerImage___long_int_1ARRAY(CN1
         POOL_END();
     });
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(arr);
     return (JAVA_LONG)((BRIDGE_CAST void*)g);
 #else
     // watchOS has no CN1View peer components.
@@ -5645,6 +5648,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudio___java_lang_String_java_l
         POOL_END();
     });
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(uri);
     if (error != nil) {
         JAVA_OBJECT ex = __NEW_java_io_IOException(CN1_THREAD_STATE_PASS_SINGLE_ARG);
         java_io_IOException___INIT_____java_lang_String(CN1_THREAD_STATE_PASS_ARG ex, fromNSString(CN1_THREAD_GET_STATE_PASS_ARG [error localizedDescription]));
@@ -7010,6 +7014,7 @@ JAVA_LONG createVideoComponentFromStringMP(JAVA_OBJECT str, JAVA_INT onCompletio
             POOL_END();
         });
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(str);
     cn1BindVideoObserver(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
@@ -7064,6 +7069,7 @@ JAVA_LONG createVideoComponentFromStringAV(JAVA_OBJECT str, JAVA_INT onCompletio
         POOL_END();
     });
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(str);
     cn1BindVideoObserver(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
     return (JAVA_LONG)(uintptr_t)((BRIDGE_CAST void*)moviePlayerInstance);
 #elif defined(CN1_USE_AVKIT)
@@ -7100,6 +7106,7 @@ JAVA_LONG createVideoComponentFromStringAV(JAVA_OBJECT str, JAVA_INT onCompletio
             POOL_END();
         });
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(str);
     cn1BindVideoObserver(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
@@ -7149,6 +7156,7 @@ JAVA_LONG createNativeVideoComponentFromStringMP(JAVA_OBJECT str, JAVA_INT onCom
             POOL_END();
         });
         CN1_RESUME_THREAD;
+        CN1_KEEP_ALIVE(str);
         cn1BindVideoObserver(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
@@ -7183,6 +7191,7 @@ JAVA_LONG createNativeVideoComponentFromStringAV(JAVA_OBJECT str, JAVA_INT onCom
             POOL_END();
         });
         CN1_RESUME_THREAD;
+        CN1_KEEP_ALIVE(str);
         cn1BindVideoObserver(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
         return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 #else
@@ -13568,6 +13577,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioUnit___java_lang_String_in
             POOL_END();
         });
         CN1_RESUME_THREAD;
+        CN1_KEEP_ALIVE(path);
         return (JAVA_LONG)((BRIDGE_CAST void*)recorder);
 #elif defined(INCLUDE_MICROPHONE_USAGE) && !TARGET_OS_TV && !TARGET_OS_WATCH
         __block CN1AudioUnit* recorder = nil;
@@ -13605,6 +13615,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioUnit___java_lang_String_in
             POOL_END();
         });
         CN1_RESUME_THREAD;
+        CN1_KEEP_ALIVE(path);
         if (exStr != nil) {
             JAVA_OBJECT ex = __NEW_java_io_IOException(CN1_THREAD_STATE_PASS_SINGLE_ARG);
             java_io_IOException___INIT_____java_lang_String(CN1_THREAD_STATE_PASS_ARG ex, fromNSString(CN1_THREAD_GET_STATE_PASS_ARG exStr));
@@ -13704,6 +13715,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioRecorder___java_lang_Strin
         POOL_END();
     });
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(destinationFile);
     if (cn1RecorderCreated) {
         com_codename1_impl_ios_IOSImplementation_finishedCreatingAudioRecorder___java_io_IOException( CN1_THREAD_GET_STATE_PASS_ARG JAVA_NULL);
     }
@@ -13788,6 +13800,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioRecorder___java_lang_Strin
         POOL_END();
     });
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(destinationFile);
     if (exStr != nil) {
         JAVA_OBJECT ex = __NEW_java_io_IOException(CN1_THREAD_STATE_PASS_SINGLE_ARG);
         java_io_IOException___INIT_____java_lang_String(CN1_THREAD_STATE_PASS_ARG ex, fromNSString(CN1_THREAD_GET_STATE_PASS_ARG exStr));
@@ -17205,6 +17218,7 @@ void com_codename1_impl_ios_IOSNative_updateNativeEditorText___java_lang_String(
         POOL_END();
     });
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(text);
 
 #endif
 }
@@ -19309,6 +19323,7 @@ JAVA_VOID com_codename1_impl_ios_IOSNative_cancelLocalNotification___java_lang_S
         cn1CancelScheduledLocalNotificationById(nsId);
     });
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(notificationId);
 }
 
 // ---------------------------------------------------------------------------
@@ -25393,6 +25408,11 @@ static JAVA_LONG cn1CreateFairPlayVideo(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT u
         POOL_END();
     });
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(url);
+    CN1_KEEP_ALIVE(certificateUrl);
+    CN1_KEEP_ALIVE(licenseUrl);
+    CN1_KEEP_ALIVE(contentId);
+    CN1_KEEP_ALIVE(licenseHeaders);
     cn1BindVideoObserver(CN1_THREAD_GET_STATE_PASS_ARG cn1VideoCbTarget, onCompletionCallbackId);
     return (JAVA_LONG)((BRIDGE_CAST void*)moviePlayerInstance);
 }

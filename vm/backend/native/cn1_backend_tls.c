@@ -546,6 +546,7 @@ JAVA_INT com_codename1_backend_Tls_readImpl___long_byte_1ARRAY_int_int_R_int(COD
     err = n > 0 ? SSL_ERROR_NONE : SSL_get_error(ssl, n);
     ERR_clear_error();
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(buffer);
     if(n > 0) {
         return (JAVA_INT)n;
     }
@@ -580,18 +581,22 @@ JAVA_INT com_codename1_backend_Tls_readImpl___long_byte_1ARRAY_int_int_R_int(COD
                 continue;
             }
             CN1_RESUME_THREAD;
+            CN1_KEEP_ALIVE(buffer);
             return waited == 0 ? -3 : -2;
         }
         if(err == SSL_ERROR_SYSCALL && n == 0) {
             /* EOF with no close_notify -- a client that just closed the socket,
                which is what most of them do. End of stream, not a fault. */
             CN1_RESUME_THREAD;
+            CN1_KEEP_ALIVE(buffer);
             return -1;
         }
         CN1_RESUME_THREAD;
+        CN1_KEEP_ALIVE(buffer);
         return err == SSL_ERROR_ZERO_RETURN ? -1 : -2;
     }
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(buffer);
     return (JAVA_INT)n;
 #endif
 }
@@ -668,11 +673,13 @@ JAVA_INT com_codename1_backend_Tls_writeImpl___long_byte_1ARRAY_int_int_R_int(CO
         if(n <= 0) {
             ERR_clear_error();
             CN1_RESUME_THREAD;
+            CN1_KEEP_ALIVE(buffer);
             return -1;
         }
         written += (JAVA_INT)n;
     }
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(buffer);
     return written;
 #else
     lock = cn1TlsLockOf(ssl);
@@ -707,12 +714,15 @@ JAVA_INT com_codename1_backend_Tls_writeImpl___long_byte_1ARRAY_int_int_R_int(CO
                 continue;
             }
             CN1_RESUME_THREAD;
+            CN1_KEEP_ALIVE(buffer);
             return waited == 0 ? -3 : -1;
         }
         CN1_RESUME_THREAD;
+        CN1_KEEP_ALIVE(buffer);
         return -1;
     }
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(buffer);
     return written;
 #endif
 }

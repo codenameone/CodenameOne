@@ -745,6 +745,7 @@ JAVA_INT com_codename1_backend_ServerSocket_readImpl___int_byte_1ARRAY_int_int_R
        fault (-2 instead of -3), and could equally hide a real error behind -3. */
     readErrno = errno;
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(buffer);
     if(n == 0) {
         return -1;
     }
@@ -829,15 +830,18 @@ JAVA_INT com_codename1_backend_ServerSocket_writeImpl___int_byte_1ARRAY_int_int_
                 continue;
             }
             CN1_RESUME_THREAD;
+            CN1_KEEP_ALIVE(buffer);
             return ready == 0 ? -3 : -1;    /* -3 is the deadline, as on the read side */
         }
         if(n <= 0) {
             CN1_RESUME_THREAD;
+            CN1_KEEP_ALIVE(buffer);
             return -1;
         }
         written += (JAVA_INT)n;
     }
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(buffer);
     return written;
 #endif
 }

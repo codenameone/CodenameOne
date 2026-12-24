@@ -870,6 +870,7 @@ JAVA_INT com_codename1_backend_Tcp_tlsReadImpl___long_byte_1ARRAY_int_int_R_int(
     n = SSL_read(ssl, (char*)&data[offset], (int)length);
 #endif
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(buffer);
     if(n > 0) {
         return (JAVA_INT)n;
     }
@@ -909,6 +910,7 @@ JAVA_INT com_codename1_backend_Tcp_tlsWriteImpl___long_byte_1ARRAY_int_int_R_int
         n = SSL_write(ssl, (char*)&data[offset + written], (int)length - written);
 #endif
         CN1_RESUME_THREAD;
+        CN1_KEEP_ALIVE(buffer);
         if(n <= 0) {
             return -2;
         }

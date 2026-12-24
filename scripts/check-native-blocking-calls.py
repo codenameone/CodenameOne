@@ -93,7 +93,13 @@ Rules:
      `x = (cast)y` aliases, fields, messages sent to the holder, the file's
      helpers' parameters and what its helpers return). The keep-alive's name
      must still hold that object there: after `a = b;` neither `a` nor `b`
-     keeps the array `a` held before, an alias made before still does; and in every file that calls
+     keeps the array `a` held before, an alias made before still does. It
+     runs on every path out of the region -- not in a branch, before any
+     return, goto, break, continue or throw that leaves after a use, and
+     under every #if arm the region is under. A region written by hand,
+     CN1_YIELD_THREAD to each CN1_RESUME_THREAD that ends it, is held to the
+     same keep-alive, which the ports' CN1_SOCKET_KEEP_ALIVE and
+     CN1_KEEP_ALIVE_ACROSS_SAFEPOINT also are; and in every file that calls
      sqlite3_* (SQLITE_PARKED_FILES -- cn1_db_sqlite_impl.h, which the Linux
      and Windows ports share, and IOSNative.m -- with parse floors, and any
      other outside SQLITE_EXEMPT_DIRS) every call that takes the connection's
@@ -189,17 +195,23 @@ Known gaps:
   * CN1_KEEP_ALIVE of an array is accepted for storage read out of one of its
     ELEMENTS, although another thread can replace that element while the
     region runs; the binding copies such a slot by hand (cn1DbOwnSlot);
-  * two over-reports, both failing safe: code under #if 0 is checked like any
-    other arm, and a return inside a block literal written in a region is
-    reported as leaving the region, though it leaves only the block;
+  * two over-reports, both failing safe: rules 1-7 check code under #if 0
+    like any other arm, and a return inside a block literal written in a
+    region is reported as leaving the region, though it leaves only the block;
+  * rule 8 reads #if arms by their condition only for `#if 0` and `#if 1`: a
+    keep-alive in every arm of an #if / #else is not told from one in a
+    single arm, and is reported; put one where every build of the region has it;
   * a `cn1-parked-only` marker on a prototype line is not told from one on
     the definition;
   * storage or a cached NSString handed to a function or method that parks
     inside itself (cn1IntentsWriteStagedImages, setBody:, transferFile:) is
     not followed into it; those callers keep the object alive by hand;
-  * where a keep-alive sits is judged in text order, not per path: one inside
-    a branch counts for the paths that skip it, and an early return between
-    the last use and the keep-alive is not seen.
+  * paths are read from the text, not from a control-flow graph: a jump's
+    landing is followed (a break or continue out of the loop or switch that
+    holds the region, a goto to its label), a use in another arm of an
+    if / else than the jump is not on its path, and a struct is followed
+    field by field (`job.data = p` makes job.data the holder, `job.result`
+    is no use of it).
 
 Rules 5 and 6 (below) check the two kinds of reason that make a claim about
 OTHER code: "holders never wait" (every section of that lock, in every file)
@@ -1873,7 +1885,7 @@ PARAMETER = re.compile(r'^\s*(?:\.\.\.|(?:(?:const|volatile|unsigned|signed|stru
 # one: a bare macro line (`POOL_BEGIN`) followed by a call has the same shape otherwise.
 DECLARATION_HEAD = re.compile(r'^\s*(?:extern|static|typedef|SQLITE_API|void|int|long|char|short'
                               r'|unsigned|signed|const|double|float)\b')
-PARKED_EXIT = re.compile(r'(?<![\w@])(?:return|goto)\b|@throw\b|\b(?:_?longjmp|siglongjmp)\s*\(')
+PARKED_EXIT = re.compile(r'(?<![\w@])(?:return|goto|throw)\b|@throw\b|\b(?:_?longjmp|siglongjmp)\s*\(')
 # cn1_globals.h forbids both inside CN1_PARKED: a pool drained, or a lock held, across the park.
 PARKED_FORBIDDEN = re.compile(r'\bPOOL_END\b|@synchronized\b')
 # A Java object's storage read while parked: the collector may be moving or sweeping it.
@@ -1888,7 +1900,10 @@ STORAGE_OF = re.compile(r'\b(?:CN1_ARRAY_DATA|cn1StrChars)\s*\((?:\s*\()*\s*(?:\
 PEER_OF = re.compile(r'\btoNSString\s*\(\s*(?:CN1_THREAD_(?:GET_)?STATE_PASS_ARG|\w+(?:\s*\(\s*\))?\s*,)\s*'
                      r'(?:\(\s*\w+\s*\**\s*\)\s*)?(\w+)\s*\)')
 RETURN_EXPR = re.compile(r'\breturn\b([^;]*);')
-KEPT_ALIVE = re.compile(r'\bCN1_KEEP_ALIVE\s*\(\s*(\w+)\s*\)')
+# The sockets' asm barrier and nativeMethods.m's volatile store (clang-cl has no __asm__) are the
+# same promise under the names those files define.
+KEPT_ALIVE = re.compile(r'\b(?:CN1_KEEP_ALIVE|CN1_SOCKET_KEEP_ALIVE|CN1_KEEP_ALIVE_ACROSS_SAFEPOINT)'
+                        r'\s*\(\s*(\w+)\s*\)')
 ALIAS_OF = re.compile(r'\b(\w+)\s*=\s*(?:\(\s*\w+\s*\**\s*\)\s*)?(\w+)\s*;')
 C_WORDS = frozenset('if else for while do switch case return sizeof goto break continue'.split())
 # A park or resume inside a region nests inside the region's own and leaves it active.
@@ -2020,6 +2035,46 @@ def _call_args(code, m):
     return out
 
 
+# Calls whose result points into the storage they are handed: what they answer carries it.
+POINTS_INTO = frozenset('strchr strrchr strstr strpbrk memchr memrchr'.split())
+CALL_HEAD = re.compile(r'\b(\w+)\s*\(')
+
+
+def _strip_calls(rhs):
+    """rhs with every call taken out whole, `(size_t)n` and `(a + b)` arguments included -- a call
+    uses what it is handed and answers something else -- except one that answers a pointer into
+    its argument, which leaves its arguments in place."""
+    pos = 0
+    while True:
+        m = CALL_HEAD.search(rhs, pos)
+        if m is None:
+            return rhs
+        if m.group(1) in C_WORDS and m.group(1) != 'sizeof':
+            pos = m.end()
+            continue
+        close = _close_paren(rhs, m.end() - 1)
+        keep = rhs[m.end():close] if m.group(1) in POINTS_INTO else ''
+        rhs = rhs[:m.start()] + ' ' + keep + ' ' + rhs[close + 1:]
+        pos = m.start()
+
+
+def _use_re(holder):
+    """What reads holder: the name, or for a field (`job.data`, from `job.data = p`) the struct
+    anywhere but through another of its fields -- `&job` hands the field on, `job.result` does not."""
+    if '.' not in holder:
+        return re.compile(r'\b%s\b' % re.escape(holder))
+    base, field = holder.split('.', 1)
+    return re.compile(r'\b%s\b(?!\s*(?:\.|->)\s*(?!%s\b)\w)' % (re.escape(base), re.escape(field)))
+
+
+def _lvalue_pat(holder):
+    """The pattern of holder written as the target of an assignment."""
+    if '.' not in holder:
+        return re.escape(holder)
+    base, field = holder.split('.', 1)
+    return r'%s\s*(?:\.|->)\s*%s' % (re.escape(base), re.escape(field))
+
+
 def _derived(code, lo, hi, names, messages=False):
     """names, and every variable assigned in [lo, hi) from an expression that carries one of them:
     `bytes = n ? (const void*)data : ""` carries data; `rc = f(data)` and `d = [NSData
@@ -2032,19 +2087,22 @@ def _derived(code, lo, hi, names, messages=False):
     while grew:
         grew = False
         for st in stmts:
-            m = re.match(r'\s*(?:[\w\s*]*?\b)?(\w+)(?:\s*(?:->|\.)\s*\w+)*\s*=(?!=)(.*)$', st, re.S)
-            if m is None or m.group(1) in names:
+            m = re.match(r'\s*(?:[\w\s*]*?\b)?(\w+)(?:\s*(?:->|\.)\s*(\w+))?(?:\s*(?:->|\.)\s*\w+)*\s*=(?!=)(.*)$',
+                         st, re.S)
+            if m is None:
                 continue
-            rhs = m.group(2)
+            lhs = m.group(1) + ('.' + m.group(2) if m.group(2) else '')
+            if lhs in names or m.group(1) in names:
+                continue
+            rhs = _strip_calls(m.group(3))
             while True:
-                calls = re.sub(r'\b\w+\s*\([^()]*\)', ' ', rhs)
                 calls = re.sub(r'(?<![\w\])])\[\s*(\w+)\b[^\[\]]*\]',
-                               lambda k: ' %s ' % k.group(1) if messages and k.group(1) in names else ' ', calls)
+                               lambda k: ' %s ' % k.group(1) if messages and k.group(1) in names else ' ', rhs)
                 if calls == rhs:
                     break
-                rhs = calls
-            if any(re.search(r'\b%s\b' % re.escape(n), rhs) for n in names):
-                names.add(m.group(1))
+                rhs = _strip_calls(calls)
+            if any(_use_re(n).search(rhs) for n in names):
+                names.add(lhs)
                 grew = True
     return names
 
@@ -2079,10 +2137,20 @@ def _runs_after(code, lo, pos, pairs):
     opens = [m.start() for m in OPEN_BRACE.finditer(code, lo, pos)]
     if any(pairs.get(b, len(code)) > pos for b in opens):
         return False
-    # A case label between them, outside any block closed in between: the statement after it is
-    # where the switch jumps for that case, and the path from lo leaves by a `break` before it.
-    return not any(not any(b < c.start() < pairs.get(b, len(code)) for b in opens)
+    # A case label between them of a switch still open at pos: the statement after it is where
+    # the switch jumps for that case, and the path from lo leaves by a `break` before it. A label
+    # of a switch that ended in between (opened before lo or not) says nothing about pos.
+    return not any(pairs.get(_innermost_open(pairs, c.start()), -1) > pos
                    for c in CASE_LABEL.finditer(code, lo, pos))
+
+
+def _innermost_open(pairs, at):
+    """The brace of the innermost block holding offset at, or -1."""
+    best = -1
+    for b, c in pairs.items():
+        if best < b < at < c:
+            best = b
+    return best
 
 
 OPEN_BRACE = re.compile(r'\{')
@@ -2099,32 +2167,133 @@ def _enclosing_opens(code, pairs, lo, pos):
             if pairs.get(m.start(), len(code)) > pos][::-1]
 
 
-def _leaves_past(code, pairs, s, lo, x):
-    """Whether the jump at x (return, goto, break, continue, throw) skips what follows the region
-    that starts at lo: a return or a throw leaves the function, a break or continue the loop or
-    switch it belongs to, which skips the rest of the function only when that loop or switch holds
-    the region too. Not one written in a block literal or lambda between them, which leaves only
-    that body."""
+LEAVES_FUNCTION = -1
+
+
+def _leaves_past(code, pairs, s, e, lo, x):
+    """Where the jump at x (return, goto, break, continue, throw) goes, for the region that starts
+    at lo in the function s..e: None when it stays inside what follows the region (a break of a
+    loop or switch opened after lo, a return in a block literal or lambda, which leaves only that
+    body), LEAVES_FUNCTION for a return, a throw, a longjmp or a goto to no label of this
+    function, and otherwise the offset it lands at -- past the end of the loop or switch holding
+    the region that a break or continue leaves (a continue's loop ends there too), or the label of
+    a goto."""
     opens = _enclosing_opens(code, pairs, s, x)
     if any(b >= lo and CLOSURE_HEAD.search(code, max(s, b - 200), b) for b in opens):
-        return False
+        return None
     word = re.match(r'\w+', code[x:])
-    if word is None or word.group(0) not in ('break', 'continue'):
-        return True
-    targets = r'\b(?:for|while)\s*\(|\bdo\s*$' + (r'|\bswitch\s*\(' if word.group(0) == 'break' else '')
+    w = word.group(0) if word else ''
+    if w == 'goto':
+        name = re.match(r'goto\s+(\w+)', code[x:])
+        label = name and re.compile(r'[;{}:]\s*%s\s*:(?!:)' % re.escape(name.group(1))).search(code, s, e)
+        return label.end() if label else LEAVES_FUNCTION
+    if w not in ('break', 'continue'):
+        return LEAVES_FUNCTION
+    loop = r'\b(?:for|while)\s*\(|\bdo\b' + (r'|\bswitch\s*\(' if w == 'break' else '')
+    head = _statement_head(code, s, x)
+    inner = list(re.finditer(loop, head))
+    if inner:   # an unbraced loop, `while (n) if (rc) break;`, is the innermost
+        at = x - len(head) + inner[-1].start()
+        return None if at >= lo else code.find(';', x) + 1
     for b in opens:
-        if re.search(targets, _statement_head(code, s, b)):
-            return b < lo
+        if re.search(loop.replace(r'\bdo\b', r'\bdo\s*$'), _statement_head(code, s, b)):
+            return None if b >= lo else pairs.get(b, len(code)) + 1
+    return None
+
+
+def _lands_kept(code, pairs, s, e, lo, t, keeps, seen=()):
+    """Whether a jump that lands at t runs a keep-alive there before anything leaves: one that
+    every path from t reaches, with no jump between them that leaves past it. A jump that lands
+    again is followed; one back to a landing already being followed (a goto to a retry label) is a
+    loop, which leaves only by another jump, judged on its own. Past a few landings, it is not."""
+    if t in seen:
+        return True
+    if len(seen) > 6:
+        return False
+    seen = seen + (t,)
+    for k in KEPT_ALIVE.finditer(code, t, e):
+        if not keeps(k) or not _runs_after(code, t, k.start(), pairs):
+            continue
+        for y in FUNCTION_EXIT.finditer(code, t, k.start()):
+            went = _leaves_past(code, pairs, s, e, lo, y.start())
+            if went is not None and (went == LEAVES_FUNCTION
+                                     or not _lands_kept(code, pairs, s, e, lo, went, keeps, seen)):
+                return False
+        return True
     return False
+
+
+def _exclusive(code, pairs, u, x):
+    """Whether u and x sit in different arms of one if / else chain, so no path runs both: u in a
+    braced arm that closes before x, and x in an else that follows it."""
+    for b, c in pairs.items():
+        if not b < u < c < x:
+            continue
+        p = c + 1
+        while True:
+            m = ELSE_ARM.match(code, p)
+            if m is None:
+                break
+            q = m.end()
+            if m.group(1):   # else if (...)
+                q = _close_paren(code, q - 1) + 1
+            q += len(code[q:q + 200]) - len(code[q:q + 200].lstrip())
+            if q < len(code) and code[q] == '{':
+                end = pairs.get(q, len(code))
+            else:
+                end = code.find(';', q)
+                end = len(code) if end < 0 else end
+            if q <= x <= end:
+                return True
+            p = end + 1
+    return False
+
+
+ELSE_ARM = re.compile(r'\s*else\b\s*(if\s*\()?')
 
 
 # Library calls that read the storage they are handed and keep nothing of it: what they return or
 # write is a copy. Any other call a Java array's or String's storage is handed to straight, without a
 # variable, is taken to keep it in its other arguments, as sqlite3_bind_blob does in the statement
 # when it is told SQLITE_STATIC.
-COPIES = frozenset('memcpy memmove memcmp memchr strlen strnlen strcmp strncmp strcpy strncpy strlcpy strcat '
-                   'strncat strlcat strchr strrchr strstr strdup strndup atoi atol atof strtol strtoul strtod '
+COPIES = frozenset('memcpy memmove memcmp strlen strnlen strcmp strncmp strcpy strncpy strlcpy strcat '
+                   'strncat strlcat strdup strndup atoi atol atof strtol strtoul strtod '
                    'snprintf sprintf printf fprintf fwrite write send'.split())
+# strchr and its kind keep nothing either, but answer a pointer into the storage: COPIES leaves them
+# out so that `q = strchr(CN1_ARRAY_DATA(a), '/')` makes q a holder (`_derived`, POINTS_INTO).
+
+
+def _taken(code, m):
+    """Whether the storage STORAGE_OF matched at m outlives its expression: held by the variable the
+    statement assigns, or handed to a call that may keep it. Not an element read or written in
+    place, `((JAVA_ARRAY_INT*) CN1_ARRAY_DATA(a))[i]`, nor one only a copying call is handed."""
+    if _element_access(code, m):
+        return False
+    if _assigned_by(code, m.start()):
+        return True
+    into = _enclosing_call(code, m.start())
+    return into is not None and into[0] not in COPIES
+
+
+def _element_access(code, m):
+    """Whether the storage at m is subscripted or dereferenced on the spot, and not then taken by
+    address again (`&((char*) CN1_ARRAY_DATA(a))[off]` is a pointer into it)."""
+    j = m.end()
+    while j < len(code) and code[j] in ') \t\n':
+        j += 1
+    before = code[max(0, m.start() - 120):m.start()].rstrip()
+    while True:
+        stripped = re.sub(r'(?:\(\s*\w+\s*\**\s*\)|\()\s*$', '', before)
+        if stripped == before:
+            break
+        before = stripped
+    if before.endswith('&'):
+        return False
+    return (j < len(code) and code[j] == '[') or before.endswith('*') and not re.search(r'\w\s*\*$', before)
+
+
+# A call argument that names no variable: a number, a macro constant, a literal keyword.
+CONSTANT_ARG = re.compile(r'(?:\d\w*|[A-Z][A-Z0-9_]*|nil|true|false)$')
 
 
 def _enclosing_call(code, pos):
@@ -2156,31 +2325,41 @@ def _enclosing_call(code, pos):
     return name, _call_args(code, _At())
 
 
-def _reassigned(code, name, a, b):
-    """Where `name` is given another value in [a, b) by a statement of its own, or None: what it
-    held before is not what it holds after."""
-    m = re.compile(r'(?:[;{})]|\belse)\s*%s\s*=(?!=)' % re.escape(name)).search(code, a, b)
-    return None if m is None else m.start()
+def _reassigned(code, name, a, b, pairs):
+    """Where `name` is given another value in [a, b) by a statement of its own that runs on every
+    path from a, or None: what it held before is not what it holds after. One in a branch
+    (`if (n < 0) p = buf;`) leaves the other paths holding what it held."""
+    for m in re.compile(r'(?:[;{})]|\belse)\s*(%s)\s*=(?!=)' % _lvalue_pat(name)).finditer(code, a, b):
+        if _runs_after(code, a, m.start(1), pairs):
+            return m.start()
+    return None
 
 
 # A statement that leaves the function. A Java exception raised from a native longjmps, so a throw
 # helper is one too, though the gate cannot tell one from a call by its name: write the keep-alive
 # before it.
-FUNCTION_EXIT = re.compile(r'(?<![\w@])(?:return|goto|break|continue)\b|@throw\b|\b(?:_?longjmp|siglongjmp)\s*\(')
+FUNCTION_EXIT = re.compile(r'(?<![\w@])(?:return|goto|break|continue|throw)\b|@throw\b'
+                           r'|\b(?:_?longjmp|siglongjmp)\s*\(')
 
 
-def _exit_findings(code, path, s, lo, hi, kept_at, uses, keeps, obj, kind, kept_alive_line, pairs):
+def _exit_findings(code, path, s, e, lo, hi, kept_at, uses, keeps, obj, kind, kept_alive_line, pairs,
+                   elsewhere=lambda p: False):
     """A path that leaves between the region and the keep-alive that `kept_at` names, after using
     what was taken, needs a keep-alive of its own before it leaves, on every path to the jump: the
     one after it is never reached on that path. `uses` are the positions where what was taken is
-    read after the region; `s` is where the function starts."""
+    read after the region; the function is s..e. A break, continue or goto that lands where a
+    keep-alive still runs leaves nothing; a use in another arm of an if / else than the jump is not
+    on its path."""
     out = []
     for x in FUNCTION_EXIT.finditer(code, hi, kept_at):
-        if not _leaves_past(code, pairs, s, lo, x.start()):
+        if elsewhere(x.start()):
+            continue
+        went = _leaves_past(code, pairs, s, e, lo, x.start())
+        if went is None or (went != LEAVES_FUNCTION and _lands_kept(code, pairs, s, e, lo, went, keeps)):
             continue
         end = code.find(';', x.start())
         end = kept_at if end < 0 else min(end, kept_at)
-        before = [u for u in uses if hi <= u < end]
+        before = [u for u in uses if hi <= u < end and not _exclusive(code, pairs, u, x.start())]
         if not before:
             continue
         last = max(before)
@@ -2258,7 +2437,8 @@ def parked_findings(raw, path='<text>', helpers=frozenset(), java_macros=frozens
     """Rule 8 for one file: what runs inside CN1_PARKED / CN1_PARKED_TS, and, in the SQLite
     runtime (`sqlite`), that every call taking the connection's mutex runs there. `macro`: the
     natives are #define bodies (default: the file is one of MACRO_BINDINGS)."""
-    if not sqlite and PARKED_SPAN.search(raw) is None and PARKED_ONLY.search(raw) is None:
+    if not sqlite and PARKED_SPAN.search(raw) is None and PARKED_ONLY.search(raw) is None \
+            and YIELD.search(raw) is None:
         return []
     code = blank(raw)
     if macro is None:
@@ -2335,7 +2515,23 @@ def parked_findings(raw, path='<text>', helpers=frozenset(), java_macros=frozens
                     out.append((path, line_of(code, m.start()), 8,
                                 '%s inside a parked region leaves it without the resume: the region is'
                                 ' a do { } while (0)' % m.group(1)))
-    out += _keep_alive_findings(fcode, path, fns, spans, parked, pairs)
+    # A region written out by hand, CN1_YIELD_THREAD ... CN1_RESUME_THREAD: rules 1-7 hold what
+    # runs in it, and the storage it uses needs a keep-alive just the same. Every resume up to the
+    # next yield ends it on some path -- an early `CN1_RESUME_THREAD; return -1;` and the one the
+    # loop falls through to -- so each is a span of its own, and each path out is held to a
+    # keep-alive, as the one way out of a CN1_PARKED is.
+    raw_spans = []
+    for _, s, e in fns:
+        yields = [y for y in YIELD.finditer(fcode, s, e) if not parked(y.start())]
+        for i, y in enumerate(yields):
+            until = yields[i + 1].start() if i + 1 < len(yields) else e
+            for r in RESUME.finditer(fcode, y.end(), until):
+                raw_spans.append((y.end(), r.start(), 'the parked region'))
+
+    def parked_or_raw(pos):
+        return parked(pos) or any(lo <= pos < hi for lo, hi, _ in raw_spans)
+    out += _keep_alive_findings(fcode, path, fns, spans + raw_spans, parked_or_raw, pairs,
+                                compiled_arms(ftext))
     if not sqlite:
         return out
     aliases, alias_lines = set(), set()
@@ -2389,7 +2585,51 @@ def sqlite_scoped(path, raw):
         not path.startswith(SQLITE_EXEMPT_DIRS) and 'sqlite3_' in raw and SQLITE_CALL.search(blank(raw)) is not None)
 
 
-def _keep_alive_findings(code, path, fns, spans, parked, pairs):
+def _other_build(mine, region):
+    """Whether a line under the #if arms `mine` is in no build of a region under `region`: it is in
+    another arm of an #if the region is in, or in an arm never compiled."""
+    taken = {key[0]: key[1] for key in region}
+    return any(len(key) == 3 and key not in region or taken.get(key[0], key[1]) != key[1] for key in mine)
+
+
+def compiled_arms(text):
+    """Per line (1-based), the #if arms the line is compiled under, as a frozenset: an arm that is
+    always compiled (`#if 1`, the #else of `#if 0`) is left out, and one that never is (`#if 0`,
+    the rest of `#if 1`) is marked 'never', so it holds no line a build compiles."""
+    arms = [frozenset()]
+    stack = []   # [if id, arm number, the #if's own condition]
+    counter = 0
+    for line in text.split('\n'):
+        m = PP_DIRECTIVE.match(line)
+        if m:
+            d = m.group(1)
+            if d.startswith('if'):
+                counter += 1
+                stack.append([counter, 0, line[m.end():].split('//')[0].strip() if d == 'if' else None])
+            elif d == 'endif':
+                if stack:
+                    stack.pop()
+            elif stack:
+                stack[-1][1] += 1
+                if d != 'else':
+                    stack[-1][2] = stack[-1][2] if stack[-1][2] == '1' else None   # #elif: unknown
+        keys = set()
+        for n, arm, cond in stack:
+            if cond == '0':
+                if arm == 0:
+                    keys.add((n, arm, 'never'))
+                elif arm > 1:
+                    keys.add((n, arm))
+            elif cond == '1':
+                if arm:
+                    keys.add((n, arm, 'never'))
+            else:
+                keys.add((n, arm))
+        arms.append(frozenset(keys))
+    return arms
+
+
+def _keep_alive_findings(code, path, fns, spans, parked, pairs, arms=None):
     """Storage taken from a Java array or String before a parked region and used inside it, or a
     String's cached NSString: the object has to stay reachable until the region is over, which
     CN1_KEEP_ALIVE after the region says -- the collector runs while the thread is parked, and
@@ -2408,7 +2648,11 @@ def _keep_alive_findings(code, path, fns, spans, parked, pairs):
             groups = _alias_groups(code, s, e)
             plist = params.get(n, [])
             taken = []   # (where, object, names holding it)
+            rets = [(r.start(), r.end(), r.group(1)) for r in RETURN_EXPR.finditer(code, s, e)]
             for m in STORAGE_OF.finditer(code, s, e):
+                answered = any(a <= m.start() < b for a, b, _ in rets) and not _element_access(code, m)
+                if not answered and not _taken(code, m):
+                    continue   # copied or read in place: the helper keeps nothing of it
                 held = _assigned_by(code, m.start())
                 taken.append((m.start(), m.group(1), {held} if held else set()))
             if call is not None:
@@ -2423,7 +2667,6 @@ def _keep_alive_findings(code, path, fns, spans, parked, pairs):
                     taken += [(m.start(), args[i], {held} if held else set())
                               for i in returns[m.group(0).rstrip('( \t')] if i < len(args) and args[i]]
             idx, ridx = set(), set()
-            rets = [(r.start(), r.end(), r.group(1)) for r in RETURN_EXPR.finditer(code, s, e)]
             for where, obj, held in taken:
                 objs = groups.get(obj, {obj})
                 mine = {i for i, q in enumerate(plist) if q in objs}
@@ -2431,7 +2674,7 @@ def _keep_alive_findings(code, path, fns, spans, parked, pairs):
                     continue
                 idx |= mine
                 held = _derived(code, where, e, held)
-                if any(a <= where < b or any(re.search(r'\b%s\b' % re.escape(h), x) for h in held)
+                if any(a <= where < b or any(_use_re(h).search(x) for h in held)
                        for a, b, x in rets):
                     ridx |= mine
             for table, got in ((storage, idx), (returns, ridx)):
@@ -2450,18 +2693,19 @@ def _keep_alive_findings(code, path, fns, spans, parked, pairs):
                 continue
             need = []   # (where, object, names that hold what was taken, kind, messages carry)
             for m in STORAGE_OF.finditer(code, s, lo):
-                if parked(m.start()):
+                if parked(m.start()) or _element_access(code, m):
                     continue
                 held = _assigned_by(code, m.start())
-                if held:
-                    need.append((m.start(), m.group(1), {held}, 'the storage', False))
-                    continue
-                # Handed straight to a call: kept in that call's other arguments, unless it copies.
+                # Handed straight to a call: kept in that call's other arguments, unless it copies --
+                # whether or not its result is assigned (`rc = sqlite3_bind_blob(...)`), and the
+                # assigned name too, which may be a pointer into it (`q = find(CN1_ARRAY_DATA(a))`).
                 into = _enclosing_call(code, m.start())
+                others = set()
                 if into is not None and into[0] not in COPIES:
-                    others = {a for a in into[1] if a and a not in (m.group(1), 'threadStateData')}
-                    if others:
-                        need.append((m.start(), m.group(1), others, 'the storage', False))
+                    others = {a for a in into[1] if a and a not in (m.group(1), 'threadStateData')
+                              and not CONSTANT_ARG.match(a)}
+                if held or others:
+                    need.append((m.start(), m.group(1), ({held} if held else set()) | others, 'the storage', False))
             for m in PEER_OF.finditer(code, s, lo):
                 held = _peer_holder(code, m.start())
                 if held and not parked(m.start()):
@@ -2484,9 +2728,9 @@ def _keep_alive_findings(code, path, fns, spans, parked, pairs):
                              for i in returns[m.group(0).rstrip('( \t')] if i < len(args) and args[i]]
             for where, obj, held, kind, messages in need:
                 taken_end = code.find(';', where) + 1 or where
-                held = {h for h in held if _reassigned(code, h, taken_end, lo) is None}
+                held = {h for h in held if _reassigned(code, h, taken_end, lo, pairs) is None}
                 held = _derived(code, where, lo, held, messages)
-                if not any(re.search(r'\b%s\b' % re.escape(h), code[lo:hi]) for h in held):
+                if not any(_use_re(h).search(code, lo, hi) for h in held):
                     continue   # nothing taken reaches the region
                 if holds is None:
                     holds = _bindings(code, s, e)
@@ -2494,29 +2738,39 @@ def _keep_alive_findings(code, path, fns, spans, parked, pairs):
                 # where the storage was taken: the name itself, or a stable alias of it.
                 if re.match(r'\w+$', obj):
                     target = holds(obj, where)
-                    keeps = lambda k: holds(k.group(1), k.start()) == target
+                    named = lambda k, target=target: holds(k.group(1), k.start()) == target
                 else:
-                    keeps = lambda k: k.group(1) == obj
+                    named = lambda k, obj=obj: k.group(1) == obj
+                # And compiled whenever the region is: a keep-alive under an #if the region is not
+                # under is absent from the builds without it.
+                at_region = arms[line_of(code, lo)] if arms else frozenset()
+                compiled = lambda k, at=at_region: not arms or arms[line_of(code, k.start())] <= at
+                # Code in another arm of an #if the region is in, or in one never compiled, is in no
+                # build of the region: its uses, keep-alives and exits are another build's.
+                elsewhere = (lambda p, at=at_region: _other_build(arms[line_of(code, p)], at)) if arms \
+                    else (lambda p: False)
+                keeps = lambda k, named=named, compiled=compiled: named(k) and compiled(k)
                 # Kept alive past the last use of what was taken, not just past the region: a use
                 # after the keep-alive (an error log of the path) reads it once nothing holds the
                 # object, and a forced stop can collect it there. What is taken from the holder after
                 # the region (`c = [p UTF8String]`, `q = b + 1`) is followed too.
                 after = _derived(code, where, e, held, messages)
                 # A name given another value after the region holds something else from there on.
-                spans_of = {h: (hi, _reassigned(code, h, hi, e) or e) for h in after}
+                spans_of = {h: (hi, _reassigned(code, h, hi, e, pairs) or e) for h in after}
                 found = [u for h, (a, b) in spans_of.items()
-                         for u in re.finditer(r'\b%s\b' % re.escape(h), code[:b]) if u.start() >= a]
+                         for u in _use_re(h).finditer(code, a, b) if not elsewhere(u.start())]
                 uses = [u.start() for u in found]
                 last = max([hi] + [u.end() for u in found])
                 # On every path out of the region. A keep-alive in a branch is a use on that path only:
                 # where the condition is known before the region the compiler may copy the region into
                 # each path (loop unswitching does, for a condition the loop never changes), and the
                 # copy that skips the keep-alive holds nothing through its region.
-                kept = [k for k in KEPT_ALIVE.finditer(code, last, e) if keeps(k)]
+                kept = [k for k in KEPT_ALIVE.finditer(code, last, e) if keeps(k) and not elsewhere(k.start())]
                 going = [k for k in kept if _runs_after(code, hi, k.start(), pairs)]
                 if going:
                     k0 = going[0].start()
-                    out += _exit_findings(code, path, s, lo, hi, k0, uses, keeps, obj, kind, line_of(code, k0), pairs)
+                    out += _exit_findings(code, path, s, e, lo, hi, k0, uses, keeps, obj, kind, line_of(code, k0),
+                                          pairs, elsewhere)
                     continue
                 if kept:
                     out.append((path, line_of(code, where), 8,
@@ -2524,7 +2778,16 @@ def _keep_alive_findings(code, path, fns, spans, parked, pairs):
                                 ' out of the parked region at line %d runs it; put it where every one does'
                                 % (obj, line_of(code, kept[-1].start()), line_of(code, lo))))
                     continue
-                early = [k for k in KEPT_ALIVE.finditer(code, hi, last) if keeps(k)]
+                armed = [k for k in KEPT_ALIVE.finditer(code, hi, e)
+                         if named(k) and not compiled(k) and not elsewhere(k.start())]
+                if armed:
+                    out.append((path, line_of(code, where), 8,
+                                'CN1_KEEP_ALIVE(%s) at line %d is compiled only under a preprocessor branch the'
+                                ' parked region at line %d is not in, so a build without that branch keeps'
+                                ' nothing alive; put it where every build of the region has it'
+                                % (obj, line_of(code, armed[0].start()), line_of(code, lo))))
+                    continue
+                early = [k for k in KEPT_ALIVE.finditer(code, hi, last) if keeps(k) and not elsewhere(k.start())]
                 if early:
                     out.append((path, line_of(code, where), 8,
                                 '%s of %s is used at line %d, after CN1_KEEP_ALIVE(%s) at line %d: nothing keeps'
@@ -2534,9 +2797,9 @@ def _keep_alive_findings(code, path, fns, spans, parked, pairs):
                     continue
                 out.append((path, line_of(code, where), 8,
                             '%s of %s is used in the parked region at line %d, and nothing keeps'
-                            ' %s reachable until it ends: CN1_KEEP_ALIVE(%s) after the region'
-                            % (kind[0].upper() + kind[1:], obj, line_of(code, lo), obj, obj)))
-    return out
+                            ' %s reachable until it ends at line %d: CN1_KEEP_ALIVE(%s) after the region'
+                            % (kind[0].upper() + kind[1:], obj, line_of(code, lo), obj, line_of(code, hi), obj)))
+    return list(dict.fromkeys(out))   # one region's spans can say the same thing
 
 
 def rule_text(path, raw):
@@ -3093,6 +3356,9 @@ def self_test():
         if bool(got) != want or any(f[2] != 7 for f in got):
             print('self-test FAILED: %s: %s' % (label, got))
             ok = False
+    KH = 'void f(JAVA_OBJECT a, int n) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n int rc;\n'
+    RH = ('JAVA_INT f(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT buffer, JAVA_INT fd, JAVA_INT length) {\n'
+          ' char* data = (char*) CN1_ARRAY_DATA(buffer);\n int n;\n')
     rule8 = [
         ('rule 8: an unparked step in a #define body', True, True,
          '#define D(P) \\\nJAVA_INT P##_s(CODENAME_ONE_THREAD_STATE, JAVA_LONG s) { \\\n'
@@ -3325,6 +3591,101 @@ def self_test():
         ('rule 8: a function whose #if arms each open a brace ends at its own brace', [9], False,
          'void f(JAVA_OBJECT a, int n) {\n#if X\n if (n) {\n#else\n if (!n) {\n#endif\n  g();\n }\n'
          ' void* p = CN1_ARRAY_DATA(a); CN1_PARKED(g(p, n));\n}\nvoid h(JAVA_OBJECT a) { CN1_KEEP_ALIVE(a); }\n'),
+        # Where a jump lands, and which paths a use is on.
+        ('rule 8: a break out of the region\'s loop lands on the keep-alive', False, False,
+         KH + ' for (;;) {\n  CN1_PARKED(rc = g(p, n));\n  if (rc) { log(p); break; }\n }\n CN1_KEEP_ALIVE(a);\n}\n'),
+        ('rule 8: a break out of the region\'s switch, past a label of that switch', False, False,
+         KH + ' switch (n) {\n case 0: CN1_PARKED(rc = g(p, n)); log(p); break;\n default: break;\n }\n'
+         ' CN1_KEEP_ALIVE(a);\n}\n'),
+        ('rule 8: a goto to a label before the keep-alive', False, False,
+         KH + ' CN1_PARKED(rc = g(p, n));\n if (rc) { log(p); goto out; }\n k();\nout:\n CN1_KEEP_ALIVE(a);\n}\n'),
+        ('rule 8: a goto to a label that is not there leaves', [5], False,
+         KH + ' CN1_PARKED(rc = g(p, n));\n if (rc) { log(p); goto out; }\n CN1_KEEP_ALIVE(a);\n}\n'),
+        ('rule 8: a goto back to a retry label before the region', False, False,
+         KH + 'again:\n CN1_PARKED(rc = g(p, n));\n if (rc == 4) { log(p); goto again; }\n CN1_KEEP_ALIVE(a);\n}\n'),
+        ('rule 8: a break of an unbraced loop inside the region\'s loop stays', False, False,
+         KH + ' for (;;) {\n  CN1_PARKED(rc = g(p, n));\n  log(p);\n  while (n) if (rc) break;\n'
+         '  CN1_KEEP_ALIVE(a);\n }\n}\n'),
+        ('rule 8: a use in the other arm of an if / else than the return', False, False,
+         KH + ' CN1_PARKED(rc = g(p, n));\n if (rc) { log(p); } else { return; }\n CN1_KEEP_ALIVE(a);\n}\n'),
+        ('rule 8: a use and a return in the same arm', [5], False,
+         KH + ' CN1_PARKED(rc = g(p, n));\n if (rc) { log(p); return; }\n CN1_KEEP_ALIVE(a);\n}\n'),
+        ('rule 8: a C++ throw after a use leaves', [5], False,
+         KH + ' CN1_PARKED(rc = g(p, n));\n if (rc) { log(p); throw 1; }\n CN1_KEEP_ALIVE(a);\n}\n'),
+        ('rule 8: a C++ throw inside a parked region', True, False,
+         'void f(int x) { CN1_PARKED(if (x) throw 1); }\n'),
+        # A reassignment ends what a name held only on every path.
+        ('rule 8: a reassignment in an unbraced branch before the region', [2], False,
+         KH + ' char buf[4];\n if (n < 0) p = buf;\n CN1_PARKED(rc = g(p, n));\n}\n'),
+        ('rule 8: a reassignment in a braced branch before the region', [2], False,
+         KH + ' char buf[4];\n if (n < 0) { p = buf; }\n CN1_PARKED(rc = g(p, n));\n}\n'),
+        ('rule 8: a reassignment in an else before the region', [2], False,
+         KH + ' char buf[4];\n if (n > 0) k(); else p = buf;\n CN1_PARKED(rc = g(p, n));\n}\n'),
+        ('rule 8: a reassignment in a branch after the keep-alive', [2], False,
+         KH + ' char buf[4];\n CN1_PARKED(rc = g(p, n));\n CN1_KEEP_ALIVE(a);\n if (rc) p = buf;\n log(p);\n}\n'),
+        ('rule 8: a reassignment on every path before the region', False, False,
+         KH + ' char buf[4];\n p = buf;\n CN1_PARKED(rc = g(p, n));\n}\n'),
+        # Storage handed to a call whose result is kept.
+        ('rule 8: storage handed to a call whose result is assigned', [3], False,
+         'void f(JAVA_OBJECT a, sqlite3_stmt* st, int n) {\n int rc, r2;\n'
+         ' rc = sqlite3_bind_blob(st, 1, CN1_ARRAY_DATA(a), n, SQLITE_STATIC);\n CN1_PARKED(r2 = sqlite3_step(st));\n}\n'),
+        ('rule 8: storage handed to a call in a declaration', [3], False,
+         'void f(JAVA_OBJECT a, sqlite3_stmt* st, int n) {\n int r2;\n'
+         ' int rc = sqlite3_bind_blob(st, 1, CN1_ARRAY_DATA(a), n, SQLITE_STATIC);\n CN1_PARKED(r2 = sqlite3_step(st));\n}\n'),
+        ('rule 8: storage only a copying call is handed', False, False,
+         'void f(JAVA_OBJECT a, char* buf, int n) {\n int rc;\n memcpy(buf, CN1_ARRAY_DATA(a), n);\n'
+         ' CN1_PARKED(rc = g(buf, n));\n}\n'),
+        ('rule 8: strchr answers a pointer into the storage', [2], False,
+         'void f(JAVA_OBJECT a) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n char* q = strchr(p, 47);\n'
+         ' CN1_PARKED(g(q));\n}\n'),
+        ('rule 8: an element read is a copy', False, False,
+         'void f(JAVA_OBJECT a, struct s* q) {\n q->v = ((JAVA_ARRAY_INT*) CN1_ARRAY_DATA(a))[0];\n CN1_PARKED(g(q));\n}\n'),
+        ('rule 8: the address of an element is a pointer into the storage', [2], False,
+         'void f(JAVA_OBJECT a, struct s* q) {\n q->p = &((JAVA_ARRAY_INT*) CN1_ARRAY_DATA(a))[0];\n CN1_PARKED(g(q));\n}\n'),
+        ('rule 8: a helper that copies the storage keeps nothing of it', False, False,
+         'static char* cp(JAVA_OBJECT a, int* len) { char* c = malloc(4); memcpy(c, CN1_ARRAY_DATA(a), 4);'
+         ' *len = 4; return c; }\nvoid f(JAVA_OBJECT a) { int len; char* c = cp(a, &len); CN1_PARKED(g(c, len)); }\n'),
+        ('rule 8: a call with a cast argument answers no storage', False, False,
+         RH + ' CN1_YIELD_THREAD;\n n = fread(&data[0], 1, (size_t) length, f);\n CN1_RESUME_THREAD;\n'
+         ' CN1_KEEP_ALIVE(buffer);\n if (n == 0) return -1;\n return n;\n}\n'),
+        ('rule 8: another field of a struct holding the storage is no use of it', False, False,
+         RH + ' struct job j;\n j.data = &data[0];\n CN1_YIELD_THREAD;\n run(&j);\n CN1_RESUME_THREAD;\n'
+         ' CN1_KEEP_ALIVE(buffer);\n return j.result;\n}\n'),
+        ('rule 8: the field holding the storage, read after the keep-alive', [2], False,
+         RH + ' struct job j;\n j.data = &data[0];\n CN1_YIELD_THREAD;\n run(&j);\n CN1_RESUME_THREAD;\n'
+         ' CN1_KEEP_ALIVE(buffer);\n return j.data[0];\n}\n'),
+        # Regions written out by hand.
+        ('rule 8: storage used in a hand-written region, no keep-alive', [2], False,
+         RH + ' CN1_YIELD_THREAD;\n n = read(fd, data, (size_t) length);\n CN1_RESUME_THREAD;\n return n;\n}\n'),
+        ('rule 8: a hand-written region kept by the sockets\' keep-alive', False, False,
+         RH + ' CN1_YIELD_THREAD;\n n = read(fd, data, (size_t) length);\n CN1_RESUME_THREAD;\n'
+         ' CN1_SOCKET_KEEP_ALIVE(buffer);\n return n;\n}\n'),
+        ('rule 8: a hand-written region kept by nativeMethods.m\'s keep-alive', False, False,
+         RH + ' CN1_YIELD_THREAD;\n n = read(fd, data, (size_t) length);\n CN1_RESUME_THREAD;\n'
+         ' CN1_KEEP_ALIVE_ACROSS_SAFEPOINT(buffer);\n return n;\n}\n'),
+        ('rule 8: a hand-written region kept only on its early way out', [2], False,
+         RH + ' CN1_YIELD_THREAD;\n n = read(fd, data, (size_t) length);\n if (n < 0) {\n  CN1_RESUME_THREAD;\n'
+         '  CN1_KEEP_ALIVE(buffer);\n  return -1;\n }\n CN1_RESUME_THREAD;\n return n;\n}\n'),
+        ('rule 8: a hand-written region kept on every way out', False, False,
+         RH + ' CN1_YIELD_THREAD;\n n = read(fd, data, (size_t) length);\n if (n < 0) {\n  CN1_RESUME_THREAD;\n'
+         '  CN1_KEEP_ALIVE(buffer);\n  return -1;\n }\n CN1_RESUME_THREAD;\n CN1_KEEP_ALIVE(buffer);\n return n;\n}\n'),
+        ('rule 8: a cached NSString in a hand-written region', [2], False,
+         'JAVA_BOOLEAN f(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT s) {\n NSString* ns = toNSString(threadStateData, s);\n'
+         ' CN1_YIELD_THREAD;\n dispatch_sync(dispatch_get_main_queue(), ^{ use(ns); });\n CN1_RESUME_THREAD;\n'
+         ' return JAVA_TRUE;\n}\n'),
+        # Preprocessor arms.
+        ('rule 8: a keep-alive only under an #if the region is not under', [2], False,
+         KH + ' CN1_PARKED(rc = g(p, n));\n#if X\n CN1_KEEP_ALIVE(a);\n#endif\n}\n'),
+        ('rule 8: a keep-alive under #if 0', [2], False,
+         KH + ' CN1_PARKED(rc = g(p, n));\n#if 0\n CN1_KEEP_ALIVE(a);\n#endif\n}\n'),
+        ('rule 8: a keep-alive under #if 1', False, False,
+         KH + ' CN1_PARKED(rc = g(p, n));\n#if 1\n CN1_KEEP_ALIVE(a);\n#endif\n}\n'),
+        ('rule 8: a use and a return under an #if the region is not under', [6], False,
+         KH + ' CN1_PARKED(rc = g(p, n));\n#if X\n if (rc) { log(p); return; }\n#endif\n CN1_KEEP_ALIVE(a);\n}\n'),
+        ('rule 8: each arm of an #if keeps its own region', False, False,
+         'void f(JAVA_OBJECT a, int n) {\n int rc;\n#if X\n char* p = (char*) CN1_ARRAY_DATA(a);\n'
+         ' CN1_PARKED(rc = g(p, n));\n CN1_KEEP_ALIVE(a);\n#else\n char* p = (char*) CN1_ARRAY_DATA(a);\n'
+         ' CN1_PARKED(rc = h(p, n));\n CN1_KEEP_ALIVE(a);\n#endif\n}\n'),
     ]
     for case in rule8:
         label, want, sq, src = case[:4]
