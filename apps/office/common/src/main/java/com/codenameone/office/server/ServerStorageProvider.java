@@ -477,6 +477,18 @@ public final class ServerStorageProvider implements StorageProvider {
         return id;
     }
 
+    // removes a document this device created and could not fill; the server purges one that
+    // never held content rather than trashing it. Best effort: a server out of reach keeps it
+    private void discard(String nid) {
+        sealed.remove(nid);
+        cryptos.remove(nid);
+        try {
+            this.<DocumentDto>await((a, d) -> a.delete(nid, d));
+        } catch (IOException err) {
+            Log.e(err);
+        }
+    }
+
     /// The server refused a write with 413 (the account full, or the write too large).
     static final class TooLarge extends CloudException {
         private static final long serialVersionUID = 1L;
@@ -964,11 +976,19 @@ public final class ServerStorageProvider implements StorageProvider {
             }
             final String nid = created.id();
             sealed.add(nid);
-            cryptos.put(nid, e2ee().create(nid));
-            final String body = sealContent(nid, data);
-            fits(body);
-            final String sealedTitle = sealTitle(nid, title);
-            this.<DocumentDto>await((a, d) -> a.save(nid, new ContentDto(sealedTitle, body), d));
+            try {
+                cryptos.put(nid, e2ee().create(nid));
+                final String body = sealContent(nid, data);
+                fits(body);
+                final String sealedTitle = sealTitle(nid, title);
+                this.<DocumentDto>await((a, d) -> a.save(nid, new ContentDto(sealedTitle, body), d));
+            } catch (IOException ex) {
+                // the content never got there (a full account, a dropped connection): the empty
+                // document is removed again, or every attempt left one more "Encrypted
+                // document" in the list; the caller keeps the edit and creates it afresh
+                discard(nid);
+                throw ex;
+            }
             return nid;
         }
         final boolean e2e = id != null && sealed.contains(id);

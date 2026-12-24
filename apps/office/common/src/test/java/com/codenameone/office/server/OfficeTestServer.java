@@ -22,7 +22,11 @@
  */
 package com.codenameone.office.server;
 
+import com.codename1.io.rest.Response;
+import com.codename1.io.rest.TestResponses;
 import com.codenameone.office.api.DocumentApi;
+import com.codenameone.office.api.StorageApi;
+import com.codenameone.office.api.StoragePlanDto;
 import com.codenameone.office.e2ee.DeviceIdentity;
 import com.codenameone.office.e2ee.E2eeClient;
 import com.codenameone.office.e2ee.KeyPins;
@@ -43,6 +47,7 @@ public final class OfficeTestServer {
     private boolean holding;
     private final List<Runnable> heldLists = new ArrayList<Runnable>();
     private boolean holdingLists;
+    private boolean full;
 
     /// A provider whose device identity is read from secure storage as a signed-in app's
     /// is: until the storage the test installed answers, its keys are still being made.
@@ -62,6 +67,30 @@ public final class OfficeTestServer {
         String user = id.getMember();
         return new ServerStorageProvider(api(user), new E2eeClient(id,
                 new KeyApiExchange(ServerStorageEndToEndTest.keys(server, user), user), new KeyPins()));
+    }
+
+    /// A provider with keys, for an account that is full: every save is refused with
+    /// 413, and the plan it then asks for says the account has no room.
+    public ServerStorageProvider full(String user) {
+        full = true;
+        ServerStorageProvider p = withKeys(user);
+        p.storageApi((StorageApi) Proxy.newProxyInstance(StorageApi.class.getClassLoader(),
+                new Class<?>[]{StorageApi.class}, (proxy, m, args) -> {
+                    if ("storage".equals(m.getName())) {
+                        @SuppressWarnings("unchecked")
+                        com.codename1.util.OnComplete<Response<StoragePlanDto>> done =
+                                (com.codename1.util.OnComplete<Response<StoragePlanDto>>) args[0];
+                        done.completed(TestResponses.of(200, new StoragePlanDto("user", "free:" + user, user,
+                                "free", 100L * 1024 * 1024, 100L * 1024 * 1024, 0, true)));
+                    }
+                    return null;
+                }));
+        return p;
+    }
+
+    /// Forgets that the storage-full guide was shown, as room coming back does.
+    public static void resetStorageGuide() {
+        StoragePage.resetGuide();
     }
 
     /// Holds every create and save answer from now until [#release()], or stops holding.
@@ -150,6 +179,15 @@ public final class OfficeTestServer {
                                     heldLists.add(() -> later.completed(answer));
                                 }
                             }});
+                        }
+                        // as the real server: the empty document an end-to-end client creates
+                        // costs nothing and is made; the content saved into it is refused
+                        if (full && "save".equals(m.getName())) {
+                            @SuppressWarnings("unchecked")
+                            com.codename1.util.OnComplete<Response<Object>> done =
+                                    (com.codename1.util.OnComplete<Response<Object>>) args[args.length - 1];
+                            done.completed(TestResponses.of(413, (Object) null));
+                            return null;
                         }
                         if (holding && ("create".equals(m.getName()) || "save".equals(m.getName()))) {
                             synchronized (held) {

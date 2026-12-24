@@ -1852,6 +1852,17 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             } catch (SaveTarget.Cancelled ex) {
                 // a Cancel in Save As (a .key has no format of its own) keeps the file open
                 return false;
+            } catch (com.codenameone.office.server.StorageFullException full) {
+                if (full.getKeptAs() != null) {
+                    // the refused edit is kept on this device and syncs when there is room, so
+                    // nothing is lost by leaving: the file closes, and the guide follows the
+                    // file list that leaving shows -- every time, since the edit is now off screen
+                    CN.callSerially(() -> com.codenameone.office.server.StoragePage
+                            .full(full.getFull(), true).show());
+                    return true;
+                }
+                return Dialog.show("Cannot save", Trouble.explain(full) + "\n\nLeave without the latest changes?",
+                        "Leave", "Keep editing");
             } catch (IOException ex) {
                 return Dialog.show("Cannot save", Trouble.explain(ex) + "\n\nLeave without the latest changes?",
                         "Leave", "Keep editing");

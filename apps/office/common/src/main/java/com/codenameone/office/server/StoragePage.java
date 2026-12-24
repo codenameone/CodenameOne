@@ -193,11 +193,13 @@ public final class StoragePage {
                 + "document to the trash frees its space.", "storage.usesText"));
 
         Container more = card(column);
-        if (p.canUpgrade()) {
+        // unlimited (a bucket of the account's own): there is no more to get or ask for
+        boolean limited = p.quotaBytes() >= 0;
+        if (limited && p.canUpgrade()) {
             Button get = primary("Get more storage", "storage.getMore");
             get.addActionListener(e -> upgrade(p.accountKind()).show());
             more.add(get);
-        } else {
+        } else if (limited) {
             more.add(text(StorageText.askWho(p.accountKind()), "storage.ask"));
         }
         Button free = secondary("Free up space", "storage.freeUp");
@@ -402,15 +404,26 @@ public final class StoragePage {
     static Form page(String title, Container column) {
         final Form previous = CN.getCurrentForm();
         Form f = SignInForm.page(title, column);
-        if (previous != null) {
+        // every page of the storage flow knows the page the flow was opened from; the storage
+        // page itself goes back there, so the one a finished connect or move shows does not
+        // lead back through the steps it just finished (a form holding a secret key among them)
+        // to the storage page as it was before
+        Object inherited = previous == null ? null : previous.getClientProperty(HOME);
+        final Form home = inherited instanceof Form ? (Form) inherited : previous;
+        f.putClientProperty(HOME, home);
+        final Form back = TITLE.equals(title) ? home : previous;
+        if (back != null) {
             if (f.getToolbar() != null) {
-                f.getToolbar().setBackCommand("Back", e -> previous.showBack());
+                f.getToolbar().setBackCommand("Back", e -> back.showBack());
             } else {
-                f.setBackCommand(com.codename1.ui.Command.create("Back", null, e -> previous.showBack()));
+                f.setBackCommand(com.codename1.ui.Command.create("Back", null, e -> back.showBack()));
             }
         }
         return f;
     }
+
+    // the client property naming the page a storage flow was opened from
+    private static final String HOME = "office.storage.home";
 
     static Container card(Container column) {
         Container c = new Container(BoxLayout.y());

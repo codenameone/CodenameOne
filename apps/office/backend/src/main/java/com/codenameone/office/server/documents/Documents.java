@@ -1106,16 +1106,39 @@ public class Documents {
     /// so [#restore] brings it back exactly; until then nobody can open it and it
     /// is listed only by [#trash]. [#purgeExpired] removes it for good once it
     /// has been in the trash for the retention period.
+    ///
+    /// A document that never held anything -- the empty one an end-to-end client
+    /// creates to learn the id it seals under, whose first save was then refused --
+    /// is removed at once instead: there is nothing in it to restore, and in the
+    /// trash it is an "Encrypted document" nobody can open. Not under a legal hold.
     @Transactional(rollbackFor = IOException.class)
     public DocumentDto delete(String username, String id) throws IOException {
         owner(username, id);
         OfficeDocument document = documents.findById(id);
+        if (neverWritten(document) && !policies.policy().legalHold()) {
+            DocumentDto described = describe(document, OWNER);
+            removeData(document);
+            documents.deleteById(id);
+            plans.uncharge(id);
+            policies.record(username, Policies.PURGED, id, "never written");
+            List<OfficeDocument> gone = new ArrayList<OfficeDocument>();
+            gone.add(document);
+            dropSessionBlobsAfterCommit(gone);
+            return described;
+        }
         document.setTrashedAt(Instant.now());
         documents.save(document);
         // a trashed document counts nothing, so trashing always frees its space
         charge(id);
         policies.record(username, Policies.TRASHED, id, serverTitle(document));
         return describe(document, OWNER);
+    }
+
+    // nothing was ever stored in it, shared from it or put beside it
+    private boolean neverWritten(OfficeDocument document) throws IOException {
+        String id = document.getId();
+        return storedSize(document) == 0 && plans.blobBytes(id) == 0
+                && shares.findByDocumentId(id).isEmpty() && links.findByDocumentId(id).isEmpty();
     }
 
     /// The caller's trashed documents.

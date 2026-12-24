@@ -67,6 +67,12 @@ public final class Trouble {
         if (ex instanceof SignInException) {
             return signIn((SignInException) ex);
         }
+        if (ex instanceof com.codenameone.office.server.StorageFullException) {
+            // a 413 too, but the account is full, not the file too large
+            return ((com.codenameone.office.server.StorageFullException) ex).getKeptAs() != null
+                    ? "Your storage is full. " + com.codenameone.office.server.StorageText.KEPT
+                    : "Your storage is full. Free up space or get more storage, then try again.";
+        }
         if (ex instanceof CloudException) {
             return status(((CloudException) ex).getStatus());
         }

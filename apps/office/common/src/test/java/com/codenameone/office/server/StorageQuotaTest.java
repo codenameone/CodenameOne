@@ -182,7 +182,9 @@ public class StorageQuotaTest {
 
         assertTrue(((Label) find(f[2], "storage.used")).getText().endsWith("unlimited"));
         assertEquals("Paid by Acme", ((Label) find(f[2], "storage.payer")).getText());
-        assertEquals("Ask your administrator for more space.", ((SpanLabel) find(f[2], "storage.ask")).getText());
+        // unlimited: nobody to ask for more, and nothing to get
+        assertNull(find(f[2], "storage.ask"));
+        assertNull(find(f[2], "storage.getMore"));
     }
 
     @Test

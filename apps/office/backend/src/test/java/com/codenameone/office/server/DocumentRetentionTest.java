@@ -131,6 +131,30 @@ class DocumentRetentionTest {
         assertFalse(documents.create(carol, "Open", "").endToEnd());
     }
 
+    // An end-to-end client creates an empty document to learn the id it seals under, then
+    // saves into it; when a full account refused that save, deleting the empty one put an
+    // "Encrypted document" nobody can open into the trash, one per attempt.
+    @Test
+    void deletingADocumentThatNeverHeldContentRemovesItAtOnce() throws Exception {
+        String dave = Http.account(accounts, "dave-retention");
+        policy(30, false, true);
+        DocumentDto empty = documents.create(dave, "", "");
+        documents.delete(dave, empty.id());
+        assertFalse(contains(documents.trash(dave), empty.id()), "not in the trash");
+        assertFalse(contains(documents.list(dave), empty.id()), "nor in the list");
+
+        DocumentDto written = documents.create(dave, "", "");
+        documents.save(dave, written.id(), new ContentDto("", "aGVsbG8="));
+        documents.delete(dave, written.id());
+        assertTrue(contains(documents.trash(dave), written.id()), "content goes to the trash, to restore");
+
+        policy(30, true, true);
+        DocumentDto held = documents.create(dave, "", "");
+        documents.delete(dave, held.id());
+        assertTrue(contains(documents.trash(dave), held.id()), "a legal hold removes nothing");
+        policy(0, false, false);
+    }
+
     private static boolean stored(File dir) {
         File[] all = dir.listFiles();
         if (all != null) {

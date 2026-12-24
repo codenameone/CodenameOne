@@ -341,6 +341,33 @@ public class StorageConnectTest {
         assertNotNull(find(guide, "disconnect.getMore"));
     }
 
+    // Done on "Connected" shows the storage page afresh. Its Back used to lead to "Connected",
+    // then the form the secret key was typed into, then the picker, and at last to the storage
+    // page as it was before the connect, saying the files were still with Quantum Office.
+    @Test
+    public void theStoragePageAfterAConnectGoesBackToWhereStorageWasOpened() {
+        final StoragePlanDto free = new StoragePlanDto("user", "free:ann", "ann@x.test", "free", MB, 100 * MB, 0,
+                true);
+        final StoragePlanDto own = new StoragePlanDto("user", "own:ann", "ann@x.test", "Own storage", MB, -1, 0,
+                true);
+        final Form account = new Form("Account");
+        final Form[] after = new Form[1];
+        UserInput.onEdt(() -> {
+            account.show();
+            StoragePage.build(free, new StorageBackendDto("hosted", "", "", "", "")).show();
+            StoragePage.page("Connected", new Container()).show();
+            after[0] = StoragePage.build(own, new StorageBackendDto("own", "minio", "MinIO", "office-ann", "h"));
+            after[0].show();
+        });
+        assertNull(find(after[0], "storage.getMore"), "an unlimited bucket has no more to get");
+        assertNull(find(after[0], "storage.ask"), "nor anyone to ask");
+        assertNotNull(find(after[0], "storage.freeUp"));
+        UserInput.onEdt(() -> after[0].getBackCommand().actionPerformed(null));
+        flush();
+        assertTrue(CN.getCurrentForm() == account, "back where Storage was opened: " //NOPMD CompareObjectsWithEquals - the form shown
+                + CN.getCurrentForm().getTitle());
+    }
+
     @Test
     public void theAccountPageIsAFormWithItsActions() {
         final int[] ran = new int[3];

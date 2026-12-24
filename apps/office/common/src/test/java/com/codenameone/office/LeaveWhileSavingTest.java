@@ -34,6 +34,7 @@ import com.codenameone.office.model.OfficeFile;
 import com.codenameone.office.model.PartKind;
 import com.codenameone.office.server.OfficeTestServer;
 import com.codenameone.office.server.ServerStorageProvider;
+import com.codenameone.office.server.StoragePage;
 import com.codenameone.office.storage.LocalStorageProvider;
 import com.codenameone.office.storage.StorageProvider;
 import org.junit.jupiter.api.AfterAll;
@@ -206,5 +207,35 @@ public class LeaveWhileSavingTest {
         assertTrue(within(5000, () -> CN.getCurrentForm() != doc), "it leaves once the save is done"); //NOPMD CompareObjectsWithEquals - the form shown
         UserInput.settle();
         assertEquals(1, server.documents(), "one file on the server, not one per tap");
+    }
+
+    // A full account refused the save made on closing. The close used to stop on "Cannot save:
+    // this file is larger than the server accepts... Leave without the latest changes?" --
+    // the wrong reason, and an untrue warning, since the refused edit is kept on the device.
+    @Test
+    public void aFullAccountLeavesTheFileForTheGuideAndKeepsTheEdit() throws Exception {
+        final String user = "full-" + System.nanoTime() + "@example.com";
+        final OfficeTestServer server = new OfficeTestServer();
+        final ServerStorageProvider[] p = new ServerStorageProvider[1];
+        UserInput.onEdt(() -> p[0] = server.full(user));
+        use(p[0]);
+        UserInput.onEdt(OfficeTestServer::resetStorageGuide);
+        final Form doc = newSheetWithAnEdit("Quota");
+        CN.callSerially(() -> app.closeOpenFile());
+        assertTrue(within(5000, () -> StoragePage.FULL_TITLE.equals(CN.getCurrentForm().getTitle())),
+                "the storage-full guide, not a dialog: " + CN.getCurrentForm().getTitle());
+        Form guide = CN.getCurrentForm();
+        assertNotNull(UserInput.byName("full.kept"), "the guide says the edit is kept");
+        assertEquals(0, server.documents(), "nothing reached the full account");
+        final java.util.List<com.codenameone.office.storage.FileEntry> listed = new java.util.ArrayList<>();
+        UserInput.onEdt(() -> {
+            try {
+                listed.addAll(p[0].list());
+            } catch (java.io.IOException ex) {
+                throw new IllegalStateException(ex);
+            }
+        });
+        assertEquals(1, listed.size(), "the refused file is still listed, from the device");
+        assertTrue(guide != doc); //NOPMD CompareObjectsWithEquals - the form shown
     }
 }
