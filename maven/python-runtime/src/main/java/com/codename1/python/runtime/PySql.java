@@ -105,6 +105,22 @@ public abstract class PySql {
 
         public abstract void rollback() throws IOException;
 
+        /// Whether a transaction is open, asked after a commit that failed:
+        /// SQLite keeps the transaction then, so that the commit can be tried
+        /// again, and the device ports end it. The default asks the engine by
+        /// beginning one, which it refuses while one is open; an engine whose
+        /// `Database` can say directly answers without that, and without
+        /// waiting on another connection's lock.
+        public boolean inTransaction() throws IOException {
+            try {
+                begin();
+            } catch (IOException open) {
+                return true;
+            }
+            rollback();
+            return false;
+        }
+
         public abstract void close() throws IOException;
 
         /// Registers the scalar SQL function `name` of `nargs` arguments (-1

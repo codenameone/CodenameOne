@@ -53,6 +53,8 @@ package = "com.example.myapp"   # the app id's Java package
 display-name = "My App"
 main = "main"                   # the module run at start, in src/
 # version = "8.0.1"             # the Codename One release, defaults to this package's
+java = ["shared"]               # more Java source directories, beside java/
+libraries = ["com.codenameone:cn1-app-kit-lib"]  # Java libraries, group:artifact[:version]
 
 [tool.codenameone.hints]        # build hints, without codename1.arg.
 "ios.newStorageLocation" = true
@@ -60,6 +62,17 @@ main = "main"                   # the module run at start, in src/
 [tool.codenameone.settings]     # any other codenameone_settings.properties key
 "codename1.ios.certificate" = "/path/to/cert.p12"
 ```
+
+`java` names directories of Java, relative to `pyproject.toml`, that are
+compiled with `java/` and imported from Python the same way. An app and its
+server share one copy of the classes they exchange this way: `java =
+["shared"]` in the app, `java = ["../shared"]` in its `server/`. A directory
+that does not exist is an error.
+
+`libraries` names Java libraries by their Maven coordinates. A version left
+out is the project's Codename One version, and they resolve from the same
+repositories as Codename One itself. An app takes each as a cn1lib, with the
+per-platform jars it publishes; a server or command, as an ordinary jar.
 
 ## Environment
 

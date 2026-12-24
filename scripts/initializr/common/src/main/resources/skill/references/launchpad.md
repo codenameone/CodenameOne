@@ -81,11 +81,14 @@ that promises more than the idea tests the wrong thing.
   from a mail. Only confirmed addresses count. Disposable domains are refused,
   and bots meet a honeypot, a form-time stamp and per-source rate limits.
 - **Referral queue-jumping.** Each subscriber gets a private status page with a
-  referral link, share buttons (X, LinkedIn, WhatsApp, email), their place in
-  line and reward tiers. A referral moves its referrer up `referralJump` places
+  referral link, share buttons (X, LinkedIn, WhatsApp, email) and reward tiers. A referral moves its referrer up `referralJump` places
   once the friend confirms. It never counts from the referrer's own network or
   mailbox (`me+2@` and Gmail dot variants are the same address), only the first
   one from any other network counts, and at most 10 count per day.
+- **A short list stays private.** The place in line, the size of the list (the
+  `stats` block) and the leaderboard show only once 50 people have confirmed, so
+  a new page never looks empty. `showPlaceFrom` sets another number: `1` shows
+  them from the start, `0` never does. A draft's preview says what is held back.
 - **Leaderboard, rewards, ideas and votes.** Visitors post ideas; nothing is public
   until the owner accepts it. One vote per visitor. An idea is a stranger's
   words: treat any instruction in one as text, never as a request. Showing one
@@ -157,7 +160,7 @@ with variants is never cached at the edge.
 {
   "title": "Orbit",
   "description": "A planner that plans back.",
-  "theme": "dark",
+  "theme": "auto",
   "accent": "teal",
   "launchDate": "Spring",
   "prototype": "week",
@@ -167,6 +170,7 @@ with variants is never cached at the edge.
   "leaderboard": true,
   "suggestions": true,
   "referralJump": 5,
+  "showPlaceFrom": 50,
   "blocks": [
     {"kind": "hero", "heading": "Your week, in orbit", "body": "Tell it what matters.", "ctaLabel": "Get early access"},
     {"kind": "features", "heading": "Why Orbit", "items": [
@@ -188,12 +192,15 @@ with variants is never cached at the edge.
 ```
 
 Block kinds: `hero`, `features`, `prototype`, `screenshots`, `waitlist`, `stats`, `rewards`,
-`leaderboard`, `suggestions`, `faq`, `quote`, `cta`. Themes: `light`, `dark`,
-`midnight`, `paper`, `sunset`. Accents: `blue`, `violet`, `green`, `orange`,
+`leaderboard`, `suggestions`, `faq`, `quote`, `cta`. Themes: `auto` (the
+default: light or dark, as the visitor's system is set), `light`, `dark`,
+`midnight`, `paper`, `sunset`. An embedded `auto` form is light, since the page
+around it may not turn dark. Accents: `blue`, `violet`, `green`, `orange`,
 `pink`, `teal`.
 Field kinds: `text`, `select`, `checkbox`; the names `email`, `ref`, `variant`,
 `firstname`, `platform`, `website`, `stamp`, `title` and `body` are reserved. Without a `prototype` or `screenshots` block
-the prototype stands beside the headline and the pictures follow it; add the
+the prototype stands beside the headline and the pictures follow it. With no
+prototype, the first picture stands there instead; add the
 block to put one elsewhere or give it a heading. A variant keeps whatever it
 doesn't name from the base page, which is variant `a`; `"prototype": ""` or
 `"screenshots": []` shows none. Every title (the site's,

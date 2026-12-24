@@ -11,7 +11,7 @@ Slate is a complete, full-stack appointment booking application in Java. Clients
 
 **[Generate your project](/initializr/)** · **[Read the user's guide](/developer-guide/slate-users-guide/)** · **[Browse the source](https://github.com/codenameone/CodenameOne/tree/master/scripts/slate)**
 
-In the Initializr, choose the **Slate** appointment booking template, set your application name and package, and generate the project. The application source is licensed under [MIT-0](https://github.com/codenameone/CodenameOne/blob/master/scripts/slate/LICENSE): you can modify it, use it commercially and keep your changes private without royalties.
+In the Initializr, choose the **Appointment booking** card (Slate), set the main class and package, and generate the project. The application source is licensed under [MIT-0](https://github.com/codenameone/CodenameOne/blob/master/scripts/slate/LICENSE): you can modify it, use it commercially and keep your changes private without royalties.
 
 ## What comes with the application?
 

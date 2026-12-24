@@ -87,7 +87,7 @@ public final class LaunchpadPublisher {
         JSONObject spec = new JSONObject();
         spec.put("title", title);
         spec.put("description", "One line on what " + title + " does for the person reading.");
-        spec.put("theme", "light");
+        spec.put("theme", "auto");
         spec.put("leaderboard", true);
         spec.put("suggestions", true);
         prototypes(file, spec);

@@ -228,7 +228,7 @@ step to the rest of the platform:
 * *A waitlist with double opt-in.* Visitors leave an address and confirm it from
   a mail, and only confirmed addresses count. The page shares the beta signup
   page's abuse protection and sets no cookie.
-* *Referrals.* Every subscriber gets a private page with their place in line, a
+* *Referrals.* Every subscriber gets a private page with a
   referral link, share buttons and reward tiers. A friend who confirms moves the
   referrer up the queue; a signup from the referrer's own network doesn't.
 * *A/B variants.* Up to four variants beside the base page, each with a weight
@@ -336,7 +336,8 @@ slug another account holds is refused with "That address is taken":
 include::../demos/common/src/main/snippets/developer-guide/launchpad-tutorial.json[tag=launchpad-tutorial-json-001,indent=0]
 ----
 
-The theme defaults to `light` and the accent to `blue`. The footer credit can be
+The theme defaults to `auto`, which is light or dark as the visitor's system is
+set, and the accent to `blue`. The footer credit can be
 turned off with `"branding": false`; the footer's "Report this page" link stays.
 
 .The smallest launch site: a hero and a waitlist form
@@ -344,7 +345,7 @@ image::img/launchpad-step1-minimal.png[A light launch page with a headline and a
 
 ===== Step 2: Theme, accent and features
 
-`theme` is one of `light`, `dark`, `midnight`, `paper` or `sunset`, and
+`theme` is one of `auto`, `light`, `dark`, `midnight`, `paper` or `sunset`, and
 `accent` one of `blue`, `violet`, `green`, `orange`, `pink` or `teal`. A
 `features` block lists items, each with a title and a body:
 
@@ -441,6 +442,13 @@ Each confirmed referral moves the referrer up `referralJump` places. The
 leaderboard masks addresses. An idea appears only after you accept it in the
 console, and each visitor gets one vote.
 
+A new list is short, and a page that says so puts people off. The leaderboard,
+the number of people waiting (the `stats` block) and each subscriber's place in
+line therefore appear only once 50 people have confirmed. Set `showPlaceFrom` to
+another number to change that: `1` shows them from the first confirmation, as in
+the pictures here, and `0` never shows them. The preview of a draft says what is
+held back.
+
 .Rewards, the leaderboard and accepted ideas after a few real signups
 image::img/launchpad-step4-community.png[Reward tiers above a referral leaderboard and an idea board with votes,scaledwidth=70%]
 
@@ -491,8 +499,9 @@ button, so a mail scanner that opens the link doesn't sign anyone up:
 .The confirmation page
 image::img/launchpad-step6-confirm.png[A page asking the visitor to confirm their email address,scaledwidth=50%]
 
-After confirming, the subscriber gets a private page with their place in line,
-their referral link, share buttons and the rewards they have reached:
+After confirming, the subscriber gets a private page with their referral link,
+share buttons and the rewards they have reached, and with their place in line
+once the list is long enough to show it:
 
 .A subscriber's page after two friends joined through their link
 image::img/launchpad-step6-status.png[Place in line with a referral link and an unlocked reward,scaledwidth=50%]

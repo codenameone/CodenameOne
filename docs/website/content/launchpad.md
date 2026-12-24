@@ -48,10 +48,15 @@ written by you or by a coding agent, is a design too.
 - **A waitlist with double opt-in.** Only confirmed addresses count. Disposable
   domains are refused, and the form has a honeypot, a time check and per-network
   rate limits against bots.
-- **Referral queue-jumping.** Every subscriber gets a private page with their
-  place in line, a referral link, share buttons and reward tiers. A friend who
+- **Referral queue-jumping.** Every subscriber gets a private page with a
+  referral link, share buttons and reward tiers. A friend who
   confirms moves the referrer up. Signups from the referrer's own network or
   mailbox aliases don't count.
+- **A new list never looks empty.** People see their place in line, the number
+  waiting and the leaderboard only after 50 have confirmed. You can pick another
+  number, or never show them.
+- **Light or dark.** The page follows each visitor's system setting, or keeps the
+  theme you choose.
 - **A leaderboard and rewards.** Top referrers are shown with masked addresses, and
   reward tiers ("3 friends: skip the line") are listed on each subscriber's page.
 - **A/B variants.** Up to four variants of the prototype, screenshots, headline,
