@@ -308,6 +308,16 @@ public class StorageConnectTest {
         assertTrue(queued.isEmpty(), "and nothing scheduled");
         assertEquals("All your files are now in Cloudflare R2.",
                 StorageConnect.progress(new StorageMigrationDto("done", 4, 4, 0, null), "Cloudflare R2"));
+        // a move the server has not counted yet is starting, not "0 of 0" (seen on the phone)
+        assertEquals("Getting your files ready to move...",
+                StorageConnect.progress(new StorageMigrationDto("running", 0, 0, 0, null), "Cloudflare R2"));
+        assertEquals("Getting your files ready to move...",
+                StorageConnect.progress(new StorageMigrationDto("pending", 0, 0, 0, null), "Cloudflare R2"));
+        // and moving back is titled as what it is, not "Connected" over a "Moving back" card
+        Form[] back = new Form[1];
+        UserInput.onEdt(() -> back[0] = StorageConnect.success(StorageConnect.HOSTED_NAME,
+                new StorageBackendDto("hosted", "", "", "", "")));
+        assertEquals("Moving back", back[0].getTitle());
     }
 
     @Test

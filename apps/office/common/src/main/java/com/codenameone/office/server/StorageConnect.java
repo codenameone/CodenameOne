@@ -541,9 +541,9 @@ public final class StorageConnect {
 
     static Form success(String providerName, StorageBackendDto b) {
         Container column = new Container(BoxLayout.y());
-        Form f = StoragePage.page("Connected", column);
-        Container card = StoragePage.card(column);
         boolean hosted = b != null && "hosted".equals(b.kind());
+        Form f = StoragePage.page(hosted ? "Moving back" : "Connected", column);
+        Container card = StoragePage.card(column);
         Label head = StoragePage.title(hosted ? "Moving back" : "Connected", FontImage.MATERIAL_CHECK_CIRCLE,
                 "connect.done");
         card.add(head);
@@ -591,6 +591,10 @@ public final class StorageConnect {
             return m.failed() + " files could not be moved"
                     + (m.lastError() == null || m.lastError().length() == 0 ? "." : ": " + m.lastError() + ".")
                     + " The server tries again.";
+        }
+        if (m.total() <= 0) {
+            // the server has not counted the files yet
+            return "Getting your files ready to move...";
         }
         return m.done() + " of " + m.total() + " files moved";
     }
