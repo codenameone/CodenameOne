@@ -5549,6 +5549,14 @@ public final class HttpServer {
             // that one parked it was re-added to an epoll set that already held it --
             // EEXIST, an IOException, and a connection dropped with no response at
             // all. See drop().
+            // Off the poller while the handle still keeps the number, when another thread
+            // ended this connection: shut down it reads as ready for ever, and without a
+            // handle that meant a new virtual thread each time, on a dead connection.
+            if (me.handleFor(fd) == handle && me.isArmed(fd)
+                    && !liveConnections.containsKey(Integer.valueOf(fd))) {
+                me.poller.remove(fd);
+                me.forget(fd);
+            }
             me.releaseHandle(fd, handle);
             VirtualThread.free(handle);
             closeLeft(me, fd);
@@ -5565,6 +5573,7 @@ public final class HttpServer {
             // own timeout.
             me.poller.remove(fd);
             me.setArmed(fd, false);
+            me.setDeadline(fd, 0);      // a websocket's loop sets it before its handler runs
             parkWaiter(me, handle, false);
             return;
         }
@@ -5577,6 +5586,7 @@ public final class HttpServer {
             // disarming as it delivered.
             me.poller.remove(fd);
             me.setArmed(fd, false);
+            me.setDeadline(fd, 0);
             ringOrNap(me, handle);
             return;
         }
@@ -6493,7 +6503,7 @@ public final class HttpServer {
                 if (!virtualThreads && quietWebSocket(fd)) {
                     // The session is NOT touched after this: once the reactor
                     // holds the descriptor another worker may already be in it.
-                    parked = parkWebSocket(fd);
+                    parked = parkWebSocket(fd, socket);
                     break;
                 }
             }
@@ -6525,17 +6535,23 @@ public final class HttpServer {
 
     /// Gives a quiet pooled websocket back to the reactor. False when it cannot be
     /// registered, and the caller finishes the session.
-    private boolean parkWebSocket(int fd) {
+    private boolean parkWebSocket(int fd, WebSocketSession socket) {
         // Ownership token: whoever removes it -- the reader the reactor hands
         // the fd to, the idle sweep, or shutdown -- owns the session; the
         // others back off. Put before the deadline so the sweep can never see a
         // deadline without it.
-        parkedWebSockets.put(Integer.valueOf(fd), Boolean.TRUE);
         try {
-            ServerSocket.setBlocking(fd, false);
-            synchronized (pooledDeadlines) {    // one step for the sweep; see publishAndArm
-                armWebSocketDeadline(fd);
-                reactor.add(fd, connEvents(fd));
+            synchronized (liveConnections) {    // see dropSession
+                if (webSockets.get(Integer.valueOf(fd)) != socket //NOPMD CompareObjectsWithEquals - identity of the session
+                        || !liveConnections.containsKey(Integer.valueOf(fd))) {
+                    return false;       // aborted, and the number may be another client's
+                }
+                parkedWebSockets.put(Integer.valueOf(fd), Boolean.TRUE);
+                ServerSocket.setBlocking(fd, false);
+                synchronized (pooledDeadlines) {    // one step for the sweep; see publishAndArm
+                    armWebSocketDeadline(fd);
+                    reactor.add(fd, connEvents(fd));
+                }
             }
             trace("ws fd=" + fd + " parked");
             if (!acceptingUpgrades && parkedWebSockets.remove(Integer.valueOf(fd)) != null) {
