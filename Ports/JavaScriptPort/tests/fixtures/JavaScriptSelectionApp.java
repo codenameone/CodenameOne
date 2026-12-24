@@ -936,6 +936,23 @@ public class JavaScriptSelectionApp extends Lifecycle {
                 form.revalidate();
             });
             form.addAll(status, small, large);
+        } else if (query.indexOf("review=grid") >= 0) {
+            com.codename1.ui.table.DefaultTableModel names = new com.codename1.ui.table.DefaultTableModel(
+                    new String[] {"Name"}, new Object[][] {{"Anna"}, {"Dan"}}, true);
+            com.codename1.ui.table.DataGrid grid = new com.codename1.ui.table.DataGrid(names);
+            grid.setPreferredH(300);
+            Button edit = new Button("Edit the name");
+            edit.addActionListener(e -> {
+                // As a double click does: Enter acts on the row that is chosen.
+                grid.setSelectedRow(0);
+                grid.editCellAt(0, 0);
+            });
+            Button told = new Button("Tell");
+            told.addActionListener(e -> {
+                status.setText("Name " + names.getValueAt(0, 0) + ", editing " + grid.isEditing());
+                form.revalidate();
+            });
+            form.addAll(status, edit, told, grid);
         } else if (query.indexOf("review=exclusions") >= 0) {
             TextField.setUseNativeTextInput(false);
             TextField lightweight = new TextField("Lightweight value");

@@ -3744,6 +3744,12 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     return;
                 }
                 final KeyEvent kevt = (KeyEvent) evt;
+                if (editorConsumedEnter && (kevt.getKeyCode() == 10 || kevt.getKeyCode() == 13)) {
+                    // The Enter that ends an edit. Its keyup is dropped below, so the framework took
+                    // the key for one that is held down and repeated it: a DataGrid, which has the
+                    // focus by then, opened the same cell again.
+                    return;
+                }
                 JavaScriptKeyboardInteractionAdapter.handleKeyDown(new JavaScriptKeyboardInteractionAdapter.EditingState() {
                     @Override
                     public boolean isEditing() {
@@ -7375,7 +7381,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
     // still reaches the window listener -- on the worker runtime the editor cannot stop the
     // event in time -- and TextArea.keyReleased read that Enter as a click on the focused field
     // and reopened its editor, after done had already closed the field's dialog. The window
-    // keyup listener drops that one keyup.
+    // listeners drop that key from its keydown to its keyup.
     private boolean editorConsumedEnter;
     private boolean tabNext, tabPrev;
     

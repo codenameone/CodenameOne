@@ -457,6 +457,7 @@ vm/JavaAPI/src/java/util/Random.java | Apache Harmony source under the Apache Li
 Ports/CLDC11/src/java/lang/CharSequence.java | Apache Harmony class library source retaining its original Apache-2.0 notice
 Ports/CLDC11/src/java/util/Collections.java | Apache Harmony class library source retaining its original Apache-2.0 notice
 vm/JavaAPI/src/java/io/ByteArrayOutputStream.java | Apache Harmony class library source retaining its original Apache-2.0 notice
+vm/JavaAPI/src/java/io/FilterOutputStream.java | Apache Harmony class library source retaining its original Apache-2.0 notice
 vm/JavaAPI/src/java/lang/CharSequence.java | Apache Harmony class library source retaining its original Apache-2.0 notice
 vm/JavaAPI/src/java/util/Objects.java | Apache Harmony class library source retaining its original Apache-2.0 notice
 vm/JavaAPI/src/java/lang/ClassLoader.java | TeaVM class library source retaining its original Apache-2.0 notice (Copyright 2014 Alexey Andreev)

@@ -60,8 +60,13 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
   const browser = await playwright[engine].launch({ headless: true,
     ...(engine === 'chromium' && process.env.CN1_JS_CHROME ? { executablePath: process.env.CN1_JS_CHROME } : {}) });
   const reader = await browser.newPage();
-  const press = (page, name) => page.evaluate(name => [...document.querySelectorAll(
-    '#cn1-accessibility-tree [role="button"]')].find(el => el.getAttribute('aria-label') === name).click(), name);
+  // The page says it has started a moment before its buttons are there.
+  const press = (page, name) => page.waitForFunction(name => {
+    const button = [...document.querySelectorAll('#cn1-accessibility-tree [role="button"]')]
+      .find(el => el.getAttribute('aria-label') === name);
+    if (button) button.click();
+    return !!button;
+  }, name);
   // Counts pixels that are clearly red, and says where they are. Only hints are red.
   async function red(png) {
     return reader.evaluate(async data => {
@@ -295,6 +300,21 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
     });
     await press(page, 'Store a lot');
     await says('Stored false, kept a little');
+    await context.close();
+  });
+  await check(`${engine}: Enter ends the edit of a grid cell and does not open it again`, async () => {
+    const context = await browser.newContext(), page = await context.newPage();
+    await page.goto(base + '?review=grid');
+    await page.waitForSelector('html[data-cn1-started]', { state: 'attached', timeout: 60000 });
+    await press(page, 'Edit the name');
+    await page.waitForFunction(() => /INPUT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.value === 'Anna');
+    await page.keyboard.press('End');
+    await page.keyboard.type(' Lee', { delay: 40 });
+    await page.keyboard.press('Enter');
+    // Longer than it takes the framework to repeat a key it was never told is up again.
+    await page.waitForTimeout(2000);
+    await press(page, 'Tell');
+    await page.waitForFunction(() => [...document.querySelectorAll('[aria-label]')].some(el => el.getAttribute('aria-label').includes('Name Anna Lee, editing false')));
     await context.close();
   });
   await browser.close();
