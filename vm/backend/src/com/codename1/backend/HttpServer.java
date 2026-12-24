@@ -4028,20 +4028,25 @@ public final class HttpServer {
                 new ArrayList(pooledDeadlines.entrySet()).iterator();
         while (it.hasNext()) {
             Map.Entry entry = (Map.Entry) it.next();
-            if (((Long) entry.getValue()).longValue() > now) {
+            // Read once. The VM's entry is a view of the map's slot, so a worker that
+            // removes the connection meanwhile empties it, and the exception ended the
+            // reactor; and below it is empty because this method removed it.
+            Object key = entry.getKey();
+            Object at = entry.getValue();
+            if (key == null || at == null || ((Long) at).longValue() > now) {
                 continue;
             }
-            int fd = ((Integer) entry.getKey()).intValue();
+            int fd = ((Integer) key).intValue();
             synchronized (pooledDeadlines) {
                 // Claimed only if it is still THIS deadline: since the snapshot
                 // the connection may have been handed off and parked again with
                 // a new one, and that connection is live, not expired.
-                if (pooledDeadlines.get(entry.getKey()) != entry.getValue()) { //NOPMD CompareObjectsWithEquals - identity of the published deadline
+                if (pooledDeadlines.get(key) != at) { //NOPMD CompareObjectsWithEquals - identity of the published deadline
                     continue;
                 }
-                pooledDeadlines.remove(entry.getKey());
+                pooledDeadlines.remove(key);
             }
-            Object parked = webSockets.get(entry.getKey());
+            Object parked = webSockets.get(key);
             if (parked != null) {
                 // An idle websocket, parked here between turns. It gets its
                 // onClose, as it did when the worker's read timed out.
@@ -4049,7 +4054,7 @@ public final class HttpServer {
                 expireParkedWebSocket(fd, (WebSocketSession) parked);
                 continue;
             }
-            final Conn partial = (Conn) parkedConns.remove(entry.getKey());
+            final Conn partial = (Conn) parkedConns.remove(key);
             if (partial != null && partial.output == null
                     && (partial.available() > 0 || partial.collector != null)) {
                 // A request started and never finished: it is owed the 408 the
@@ -5639,6 +5644,11 @@ public final class HttpServer {
             trace("deadline fd=" + fd + " handle=" + handle + " ws=" + me.isWebSocket(fd)
                     + " late=" + (now - at) + "ms");
             me.setDeadline(fd, 0);
+            if (handle != 0 && me.isWebSocket(fd)) {
+                // Woken rather than freed: its endpoint is owed an onClose.
+                ServerSocket.shutdown(fd);
+                continue;
+            }
             if (handle != 0) {
                 Conn conn = me.connOf(fd);
                 me.setHandle(fd, 0);
@@ -5996,7 +6006,11 @@ public final class HttpServer {
         }
         abandonHttp2Spans(fd);
         Object session = sessions.remove(Integer.valueOf(fd));
-        if (session != null) {
+        if (session != null && hasOtherOwner(fd)) {
+            // Its virtual thread is parked inside a read on it, and wakes there. Freed
+            // with the descriptor, by closeLeft() or below.
+            deferredTlsSessions.put(Integer.valueOf(fd), session);
+        } else if (session != null) {
             Tls.closeSession(((Long) session).longValue());
         }
         // Not while a virtual thread still has it. The number would go to the next
@@ -6008,8 +6022,26 @@ public final class HttpServer {
         if (vtHosts != null && ownerOf(fd).leave(fd)) {
             return;
         }
+        forgetVtState(fd);      // it can have ended since the first time
+        closeDeferredTls(fd);
         ServerSocket.closeFd(fd);
         openConnections.decrementAndGet();
+    }
+
+    /// Whether a virtual thread other than the caller has this connection.
+    private boolean hasOtherOwner(int fd) {
+        if (vtHosts == null) {
+            return false;
+        }
+        long handle = ownerOf(fd).handleFor(fd);
+        return handle != 0 && handle != VirtualThread.current();
+    }
+
+    private void closeDeferredTls(int fd) {
+        Object tls = deferredTlsSessions.remove(Integer.valueOf(fd));
+        if (tls != null) {
+            Tls.closeSession(((Long) tls).longValue());
+        }
     }
 
     /// Closes what drop() left open because the virtual thread that is now gone had it.
@@ -6019,6 +6051,7 @@ public final class HttpServer {
             return false;
         }
         me.forget(fd);      // the virtual thread went on after drop() did this
+        closeDeferredTls(fd);
         ServerSocket.closeFd(fd);
         openConnections.decrementAndGet();
         return true;
@@ -6989,6 +7022,11 @@ public final class HttpServer {
         VtHost[] hosts = vtHosts;
         if (hosts == null) {
             return;     // pool mode: pooledDeadlines above is the whole of it
+        }
+        if (hasOtherOwner(fd)) {
+            // It goes on until it sees the end, and is on the poller as its flag says:
+            // cleared under it, it was added a second time. See closeLeft().
+            return;
         }
         ownerOf(fd).forget(fd);
     }

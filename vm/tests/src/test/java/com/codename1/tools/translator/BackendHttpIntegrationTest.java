@@ -1032,41 +1032,102 @@ class BackendHttpIntegrationTest {
     @Test
     @DisplayName("a websocket another thread aborts does not cost the next client its answer")
     void anAbortedWebSocketSparesTheNextConnection() throws Exception {
+        abortWebSockets(false);
+    }
+
+    @Test
+    @DisplayName("a websocket over TLS another thread aborts does not end the server")
+    void anAbortedTlsWebSocketSparesTheServer() throws Exception {
+        // Its virtual thread woke in a read on the TLS session that had just been freed.
+        Assumptions.assumeTrue(tlsPort > 0, "the TLS server did not start");
+        abortWebSockets(true);
+    }
+
+    private static void abortWebSockets(boolean tls) throws Exception {
         // Aborted while its virtual thread is parked, and again when its client has left and
         // the next connection has the number: the session is not that connection's.
         int abortPort = freePort();
-        Process server = startTight(abortPort, "abort", 1, 0);
+        String name = tls ? "abort-tls" : "abort";
+        Process server = tls
+                ? startTight(abortPort, name, 1, 0, "CN1_TLS_CERT", work.resolve("cert.pem").toString(),
+                        "CN1_TLS_KEY", work.resolve("key.pem").toString(),
+                        // Freed memory is overwritten, so that a read of it shows at once.
+                        "MallocScribble", "1", "MALLOC_PERTURB_", "85")
+                : startTight(abortPort, name, 1, 0);
         try {
             for (int round = 0; round < 10; round++) {
-                boolean late = round % 2 == 1;
-                try (Socket ws = new Socket()) {
-                    ws.connect(new InetSocketAddress("127.0.0.1", abortPort), 5000);
-                    ws.setSoTimeout(10000);
-                    ws.getOutputStream().write(("GET /abort HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\n"
-                            + "Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\n"
-                            + "Sec-WebSocket-Key: eHh4eHh4eHh4eHh4eHh4eA==\r\n\r\n")
-                            .getBytes(StandardCharsets.UTF_8));
-                    if (late) {
-                        assertTrue(new String(readExactly(ws.getInputStream(), 12), StandardCharsets.UTF_8)
-                                .endsWith(" 101"));
-                    } else {
-                        assertTrue(readAll(ws).contains(" 101 "));
+                try (Socket ws = connect(abortPort, tls)) {
+                    openWebSocket(ws, "/abort");
+                    if (round % 2 == 0) {
+                        readAll(ws);
                     }
                 }
                 Thread.sleep(50);
-                String answer;
-                try (Socket s = sendGet(abortPort, "/sleep?ms=400")) {
-                    s.setSoTimeout(10000);
-                    answer = new String(readExactly(s.getInputStream(), 12), StandardCharsets.UTF_8);
+                byte[] answer;
+                try (Socket s = connect(abortPort, tls)) {
+                    s.getOutputStream().write(("GET /sleep?ms=400 HTTP/1.1\r\nHost: x\r\n"
+                            + "Connection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+                    s.getOutputStream().flush();
+                    answer = readExactly(s.getInputStream(), 12);
                 }
-                assertEquals("HTTP/1.1 200", answer, "round " + round + "\n" + tightLog("abort"));
+                assertTrue(answer != null && "HTTP/1.1 200".equals(new String(answer, StandardCharsets.UTF_8)),
+                        "round " + round + "\n" + tightLog(name));
             }
-            assertTrue(server.isAlive(), tightLog("abort"));
+            assertTrue(server.isAlive(), tightLog(name));
         } finally {
-            server.destroy();
-            if (!server.waitFor(30, TimeUnit.SECONDS)) {
-                server.destroyForcibly();
+            stopTight(server);
+        }
+    }
+
+    @Test
+    @DisplayName("an idle websocket is closed with an onClose, on virtual threads and on the pool")
+    void anIdleWebSocketGetsItsOnClose() throws Exception {
+        for (String mode : new String[] {"3", "0"}) {
+            int idlePort = freePort();
+            String name = "idle-" + mode;
+            Process server = startTight(idlePort, name, 2, 0, "CN1_HTTP_POLL_MODE", mode,
+                    "CN1_WS_IDLE_TIMEOUT_MS", "500");
+            try {
+                try (Socket ws = connect(idlePort, false)) {
+                    openWebSocket(ws, "/quiet");
+                    readAll(ws);
+                }
+                long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+                while (!tightLog(name).contains("websocket closed") && System.nanoTime() < until) {
+                    Thread.sleep(50);
+                }
+                assertEquals(2, tightLog(name).split("websocket closed", -1).length,
+                        "poll mode " + mode + "\n" + tightLog(name));
+            } finally {
+                stopTight(server);
             }
+        }
+    }
+
+    private static Socket connect(int toPort, boolean tls) throws Exception {
+        if (tls) {
+            return tlsSocket(toPort);
+        }
+        Socket s = new Socket();
+        s.connect(new InetSocketAddress("127.0.0.1", toPort), 5000);
+        s.setSoTimeout(20000);
+        return s;
+    }
+
+    /** Upgrades `ws` and reads the answer. */
+    private static void openWebSocket(Socket ws, String path) throws IOException {
+        ws.getOutputStream().write(("GET " + path + " HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\n"
+                + "Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\n"
+                + "Sec-WebSocket-Key: eHh4eHh4eHh4eHh4eHh4eA==\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+        ws.getOutputStream().flush();
+        byte[] status = readExactly(ws.getInputStream(), 12);
+        assertTrue(status != null && "HTTP/1.1 101".equals(new String(status, StandardCharsets.UTF_8)));
+    }
+
+    private static void stopTight(Process server) throws InterruptedException {
+        server.destroy();
+        if (!server.waitFor(30, TimeUnit.SECONDS)) {
+            server.destroyForcibly();
         }
     }
 
@@ -1323,7 +1384,8 @@ class BackendHttpIntegrationTest {
      * A server on virtual threads that believes it has `limit` MB, or takes what there is if
      * that is 0; it logs to `name`-server.log, its process id first.
      */
-    private static Process startTight(int port, String name, int hosts, int limit) throws Exception {
+    private static Process startTight(int port, String name, int hosts, int limit, String... environment)
+            throws Exception {
         BackendTestSupport.require(busyServer != null, "virtual threads are not available");
         ProcessBuilder run = new ProcessBuilder("sh", "-c", "echo $$; exec \"$0\"",
                 work.resolve("petserver").toString());
@@ -1334,6 +1396,9 @@ class BackendHttpIntegrationTest {
         run.environment().put("CN1_HTTP_TIMEOUT_MS", "300000");
         if (limit > 0) {
             run.environment().put("CN1_SIMULATE_PROC_MEMORY_LIMIT", String.valueOf((long) limit << 20));
+        }
+        for (int i = 0; i < environment.length; i += 2) {
+            run.environment().put(environment[i], environment[i + 1]);
         }
         run.redirectErrorStream(true);
         run.redirectOutput(work.resolve(name + "-server.log").toFile());
@@ -2809,6 +2874,10 @@ class BackendHttpIntegrationTest {
      * openssl cannot make a certificate, and that says nothing about the server.
      */
     private SSLSocket openTls() throws Exception {
+        return tlsSocket(tlsPort);
+    }
+
+    private static SSLSocket tlsSocket(int toPort) throws Exception {
         Assumptions.assumeTrue(tlsServer != null && tlsPort != 0,
                 "no TLS server (openssl unavailable, or it did not start)");
         // PINNED to the certificate startTlsServer just generated, rather than a
@@ -2843,7 +2912,7 @@ class BackendHttpIntegrationTest {
         SSLContext context = SSLContext.getInstance("TLS");
         context.init(null, trust.getTrustManagers(), null);
         SSLSocket socket = (SSLSocket) context.getSocketFactory()
-                .createSocket("127.0.0.1", tlsPort);
+                .createSocket("127.0.0.1", toPort);
         socket.setSoTimeout(20000);
         return socket;
     }

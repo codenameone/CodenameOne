@@ -508,7 +508,8 @@ public class PetServer {
             }
         }, tls, new HttpServer.WebSocketRoutes() {
             public void register(HttpServer.WebSocketRegistry registry) {
-                registry.route("/abort", new AbortedLater());
+                registry.route("/abort", new Quiet(true));
+                registry.route("/quiet", new Quiet(false));
             }
         });
         serverRef[0] = server;
@@ -580,10 +581,23 @@ public class PetServer {
         }
     }
 
-    /// A websocket that another thread aborts a moment after it opened, whether or not
-    /// its client is still there.
-    private static final class AbortedLater implements WebSocket {
+    /// A websocket that says nothing. With `abort` another thread aborts it a moment after
+    /// it opened, whether or not its client is still there.
+    private static final class Quiet implements WebSocket {
+        private final boolean abort;
+
+        Quiet(boolean abort) {
+            this.abort = abort;
+        }
+
+        public void onClose(WebSocketSession session, int code, String reason) {
+            System.out.println("websocket closed");
+        }
+
         public void onOpen(final WebSocketSession session) {
+            if (!abort) {
+                return;
+            }
             new Thread(new Runnable() {
                 public void run() {
                     try {
