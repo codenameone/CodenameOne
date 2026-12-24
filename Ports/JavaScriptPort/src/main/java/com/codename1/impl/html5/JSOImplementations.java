@@ -693,6 +693,9 @@ public class JSOImplementations {
         
         @JSProperty
         public boolean isRepeat();
+
+        @JSProperty
+        public double getTimeStamp();
     }
 
     public interface CompositionEvent extends Event {

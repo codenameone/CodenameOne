@@ -95,7 +95,10 @@ public class BufferedOutputStream extends FilterOutputStream {
 
     @Override
     public void flush() throws IOException {
-        ensureOpen();
+        // Nothing is left to write. A stream around this one flushes it when it is closed after it.
+        if (closed) {
+            return;
+        }
         flushBuffer();
         out.flush();
     }

@@ -48,8 +48,7 @@ public class CheckedOutputStream extends FilterOutputStream {
         if (closed)
             return;
         closed = true;
-        // Always close the destination, even when flushing fails. The runtime's
-        // FilterOutputStream.close() currently swallows both kinds of failure.
+        // Always close the destination, even when flushing fails.
         try {
             flush();
         } finally {

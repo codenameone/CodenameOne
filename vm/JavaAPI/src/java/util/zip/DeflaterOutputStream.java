@@ -87,7 +87,7 @@ public class DeflaterOutputStream extends FilterOutputStream {
     }
     public void flush() throws IOException {
         if (closed)
-            throw new IOException("Stream closed");
+            return;
         if (syncFlush && !def.finished()) {
             // A flush marker needs room to complete in one call. Tiny buffers
             // can otherwise cause another marker on every continuation call.

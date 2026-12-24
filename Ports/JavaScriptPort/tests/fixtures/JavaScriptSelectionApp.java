@@ -936,6 +936,13 @@ public class JavaScriptSelectionApp extends Lifecycle {
                 form.revalidate();
             });
             form.addAll(status, small, large);
+        } else if (query.indexOf("review=hintfont") >= 0) {
+            // The icon makes the port show the hint as a picture.
+            TextField lettered = hintField(new TextField("", ""), "hintLettered");
+            lettered.setHint("Search classes", Image.createImage(24, 24, 0xffff0000));
+            lettered.getHintLabel().getAllStyles().setFont(
+                    com.codename1.ui.Font.createTrueTypeFont("Handlee", "Handlee-Regular.ttf").derive(40, 0));
+            form.add(lettered);
         } else if (query.indexOf("review=grid") >= 0) {
             com.codename1.ui.table.DefaultTableModel names = new com.codename1.ui.table.DefaultTableModel(
                     new String[] {"Name"}, new Object[][] {{"Anna"}, {"Dan"}}, true);

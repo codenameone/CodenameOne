@@ -231,6 +231,28 @@ public final class IoChecks {
                 Bulk.p("kind" + k, told + ", flushed " + calls[0] + ", closed " + calls[1]);
             }
         });
+        Bulk.check("Io.anInnerStreamMayBeClosedFirst", () -> {
+            for (int kind = 0; kind < 4; kind++) {
+                java.io.ByteArrayOutputStream target = new java.io.ByteArrayOutputStream();
+                java.io.OutputStream inner = kind == 0 ? new java.io.BufferedOutputStream(target)
+                        : kind == 1 ? new java.util.zip.DeflaterOutputStream(target)
+                        : kind == 2 ? new java.util.zip.GZIPOutputStream(target)
+                        : new java.util.zip.ZipOutputStream(target);
+                if (kind == 3) {
+                    ((java.util.zip.ZipOutputStream) inner).putNextEntry(new java.util.zip.ZipEntry("a"));
+                }
+                java.io.DataOutputStream out = new java.io.DataOutputStream(inner);
+                out.writeUTF("value");
+                inner.close();
+                String told = "nothing";
+                try {
+                    out.close();
+                } catch (IOException e) {
+                    told = e.getMessage();
+                }
+                Bulk.p("inner" + kind, told + ", written " + (target.size() > 0));
+            }
+        });
         Bulk.check("Io.aBufferedInputStreamsAvailableSaturates", () -> {
             BufferedInputStream in = new BufferedInputStream(new java.io.InputStream() {
                 @Override

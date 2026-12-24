@@ -302,6 +302,44 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
     await says('Stored false, kept a little');
     await context.close();
   });
+  await check(`${engine}: a hint is painted again when its font arrives`, async () => {
+    const shots = [];
+    for (const late of [0, 4000]) {
+      const context = await browser.newContext(), page = await context.newPage();
+      await page.route('**/Handlee-Regular.ttf*', async route => {
+        await new Promise(resolve => setTimeout(resolve, late));
+        await route.continue();
+      });
+      const font = page.waitForResponse(r => r.url().includes('Handlee-Regular.ttf') && r.ok());
+      await page.goto(base + '?review=hintfont');
+      const field = page.locator('.cn1-selection-editor[name="hintLettered"]');
+      await field.waitFor({ state: 'attached', timeout: 60000 });
+      await font;
+      await page.waitForTimeout(1500);
+      shots.push(await page.screenshot({ clip: await field.boundingBox(), caret: 'hide',
+        path: `${artifacts}/${engine}-hintfont-${late}.png` }));
+      await context.close();
+    }
+    assert.ok(shots[0].equals(shots[1]), 'the hint kept the font it had before its own arrived');
+  });
+  await check(`${engine}: an Enter whose release is never heard costs the next one nothing`, async () => {
+    const context = await browser.newContext(), page = await context.newPage();
+    const editing = yes => page.waitForFunction(yes => /INPUT|TEXTAREA/.test(document.activeElement.tagName) === yes, yes);
+    await page.goto(base + '?review=grid');
+    await page.waitForSelector('html[data-cn1-started]', { state: 'attached', timeout: 60000 });
+    await press(page, 'Edit the name');
+    await editing(true);
+    // Pressed, and never let go as far as the page can tell.
+    await page.evaluate(() => document.activeElement.dispatchEvent(Object.defineProperty(
+      new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }), 'keyCode', { value: 13 })));
+    await editing(false);
+    await page.waitForTimeout(1500);
+    await editing(false);
+    // The next one opens the cell again, as Enter does in a grid.
+    await page.keyboard.press('Enter');
+    await editing(true);
+    await context.close();
+  });
   await check(`${engine}: Enter ends the edit of a grid cell and does not open it again`, async () => {
     const context = await browser.newContext(), page = await context.newPage();
     await page.goto(base + '?review=grid');

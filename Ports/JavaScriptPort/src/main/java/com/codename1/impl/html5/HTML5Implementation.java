@@ -3508,7 +3508,6 @@ public class HTML5Implementation extends CodenameOneImplementation {
             }, false);
         }
         */
-        /*
         // The page loads a font of its own to paint with. A hint drawn before that is there in
         // another font, and nothing about the field changes when it arrives.
         window.addEventListener("cn1fontloaded", new EventListener() {
@@ -3528,6 +3527,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             }
         }, false);
 
+        /*
         window.addEventListener("touchstart", new EventListener() {
 
             @Override
@@ -3748,7 +3748,12 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     // The Enter that ends an edit. Its keyup is dropped below, so the framework took
                     // the key for one that is held down and repeated it: a DataGrid, which has the
                     // focus by then, opened the same cell again.
-                    return;
+                    if (kevt.isRepeat() || kevt.getTimeStamp() == editorEnterTime) {
+                        return;
+                    }
+                    // Another press: the first one's keyup went elsewhere, as it does with Cmd held
+                    // or when the done listener opens a window.
+                    editorConsumedEnter = false;
                 }
                 JavaScriptKeyboardInteractionAdapter.handleKeyDown(new JavaScriptKeyboardInteractionAdapter.EditingState() {
                     @Override
@@ -7383,6 +7388,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
     // and reopened its editor, after done had already closed the field's dialog. The window
     // listeners drop that key from its keydown to its keyup.
     private boolean editorConsumedEnter;
+    private double editorEnterTime;
     private boolean tabNext, tabPrev;
     
     private int vkbHeight;
@@ -8313,6 +8319,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                                     evt.stopPropagation();
                                     if (kevt.getKeyCode() == 10 || kevt.getKeyCode() == 13) {
                                         editorConsumedEnter = true;
+                                        editorEnterTime = kevt.getTimeStamp();
                                     }
                                     nativeCallSerially(new Runnable() {
                                         public void run() {
