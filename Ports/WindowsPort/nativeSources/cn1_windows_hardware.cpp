@@ -595,6 +595,8 @@ JAVA_INT com_codename1_impl_windows_WindowsNative_hwI2cTransfer___int_byte_1ARRA
         hr = dev->Read((UINT32) rl, rp);
     }
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(w);
+    CN1_KEEP_ALIVE(rd);
     d->Release();
     return FAILED(hr) ? cn1WinHwFromHr(hr) : 0;
 }

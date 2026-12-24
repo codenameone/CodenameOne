@@ -130,7 +130,7 @@ Choose *New program* and fill in:
   Approving uses the App Store Connect API key from your store credentials, so
   store that key first.
 * *Google Play opt-in link* -- for Android testers, the testing link of your
-  closed or open track (`https://play.google.com/apps/testing/...`).
+  closed or open track (`+https://play.google.com/apps/testing/...+`).
 
 image::img/beta-console-editor.png[The program editor with the store fields and the Who can sign up options,scaledwidth=90%]
 

@@ -46,7 +46,8 @@
 #include <sys/time.h>  // gettimeofday: the deadline of cn1GcWaitUnblockedSlow's timed wait
 #endif
 #if defined(__APPLE__) || defined(__linux__)
-#include <poll.h>      // poll: cn1GcWriteStderrNoWait never waits on a full stderr
+#include <fcntl.h>     // O_NONBLOCK: cn1GcWriteStderrNoWait's private pipe never waits
+#include <poll.h>      // the diagnostic copier waits for a nonblocking stderr to drain
 #endif
 #if defined(__APPLE__)
 #include <mach/mach.h>
@@ -2424,76 +2425,6 @@ struct elementStruct* cn1PopMany(CODENAME_ONE_THREAD_STATE, int count, struct el
 
 JAVA_OBJECT* constantPoolObjects = 0;
 
-struct elementStruct* BC_DUP2_X2_DD(struct elementStruct* SP) {
-    (*SP).data.l = SP[-1].data.l;
-    SP[-1].data.l = SP[-2].data.l;
-    SP[-2].data.l = (*SP).data.l;
-    (*SP).type = SP[-1].type;
-    SP[-1].type = SP[-2].type;
-    SP[-2].type = (*SP).type;
-    return (struct elementStruct*)(SP+1);
-}
-struct elementStruct* BC_DUP2_X2_DSS(struct elementStruct* SP) {
-    SP[0].data.l = SP[-1].data.l;
-    SP[-1].data.l = SP[-2].data.l;
-    SP[-2].data.l = SP[-3].data.l;
-    SP[-3].data.l = SP[0].data.l;
-    SP[0].type = SP[-1].type;
-    SP[-1].type = SP[-2].type;
-    SP[-2].type = SP[-3].type;
-    SP[-3].type = SP[0].type;
-    return SP+1;
-}
-struct elementStruct* BC_DUP2_X2_SSD(struct elementStruct* SP) {
-    SP[1].data.l = SP[-1].data.l;
-    SP[0].data.l = SP[-2].data.l;
-    SP[-1].data.l = SP[-3].data.l;
-    SP[-2].data.l = SP[1].data.l;
-    SP[-3].data.l = SP[0].data.l;
-    SP[1].type = SP[-1].type;
-    SP[0].type = SP[-2].type;
-    SP[-1].type = SP[-3].type;
-    SP[-2].type = SP[1].type;
-    SP[-3].type = SP[0].type;
-    return SP+2;
-}
-struct elementStruct* BC_DUP2_X2_SSSS(struct elementStruct* SP) {
-    SP[1].data.l = SP[-1].data.l;
-    SP[0].data.l = SP[-2].data.l;
-    SP[-1].data.l = SP[-3].data.l;
-    SP[-2].data.l = SP[-4].data.l;
-    SP[-3].data.l = SP[1].data.l;
-    SP[-4].data.l = SP[0].data.l;
-    SP[1].type = SP[-1].type;
-    SP[0].type = SP[-2].type;
-    SP[-1].type = SP[-3].type;
-    SP[-2].type = SP[-4].type;
-    SP[-3].type = SP[1].type;
-    SP[-4].type = SP[0].type;
-    return SP+2;
-}
-
-struct elementStruct* BC_DUP_X2_SD(struct elementStruct* SP) {
-    SP[0].data.l = SP[-1].data.l;
-    SP[-1].data.l = SP[-2].data.l;
-    SP[-2].data.l = SP[0].data.l;
-    SP[0].type = SP[-1].type;
-    SP[-1].type = SP[-2].type;
-    SP[-2].type = SP[0].type;
-    return SP+1;
-}
-
-struct elementStruct* BC_DUP_X2_SSS(struct elementStruct* SP) {
-    SP[0].data.l = SP[-1].data.l;
-    SP[-1].data.l = SP[-2].data.l;
-    SP[-2].data.l = SP[-3].data.l;
-    SP[-3].data.l = SP[0].data.l;
-    SP[0].type = SP[-1].type;
-    SP[-1].type = SP[-2].type;
-    SP[-2].type = SP[-3].type;
-    SP[-3].type = SP[0].type;
-    return SP+1;
-}
 
 
 // The element type id of each reference array class, indexed by the array's id less the
@@ -17468,19 +17399,203 @@ static int cn1GcRtSignalReportDropped = 0;
 
 // One diagnostic line to stderr that never waits for the reader: the collector writes
 // it, and a collector blocked on a pipe nobody drains holds every thread waiting on it.
-// A line that does not fit is dropped and 0 returned. poll answers writable only with
-// at least PIPE_BUF free on a pipe (512 bytes on Apple, a page on Linux), and the line
-// is shorter, so the write cannot wait unless another writer fills the pipe in between.
-static int cn1GcWriteStderrNoWait(const char* line, int len) {
+//
+// Not a write to fd 2. Nothing makes that one nonblocking: a poll for POLLOUT reserves no
+// space, so another writer can fill the pipe between the poll and the write; and O_NONBLOCK
+// cannot be set on fd 2, because the flag belongs to the open file description, which the
+// parent shell and every other process on that terminal or pipe share. So the line goes into
+// a pipe of the collector's own, whose write end alone is O_NONBLOCK, and a plain C thread
+// copies it to stderr. A write of fewer than PIPE_BUF bytes to a nonblocking pipe is all or
+// nothing, so a full pipe drops the line whole and 0 is returned; the caller reports again.
+//
+// Both are made on first use, which in a healthy process is never: the only caller is the
+// real-time report below, which should never fire. A start that fails (no descriptor or no
+// thread to be had) is tried again at the next report rather than giving up for the life of
+// the process, which is what pthread_once did: the line the RtCheck gate looks for could then
+// never appear.
 #if defined(__APPLE__) || defined(__linux__)
-    struct pollfd p;
-    p.fd = 2;
-    p.events = POLLOUT;
-    p.revents = 0;
-    if(poll(&p, 1, 0) != 1 || (p.revents & POLLOUT) == 0) {
+static int cn1GcDiagFd[2] = {-1, -1};
+// 0 not started, 1 starting, 2 started. A caller that finds it starting drops its line rather
+// than wait for the other; the drop is reported again.
+static _Atomic int cn1GcDiagState = 0;
+// Bytes handed to the pipe, and bytes the copier has written out: the exit flush waits for
+// the second to catch up with the first.
+static long cn1GcDiagQueued = 0;
+static long cn1GcDiagCopied = 0;
+
+// The copier never runs Java and never registers with the VM, so it is no thread the
+// collector waits for, and blocking here is what it is for.
+static void* cn1GcDiagCopy(void* unused) {
+    char buf[512];
+    (void)unused;
+    for(;;) {
+        ssize_t n = read(cn1GcDiagFd[0], buf, sizeof(buf)); // cn1-blocking: a C thread that never runs Java
+        if(n < 0 && errno == EINTR) {
+            continue;
+        }
+        if(n <= 0) {
+            return NULL;
+        }
+        ssize_t off = 0;
+        while(off < n) {
+            ssize_t w = write(2, buf + off, (size_t)(n - off)); // cn1-blocking: a C thread that never runs Java
+            if(w < 0 && errno == EINTR) {
+                continue;
+            }
+            if(w < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+                // Another process sharing stderr's open file description made it nonblocking,
+                // and the terminal or pipe behind it is full: wait for room and write the rest,
+                // or the exit flush would count bytes nobody received as delivered.
+                struct pollfd room;
+                room.fd = 2;
+                room.events = POLLOUT;
+                room.revents = 0;
+                if(poll(&room, 1, -1) < 0 && errno != EINTR) { // cn1-blocking: a C thread that never runs Java
+                    break;
+                }
+                continue;
+            }
+            if(w <= 0) {
+                break; // stderr is gone (closed, EPIPE): nothing that waits can deliver the rest
+            }
+            off += w;
+        }
+        // The whole chunk is done: written, or refused for good by a stderr that no longer
+        // exists. Either way the exit flush has nothing left to wait for.
+        __atomic_add_fetch(&cn1GcDiagCopied, (long)n, __ATOMIC_RELEASE);
+    }
+}
+
+// A line queued just before the process ends must still reach stderr: embedded-linux.yml's
+// RtCheck step reads it there, and a line lost at exit would make that gate blind. So exit
+// gives the copier up to 200ms to catch up -- and waits not at all when it already has.
+// exit() runs this from atexit, and System.exit is exit() (Runtime.exitImpl); a port that
+// leaves with _exit calls cn1GcFlushDiagnostics first (the Linux port's exitProcess). A
+// process killed by a signal ends without either, and a line still in the pipe is lost.
+static void cn1GcDiagFlushAtExit(void) {
+    int i;
+    if(atomic_load_explicit(&cn1GcDiagState, memory_order_acquire) != 2) {
+        return;
+    }
+    for(i = 0; i < 200; i++) {
+        if(__atomic_load_n(&cn1GcDiagCopied, __ATOMIC_ACQUIRE)
+                >= __atomic_load_n(&cn1GcDiagQueued, __ATOMIC_ACQUIRE)) {
+            return;
+        }
+        struct timespec tick;
+        tick.tv_sec = 0;
+        tick.tv_nsec = 1000000;
+        nanosleep(&tick, NULL); // cn1-blocking: atexit, bounded at 200ms, and only while a diagnostic line is undelivered
+    }
+}
+
+// 1 when the pipe and its copier are running, 0 when they could not be made this time.
+static int cn1GcDiagStart(void) {
+    static int atexitRegistered = 0;
+    int fds[2];
+    int i;
+    pthread_attr_t attr;
+    pthread_t copier;
+    // A process started with stderr closed has nowhere to send these, and pipe() would hand
+    // out descriptor 2 itself: the copier would then write each line back into its own pipe,
+    // and whatever the process later opens as 2 would receive the rest. Checked before the
+    // pipe so such a process makes none per line, and after it for a close in between.
+    if(fcntl(2, F_GETFD) == -1) {
         return 0;
     }
-    return write(2, line, (size_t)len) == (ssize_t)len ? 1 : 0;
+    if(pipe(fds) != 0) {
+        return 0;
+    }
+    if(fds[0] == 2 || fds[1] == 2) {
+        close(fds[0]);
+        close(fds[1]);
+        return 0;
+    }
+    // Likewise with stdin or stdout closed: pipe() hands out the lowest free descriptors, so an
+    // end could be 0 or 1, and the process's next read of stdin would take diagnostic lines, or
+    // its next write to stdout would go out through the copier. Such an end moves above 2.
+    for(i = 0; i < 2; i++) {
+        if(fds[i] < 3) {
+            int moved = fcntl(fds[i], F_DUPFD, 3);
+            if(moved < 0) {
+                close(fds[0]);
+                close(fds[1]);
+                return 0;
+            }
+            close(fds[i]);
+            fds[i] = moved;
+        }
+    }
+    if(fcntl(fds[0], F_SETFD, FD_CLOEXEC) != 0 || fcntl(fds[1], F_SETFD, FD_CLOEXEC) != 0
+            || fcntl(fds[1], F_SETFL, fcntl(fds[1], F_GETFL) | O_NONBLOCK) != 0) {
+        close(fds[0]);
+        close(fds[1]);
+        return 0;
+    }
+    // Published before the copier starts, which reads the read end; every other read of
+    // either descriptor follows the release store of the state below.
+    cn1GcDiagFd[0] = fds[0];
+    if(pthread_attr_init(&attr) != 0) {
+        cn1GcDiagFd[0] = -1;
+        close(fds[0]);
+        close(fds[1]);
+        return 0;
+    }
+    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    if(pthread_create(&copier, &attr, cn1GcDiagCopy, NULL) != 0) {
+        pthread_attr_destroy(&attr);
+        cn1GcDiagFd[0] = -1;
+        close(fds[0]);
+        close(fds[1]);
+        return 0;
+    }
+    pthread_attr_destroy(&attr);
+    // Only the starting thread gets here, one at a time, so this needs no atomic. A failed
+    // registration only costs the exit flush; the line still goes out.
+    if(!atexitRegistered) {
+        atexitRegistered = atexit(cn1GcDiagFlushAtExit) == 0;
+    }
+    cn1GcDiagFd[1] = fds[1];
+    return 1;
+}
+#endif
+
+void cn1GcFlushDiagnostics(void) {
+#if defined(__APPLE__) || defined(__linux__)
+    cn1GcDiagFlushAtExit();
+#endif
+}
+
+static int cn1GcWriteStderrNoWait(const char* line, int len) {
+#if defined(__APPLE__) || defined(__linux__)
+    // Starting the copier allocates (pthread_create), and a thread still signal-frozen may
+    // own the allocator's lock. The caller releases its own freeze first; this covers any
+    // other. The line is dropped and reported at the next stop instead.
+    int state = atomic_load_explicit(&cn1GcDiagState, memory_order_acquire);
+    if(state != 2) {
+        int idle = 0;
+        if(state != 0 || atomic_load_explicit(&cn1GcFreezeHeld, memory_order_relaxed) != 0
+                || !atomic_compare_exchange_strong_explicit(&cn1GcDiagState, &idle, 1,
+                        memory_order_acq_rel, memory_order_acquire)) {
+            return 0;
+        }
+        atomic_store_explicit(&cn1GcDiagState, cn1GcDiagStart() ? 2 : 0, memory_order_release);
+        if(atomic_load_explicit(&cn1GcDiagState, memory_order_acquire) != 2) {
+            return 0;
+        }
+    }
+    // Counted before the write, so the exit flush can never miss a line already in the pipe.
+    __atomic_add_fetch(&cn1GcDiagQueued, (long)len, __ATOMIC_RELEASE);
+    ssize_t written = write(cn1GcDiagFd[1], line, (size_t)len);
+    if(written != (ssize_t)len) {
+        // Uncount only what the pipe refused. A line longer than PIPE_BUF can go in part (one
+        // shorter never does, and the only caller's are), and the copier counts the part that
+        // went; uncounting the whole line would leave the exit flush short by that part for
+        // the rest of the run, and return before a later line was delivered.
+        __atomic_sub_fetch(&cn1GcDiagQueued, (long)(written > 0 ? len - written : len), __ATOMIC_RELEASE);
+        return 0;
+    }
+    return 1;
 #else
     fputs(line, stderr);
     return 1;
@@ -17691,6 +17806,12 @@ static void cn1GcSelfCheckThreadStack(struct ThreadLocalData* t, int stackSize) 
         cn1SelfChecked, cn1SelfUnmanaged, cn1SelfMiss);
 }
 #endif
+#else /* !CN1_CONSERVATIVE_GC_ROOTS */
+// The diagnostic pipe belongs to the forced stop, which needs conservative roots, so there is
+// nothing to flush. Defined anyway: cn1_globals.h declares it unconditionally and a port's
+// exit path calls it, so a build with -DCN1_DISABLE_CONSERVATIVE_GC_ROOTS must still link.
+void cn1GcFlushDiagnostics(void) {
+}
 #endif /* CN1_CONSERVATIVE_GC_ROOTS */
 
 // The memory limit of com.codename1.realtime; defined with the rest of it at the end.
@@ -21107,6 +21228,65 @@ void cn1StartupPhase(const char* name) {
         return;
     }
     fprintf(stderr, "BENCH:PHASE-AT %-28s %8.1f ms\n", name, cn1MillisSinceProcessStart());
+    fflush(stderr);
+}
+#elif defined(__linux__)
+/*
+ * The same instrument on Linux, where the kernel's record of process start is field 22
+ * of /proc/self/stat: clock ticks since boot, so 10ms at the usual USER_HZ of 100. That
+ * is coarse for a phase, so each line also carries the wall clock: a harness that noted
+ * when it started the process gets every phase to the microsecond, the dynamic loader's
+ * share before main included.
+ */
+#include <stdio.h>
+#include <string.h>
+static int cn1StartupPhasesOn(void) {
+    static int on = -1;
+    if(on < 0) {
+        on = getenv("CN1_STARTUP_PHASES") ? 1 : 0;
+    }
+    return on;
+}
+
+double cn1MillisSinceProcessStart(void) {
+    char buf[1024];
+    FILE* f = fopen("/proc/self/stat", "r");
+    if(f == 0) {
+        return -1.0;
+    }
+    size_t len = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    buf[len] = 0;
+    // The command name is in parentheses and may hold spaces; the fields after it do not.
+    char* p = strrchr(buf, ')');
+    if(p == 0) {
+        return -1.0;
+    }
+    p++;
+    // Field 3 (state) follows the name; starttime is field 22, nineteen fields on.
+    for(int field = 3; field < 22 && p != 0; field++) {
+        p = strchr(p + 1, ' ');
+    }
+    if(p == 0) {
+        return -1.0;
+    }
+    unsigned long long startTicks = strtoull(p + 1, 0, 10);
+    long hz = sysconf(_SC_CLK_TCK);
+    struct timespec now;
+    if(hz <= 0 || clock_gettime(CLOCK_BOOTTIME, &now) != 0) {
+        return -1.0;
+    }
+    return now.tv_sec * 1000.0 + now.tv_nsec / 1e6 - startTicks * 1000.0 / hz;
+}
+
+void cn1StartupPhase(const char* name) {
+    if(!cn1StartupPhasesOn()) {
+        return;
+    }
+    struct timespec wall;
+    clock_gettime(CLOCK_REALTIME, &wall);
+    fprintf(stderr, "BENCH:PHASE-AT %-28s %8.1f ms epoch_ms=%.3f\n", name, cn1MillisSinceProcessStart(),
+            wall.tv_sec * 1000.0 + wall.tv_nsec / 1e6);
     fflush(stderr);
 }
 #else

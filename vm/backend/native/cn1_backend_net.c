@@ -385,6 +385,7 @@ JAVA_INT com_codename1_backend_Tcp_readImpl___long_byte_1ARRAY_int_int_R_int(COD
     CN1_YIELD_THREAD;
     n = (long)recv(fd, (char*)&data[offset], (size_t)length, 0);
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(buffer);
 #else
     /*
      * PARKS on a virtual thread rather than blocking its host. The descriptor is
@@ -436,6 +437,7 @@ JAVA_INT com_codename1_backend_Tcp_readImpl___long_byte_1ARRAY_int_int_R_int(COD
             }
         }
         CN1_RESUME_THREAD;
+        CN1_KEEP_ALIVE(buffer);
     }
 #endif
     if(n == 0) {
@@ -508,6 +510,7 @@ JAVA_INT com_codename1_backend_Tcp_writeImpl___long_byte_1ARRAY_int_int_R_int(CO
     }
 #endif
     CN1_RESUME_THREAD;
+    CN1_KEEP_ALIVE(buffer);
     return written;
 }
 
