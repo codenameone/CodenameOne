@@ -31,10 +31,13 @@ import com.codename1.orm.repository.Repository;
 /// [StorageCharge] rows.
 @Repository(entity = StorageCharge.class, key = String.class)
 public interface StorageChargeRepository extends CrudRepository<StorageCharge, String> {
-    /// Moves a document's charge to `payer`/`bytes`, only if it is still `readPayer`/`readBytes`.
+    /// Moves a document's charge to `payer`/`bytes`/`blobBytes`, only if it is still
+    /// `readPayer`/`readBytes`/`readBlobBytes`.
     @Modifying(clearAutomatically = true)
     @Query("update com.codenameone.office.server.quota.StorageCharge c set c.payer = :payer, "
-            + "c.bytes = :bytes where c.id = :id and c.payer = :readPayer and c.bytes = :readBytes")
+            + "c.bytes = :bytes, c.blobBytes = :blobBytes where c.id = :id and c.payer = :readPayer "
+            + "and c.bytes = :readBytes and c.blobBytes = :readBlobBytes")
     int replaceCharge(@Param("id") String id, @Param("payer") String payer, @Param("bytes") long bytes,
-            @Param("readPayer") String readPayer, @Param("readBytes") long readBytes);
+            @Param("blobBytes") long blobBytes, @Param("readPayer") String readPayer,
+            @Param("readBytes") long readBytes, @Param("readBlobBytes") long readBlobBytes);
 }

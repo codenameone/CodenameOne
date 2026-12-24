@@ -113,7 +113,12 @@ public class RelayHub {
     }
 
     /// The close code of a connection whose operations the document's storage
-    /// account has no room for.
+    /// account has no room for, even with the live-editing grace a full account
+    /// keeps ([com.codenameone.office.server.quota.StoragePlans#checkLive]).
+    ///
+    /// Charging a frame reads only the database: the blobs' share of a document's
+    /// charge is kept on its ledger row, so the lock in [#operations] is never held
+    /// across an object-store round trip.
     public static final int QUOTA_CLOSE = 4413;
 
     /// How long a recipient's role is trusted before it is read again.

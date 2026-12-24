@@ -33,6 +33,13 @@ import com.codename1.annotations.Id;
 /// same charge made twice, therefore moves nothing the second time; and a document
 /// whose payer changed is taken off the account that was charged, not the new one.
 ///
+/// `bytes` is the whole charge; `blobBytes` is the part of it that is the live
+/// session's blobs, kept here so that a write which changes only the row (every
+/// relay frame) can work the charge out from the database alone, without asking
+/// the object store for the blobs' usage counter. A trashed document is charged 0
+/// and keeps its `blobBytes`, so restoring it charges them again. Only storing a
+/// blob, removing the document's blobs and the recount change it.
+///
 /// Its own table (keyed by the document id) rather than a column of the document's:
 /// `cn1.orm.createTables` creates a missing table on an existing database but never
 /// alters one.
@@ -47,6 +54,9 @@ public class StorageCharge {
 
     @Column(nullable = false)
     private long bytes;
+
+    @Column(nullable = false)
+    private long blobBytes;
 
     public String getId() {
         return id;
@@ -70,5 +80,13 @@ public class StorageCharge {
 
     public void setBytes(long bytes) {
         this.bytes = bytes;
+    }
+
+    public long getBlobBytes() {
+        return blobBytes;
+    }
+
+    public void setBlobBytes(long blobBytes) {
+        this.blobBytes = blobBytes;
     }
 }

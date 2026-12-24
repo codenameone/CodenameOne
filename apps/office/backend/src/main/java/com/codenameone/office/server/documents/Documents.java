@@ -25,6 +25,7 @@ package com.codenameone.office.server.documents;
 import com.codename1.backend.Config;
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.Transactions;
+import com.codename1.backend.annotations.PostConstruct;
 import com.codename1.backend.annotations.Scheduled;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
@@ -46,6 +47,7 @@ import com.codenameone.office.server.quota.StoragePlans;
 import com.codenameone.office.server.settings.ServerSettings;
 import com.codenameone.office.server.storage.OfficeStorage;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.codenameone.office.server.scim.Groups;
 
@@ -110,6 +112,8 @@ public class Documents {
     private final String storageDir;
     private final String storageBucket;
     private final Map<String, OfficeStorage> stores = new ConcurrentHashMap<>();
+    /// Set at start-up when documents exist that were never counted; see [#startupCount].
+    private final AtomicBoolean countPending = new AtomicBoolean();
 
     /// The document service.
     ///
@@ -328,11 +332,14 @@ public class Documents {
         }
         // session blobs count against the document's account like its content
         OfficeDocument owned = documents.findById(id);
-        ensureCounted();
         plans.check(owned.getOwner(), next - usage, username);
         s.put(key, data);
         s.put(usageKey, Long.toString(next).getBytes(StandardCharsets.ISO_8859_1));
-        charge(id);
+        // the ledger keeps the blobs' total, so later writes never read .usage again
+        OfficeDocument d = documents.findById(id);
+        if (d != null) {
+            plans.chargeBlobs(id, d.getOwner(), storedSize(d), d.isTrashed(), next);
+        }
     }
 
     /// One blob of a document's live session, for anyone the document is shared with.
@@ -447,19 +454,66 @@ public class Documents {
         }
         Instant cutoff = now.minusSeconds(policy.retentionDays() * 86400L);
         int purged = 0;
+        List<OfficeDocument> gone = new ArrayList<OfficeDocument>();
         for (OfficeDocument document : documents.findAll()) {
             if (document.isTrashed() && document.getTrashedAt().isBefore(cutoff)) {
                 removeData(document);
                 shares.deleteByDocumentId(document.getId());
                 links.deleteByDocumentId(document.getId());
                 documents.deleteById(document.getId());
-                plans.charge(document.getId(), document.getOwner(), -1);
+                plans.uncharge(document.getId());
+                gone.add(document);
                 policies.record("system", Policies.PURGED, document.getId(),
                         "retention " + policy.retentionDays() + " days");
                 purged++;
             }
         }
+        dropSessionBlobsAfterCommit(gone);
         return purged;
+    }
+
+    /// Removes the session blobs of documents a transaction deleted, once it commits;
+    /// at once when there is no transaction. Never before: a rollback brings the
+    /// documents back, and their blobs must still be there.
+    private void dropSessionBlobsAfterCommit(final List<OfficeDocument> gone) {
+        if (gone.isEmpty()) {
+            return;
+        }
+        if (!Transactions.isActive()) {
+            dropSessionBlobs(gone);
+            return;
+        }
+        Transactions.registerSynchronization(new Transactions.Synchronization() {
+            @Override
+            public void afterCompletion(Transactions.Outcome outcome) {
+                if (outcome == Transactions.Outcome.COMMITTED) {
+                    dropSessionBlobs(gone);
+                }
+            }
+        });
+    }
+
+    /// Removes every object under each document's `session-blobs/<id>/`, its usage
+    /// counter included. A blob that cannot be removed is logged and left: the
+    /// document is gone either way, and what is left is an object nothing names.
+    private void dropSessionBlobs(List<OfficeDocument> gone) {
+        for (OfficeDocument document : gone) {
+            try {
+                OfficeStorage s = storage != null ? storage : sessionStorage;
+                if (s == null) {
+                    if (!new File(storageDir).exists()) {
+                        continue;
+                    }
+                    s = blobStore();
+                }
+                for (String key : s.list("session-blobs/" + document.getId() + "/")) {
+                    s.delete(key);
+                }
+            } catch (IOException | RuntimeException left) { //NOPMD AvoidCatchingGenericException - a store's failure must not undo a finished deletion
+                System.err.println("Could not remove the session blobs of deleted document " + document.getId()
+                        + ": " + left); //NOPMD SystemPrintln - an operator must see blobs that were left behind
+            }
+        }
     }
 
     /// Deletes every document `owner` owns, for good and whatever the retention is --
@@ -481,7 +535,7 @@ public class Documents {
             shares.deleteByDocumentId(document.getId());
             links.deleteByDocumentId(document.getId());
             documents.deleteById(document.getId());
-            plans.charge(document.getId(), owner, -1);
+            plans.uncharge(document.getId());
             gone.add(document);
         }
         for (DocumentShare given : shares.findByUsername(owner)) {
@@ -501,6 +555,7 @@ public class Documents {
     ///
     /// - `gone`: what [#deleteAllOf] returned
     public void dropData(List<OfficeDocument> gone) {
+        dropSessionBlobs(gone);
         for (OfficeDocument document : gone) {
             try {
                 removeData(document);
@@ -651,7 +706,6 @@ public class Documents {
         document.setOwner(owner);
         document.setTitle(endToEnd ? sealedTitle(title, ENCRYPTED_TITLE) : title(title, "Untitled"));
         String content = data(data);
-        ensureCounted();
         plans.check(owner, content.length(), owner);
         storeData(document, content);
         document.setUpdatedAt(Instant.now());
@@ -699,7 +753,6 @@ public class Documents {
             if (data != null) {
                 // a save that grows what the document keeps is refused over quota; one
                 // that shrinks it always passes
-                ensureCounted();
                 plans.check(read.getOwner(), data.length() - dataLength(readData), caller);
                 // the content goes under a key of its own before the row names it
                 stub = stubFor(data, read.getOwner());
@@ -734,6 +787,11 @@ public class Documents {
     private Runnable saveRace;
 
     /// Sets [#saveRace]; for tests.
+    /// Puts the live-session blobs in `s`, for a test that counts what the store is asked.
+    void setBlobStore(OfficeStorage s) {
+        sessionStorage = s;
+    }
+
     void setSaveRace(Runnable race) {
         saveRace = race;
     }
@@ -772,7 +830,6 @@ public class Documents {
         }
         String replaced = document.getData();
         String next = data(mode.data());
-        ensureCounted();
         // the log and the snapshot go with the old form
         plans.check(document.getOwner(), next.length() - storedSize(document), username);
         storeData(document, next);
@@ -825,8 +882,7 @@ public class Documents {
                 || !document.getOwner().equals(username)) {
             throw notFound();
         }
-        ensureCounted();
-        plans.check(document.getOwner(), storedSize(document) + blobUsage(id), username);
+        plans.check(document.getOwner(), storedSize(document) + plans.blobBytes(id), username);
         document.setTrashedAt(Instant.EPOCH);
         documents.save(document);
         charge(id);
@@ -1050,8 +1106,9 @@ public class Documents {
             if (accepted.isEmpty()) {
                 return accepted;
             }
-            ensureCounted();
-            plans.check(document.getOwner(), accepted.length(), caller);
+            // live editing may draw on the grace past a full quota, so a person over
+            // it can still delete text and fix a typo in the session they are in
+            plans.checkLive(document.getOwner(), accepted.length(), caller);
             String log = document.getOps();
             if (documents.replaceOps(id, log + accepted, Instant.now(), log, document.getSnapshotVersion(),
                     document.getContentVersion()) == 1) {
@@ -1466,21 +1523,62 @@ public class Documents {
     }
 
     /// Brings the document's storage charge to what its row and blobs hold now; see
-    /// [StoragePlans#charge]. Called after every successful write, never before, so a
-    /// write that lost its compare-and-set and retried charges once.
+    /// [StoragePlans#charge(String, String, long, boolean)]. Called after every
+    /// successful write, never before, so a write that lost its compare-and-set and
+    /// retried charges once. Reads the database only: the blobs' total is on the
+    /// ledger row, so a relay frame costs no object-store round trip.
     private void charge(String id) throws IOException {
         OfficeDocument d = documents.findById(id);
         if (d == null) {
-            plans.charge(id, null, -1);
+            plans.uncharge(id);
         } else {
-            plans.charge(id, d.getOwner(), d.isTrashed() ? 0 : storedSize(d) + blobUsage(id));
+            plans.charge(id, d.getOwner(), storedSize(d), d.isTrashed());
         }
     }
 
-    /// Counts every document the first time a quota is checked, so an install
-    /// upgraded with documents already stored starts from what they hold, not 0.
+    /// Counts every document unless that was done: what an administrator's storage
+    /// page asks before it shows the counters. Writes never call it; see
+    /// [#countOnStartup].
     @Transactional(rollbackFor = IOException.class)
     public void ensureCounted() throws IOException {
+        if (!plans.isCounted()) {
+            recountStorage();
+        }
+    }
+
+    /// Decides at start-up whether the documents need their first count: a database
+    /// with no documents is counted by being empty, and one with documents and no
+    /// count -- an install upgraded from before storage accounting -- is counted by
+    /// [#startupCount] in the background, a few seconds later. One query, never a scan.
+    @PostConstruct
+    public void noteUncounted() throws IOException {
+        if (plans.isCounted()) {
+            return;
+        }
+        if (documents.count() == 0) {
+            plans.markCounted();
+        } else {
+            countPending.set(true);
+        }
+    }
+
+    /// The background half of [#noteUncounted]: runs [#countOnStartup] once, when
+    /// start-up found documents that were never counted. The hourly recount would
+    /// get there too; this gets there within seconds.
+    @Scheduled(fixedDelay = 3600000, initialDelay = 5000)
+    @Transactional(rollbackFor = IOException.class)
+    public void startupCount() throws IOException {
+        if (countPending.getAndSet(false) && !plans.isCounted()) {
+            recountStorage();
+        }
+    }
+
+    /// The first count of an install upgraded from before storage accounting: every
+    /// document, once. It is never part of a write -- a write on an upgraded install
+    /// would otherwise scan every document inside the first person's request -- and
+    /// until it has run quota checks fail open ([StoragePlans#check]).
+    @Transactional(rollbackFor = IOException.class)
+    public void countOnStartup() throws IOException {
         if (!plans.isCounted()) {
             recountStorage();
         }
@@ -1499,11 +1597,15 @@ public class Documents {
     public Map<String, Long> recountStorage() throws IOException {
         Map<String, String> owners = new HashMap<String, String>();
         Map<String, Long> sizes = new HashMap<String, Long>();
+        Map<String, Long> blobs = new HashMap<String, Long>();
         for (OfficeDocument d : documents.findAll()) {
+            // the recount is the one pass besides putBlob that reads the blobs' counters
+            long b = blobUsage(d.getId());
             owners.put(d.getId(), d.getOwner());
-            sizes.put(d.getId(), d.isTrashed() ? 0L : storedSize(d) + blobUsage(d.getId()));
+            sizes.put(d.getId(), d.isTrashed() ? 0L : storedSize(d) + b);
+            blobs.put(d.getId(), b);
         }
-        return plans.rebuild(owners, sizes);
+        return plans.rebuild(owners, sizes, blobs);
     }
 
     private static long dataLength(String data) {

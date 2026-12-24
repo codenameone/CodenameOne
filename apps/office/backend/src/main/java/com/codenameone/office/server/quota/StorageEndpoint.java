@@ -26,24 +26,22 @@ import com.codename1.appkit.server.Caller;
 import com.codename1.backend.annotations.Component;
 import com.codenameone.office.api.StorageApiServer;
 import com.codenameone.office.api.StoragePlanDto;
-import com.codenameone.office.server.documents.Documents;
 
 /// `GET /api/storage`: the caller's own storage, what the app's storage meter and
 /// its upgrade prompt show.
 @Component
 public class StorageEndpoint implements StorageApiServer {
     private final StoragePlans plans;
-    private final Documents documents;
 
-    public StorageEndpoint(StoragePlans plans, Documents documents) {
+    public StorageEndpoint(StoragePlans plans) {
         this.plans = plans;
-        this.documents = documents;
     }
 
     @Override
     public StoragePlanDto storage() throws Exception {
         String me = Caller.name();
-        documents.ensureCounted();
+        // no count here: on an upgraded install the first one runs in the background
+        // (Documents#countOnStartup), and a person's storage page must not wait for it
         Payer p = plans.resolve(me);
         return new StoragePlanDto(p.getKind(), p.getKey(), p.getName(), p.getPlan(), plans.used(p.getKey()),
                 p.getQuotaBytes(), p.getPaidUntil(), plans.canUpgrade(p, me));

@@ -28,6 +28,7 @@ import com.codename1.backend.storage.ObjectStorages;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.List;
 
 /// Where the organization's blobs live, and the data-residency label that
 /// goes with it.
@@ -72,6 +73,12 @@ public final class OfficeStorage {
         return new OfficeStorage(url, bucket, residency, store);
     }
 
+    /// Storage over `store`, in `bucket`, which must exist: how a test puts an
+    /// instrumented [ObjectStorage] under the server.
+    public static OfficeStorage over(ObjectStorage store, String bucket) {
+        return new OfficeStorage("test:", bucket, "", store);
+    }
+
     private static String setting(Config config, String key, String def) throws IOException {
         String v = ObjectStorages.setting(config, key, null);
         return v == null ? def : v;
@@ -100,6 +107,11 @@ public final class OfficeStorage {
     /// The bytes under `key`; an IOException when there are none.
     public byte[] get(String key) throws IOException {
         return storage.getObject(bucket, key);
+    }
+
+    /// Every key under `prefix`, following the provider's pages to the end.
+    public List<String> list(String prefix) throws IOException {
+        return storage.listObjects(bucket, prefix, Integer.MAX_VALUE);
     }
 
     /// Removes `key`; removing what is not there is not an error.

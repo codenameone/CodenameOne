@@ -23,8 +23,12 @@
 package com.codenameone.office.server.quota;
 
 import com.codename1.appkit.server.Caller;
+import com.codename1.backend.DataIntegrityViolationException;
 import com.codename1.backend.ResponseStatusException;
+import com.codename1.backend.Transactions;
 import com.codename1.backend.annotations.Component;
+import com.codename1.backend.annotations.Isolation;
+import com.codename1.backend.annotations.Propagation;
 import com.codename1.backend.annotations.Value;
 import com.codenameone.office.server.account.Accounts;
 import com.codenameone.office.server.policy.Policies;
@@ -74,17 +78,37 @@ import java.util.concurrent.atomic.AtomicReference;
 /// #### Existing installs
 ///
 /// The tables are new and created at start-up; nothing existing is altered. An
-/// install upgraded with no account rows has everyone on the free tier. Its first
-/// quota check counts every document ([#isCounted]), so an owner already past the
-/// free quota is counted as such: they can still open, read, trash, delete and save
-/// smaller, but nothing that grows what they keep, until an administrator grants a
-/// plan or raises `office.quota.free`.
+/// install upgraded with no account rows has everyone on the free tier. Its
+/// documents are counted once, in the background, soon after the first start
+/// ([com.codenameone.office.server.documents.Documents#countOnStartup]), never
+/// inside somebody's write; until that count finishes nothing is refused for quota
+/// ([#check]). Once it has, an owner already past the free quota is counted as such:
+/// they can still open, read, trash, delete, save smaller and edit live within the
+/// grace ([#checkLive]), but nothing else that grows what they keep, until an
+/// administrator grants a plan or raises `office.quota.free`.
+///
+/// #### The live-editing grace
+///
+/// A relay operation is refused only once it would take the payer past its quota
+/// by more than `office.quota.grace` bytes (1 MB when unset): an overdraft, per
+/// payer, that only live editing may draw on. Saves, uploads, restores and blobs are
+/// held to the quota itself. An overdraft rather than a rule about *which*
+/// operations may pass, because the server cannot tell a deletion from an insertion
+/// in an end-to-end encrypted document's sealed lines, and in any document a
+/// deletion still adds a line to the log; and a fixed overdraft rather than a
+/// fraction of the quota, so that it is as small for an organization's terabyte as
+/// for the free tier. 1 MB is thousands of keystrokes: enough to delete text and fix
+/// a typo in the session the person is in, never enough to keep working in a full
+/// account. An owner whose quota was lowered far below what they keep has no
+/// overdraft left, and frees space by trashing or saving smaller.
 @Component
 public class StoragePlans {
     /// The server setting an administrator overrides the free quota with.
     public static final String FREE_QUOTA = "office.quota.free";
     /// The free quota when nothing sets it: 100 MB.
     public static final long DEFAULT_FREE_QUOTA = 104857600L;
+    /// The live-editing grace when `office.quota.grace` is unset: 1 MB.
+    public static final long DEFAULT_GRACE = 1048576L;
     /// Marks the usage tables as counted from the documents at least once.
     static final String COUNTED = "office.quota.counted";
     /// The stub tail that names an account's own store; no directory starts with it.
@@ -102,15 +126,19 @@ public class StoragePlans {
     private final ServerSettings settings;
     private final Policies policies;
     private final long configuredFree;
+    private final long grace;
     private final AtomicBoolean counted = new AtomicBoolean();
     private final AtomicReference<StorageBackendOpener> opener = new AtomicReference<StorageBackendOpener>();
     private final Map<String, OfficeStorage> stores = new ConcurrentHashMap<String, OfficeStorage>();
+    private final AtomicReference<Runnable> insertRace = new AtomicReference<Runnable>();
 
     /// The service; `office.quota.free` is the free quota in bytes until an
-    /// administrator stores another ([#setFreeQuota]).
+    /// administrator stores another ([#setFreeQuota]), and `office.quota.grace` the
+    /// bytes live editing may go past a full quota ([#checkLive]).
     public StoragePlans(StorageAccountRepository accounts, StorageUsageRepository usage,
             StorageChargeRepository charges, Groups groups, Accounts users, ServerSettings settings, Policies policies,
-            @Value("${office.quota.free:104857600}") String free) {
+            @Value("${office.quota.free:104857600}") String free,
+            @Value("${office.quota.grace:1048576}") String grace) {
         this.accounts = accounts;
         this.usage = usage;
         this.charges = charges;
@@ -119,6 +147,7 @@ public class StoragePlans {
         this.settings = settings;
         this.policies = policies;
         this.configuredFree = parseQuota(free, DEFAULT_FREE_QUOTA);
+        this.grace = Math.max(0L, parseQuota(grace, DEFAULT_GRACE));
     }
 
     private static long parseQuota(String text, long otherwise) {
@@ -225,8 +254,24 @@ public class StoragePlans {
     /// - `owner`: the document's owner, whose account pays
     /// - `delta`: the bytes the write adds
     /// - `caller`: who is writing, for the body's `canUpgrade`; null when unknown
+    ///
+    /// Fails open until the documents have been counted once ([#isCounted]): on an
+    /// upgraded install the counters start empty and fill in the background, and
+    /// refusing on a count that is not known yet would block every legacy user, or
+    /// let through whoever happened to be counted last.
     public void check(String owner, long delta, String caller) throws IOException {
-        if (delta <= 0) {
+        check(owner, delta, caller, 0L);
+    }
+
+    /// [#check] for a live operation of the relay, which may take the payer past its
+    /// quota by the grace, `office.quota.grace` (see the class comment). Past that it
+    /// is refused like any other growth.
+    public void checkLive(String owner, long delta, String caller) throws IOException {
+        check(owner, delta, caller, grace);
+    }
+
+    private void check(String owner, long delta, String caller, long overdraft) throws IOException {
+        if (delta <= 0 || !isCounted()) {
             return;
         }
         Payer p = resolve(owner);
@@ -234,7 +279,7 @@ public class StoragePlans {
             return;
         }
         long used = used(p.getKey());
-        if (used + delta > p.getQuotaBytes()) {
+        if (used + delta > p.getQuotaBytes() + overdraft) {
             throw new QuotaExceededException(p, used, delta, canUpgrade(p, caller));
         }
     }
@@ -255,47 +300,87 @@ public class StoragePlans {
         return StorageAccount.GROUP.equals(p.getKind()) && groups.isLead(p.getOwnerId(), caller);
     }
 
-    /// Brings document `id`'s charge to `bytes`, paid by `owner`'s payer, and moves the
-    /// difference between what it was charged and that onto the usage counters. A
-    /// negative `bytes` removes the charge (the document is gone).
-    ///
-    /// Idempotent, which is what makes accounting safe across the compare-and-set
-    /// retries of the writes: it compares against the charge recorded, not against a
-    /// difference the caller worked out, and moves the charge itself with a
-    /// compare-and-set, so two charges of one document racing cannot both apply the
-    /// same difference.
-    public void charge(String id, String owner, long bytes) throws IOException {
-        String payer = bytes < 0 ? null : resolve(owner).getKey();
+    /// The bytes of document `id`'s live-session blobs, as its ledger row records
+    /// them: a database read, never the object store's.
+    public long blobBytes(String id) {
+        StorageCharge c = charges.findById(id);
+        return c == null ? 0L : c.getBlobBytes();
+    }
+
+    /// Brings document `id`'s charge to what its row keeps, `rowBytes`, plus the
+    /// blobs its ledger row already records (0 when `trashed`), paid by `owner`'s
+    /// payer. What every write that changes only the row calls, a relay frame among
+    /// them: it reads the database and nothing else.
+    public void charge(String id, String owner, long rowBytes, boolean trashed) throws IOException {
+        move(id, owner, rowBytes, trashed, -1L);
+    }
+
+    /// [#charge(String, String, long, boolean)] that also records the document's
+    /// blobs as `blobBytes`: storing a blob, the one write that knows their total.
+    public void chargeBlobs(String id, String owner, long rowBytes, boolean trashed, long blobBytes)
+            throws IOException {
+        move(id, owner, rowBytes, trashed, Math.max(0L, blobBytes));
+    }
+
+    /// Removes document `id`'s charge, and its ledger row: the document is gone.
+    public void uncharge(String id) {
         for (int attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
             StorageCharge c = charges.findById(id);
             if (c == null) {
-                if (payer == null) {
-                    return;
-                }
-                c = new StorageCharge();
-                c.setId(id);
-                c.setPayer(payer);
-                c.setBytes(bytes);
-                charges.insert(c);
-                add(payer, bytes);
                 return;
             }
             String was = c.getPayer();
             long wasBytes = c.getBytes();
-            if (payer == null) {
-                if (charges.replaceCharge(id, was, 0L, was, wasBytes) == 1) {
-                    charges.deleteById(id);
-                    add(was, -wasBytes);
+            if (charges.replaceCharge(id, was, 0L, 0L, was, wasBytes, c.getBlobBytes()) == 1) {
+                charges.deleteById(id);
+                add(was, -wasBytes);
+                return;
+            }
+        }
+        throw new ResponseStatusException(409, "The document's storage is being counted by others; try again");
+    }
+
+    /// Moves the ledger row and the counters; see [#charge(String, String, long, boolean)].
+    /// A negative `blobs` keeps the blob bytes the row records.
+    ///
+    /// Idempotent, which is what makes accounting safe across the compare-and-set
+    /// retries of the writes: it compares against the charge recorded, not against a
+    /// difference the caller worked out, and moves the charge itself with a
+    /// compare-and-set over all three of its columns, so two charges of one document
+    /// racing -- a relay frame and a blob, say -- cannot both apply the same difference
+    /// or undo each other's part.
+    private void move(String id, String owner, long rowBytes, boolean trashed, long blobs) throws IOException {
+        String payer = resolve(owner).getKey();
+        for (int attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
+            StorageCharge c = charges.findById(id);
+            if (c == null) {
+                long b = Math.max(0L, blobs);
+                long total = trashed ? 0L : rowBytes + b;
+                final StorageCharge fresh = new StorageCharge();
+                fresh.setId(id);
+                fresh.setPayer(payer);
+                fresh.setBytes(total);
+                fresh.setBlobBytes(b);
+                if (insertIfAbsent(() -> charges.insert(fresh))) {
+                    add(payer, total);
                     return;
                 }
-            } else if (payer.equals(was) && bytes == wasBytes) {
+                continue;
+            }
+            String was = c.getPayer();
+            long wasBytes = c.getBytes();
+            long wasBlobs = c.getBlobBytes();
+            long b = blobs < 0 ? wasBlobs : blobs;
+            long total = trashed ? 0L : rowBytes + b;
+            if (payer.equals(was) && total == wasBytes && b == wasBlobs) {
                 return;
-            } else if (charges.replaceCharge(id, payer, bytes, was, wasBytes) == 1) {
+            }
+            if (charges.replaceCharge(id, payer, total, b, was, wasBytes, wasBlobs) == 1) {
                 if (payer.equals(was)) {
-                    add(payer, bytes - wasBytes);
+                    add(payer, total - wasBytes);
                 } else {
                     add(was, -wasBytes);
-                    add(payer, bytes);
+                    add(payer, total);
                 }
                 return;
             }
@@ -310,17 +395,63 @@ public class StoragePlans {
         for (int attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
             StorageUsage u = usage.findById(key);
             if (u == null) {
-                u = new StorageUsage();
-                u.setId(key);
-                u.setBytes(delta);
-                usage.insert(u);
-                return;
+                Runnable race = insertRace.get();
+                if (race != null) {
+                    race.run();
+                }
+                final StorageUsage fresh = new StorageUsage();
+                fresh.setId(key);
+                fresh.setBytes(delta);
+                if (insertIfAbsent(() -> usage.insert(fresh))) {
+                    return;
+                }
+                // another first write made the row: add to it with the compare-and-set
+                continue;
             }
             if (usage.replaceBytes(key, u.getBytes() + delta, u.getBytes()) == 1) {
                 return;
             }
         }
         throw new ResponseStatusException(409, "Storage usage is being counted by others; try again");
+    }
+
+    /// Inserts a row that two first writes may both try to create, and answers false,
+    /// having changed nothing, when the other one made it first.
+    ///
+    /// The insert runs in a savepoint and is flushed inside it: the session batches
+    /// writes until the commit, where a duplicate key would fail the whole
+    /// transaction -- a 500 -- and on PostgreSQL a failed statement aborts the
+    /// transaction around it. Rolling back to the savepoint undoes the one insert, and
+    /// the caller reads the row the other write made and adds to it.
+    private static boolean insertIfAbsent(Runnable insert) {
+        try {
+            Transactions.execute(Propagation.NESTED, false, -1, Isolation.DEFAULT, () -> {
+                insert.run();
+                Transactions.currentSession().flush();
+                return null;
+            });
+            return true;
+        } catch (RuntimeException failed) {
+            if (isDuplicate(failed)) {
+                return false;
+            }
+            throw failed;
+        } catch (Exception failed) { //NOPMD AvoidCatchingGenericException - Transactions.execute declares Exception; only a duplicate key is swallowed
+            if (isDuplicate(failed)) {
+                return false;
+            }
+            throw new IllegalStateException(failed);
+        }
+    }
+
+    /// Whether `failed` is, or was caused by, a duplicate key.
+    private static boolean isDuplicate(Throwable failed) {
+        for (Throwable t = failed; t != null; t = t.getCause()) {
+            if (t instanceof DataIntegrityViolationException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// Whether usage has been counted from the documents since the tables were made.
@@ -335,17 +466,42 @@ public class StoragePlans {
         return false;
     }
 
+    /// Records that the counters are right without counting: a database with no
+    /// documents, whose counters are right because they are empty.
+    public void markCounted() throws IOException {
+        if (!isCounted()) {
+            settings.generated(COUNTED, "1");
+        }
+        counted.set(true);
+    }
+
+    /// Marks the counters as not yet counted from the documents, as on an install
+    /// upgraded from before storage accounting; the next recount counts them.
+    public void markUncounted() throws IOException {
+        settings.generated(COUNTED, "");
+        counted.set(false);
+    }
+
+    /// Runs `race` just before the first usage row of a payer is inserted; null
+    /// for none. Tests use it to land a competing first write there.
+    public void setInsertRace(Runnable race) {
+        insertRace.set(race);
+    }
+
     /// Replaces every charge and counter with the ones `sizes` imply: the recount.
     ///
     /// #### Parameters
     ///
     /// - `owners`: each document's owner, by document id
-    /// - `sizes`: what each document keeps, by document id
+    /// - `sizes`: what each document is charged, by document id
+    /// - `blobs`: the bytes of each document's live-session blobs, part of its size
+    ///   unless it is trashed; a document missing here has none
     ///
     /// #### Returns
     ///
     /// the bytes charged to each payer
-    public Map<String, Long> rebuild(Map<String, String> owners, Map<String, Long> sizes) throws IOException {
+    public Map<String, Long> rebuild(Map<String, String> owners, Map<String, Long> sizes, Map<String, Long> blobs)
+            throws IOException {
         Map<String, String> payerOf = new HashMap<String, String>();
         Map<String, Long> totals = new HashMap<String, Long>();
         // rows are updated in place, not deleted and inserted again: the persistence
@@ -362,16 +518,20 @@ public class StoragePlans {
                 payerOf.put(owner, payer);
             }
             long bytes = e.getValue();
+            Long b = blobs.get(e.getKey());
+            long blobBytes = b == null ? 0L : b.longValue();
             StorageCharge c = was.remove(e.getKey());
             if (c == null) {
                 c = new StorageCharge();
                 c.setId(e.getKey());
                 c.setPayer(payer);
                 c.setBytes(bytes);
+                c.setBlobBytes(blobBytes);
                 charges.insert(c);
-            } else if (!payer.equals(c.getPayer()) || bytes != c.getBytes()) {
+            } else if (!payer.equals(c.getPayer()) || bytes != c.getBytes() || blobBytes != c.getBlobBytes()) {
                 c.setPayer(payer);
                 c.setBytes(bytes);
+                c.setBlobBytes(blobBytes);
                 charges.save(c);
             }
             Long t = totals.get(payer);
