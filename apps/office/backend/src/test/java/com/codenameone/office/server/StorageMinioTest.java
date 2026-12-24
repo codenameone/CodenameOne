@@ -37,8 +37,10 @@ import java.util.Map;
 
 import static com.codename1.backend.test.MockMvcRequestBuilders.get;
 import static com.codename1.backend.test.MockMvcRequestBuilders.post;
+import static com.codename1.backend.test.MockMvcRequestBuilders.put;
 import static com.codenameone.office.server.Http.as;
 import static com.codenameone.office.server.Http.json;
+import static com.codenameone.office.server.Http.status;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -47,7 +49,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 /// unless `-Doffice.minio.url=http://127.0.0.1:<port>` (with `office.minio.user`
 /// and `office.minio.password`, MinIO's root credentials) names one, for example
 /// `podman run -d --name minio-office-byo -p 127.0.0.1::9000 -e MINIO_ROOT_USER=...
-/// -e MINIO_ROOT_PASSWORD=... quay.io/minio/minio server /data`.
+/// -e MINIO_ROOT_PASSWORD=... cgr.dev/chainguard/minio server /data`.
 @BackendTest(properties = {"office.storage.url=file:", "office.storage.dir=target/minio-test-blobs",
         "office.storage.secret-key=minio-test-server-key", "office.storage.migrate.auto=false"})
 class StorageMinioTest {
@@ -80,6 +82,8 @@ class StorageMinioTest {
 
         String kim = Http.account(accounts, "kim-minio");
         String before = newDoc(kim, "YmVmb3Jl");
+        String blobs = "/api/documents/" + before + "/blobs/";
+        assertEquals(200, status(mvc, as(json(put(blobs + "clip.0"), "{\"data\":\"QUJD\"}"), kim)));
         String answer = Http.body(mvc, as(json(post("/api/storage/connect"), "{\"provider\":\"minio\",\"fields\":["
                 + "{\"name\":\"endpoint\",\"value\":\"" + url + "\"},{\"name\":\"bucket\",\"value\":\"" + bucket
                 + "\"},{\"name\":\"accessKey\",\"value\":\"" + user + "\"},{\"name\":\"secretKey\",\"value\":\""
@@ -100,5 +104,8 @@ class StorageMinioTest {
         S3 direct = S3.forEndpoint(new Credentials(user, password, null), "us-east-1", url);
         assertEquals(1, direct.listObjects(bucket, "documents/" + before + "/", 10).size());
         assertEquals(1, direct.listObjects(bucket, "documents/" + after + "/", 10).size());
+        // the session blob and its usage counter moved with the document
+        assertEquals(2, direct.listObjects(bucket, "session-blobs/" + before + "/", 10).size());
+        assertEquals("QUJD", Json.parseObject(Http.body(mvc, as(get(blobs + "clip.0"), kim))).get("data"));
     }
 }

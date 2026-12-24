@@ -457,6 +457,10 @@ public class StorageConnections implements StorageBackendOpener, MembershipListe
                     created ? "free" : m.getPriorPlan(), quota, 0L, StorageAccount.HOSTED);
             throw new QuotaExceededException(back, 0L, used, true);
         }
+        if (created && !StorageAccount.USER.equals(t.getKind())) {
+            // the account is removed, and its members fall back to payers of their own
+            plans.checkFallback(t.getKey(), documents.owners(), caller);
+        }
         boolean fresh = m == null;
         if (fresh) {
             m = new StorageMigration();

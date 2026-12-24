@@ -39,6 +39,7 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
@@ -384,5 +385,103 @@ class StorageConnectTest {
         Map me = Json.parseObject(Http.body(mvc, as(get("/api/storage"), hal)));
         assertEquals("group:" + group, me.get("accountId"));
         assertEquals(10L, ((Number) me.get("usedBytes")).longValue());
+    }
+
+    private String blobOf(String user, String path) throws Exception {
+        return (String) Json.parseObject(Http.body(mvc, as(get(path), user))).get("data");
+    }
+
+    private int blobsIn(String bucket, String id) throws IOException {
+        try {
+            return store.memory.listObjects(bucket, "session-blobs/" + id + "/", 100).size();
+        } catch (IOException noBucket) {
+            return 0;
+        }
+    }
+
+    private static int hostedBlobs(String id) {
+        String[] names = new File("target/byo-test-blobs/office/session-blobs/" + id).list();
+        return names == null ? 0 : names.length;
+    }
+
+    @Test
+    void sessionBlobsMoveWithTheirDocumentAndBack() throws Exception {
+        String ivy = Http.account(accounts, "ivy-byo");
+        String id = newDoc(ivy, "aXZ5");
+        String base = "/api/documents/" + id + "/blobs/";
+        assertEquals(200, status(mvc, as(json(put(base + "clip.0"), "{\"data\":\"QUJD\"}"), ivy)));
+        assertEquals(3L, plans.blobBytes(id));
+        assertEquals(2, hostedBlobs(id));
+        useFake();
+        assertEquals(Boolean.TRUE, connect(ivy, minio("byo-g")).get("ok"));
+        // before the move a new blob goes where the account writes now, and both are found
+        assertEquals(200, status(mvc, as(json(put(base + "clip.1"), "{\"data\":\"REVG\"}"), ivy)));
+        assertEquals(6L, plans.blobBytes(id));
+        assertEquals("QUJD", blobOf(ivy, base + "clip.0"));
+        assertEquals("REVG", blobOf(ivy, base + "clip.1"));
+        List<String> mid = new ArrayList<String>();
+        documents.setRelocateRace(() -> {
+            documents.setRelocateRace(null);
+            try {
+                mid.add(blobOf(ivy, base + "clip.0"));
+                mid.add(blobOf(ivy, base + "clip.1"));
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        connections.runMigration("user:" + ivy);
+        assertEquals(Arrays.asList("QUJD", "REVG"), mid);
+        // both blobs and the usage counter are in the bucket, none left on the server
+        assertEquals(3, blobsIn("byo-g", id));
+        assertEquals(0, hostedBlobs(id));
+        assertEquals("QUJD", blobOf(ivy, base + "clip.0"));
+        assertEquals(6L, plans.blobBytes(id));
+        documents.recountStorage();
+        assertEquals(6L, plans.blobBytes(id));
+
+        Map back = Json.parseObject(Http.body(mvc, as(json(post("/api/storage/disconnect"), "{}"), ivy)));
+        assertEquals(Boolean.TRUE, back.get("ok"), String.valueOf(back));
+        // the disconnect recounted while the blobs were still in the bucket
+        assertEquals(6L, plans.blobBytes(id));
+        assertEquals("REVG", blobOf(ivy, base + "clip.1"));
+        connections.runMigration("user:" + ivy);
+        assertEquals(0, blobsIn("byo-g", id));
+        assertEquals(3, hostedBlobs(id));
+        assertEquals("QUJD", blobOf(ivy, base + "clip.0"));
+        assertEquals("REVG", blobOf(ivy, base + "clip.1"));
+        assertEquals(6L, plans.blobBytes(id));
+    }
+
+    @Test
+    void disconnectingAGroupChecksWhereItsMembersFallBack() throws Exception {
+        useFake();
+        String jo = Http.account(accounts, "jo-byo");
+        Map g = Json.parseObject(Http.body(mvc, admin(json(post("/api/groups"), "{\"name\":\"byo-own\"}"))));
+        String group = (String) g.get("id");
+        String owner = "\"ownerKind\":\"group\",\"ownerId\":\"" + group + "\"";
+        Map made = Json.parseObject(Http.body(mvc, admin(json(post("/api/storage/connect"),
+                minio("byo-h").replace("{\"provider\":\"minio\",", "{\"provider\":\"minio\"," + owner + ",")))));
+        assertEquals(Boolean.TRUE, made.get("ok"), String.valueOf(made));
+        assertEquals(200, status(mvc, admin(json(put("/api/groups/" + group + "/members"),
+                "{\"username\":\"" + jo + "\",\"role\":\"member\"}"))));
+        StringBuilder big = new StringBuilder();
+        for (int i = 0; i < 6000; i++) {
+            big.append('A');
+        }
+        newDoc(jo, big.toString());
+        connections.runMigration("group:" + group);
+        // jo falls back to the free tier, 5000 bytes, and holds 6000
+        assertEquals(413, status(mvc, admin(json(post("/api/storage/disconnect"), "{" + owner + "}"))));
+        Map body = Json.parseObject(Http.body(mvc, admin(json(post("/api/storage/disconnect"), "{" + owner + "}"))));
+        assertEquals("quota", body.get("error"));
+        assertEquals("free:" + jo, body.get("accountId"));
+        assertEquals("own", Json.parseObject(Http.body(mvc, as(get("/api/storage/backend"), jo))).get("kind"));
+        plans.setFreeQuota("root@byo.test", 100000L);
+        try {
+            Map back = Json.parseObject(Http.body(mvc, admin(json(post("/api/storage/disconnect"), "{" + owner + "}"))));
+            assertEquals(Boolean.TRUE, back.get("ok"), String.valueOf(back));
+        } finally {
+            plans.setFreeQuota("root@byo.test", 5000L);
+        }
     }
 }

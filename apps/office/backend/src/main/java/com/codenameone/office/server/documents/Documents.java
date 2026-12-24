@@ -322,17 +322,20 @@ public class Documents {
         if (data.length > BLOB_MAX) {
             throw new ResponseStatusException(413, "A blob is at most " + BLOB_MAX + " bytes");
         }
-        OfficeStorage s = blobStore();
+        OfficeDocument at = documents.findById(id);
+        OfficeStorage s = blobTarget(at);
+        OfficeStorage was = blobSource(at, s);
         String usageKey = "session-blobs/" + id + "/.usage";
-        long usage = s.exists(usageKey) ? parseUsage(s.get(usageKey)) : 0;
-        long replaced = s.exists(key) ? s.get(key).length : 0;
+        OfficeStorage counted = holding(s, was, usageKey);
+        long usage = counted == null ? 0 : parseUsage(counted.get(usageKey));
+        OfficeStorage old = holding(s, was, key);
+        long replaced = old == null ? 0 : old.get(key).length;
         long next = usage - replaced + data.length;
         if (next > blobQuota) {
             throw new ResponseStatusException(413, "The document's session blobs are over their quota");
         }
         // session blobs count against the document's account like its content
-        OfficeDocument owned = documents.findById(id);
-        plans.check(owned.getOwner(), next - usage, username);
+        plans.check(at.getOwner(), next - usage, username);
         s.put(key, data);
         s.put(usageKey, Long.toString(next).getBytes(StandardCharsets.ISO_8859_1));
         // the ledger keeps the blobs' total, so later writes never read .usage again
@@ -346,11 +349,113 @@ public class Documents {
     public byte[] blob(String username, String id, String name) throws IOException {
         role(username, id);
         String key = sessionBlobKey(id, name);
-        OfficeStorage s = blobStore();
-        if (!s.exists(key)) {
+        OfficeDocument at = documents.findById(id);
+        OfficeStorage s = blobTarget(at);
+        OfficeStorage in = holding(s, blobSource(at, s), key);
+        if (in == null) {
             throw notFound();
         }
-        return s.get(key);
+        return in.get(key);
+    }
+
+    /// The store document `d`'s session blobs are written to: the one its paying
+    /// account writes content to ([StoragePlans#storeTail]), or [#blobStore] for a
+    /// hosted account. Never the per-directory `file:` store, which holds content only.
+    private OfficeStorage blobTarget(OfficeDocument d) throws IOException {
+        String tail = plans.storeTail(plans.resolve(d.getOwner()));
+        return blobStoreOfTail(tail);
+    }
+
+    /// The store the session blobs of a document whose row names `stub` were written
+    /// to: the account bucket the stub's tail names, or [#blobStore]. While a move
+    /// runs it is the store the content leaves, which may still hold blobs.
+    private OfficeStorage blobStoreOf(String stub) throws IOException {
+        return blobStoreOfTail(ownTail(stub));
+    }
+
+    private OfficeStorage blobStoreOfTail(String tail) throws IOException {
+        if (tail.isEmpty()) {
+            return blobStore();
+        }
+        OfficeStorage own = plans.accountStore(tail.substring(StoragePlans.ACCOUNT_TAIL.length()));
+        return own == null ? blobStore() : own;
+    }
+
+    /// The store `d`'s blobs may still be in besides `target`, or null when the row's
+    /// stub names `target` itself or a bucket that can no longer be opened.
+    private OfficeStorage blobSource(OfficeDocument d, OfficeStorage target) {
+        try {
+            OfficeStorage s = blobStoreOf(d.getData());
+            return s == target ? null : s; //NOPMD CompareObjectsWithEquals - stores are opened once and cached, so one store is one instance
+        } catch (IOException | RuntimeException gone) { //NOPMD AvoidCatchingGenericException - a bucket no longer connected holds no blob this server can read
+            return null;
+        }
+    }
+
+    /// The store holding session blob `key`: `first`, else `second` (null for none);
+    /// null when neither has it. A move copies blobs before it swaps the row, so one
+    /// of the two always does.
+    private static OfficeStorage holding(OfficeStorage first, OfficeStorage second, String key) throws IOException {
+        if (first.exists(key)) {
+            return first;
+        }
+        return second != null && second.exists(key) ? second : null;
+    }
+
+    /// Copies document `id`'s session blobs from `from` to `to`, each that `to` does not
+    /// have yet: one put there since the account changed stores is newer, the usage
+    /// counter included (its total already counts what is still in `from`). The
+    /// counter goes last, so a copy cut short is finished by the next attempt.
+    ///
+    /// #### Returns
+    ///
+    /// the keys now in `to` that `from` holds, for [#dropBlobsAfterCommit]
+    private static List<String> copyBlobs(String id, OfficeStorage from, OfficeStorage to) throws IOException {
+        List<String> keys = from.list("session-blobs/" + id + "/");
+        String usage = "session-blobs/" + id + "/.usage";
+        if (keys.remove(usage)) {
+            keys.add(usage);
+        }
+        for (String key : keys) {
+            if (!to.exists(key)) {
+                to.put(key, from.get(key));
+            }
+        }
+        return keys;
+    }
+
+    /// Removes `keys` from `from` once the transaction commits (at once without one),
+    /// as [#swapped] removes replaced content; a rollback leaves them, and the copies
+    /// are harmless where nothing reads them first. A failure is logged and left.
+    private static void dropBlobsAfterCommit(final OfficeStorage from, final List<String> keys, final String id) {
+        if (keys.isEmpty()) {
+            return;
+        }
+        Runnable drop = new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    for (String key : keys) {
+                        from.delete(key);
+                    }
+                } catch (IOException | RuntimeException left) { //NOPMD AvoidCatchingGenericException - the move is done; what is left is an object nothing reads
+                    System.err.println("Could not remove the moved session blobs of document " + id + ": "
+                            + left); //NOPMD SystemPrintln - an operator must see blobs that were left behind
+                }
+            }
+        };
+        if (!Transactions.isActive()) {
+            drop.run();
+            return;
+        }
+        Transactions.registerSynchronization(new Transactions.Synchronization() {
+            @Override
+            public void afterCompletion(Transactions.Outcome outcome) {
+                if (outcome == Transactions.Outcome.COMMITTED) {
+                    drop.run();
+                }
+            }
+        });
     }
 
     // a live session's blobs are transient and never belong in the database: without a
@@ -444,6 +549,15 @@ public class Documents {
         return out;
     }
 
+    /// Every document's owner, by document id.
+    public Map<String, String> owners() throws IOException {
+        Map<String, String> out = new HashMap<String, String>();
+        for (OfficeDocument d : documents.findAll()) {
+            out.put(d.getId(), d.getOwner());
+        }
+        return out;
+    }
+
     /// Recharges every document `owner` owns to the payer that resolves now: after a
     /// group membership changed which account pays for them.
     public void rechargeOwner(String owner) throws IOException {
@@ -479,15 +593,28 @@ public class Documents {
             String data = loadData(read);
             String stub = stubFor(data, read.getOwner());
             putData(stub, id, data);
+            // the session blobs go first: once the row names the new store, the old one
+            // is no longer where a read looks second
+            OfficeStorage from = blobStoreOf(old);
+            OfficeStorage to = blobStoreOf(stub);
+            List<String> blobs = from == to ? new ArrayList<String>() : copyBlobs(id, from, to); //NOPMD CompareObjectsWithEquals - stores are opened once and cached, so one store is one instance
             Runnable race = relocateRace;
             if (race != null) {
                 race.run();
             }
             if (documents.replaceData(id, stub, old) == 1) {
                 swapped(old, stub, id);
+                dropBlobsAfterCommit(from, blobs, id);
                 return true;
             }
             dropData(stub, id);
+            // a save won the race and wrote to the payer's store, which is `to`: the
+            // blobs are copied there already, and the next pass leaves them alone
+            OfficeDocument now = documents.findById(id);
+            if (now == null || blobStoreOf(now.getData()) == to) { //NOPMD CompareObjectsWithEquals - stores are opened once and cached, so one store is one instance
+                dropBlobsAfterCommit(from, blobs, id);
+                return true;
+            }
         }
         return false;
     }
@@ -592,15 +719,23 @@ public class Documents {
     private void dropSessionBlobs(List<OfficeDocument> gone) {
         for (OfficeDocument document : gone) {
             try {
+                // blobs are in the bucket the row names, or the server's store; a move
+                // cut short can leave some in both
+                List<OfficeStorage> in = new ArrayList<OfficeStorage>();
+                if (ownStore(document.getData())) {
+                    in.add(blobStoreOf(document.getData()));
+                }
                 OfficeStorage s = storage != null ? storage : sessionStorage;
-                if (s == null) {
-                    if (!new File(storageDir).exists()) {
-                        continue;
-                    }
+                if (s == null && new File(storageDir).exists()) {
                     s = blobStore();
                 }
-                for (String key : s.list("session-blobs/" + document.getId() + "/")) {
-                    s.delete(key);
+                if (s != null && !in.contains(s)) {
+                    in.add(s);
+                }
+                for (OfficeStorage at : in) {
+                    for (String key : at.list("session-blobs/" + document.getId() + "/")) {
+                        at.delete(key);
+                    }
                 }
             } catch (IOException | RuntimeException left) { //NOPMD AvoidCatchingGenericException - a store's failure must not undo a finished deletion
                 System.err.println("Could not remove the session blobs of deleted document " + document.getId()
@@ -1603,7 +1738,15 @@ public class Documents {
 
     /// The bytes the document's live-session blobs take, from their usage counter.
     /// Opens no store, and creates no directory, on a server that never stored one.
-    long blobUsage(String id) throws IOException {
+    /// For a document in an account's own bucket, the ledger's total instead.
+    long blobUsage(OfficeDocument d) throws IOException {
+        String key = "session-blobs/" + d.getId() + "/.usage";
+        if (ownStore(d.getData()) || !plans.storeTail(plans.resolve(d.getOwner())).isEmpty()) {
+            // in a bucket of the account's own, or being moved into or out of one: the
+            // ledger's total, which every blob put records and a move leaves as it is,
+            // so the recount opens no customer bucket and cannot fail on one
+            return plans.blobBytes(d.getId());
+        }
         OfficeStorage s = storage != null ? storage : sessionStorage;
         if (s == null) {
             if (!new File(storageDir).exists()) {
@@ -1611,7 +1754,6 @@ public class Documents {
             }
             s = blobStore();
         }
-        String key = "session-blobs/" + id + "/.usage";
         return s.exists(key) ? parseUsage(s.get(key)) : 0;
     }
 
@@ -1693,7 +1835,7 @@ public class Documents {
         Map<String, Long> blobs = new HashMap<String, Long>();
         for (OfficeDocument d : documents.findAll()) {
             // the recount is the one pass besides putBlob that reads the blobs' counters
-            long b = blobUsage(d.getId());
+            long b = blobUsage(d);
             owners.put(d.getId(), d.getOwner());
             sizes.put(d.getId(), d.isTrashed() ? 0L : storedSize(d) + b);
             blobs.put(d.getId(), b);

@@ -41,6 +41,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -184,9 +185,16 @@ public class StoragePlans {
 
     /// Who pays for the documents `owner` owns; see the class comment.
     public Payer resolve(String owner) throws IOException {
+        return resolve(owner, null);
+    }
+
+    /// [#resolve(String)] as if the account whose key is `without` did not exist: who
+    /// pays once it is removed. A group without it hands its members on to its parent
+    /// group's account, as a group with no account does.
+    public Payer resolve(String owner, String without) throws IOException {
         long now = System.currentTimeMillis();
         String who = owner == null ? "" : owner;
-        StorageAccount own = accounts.findById(StorageAccount.key(StorageAccount.USER, who));
+        StorageAccount own = absent(accounts.findById(StorageAccount.key(StorageAccount.USER, who)), without);
         if (own != null && own.isActive(now)) {
             return payer(own, who);
         }
@@ -199,7 +207,7 @@ public class StoragePlans {
                 if (!groups.groupActive(at)) {
                     break;
                 }
-                StorageAccount a = accounts.findById(StorageAccount.key(StorageAccount.GROUP, at));
+                StorageAccount a = absent(accounts.findById(StorageAccount.key(StorageAccount.GROUP, at)), without);
                 if (a != null && a.isActive(now)) {
                     if (best == null || better(a, depth, best, bestDepth)) {
                         best = a;
@@ -212,11 +220,57 @@ public class StoragePlans {
         if (best != null) {
             return payer(best, groupName(best.getOwnerId()));
         }
-        StorageAccount org = accounts.findById(StorageAccount.key(StorageAccount.ORG, ""));
+        StorageAccount org = absent(accounts.findById(StorageAccount.key(StorageAccount.ORG, "")), without);
         if (org != null && org.isActive(now)) {
             return payer(org, settings.get(ServerSettings.NAME, "Organization"));
         }
         return new Payer(Payer.FREE + who, StorageAccount.USER, who, who, FREE_PLAN, freeQuota(), 0L, "");
+    }
+
+    /// `a`, or null when it is the account keyed `without`.
+    private static StorageAccount absent(StorageAccount a, String without) {
+        return a != null && a.getId().equals(without) ? null : a;
+    }
+
+    /// Refuses, with the guided [QuotaExceededException], removing the account keyed
+    /// `key` when the documents it pays for would not fit where their owners fall back
+    /// ([#resolve(String, String)]): each other payer must hold what it holds now plus
+    /// the charges it takes over within its quota. The body names the first payer that
+    /// would not.
+    ///
+    /// #### Parameters
+    ///
+    /// - `key`: the account being removed
+    /// - `owners`: every document's owner, by document id
+    /// - `caller`: who removes it, for the body's `canUpgrade`
+    public void checkFallback(String key, Map<String, String> owners, String caller) throws IOException {
+        Map<String, Payer> byOwner = new HashMap<String, Payer>();
+        Map<String, Payer> payers = new LinkedHashMap<String, Payer>();
+        Map<String, Long> taken = new HashMap<String, Long>();
+        for (StorageCharge c : charges.findAll()) {
+            String owner = owners.get(c.getId());
+            if (owner == null || !key.equals(c.getPayer())) {
+                continue;
+            }
+            Payer p = byOwner.get(owner);
+            if (p == null) {
+                p = resolve(owner, key);
+                byOwner.put(owner, p);
+            }
+            if (p.getQuotaBytes() < 0) {
+                continue;
+            }
+            payers.put(p.getKey(), p);
+            Long had = taken.get(p.getKey());
+            taken.put(p.getKey(), (had == null ? 0L : had) + c.getBytes());
+        }
+        for (Payer p : payers.values()) {
+            long used = used(p.getKey());
+            long more = taken.get(p.getKey());
+            if (used + more > p.getQuotaBytes()) {
+                throw new QuotaExceededException(p, used, more, canUpgrade(p, caller));
+            }
+        }
     }
 
     private static boolean better(StorageAccount a, int depth, StorageAccount b, int bDepth) {

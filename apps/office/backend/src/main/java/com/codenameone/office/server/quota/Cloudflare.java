@@ -33,10 +33,12 @@ import java.util.Map;
 
 /// Turns a Cloudflare API token into R2's S3 keys: the S3 access key id is the
 /// token's **id** and the secret the hex SHA-256 of the token's **value**, with the
-/// id from the token-verify API. That derivation and both verify paths are as R2's
-/// token documentation was described when this was written; they could not be
-/// re-read against the page then, and a change there shows up as `bad-token` or
-/// `bad-credentials` on connect, never as a stored bad key (the probe runs first).
+/// id from the token-verify API. The derivation is R2's documented one
+/// (https://developers.cloudflare.com/r2/api/tokens/: the Access Key ID is the API
+/// token's id, the Secret Access Key the SHA-256 hash of the token value). The
+/// verify paths are as Cloudflare's API was described when this was written; a
+/// change there shows up as `bad-token` or `bad-credentials` on connect, never as a
+/// stored bad key (the probe runs first).
 ///
 /// The API base is `office.cloudflare.api` (`https://api.cloudflare.com/client/v4`),
 /// so a test points it at a local fake.
