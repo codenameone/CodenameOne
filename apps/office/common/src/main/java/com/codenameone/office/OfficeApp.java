@@ -1807,6 +1807,11 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 } catch (SaveTarget.Cancelled ex) {
                     // the person left a conflict unanswered: still edited, asked again next time
                     shell.setSaveStatus("Edited");
+                } catch (com.codenameone.office.server.StorageFullException full) {
+                    // a full account is a limit with next steps: the guide, once until there is
+                    // room again; write() already said "Storage full" in the status, which the
+                    // catch below used to replace with "Not saved yet", naming no reason
+                    com.codenameone.office.server.StoragePage.guide(full);
                 } catch (IOException ex) {
                     // no dialog for a save nobody asked for: the status says it, the edit is
                     // kept and the next change or Save tries again
@@ -1817,6 +1822,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
 
         /// Writes what is not written yet, before the file is closed or the app goes to
         /// the background. A failure is reported here, where the person can still act.
+        // the plan of a full account whose last save this close was refused; close() shows
+        // the guide over the file list
+        private com.codenameone.office.server.StorageFull leftFull;
+
         boolean flush() {
             if (writing) {
                 // not now: the write on its way would be nested in, and this could not
@@ -1856,9 +1865,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 if (full.getKeptAs() != null) {
                     // the refused edit is kept on this device and syncs when there is room, so
                     // nothing is lost by leaving: the file closes, and the guide follows the
-                    // file list that leaving shows -- every time, since the edit is now off screen
-                    CN.callSerially(() -> com.codenameone.office.server.StoragePage
-                            .full(full.getFull(), true).show());
+                    // file list that leaving shows -- every time, since the edit is now off screen.
+                    // Shown by close() once the list is up: the list waits on the server with the
+                    // event queue running, so a guide queued from here showed and was covered
+                    leftFull = full.getFull();
                     return true;
                 }
                 return Dialog.show("Cannot save", Trouble.explain(full) + "\n\nLeave without the latest changes?",
@@ -2315,6 +2325,9 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 // the home screen names no file in the window title
                 com.codenameone.office.ui.DocumentWindow.closed(form);
                 showFiles();
+                if (leftFull != null) {
+                    com.codenameone.office.server.StoragePage.full(leftFull, true).show();
+                }
             };
             if (live != null) {
                 // blocked until the server has every edit, or the person chooses to

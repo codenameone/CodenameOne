@@ -225,6 +225,11 @@ public class LeaveWhileSavingTest {
         assertTrue(within(5000, () -> StoragePage.FULL_TITLE.equals(CN.getCurrentForm().getTitle())),
                 "the storage-full guide, not a dialog: " + CN.getCurrentForm().getTitle());
         Form guide = CN.getCurrentForm();
+        // and it stays: on the phone it showed while the file list loaded, then the list covered it
+        Thread.sleep(1500);
+        UserInput.onEdt(() -> { });
+        assertTrue(CN.getCurrentForm() == guide, "the guide stays on show, not covered by: " //NOPMD CompareObjectsWithEquals - the form shown
+                + CN.getCurrentForm().getTitle());
         assertNotNull(UserInput.byName("full.kept"), "the guide says the edit is kept");
         assertEquals(0, server.documents(), "nothing reached the full account");
         final java.util.List<com.codenameone.office.storage.FileEntry> listed = new java.util.ArrayList<>();
@@ -237,5 +242,36 @@ public class LeaveWhileSavingTest {
         });
         assertEquals(1, listed.size(), "the refused file is still listed, from the device");
         assertTrue(guide != doc); //NOPMD CompareObjectsWithEquals - the form shown
+    }
+
+    // found on the phone: the autosave a full account refused said "Not saved yet; it tries
+    // again on the next change" -- no reason, no way out -- and the guide never came
+    @Test
+    public void aFullAccountsAutosaveBringsTheGuideOnceAndBackReturnsToTheFile() throws Exception {
+        final String user = "fullauto-" + System.nanoTime() + "@example.com";
+        final OfficeTestServer server = new OfficeTestServer();
+        final ServerStorageProvider[] p = new ServerStorageProvider[1];
+        UserInput.onEdt(() -> p[0] = server.full(user));
+        use(p[0]);
+        UserInput.onEdt(OfficeTestServer::resetStorageGuide);
+        final Form doc = newSheetWithAnEdit("Autosaved");
+        assertTrue(within(6000, () -> StoragePage.FULL_TITLE.equals(CN.getCurrentForm().getTitle())),
+                "the autosave's refusal brings the guide: " + CN.getCurrentForm().getTitle());
+        assertNotNull(UserInput.byName("full.kept"), "the guide says the edit is kept");
+        final Form guide = CN.getCurrentForm();
+        UserInput.onEdt(() -> guide.getBackCommand().actionPerformed(null));
+        assertTrue(within(5000, () -> CN.getCurrentForm() == doc), "Back returns to the file"); //NOPMD CompareObjectsWithEquals - the form shown
+        // a second refusal meanwhile is the status's alone
+        DataGrid grid = UserInput.byType(DataGrid.class);
+        int[] at = UserInput.centre(grid);
+        UserInput.click(at[0], at[1]);
+        UserInput.key(Display.getInstance().getKeyCode(Display.GAME_FIRE));
+        UserInput.key('w');
+        UserInput.click(at[0], at[1] + 120);
+        Thread.sleep(3500);
+        UserInput.onEdt(() -> { });
+        assertTrue(CN.getCurrentForm() == doc, "once until there is room: " //NOPMD CompareObjectsWithEquals - the form shown
+                + CN.getCurrentForm().getTitle());
+        assertEquals(0, server.documents(), "nothing reached the full account");
     }
 }

@@ -180,6 +180,26 @@ public final class OfficeTestServer {
                                 }
                             }});
                         }
+                        // the list answers a moment later, as over a network: the app waits for it
+                        // with the event queue running, which is where the guide was lost on the
+                        // phone -- shown while the list loaded, then covered by the file list
+                        if (full && "list".equals(m.getName())) {
+                            @SuppressWarnings("unchecked")
+                            final com.codename1.util.OnComplete<Object> later =
+                                    (com.codename1.util.OnComplete<Object>) args[0];
+                            return call(real, m, new Object[]{(com.codename1.util.OnComplete<Object>) answer -> {
+                                Thread t = new Thread(() -> {
+                                    try {
+                                        Thread.sleep(300);
+                                    } catch (InterruptedException ex) {
+                                        Thread.currentThread().interrupt();
+                                    }
+                                    later.completed(answer);
+                                });
+                                t.setDaemon(true);
+                                t.start();
+                            }});
+                        }
                         // as the real server: the empty document an end-to-end client creates
                         // costs nothing and is made; the content saved into it is refused
                         if (full && "save".equals(m.getName())) {
