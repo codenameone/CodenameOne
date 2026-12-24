@@ -1140,7 +1140,9 @@ capture_hang_diagnostics() {
   else
     ri_log "No live ${APP_EXECUTABLE_NAME:-<unknown>} process found to sample"
   fi
-  spam="$(grep -c 'We had a signal' "$TEST_LOG" 2>/dev/null || echo 0)"
+  # grep -c prints 0 and exits 1 when nothing matches, so an `|| echo 0` made it "0\n0" and the
+  # test below failed with "integer expression expected". An unreadable log prints nothing.
+  spam="$(grep -c 'We had a signal' "$TEST_LOG" 2>/dev/null || true)"
   if [ "${spam:-0}" -gt 0 ]; then
     ri_log "Signal-handler loop detected: ${spam} 'We had a signal' lines in device log (a crashed thread is spinning in ParparVM's SignalHandler; see app-hang-sample.txt for the faulting stack)"
   fi
