@@ -21,12 +21,12 @@ either.
 ## From a design to a playable page
 
 ```bash
-mvn cn1:launchpad-prototype -Dcn1.design=designs/week.fig
+mvn cn1:launchpad-prototype -Dcn1.design=designs/week.sketch
 mvn cn1:launchpad-publish
 ```
 
-The first command imports every screen of a Figma, Sketch, PSD, SVG or HTML
-design, turns the links you drew between them into taps, and builds the result
+The first command imports every screen of a Sketch, PSD, SVG or HTML design, or of
+the Figma link you give it, turns the links you drew between them into taps, and builds the result
 for the browser. The second writes a starter launch page around it, a small file
 to put your own words in; run it again for a private preview, and with
 `-Dlive=true` to publish. No product, server or
@@ -95,7 +95,7 @@ the agent.
 ## Or do it by hand
 
 ```bash
-mvn cn1:launchpad-prototype -Dcn1.design=designs/week.fig  # repeat for each idea
+mvn cn1:launchpad-prototype -Dcn1.design=designs/week.sketch -Dcn1.prototype=week  # repeat for each idea
 mvn cn1:launchpad-publish              # first run writes launchpad/site.json
 mvn cn1:launchpad-publish              # creates or updates the site, prints its link
 mvn cn1:launchpad-publish -Dlive=true  # publishes it, and is needed to change a live site

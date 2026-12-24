@@ -6,8 +6,8 @@ mvn cn1:import-design            # Maven
 // end::design-import-bash-001[]
 
 // tag::design-import-bash-002[]
-mvn cn1:import-design -Dcn1.design=designs/login.fig -Dcn1.design.class=LoginForm
-./gradlew importDesign -Pcn1.design=designs/login.fig -Pcn1.design.class=LoginForm
+mvn cn1:import-design -Dcn1.design=designs/login.sketch -Dcn1.design.class=LoginForm
+./gradlew importDesign -Pcn1.design=designs/login.sketch -Pcn1.design.class=LoginForm
 // end::design-import-bash-002[]
 
 // tag::design-import-bash-003[]

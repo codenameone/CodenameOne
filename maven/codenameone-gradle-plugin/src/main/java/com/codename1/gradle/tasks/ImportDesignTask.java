@@ -36,7 +36,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
-/// `gradle importDesign [-Pcn1.design=designs/login.fig] [-Pcn1.design.class=LoginForm]
+/// `gradle importDesign [-Pcn1.design=designs/login.sketch] [-Pcn1.design.class=LoginForm]
 /// [-Pcn1.design.frame="Page 1/Login"] [-Pcn1.design.package=com.acme] [-Pcn1.design.gui=true]`:
 /// the Gradle twin of `cn1:import-design`. With no design, or with `cn1.design.gui`, it opens
 /// the import wizard in a window. Forks `codenameone-design-import`, which the `cn1DesignImport`

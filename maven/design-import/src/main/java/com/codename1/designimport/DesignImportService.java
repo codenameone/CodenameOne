@@ -158,6 +158,10 @@ public final class DesignImportService {
             return error("open needs path or base64.");
         }
         if (doc == null) {
+            if (isFigmaCopy(bytes)) {
+                throw new IOException("This is a local copy of a Figma file, which only Figma opens. Use the design's link"
+                        + " instead: choose Share, then Copy link in Figma, and set FIGMA_TOKEN to an access token.");
+            }
             doc = ArtFormats.read(bytes);
         }
         ImportSession opened = new ImportSession(doc, name);
@@ -179,6 +183,35 @@ public final class DesignImportService {
 
     /// Set by `fetchFigma` when the design came from the local copy, for `open` to report.
     private String figmaNote;
+
+    /// Whether a file is what Figma's "Save local copy" writes: its own binary format, by itself or in
+    /// a ZIP. What its API answers is JSON.
+    static boolean isFigmaCopy(byte[] data) {
+        // A ZIP has the names of what is in it as they are.
+        return at(data, 0, "fig-") || at(data, 0, "PK") && indexOf(data, "canvas.fig") > 0
+                && indexOf(data, "document.json") < 0;
+    }
+
+    private static int indexOf(byte[] data, String ascii) {
+        for (int i = 0; i <= data.length - ascii.length(); i++) {
+            if (at(data, i, ascii)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean at(byte[] data, int from, String ascii) {
+        if (data.length - from < ascii.length()) {
+            return false;
+        }
+        for (int i = 0; i < ascii.length(); i++) {
+            if (data[from + i] != ascii.charAt(i)) {
+                return false;
+            }
+        }
+        return true;
+    }
 
     /// Reads a Figma file, keeping a copy of what Figma sent. Figma's quota on whole-file
     /// reads is small (on the Starter plan a few reads can lock a token out for days), so when

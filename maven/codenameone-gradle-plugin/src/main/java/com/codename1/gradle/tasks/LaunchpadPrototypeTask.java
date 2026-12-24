@@ -34,7 +34,7 @@ import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.TaskAction;
 import org.gradle.work.DisableCachingByDefault;
 
-/// `gradle cn1LaunchpadPrototype -Pcn1.design=designs/orbit.fig [-Pcn1.prototype=orbit]
+/// `gradle cn1LaunchpadPrototype -Pcn1.design=designs/orbit.sketch [-Pcn1.prototype=orbit]
 /// [-Pcn1.design.links=designs/orbit-links.json]`: a design as a playable prototype for a
 /// launch page, in `launchpad/prototypes/<name>`. The twin of the Maven goal
 /// `cn1:launchpad-prototype`; see [LaunchpadPrototype]. This task is the last step: the import

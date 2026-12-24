@@ -1,8 +1,8 @@
 [[design-import]]
 == Design Import
 
-Design Import turns a design into a Codename One form. Point it at a Figma file, by its link or
-as a `.fig` file, or at a Sketch (`.sketch`), Photoshop (`.psd`) or SVG file, and it writes three
+Design Import turns a design into a Codename One form. Point it at the link of a Figma file, or
+at a Sketch (`.sketch`), Photoshop (`.psd`) or SVG file, and it writes three
 things:
 
 * a `Form` subclass that builds the screen, split into a generated base class and a subclass

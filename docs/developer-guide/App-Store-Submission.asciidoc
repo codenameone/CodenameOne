@@ -359,8 +359,8 @@ image::img/launchpad-step2-theme.png[A dark launch page with three feature cards
 ===== Step 3: Put a playable prototype on the page
 
 A headline says what the idea is. A prototype lets people feel it. Start from a
-design that holds the idea's screens: a Figma, Sketch, PSD or SVG file, a Figma
-link, or a folder of plain HTML pages that link to each other:
+design that holds the idea's screens: a Figma link, a Sketch, PSD or SVG file,
+or a folder of plain HTML pages that link to each other:
 
 [source,bash]
 ----

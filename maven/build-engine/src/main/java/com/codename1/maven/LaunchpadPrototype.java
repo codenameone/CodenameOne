@@ -137,8 +137,8 @@ public final class LaunchpadPrototype {
         if (!new File(project, "src/main/java/" + path + ".java").isFile()
                 && !new File(project, "src/main/kotlin/" + path + ".kt").isFile()) {
             throw new BuildException("There is no " + pkg + "." + mainName(name) + " to build. Make it from a design"
-                    + " with -Dcn1.design=<file or Figma link> (-Pcn1.design for Gradle): a Figma, Sketch, PSD, SVG"
-                    + " or HTML design with the idea's screens. Or write that class, a Lifecycle that shows the"
+                    + " with -Dcn1.design=<file or Figma link> (-Pcn1.design for Gradle): a Figma link, or a Sketch, PSD, SVG"
+                    + " or HTML design, with the idea's screens. Or write that class, a Lifecycle that shows the"
                     + " prototype's first form.");
         }
     }

@@ -37,7 +37,7 @@ import java.util.List;
 ///
 /// ```
 /// mvn cn1:import-design                                   # the wizard, in a window
-/// mvn cn1:import-design -Dcn1.design=designs/login.fig [-Dcn1.design.class=LoginForm]
+/// mvn cn1:import-design -Dcn1.design=designs/login.sketch [-Dcn1.design.class=LoginForm]
 ///     [-Dcn1.design.frame="Page 1/Login"] [-Dcn1.design.gui=true]
 /// ```
 ///

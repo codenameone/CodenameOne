@@ -21,11 +21,12 @@ The order of work:
 
 ## Make the prototype
 
-From a design the developer has: a Figma, Sketch, PSD or SVG file, a Figma link
-(`FIGMA_TOKEN`), or HTML.
+From a design the developer has: a Figma link (with `FIGMA_TOKEN` set), a Sketch,
+PSD or SVG file, or HTML. A `.fig` file is Figma's own format and can't be read: ask for
+the link.
 
 ```bash
-./mvnw cn1:launchpad-prototype -Dcn1.design=designs/week.fig -Dcn1.prototype=week
+./mvnw cn1:launchpad-prototype -Dcn1.design=designs/week.sketch -Dcn1.prototype=week
 ```
 
 **No design? Draw one as plain HTML.** Write a folder of small pages, one per

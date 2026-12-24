@@ -37,12 +37,12 @@ import java.util.Properties;
 /// Turns a design into a playable prototype for a launch page:
 ///
 /// ```
-/// mvn cn1:launchpad-prototype -Dcn1.design=designs/orbit.fig [-Dcn1.prototype=orbit]
+/// mvn cn1:launchpad-prototype -Dcn1.design=designs/orbit.sketch [-Dcn1.prototype=orbit]
 ///     [-Dcn1.design.links=designs/orbit-links.json]
 /// mvn cn1:launchpad-prototype -Dcn1.prototype=orbit       # builds it again, after an edit
 /// ```
 ///
-/// The design is a Figma, Sketch, PSD, SVG or HTML file, or a Figma link, that holds the idea's
+/// The design is a Sketch, PSD, SVG or HTML file, or a Figma link, that holds the idea's
 /// screens. Every screen becomes a form, the links drawn in the design (or guessed from its
 /// buttons, or listed in the links file) become taps, and the app they make is built for the
 /// browser. The result is in `launchpad/prototypes/<name>`: `app.zip`, a picture of each
