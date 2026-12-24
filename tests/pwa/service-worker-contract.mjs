@@ -438,6 +438,19 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
     assert.equal(other.window.cn1AppUpdate.start(), true);
     assert.equal(other.window.reloads, 1);
 
+    // The next version is ready before the one that took over has answered.
+    const second = worker('installed', 'b'), third = worker('installing', 'c'), reply = second.postMessage;
+    second.postMessage = (message, ports) => setTimeout(() => reply.call(second, message, ports), 40);
+    const both = registrationOf({active:old, waiting:second}), quick = await load(old, both);
+    quick.start();
+    both.waiting = null;
+    quick.serviceWorker.controller = both.active = second;
+    quick.serviceWorker.dispatchEvent(new Event('controllerchange'));
+    install(both, third);
+    installed(both, third);
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal(quick.window.told.length, 2, 'once for each version');
+
     // Another tab switched while this page was loading.
     const tab = new Map(), during = await load(worker('activated', 'b'), registrationOf({active:old}), 3000, tab);
     assert.equal(await during.window.cn1AppUpdate.check(), true, 'the worker is not of this page\'s version');

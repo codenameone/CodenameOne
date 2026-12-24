@@ -38,7 +38,7 @@
     var current = null;
     var ownVersion = document.documentElement.getAttribute('data-cn1-app-version');
     var newer = null;
-    var announced = null;
+    var announced = [];
 
     // The version this page had before start() reloaded it. When that is still its version, the
     // reload changed nothing and another one would not either: an application that switches
@@ -131,8 +131,8 @@
 
     // Once for each new version.
     function announce(worker) {
-        if (worker === announced) return;
-        announced = worker;
+        if (announced.indexOf(worker) >= 0) return;
+        announced.push(worker);
         tellApp = true;
         tell();
     }
