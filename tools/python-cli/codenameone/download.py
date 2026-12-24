@@ -53,6 +53,15 @@ def read_text(url):
         raise DownloadError("Could not read %s: %s" % (url, e))
 
 
+def redirect_target(url):
+    """The address ``url`` leads to once its redirects are followed."""
+    try:
+        with open_url(url) as response:
+            return response.geturl()
+    except (OSError, ValueError) as e:
+        raise DownloadError("Could not read %s: %s" % (url, e))
+
+
 def fetch(url, dest_dir, sha256=None, label=None, quiet=False):
     """Downloads ``url`` into ``dest_dir`` and returns the file's path.
 
