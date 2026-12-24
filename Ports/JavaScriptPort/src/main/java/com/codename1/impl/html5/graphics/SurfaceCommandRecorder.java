@@ -31,6 +31,8 @@ import com.codename1.html5.js.canvas.ImageData;
 import com.codename1.html5.js.canvas.TextMetrics;
 import com.codename1.html5.js.dom.HTMLCanvasElement;
 import com.codename1.html5.js.dom.HTMLImageElement;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Records every canvas drawing call as a flat, self-contained COMMAND STREAM
@@ -187,6 +189,16 @@ public final class SurfaceCommandRecorder implements CanvasRenderingContext2D {
     private Object[] objs = new Object[32];
     private int objCount;
 
+    /**
+     * The images whose pixels the recorded commands use.
+     *
+     * <p>A command has a surface id or the marker of an image element, never the image. An image
+     * that nobody else holds can be collected before the batch is sent, and its finalizer has the
+     * host release the pixels: the command then draws nothing. Each surface holds its own, because
+     * one that is only drawn into is sent when it is first shown, any number of frames later.</p>
+     */
+    private final List<Object> sources = new ArrayList<Object>();
+
     private final RecGradient gradientToken = new RecGradient();
     private final RecPattern patternToken = new RecPattern();
 
@@ -251,6 +263,14 @@ public final class SurfaceCommandRecorder implements CanvasRenderingContext2D {
         }
     }
 
+    /** Keeps an image that the next command uses alive until the batch was sent. */
+    public void retain(Object source) {
+        // Tiles draw one image many times in a row.
+        if (sources.isEmpty() || sources.get(sources.size() - 1) != source) {
+            sources.add(source);
+        }
+    }
+
     /** True if anything was recorded since the last {@link #reset()}. */
     public boolean isEmpty() {
         return opCount == 0;
@@ -266,6 +286,7 @@ public final class SurfaceCommandRecorder implements CanvasRenderingContext2D {
             objs[i] = null;
         }
         objCount = 0;
+        sources.clear();
     }
 
     // --- flush accessors (read by HTML5Implementation native flush) ---

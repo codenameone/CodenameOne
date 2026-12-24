@@ -943,6 +943,36 @@ public class JavaScriptSelectionApp extends Lifecycle {
             lettered.getHintLabel().getAllStyles().setFont(
                     com.codename1.ui.Font.createTrueTypeFont("Handlee", "Handlee-Regular.ttf").derive(40, 0));
             form.add(lettered);
+        } else if (query.indexOf("review=composed") >= 0) {
+            // An image is drawn into another one, which is shown long after the first was let go of.
+            Label shown = new Label(" ");
+            Image all = Image.createImage(120, 120, 0xffffffff);
+            Button compose = new Button("Compose");
+            compose.addActionListener(e -> {
+                byte[] file = com.codename1.util.Base64.decode(
+                        "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAE0lEQVR4nGNk+M+AFTBhFx6sEgDMQgEPMsBb2QAAAABJRU5ErkJggg=="
+                                .getBytes());
+                com.codename1.ui.EncodedImage part = com.codename1.ui.EncodedImage.create(file);
+                part.getRGB();
+                all.getGraphics().drawImage(part, 10, 10, 100, 100);
+                status.setText("Composed");
+                form.revalidate();
+            });
+            Button litter = new Button("Litter");
+            litter.addActionListener(e -> {
+                int kept = 0;
+                for (int i = 0; i < 40; i++) {
+                    kept += new int[1 << 20].length;
+                }
+                status.setText("Littered " + kept);
+                form.revalidate();
+            });
+            Button show = new Button("Show");
+            show.addActionListener(e -> {
+                shown.setIcon(all);
+                form.revalidate();
+            });
+            form.addAll(status, compose, litter, show, shown);
         } else if (query.indexOf("review=grid") >= 0) {
             com.codename1.ui.table.DefaultTableModel names = new com.codename1.ui.table.DefaultTableModel(
                     new String[] {"Name"}, new Object[][] {{"Anna"}, {"Dan"}}, true);

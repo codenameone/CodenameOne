@@ -58,6 +58,7 @@ await check('a write meets what was typed meanwhile', async () => {
 
 for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
   const browser = await playwright[engine].launch({ headless: true,
+    ...(engine === 'chromium' ? { args: ['--js-flags=--expose-gc'] } : {}),
     ...(engine === 'chromium' && process.env.CN1_JS_CHROME ? { executablePath: process.env.CN1_JS_CHROME } : {}) });
   const reader = await browser.newPage();
   // The page says it has started a moment before its buttons are there.
@@ -87,6 +88,26 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
         }
       }
       return { count, left, right, width: canvas.width };
+    }, png.toString('base64'));
+  }
+
+  async function green(png) {
+    return reader.evaluate(async data => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + data;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width; canvas.height = image.height;
+      const context = canvas.getContext('2d');
+      context.drawImage(image, 0, 0);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let count = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i] < 80 && pixels[i + 1] > 200 && pixels[i + 2] < 80) {
+          count++;
+        }
+      }
+      return count;
     }, png.toString('base64'));
   }
 
@@ -300,6 +321,28 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
     });
     await press(page, 'Store a lot');
     await says('Stored false, kept a little');
+    await context.close();
+  });
+  await check(`${engine}: a picture drawn into another one is there when that is shown much later`, async () => {
+    const context = await browser.newContext(), page = await context.newPage();
+    await page.goto(base + '?review=composed');
+    await page.waitForSelector('html[data-cn1-started]', { state: 'attached', timeout: 60000 });
+    await press(page, 'Compose');
+    // Have the browser collect the picture nobody holds: at once where it can be told to, and
+    // by leaving it garbage elsewhere.
+    for (let i = 0; i < 8; i++) {
+      await press(page, 'Litter');
+      if (engine === 'chromium') {
+        for (const worker of page.workers()) {
+          assert.equal(await worker.evaluate(() => (typeof gc === 'function' && gc(), typeof gc)), 'function');
+        }
+      }
+      await page.waitForTimeout(250);
+    }
+    await press(page, 'Show');
+    await page.waitForTimeout(700);
+    const seen = await green(await page.screenshot({ path: `${artifacts}/${engine}-composed.png` }));
+    assert.ok(seen > 9000, 'the picture is missing: ' + seen);
     await context.close();
   });
   await check(`${engine}: a hint is painted again when its font arrives`, async () => {
