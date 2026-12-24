@@ -2359,7 +2359,9 @@ def _bodies(code):
 SCALAR_TYPE = (r'(?:(?:const|static|unsigned|signed|volatile|long|short)\s+)*'
                r'(?:char|short|int|long|float|double|size_t|ssize_t|BOOL|bool|unichar|Byte|UInt8|UInt16|UInt32'
                r'|UInt64|SInt32|u?int(?:8|16|32|64)_t|JAVA_(?:BYTE|CHAR|SHORT|INT|LONG|FLOAT|DOUBLE|BOOLEAN)'
-               r'|GLfloat|GLint|GLuint|GLubyte|NSInteger|NSUInteger|CGFloat|unsigned|signed)')
+               r'|JAVA_ARRAY_(?:BYTE|CHAR|SHORT|INT|LONG|FLOAT|DOUBLE|BOOLEAN)|j(?:byte|char|short|int|long|float|double|boolean)'
+               r'|uint8|UniChar|UTF8Char|UTF16Char|GLfloat|GLint|GLuint|GLubyte|GLushort|GLshort|GLbyte|GLsizei'
+               r'|NSInteger|NSUInteger|CGFloat|unsigned|signed)')
 
 
 def _local_array(code, name, at):
@@ -2371,7 +2373,7 @@ def _local_array(code, name, at):
     bodies = _bodies(code)
     k = bisect.bisect_right(bodies, at)
     start = bodies[k - 1] if k else 0
-    for d in re.finditer(r'(?:^|[;{}])\s*%s\s+%s\s*\[[^\]]*\](?:\s*\[[^\]]*\])*\s*[;=]'
+    for d in re.finditer(r'(?:^|[;{}])\s*%s\s+(?:\w+(?:\s*\[[^\]]*\])*\s*(?:=[^,;*]*)?,\s*)*%s\s*\[[^\]]*\](?:\s*\[[^\]]*\])*\s*[;=]'
                          % (SCALAR_TYPE, re.escape(name)), code[start:at]):
         depth = 0   # still in scope at `at`: no brace closes the block it was declared in
         for c in code[start + d.end():at]:
@@ -2394,8 +2396,8 @@ def _kept_args(text):
 ALLOC_MESSAGE = re.compile(r'\[\s*([A-Z]\w*)\s+(?:alloc|new)\s*\]$')
 ALLOC_ANYWHERE = re.compile(r'\[\s*([A-Z]\w*)\s+(?:alloc|new)\s*\]')
 # A message that answers its receiver: `[[[NSData alloc] initWithBytesNoCopy:...] autorelease]` is
-# the NoCopy value itself.
-IDENTITY_MESSAGE = re.compile(r'^\[(.*)\s(?:autorelease|retain)\s*\]$', re.S)
+# the NoCopy value itself, and so is a copy of one, which an immutable NSData answers with itself.
+IDENTITY_MESSAGE = re.compile(r'^\[(.*)\s(?:autorelease|retain|copy)\s*\]$', re.S)
 
 
 def _flat_keep(text):
@@ -2435,7 +2437,7 @@ def _hands(arg, name):
     if name.split('.')[0] not in arg:
         return False
     if INTEGER_CAST.match(arg):
-        return False   # `(int)(p - out)`: a number made of it
+        return False   # `(int)(p - out)`: the distance between two pointers, not either
     carried = _carried_raw(arg)
     for u in _use_re(name).finditer(carried):
         after, before = carried[u.end():], carried[:u.start()]
@@ -2447,9 +2449,11 @@ def _hands(arg, name):
     return False
 
 
+# `(int)(p - out)` and nothing else: a cast of the address itself (`(long)p`, `(uintptr_t)p`) still holds
+# it, and so does an argument that only starts with a cast (`(int)n ? p : out`).
 INTEGER_CAST = re.compile(r'\s*\(\s*(?:(?:unsigned|signed|long|short|const)\s+)*(?:int|long|short|char|size_t|ssize_t'
                           r'|ptrdiff_t|NSInteger|NSUInteger|u?int(?:8|16|32|64)_t|BOOL|bool|double|float|unsigned|signed)'
-                          r'\s*\)')
+                          r'\s*\)\s*\(\s*[A-Za-z_][\w.>-]*\s*-\s*[A-Za-z_][\w.>-]*\s*\)\s*$')
 
 
 def _derived(code, lo, hi, names, messages=False, at=None, pairs=None, kept=False):
@@ -2764,7 +2768,7 @@ COPYING_KEYWORDS = frozenset('dataWithBytes initWithBytes appendBytes withBytes 
                              'initWithUTF8String stringWithCString initWithCString stringWithCharacters '
                              'initWithCharacters getCharacters getCString stringWithFormat initWithFormat '
                              'appendFormat write read setBytes setVertexBytes setFragmentBytes '
-                             'newBufferWithBytes'.split())
+                             'newBufferWithBytes stringWithString initWithString'.split())
 
 
 # Keywords whose argument is a number or a flag: whatever it is computed from, it holds nothing.
@@ -3113,7 +3117,7 @@ def _identity_outer(code, pos):
             break
     else:
         return None
-    return j if re.match(r'\s*(?:autorelease|retain)\s*\]', code[e + 1:]) else None
+    return j if re.match(r'\s*(?:autorelease|retain|copy)\s*\]', code[e + 1:]) else None
 
 
 def _message_of(code, pos):
@@ -4703,6 +4707,26 @@ def self_test():
          'void f(JAVA_OBJECT a, int n, int fd, Job* job) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n'
          ' [job->sink setBuffer:p length:n];\n CN1_PARKED(write(fd, p, n));\n'
          ' CN1_KEEP_ALIVE(a);\n CN1_PARKED(job_tick(fd, job->count));\n}\n'),
+        ('rule 8: the address kept as an integer still holds the storage', [2], False,
+         'void f(JAVA_OBJECT a, int n, Sink* sink, char* out) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n'
+         ' keep_ptr(sink, (long)p);\n CN1_PARKED(sink_flush(sink));\n}\n'),
+        ('rule 8: an argument that only starts with a cast still hands the holder', [2], False,
+         'void f(JAVA_OBJECT a, int n, Sink* sink, char* out) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n'
+         ' keep_ptr(sink, (int)n ? p : out);\n CN1_PARKED(sink_flush(sink));\n}\n'),
+        ('rule 8: a local array of a JAVA_ARRAY scalar is no handle', False, False,
+         'void f(JAVA_OBJECT a, int n) {\n JAVA_ARRAY_BYTE st[64];\n char* p = (char*) CN1_ARRAY_DATA(a);\n'
+         ' copy_into(st, p, n);\n CN1_PARKED(rc_open(st));\n}\n'),
+        ('rule 8: a local array declared after another name is no handle', False, False,
+         'void f(JAVA_OBJECT a, int n) {\n char tmp, st[64];\n char* p = (char*) CN1_ARRAY_DATA(a);\n'
+         ' copy_into(st, p, n);\n CN1_PARKED(rc_open(st));\n}\n'),
+        ('rule 8: stringWithString copies a NoCopy string', False, False,
+         'void f(JAVA_OBJECT a, int n) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n'
+         ' NSString* s = [[NSString alloc] initWithBytesNoCopy:p length:n encoding:4 freeWhenDone:NO];\n'
+         ' NSString* x = [NSString stringWithString:s];\n [s release];\n CN1_PARKED(use_s(x));\n}\n'),
+        ('rule 8: a copy of a NoCopy value is that value', [2], False,
+         'void f(JAVA_OBJECT a, int n, Sink* sink) {\n char* p = (char*) CN1_ARRAY_DATA(a);\n'
+         ' [sink setData:[[NSData dataWithBytesNoCopy:p length:n freeWhenDone:NO] copy]];\n'
+         ' CN1_PARKED([sink flush]);\n}\n'),
     ]
     for case in rule8:
         label, want, sq, src = case[:4]
