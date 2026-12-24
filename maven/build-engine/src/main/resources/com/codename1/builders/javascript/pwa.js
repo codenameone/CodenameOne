@@ -70,8 +70,10 @@
 
     // Another tab may have switched to a newer version while this page was loading, or before a
     // worker claimed it: then none of the workers is this page's own. A page of a version the
-    // worker did not replace comes from the server and is the newer one.
-    function adopt(worker) {
+    // worker did not replace comes from the server and is the newer one. Not so when the worker
+    // claims a page that had none: it has only just been installed, after the page was loaded,
+    // so any other version it has is the newer one, and it is asked for that alone.
+    function adopt(worker, claimed) {
         ownWorker = worker === newer ? {} : worker;
         // It may have stopped waiting before it answered. What the application hears is what it
         // hears while that version waits, so it does not depend on when the other tab switched.
@@ -81,7 +83,7 @@
         if (!ownVersion || ownWorker !== worker) return;
         adopted = new Promise(function (resolve) {
             var limit = setTimeout(resolve, 3000);
-            askVersion(worker, {url: window.location.href, version: ownVersion}, function (version) {
+            askVersion(worker, claimed ? null : {url: window.location.href, version: ownVersion}, function (version) {
                 clearTimeout(limit);
                 if (version && version !== ownVersion && reloadedFrom !== ownVersion) {
                     ownWorker = {};
@@ -95,7 +97,7 @@
     workers.addEventListener('controllerchange', function () {
         var worker = controller();
         if (!worker) return;
-        if (!ownWorker) return adopt(worker);
+        if (!ownWorker) return adopt(worker, true);
         // Another tab switched, maybe before this page saw the new version waiting.
         askVersion(worker, {url: window.location.href, version: ownVersion}, function (version) {
             if (version && version !== ownVersion) announce(worker);
@@ -213,18 +215,22 @@
     // version that waits since then is known before register() is called. The one found can be
     // of another application, whose scope this one's is part of.
     var scope = new URL('./', document.baseURI).href;
-    var registered = workers.getRegistration(scope).catch(function () { return null; }).then(function (found) {
-        return found && found.scope === scope ? found : registering;
-    }).then(follow);
-    registered.catch(function () { /* reported above */ });
+    var looked = workers.getRegistration(scope).then(function (found) {
+        if (found && found.scope === scope) follow(found);
+    }).catch(function () { /* register() is still to come */ });
     registering.then(follow, function () { /* reported above */ });
 
     // AppUpdates reaches this through browser_bridge.js.
     window.cn1AppUpdate = {
-        // Whether a new version is ready; asks the server when none is known yet. On a first
-        // visit it answers once the worker is registered, which it does not hurry.
+        // Whether a new version is ready; asks the server when none is known yet. Before
+        // the worker of a first visit is registered it answers at once that there is none: the
+        // page has only just come from the server, and an application that checks before it
+        // shows its first form would wait for a registration that waits for that form.
         check: function () {
-            return registered.then(function () { return adopted; }).then(newVersionWaits).then(function (waits) {
+            return looked.then(function () { return adopted; }).then(function () {
+                return !!current && newVersionWaits();
+            }).then(function (waits) {
+                if (!current) return outdated();
                 if (waits || outdated()) return true;
                 return current.update().then(function () {
                     return downloaded(current.installing);

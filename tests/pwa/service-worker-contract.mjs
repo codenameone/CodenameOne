@@ -524,13 +524,25 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
     loading.window.cn1AppUpdate.check().then(ready => { checked = ready; });
     await new Promise(resolve => setTimeout(resolve, 40));
     assert.equal(loading.serviceWorker.registrations, 0, 'not before the first form');
-    assert.equal(checked, null, 'and a check does not hurry it');
+    assert.equal(checked, false, 'and a check before that form does not wait for it');
     loading.formShows();
     await settle();
     assert.equal(loading.serviceWorker.registrations, 0, 'nor right after it');
     await new Promise(resolve => setTimeout(resolve, 40));
     assert.equal(loading.serviceWorker.registrations, 1);
-    assert.equal(checked, false);
+
+    // Another tab registered the worker of a version deployed since this page was loaded, and it
+    // claims the page before that one has registered anything. No older cache would tell.
+    const fresh = worker('activated', 'b'), plain = fresh.postMessage;
+    fresh.postMessage = (message, ports) => message.page ? ports[0].postMessage(null) : plain.call(fresh, message, ports);
+    const behind = await load(null, registrationOf({active:fresh}), 3000, new Map(), {starting:true, found:undefined});
+    behind.start();
+    behind.serviceWorker.controller = fresh;
+    behind.serviceWorker.dispatchEvent(new Event('controllerchange'));
+    assert.equal(await behind.window.cn1AppUpdate.check(), true);
+    assert.deepEqual(behind.window.told, ['cn1-update-ready 428']);
+    assert.equal(behind.window.cn1AppUpdate.start(), true);
+    assert.equal(behind.window.reloads, 1);
 
     // An application that never shows a form still gets its offline cache.
     const formless = await load(null, registrationOf({}), 10, new Map(), {starting:true, found:undefined});
