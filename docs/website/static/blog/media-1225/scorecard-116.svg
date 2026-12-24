@@ -33,8 +33,8 @@
 <rect x="220.8" y="191.0" width="44.8" height="11.0" fill="#c4c9cf"/>
 <rect x="265.6" y="191.0" width="0.0" height="11.0" fill="#d93025"/>
 <text x="170.0" y="219.0" font-size="10.5" text-anchor="end" fill="#202124">Kotlin Multiplatform</text>
-<rect x="176.0" y="210.0" width="44.8" height="11.0" fill="#1a73e8"/>
-<rect x="220.8" y="210.0" width="44.8" height="11.0" fill="#c4c9cf"/>
+<rect x="176.0" y="210.0" width="39.2" height="11.0" fill="#1a73e8"/>
+<rect x="215.2" y="210.0" width="50.4" height="11.0" fill="#c4c9cf"/>
 <rect x="265.6" y="210.0" width="0.0" height="11.0" fill="#d93025"/>
 <text x="170.0" y="238.0" font-size="10.5" text-anchor="end" fill="#202124">Lynx</text>
 <rect x="176.0" y="229.0" width="56.0" height="11.0" fill="#1a73e8"/>
@@ -383,8 +383,8 @@
 <rect x="908.8" y="343.0" width="22.4" height="11.0" fill="#c4c9cf"/>
 <rect x="931.2" y="343.0" width="0.0" height="11.0" fill="#d93025"/>
 <text x="830.0" y="371.0" font-size="10.5" text-anchor="end" fill="#202124">Tkinter</text>
-<rect x="836.0" y="362.0" width="61.6" height="11.0" fill="#1a73e8"/>
-<rect x="897.6" y="362.0" width="33.6" height="11.0" fill="#c4c9cf"/>
+<rect x="836.0" y="362.0" width="56.0" height="11.0" fill="#1a73e8"/>
+<rect x="892.0" y="362.0" width="39.2" height="11.0" fill="#c4c9cf"/>
 <rect x="931.2" y="362.0" width="0.0" height="11.0" fill="#d93025"/>
 <text x="680.0" y="391.0" font-size="12" text-anchor="start" fill="#202124" font-weight="bold">Java to native toolchains</text>
 <text x="830.0" y="409.0" font-size="10.5" text-anchor="end" fill="#202124">C++</text>

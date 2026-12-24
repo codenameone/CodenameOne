@@ -8,10 +8,10 @@
 <rect x="360.0" y="40.0" width="12.0" height="12.0" fill="#d93025"/>
 <text x="378.0" y="51.0" font-size="12" text-anchor="start" fill="#202124">Codename One behind</text>
 <text x="245.0" y="87.0" font-size="12" text-anchor="end" fill="#202124">Cross-platform mobile (16)</text>
-<rect x="255.0" y="70.0" width="314.7" height="24.0" fill="#1a73e8"/>
-<text x="412.4" y="86.0" font-size="12" text-anchor="middle" fill="#ffffff">145</text>
-<rect x="569.7" y="70.0" width="245.3" height="24.0" fill="#c4c9cf"/>
-<text x="692.4" y="86.0" font-size="12" text-anchor="middle" fill="#202124">113</text>
+<rect x="255.0" y="70.0" width="312.6" height="24.0" fill="#1a73e8"/>
+<text x="411.3" y="86.0" font-size="12" text-anchor="middle" fill="#ffffff">144</text>
+<rect x="567.6" y="70.0" width="247.4" height="24.0" fill="#c4c9cf"/>
+<text x="691.3" y="86.0" font-size="12" text-anchor="middle" fill="#202124">114</text>
 <rect x="815.0" y="70.0" width="0.0" height="24.0" fill="#d93025"/>
 <text x="245.0" y="120.0" font-size="12" text-anchor="end" fill="#202124">Platform-native toolkits (6)</text>
 <rect x="255.0" y="103.0" width="405.9" height="24.0" fill="#1a73e8"/>
@@ -48,10 +48,10 @@
 <text x="741.2" y="251.0" font-size="12" text-anchor="middle" fill="#202124">58</text>
 <rect x="815.0" y="235.0" width="0.0" height="24.0" fill="#d93025"/>
 <text x="245.0" y="285.0" font-size="12" text-anchor="end" fill="#202124">Python application frameworks (13)</text>
-<rect x="255.0" y="268.0" width="320.0" height="24.0" fill="#1a73e8"/>
-<text x="415.0" y="284.0" font-size="12" text-anchor="middle" fill="#ffffff">120</text>
-<rect x="575.0" y="268.0" width="240.0" height="24.0" fill="#c4c9cf"/>
-<text x="695.0" y="284.0" font-size="12" text-anchor="middle" fill="#202124">90</text>
+<rect x="255.0" y="268.0" width="317.3" height="24.0" fill="#1a73e8"/>
+<text x="413.7" y="284.0" font-size="12" text-anchor="middle" fill="#ffffff">119</text>
+<rect x="572.3" y="268.0" width="242.7" height="24.0" fill="#c4c9cf"/>
+<text x="693.7" y="284.0" font-size="12" text-anchor="middle" fill="#202124">91</text>
 <rect x="815.0" y="268.0" width="0.0" height="24.0" fill="#d93025"/>
 <text x="245.0" y="318.0" font-size="12" text-anchor="end" fill="#202124">Java to native toolchains (9)</text>
 <rect x="255.0" y="301.0" width="361.5" height="24.0" fill="#1a73e8"/>

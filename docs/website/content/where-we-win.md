@@ -190,7 +190,7 @@ product:
     detail: |-
       - **A launch page before the app exists.** [Launchpad](/launchpad/) hosts a waitlist page with referrals, votes on features and A/B tests, and turns a mockup into a prototype visitors can tap. *Free. Comparable: Prefinery, LaunchList, without the prototype.*
       - **Search ranks and demand.** The cloud checks where the app ranks on the App Store and Google Play every day, follows the competitors you name, and an advisor refits the keyword field. [Search ranks](/app-store-optimization/). *Comparable: AppTweak, Appfigures.*
-      - **One funnel from the store to the purchase.** Impressions, page views and downloads from the stores, then first opens, retention and your goals from the app, with the worst step named. [Store funnel](/store-funnel/).
+      - **One funnel from the store to the purchase.** Page views and downloads from the stores, with impressions on the App Store, then first opens, retention and your goals from the app, with the worst step named. [Store funnel](/store-funnel/).
       - **Store screenshots and listing copy** made by your coding agent from the running app, in every language, checked against each store's limits.
       - **Purchase validation and entitlements.** Apple and Google purchases are validated on the server, store notifications update entitlements, and revenue is reported across currencies. The framework adds a paywall and a customer center where users manage and restore subscriptions. *Comparable: RevenueCat.*
       - **Card payments in person.** One API over card terminals from Adyen, Clover, Dojo, Helcim, Mercado Pago, Mollie and others, plus MDB readers for vending machines.

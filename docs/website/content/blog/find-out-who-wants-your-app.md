@@ -26,7 +26,9 @@ mvn cn1:launchpad-prototype -Dcn1.design=designs/week.sketch
 mvn cn1:launchpad-publish
 ```
 
-It reads Sketch, PSD, SVG, a Figma link or a folder of plain HTML pages. If you don't own a design tool, your coding agent can write the HTML.
+The first publish writes a starter `launchpad/site.json` and stops. Put your pitch in it and publish again, and you get the link to your draft.
+
+The prototype command reads Sketch, PSD, SVG, a Figma link or a folder of plain HTML pages. If you don't own a design tool, your coding agent can write the HTML.
 
 ![A launch page with a prototype running in a phone next to the pitch](/blog/media-1225/launchpad-step3-prototype.png)
 
@@ -43,8 +45,9 @@ A Launchpad site can hold up to four variants beside the base page, and each one
 ```bash
 mvn cn1:launchpad-prototype -Dcn1.design=designs/week.sketch  -Dcn1.prototype=week
 mvn cn1:launchpad-prototype -Dcn1.design=designs/focus.sketch -Dcn1.prototype=focus
-mvn cn1:launchpad-publish
 ```
+
+Each command ends by printing the line to add to `launchpad/site.json`. Add the second idea to `variants` there, with its own pitch, and publish again.
 
 {{< mermaid >}}
 flowchart LR

@@ -13,7 +13,7 @@ series: ["release-2026-12-25"]
 
 A Codename One app on Android is 2.0 MB. The same app in Flutter is 15.7 MB, in React Native 18.7 MB. Our desktop app takes 7.9 MB on disk and Electron's takes 276.5 MB. A small service of ours idles in 6.2 MB of memory and the same one on Spring Boot in 161.7 MB.
 
-Those are four rows out of 1,751. Over the past few weeks we compared Codename One with **116** frameworks, engines, languages and platforms, everything we could think of that you might pick instead of us. We're ahead on 1,065 rows, level on 661 and behind on 25.
+Those are four rows out of 1,751. Over the past few weeks we compared Codename One with **116** frameworks, engines, languages and platforms, everything we could think of that you might pick instead of us. We're ahead on 1,063 rows, level on 663 and behind on 25.
 
 **We lead on more rows than we trail against every one of the 116. Against 99 of them, we don't trail on any.**
 
@@ -57,9 +57,9 @@ It's nearly January, and this is the year your app gets some traction. So this w
 
 A vendor's comparison page is usually a table with green checks on one side. We wanted one a competitor's own engineers could check.
 
-- **We built the thing.** For 42 of the 116 we wrote the same app or service in both, ran them on the same machine and compared medians, in most cases from interleaved rounds. A list app on Android and iOS, a window with 1,000 records on Linux, an orders service with a database, a 2D simulation.
+- **We built the thing.** For 42 of the 116 we wrote the same app or service in both, ran them on the same machine and compared medians, in most cases from interleaved rounds. A list app on Android and iOS, a window with 1,000 records on Linux, an orders service, a 2D simulation.
 - **We read the docs for the rest.** Each fact carries its source and the date we read it.
-- **Equal is equal.** If both tools do the job, the row is level, even where we like our way better. That's why 661 rows are gray.
+- **Equal is equal.** If both tools do the job, the row is level, even where we like our way better. That's why 663 rows are gray.
 - **Compare bars within a chart.** Both sides of a chart always ran under the same conditions, and some of those machines were busy with other work. A quiet machine gives everyone better absolute numbers.
 - **The harnesses are public**, in [`scripts/compare`](https://github.com/codenameone/CodenameOne/tree/master/scripts/compare), next to the [data behind each page](https://github.com/codenameone/CodenameOne/tree/master/docs/website/data/compare). If you maintain one of the 116 and we got something wrong, [open an issue](https://github.com/codenameone/CodenameOne/issues). A better number for you is a better benchmark for us.
 
@@ -111,7 +111,7 @@ Start with the Java stacks. For one small service we answered 112,587 requests a
 
 The Java server that gave us a real fight is **Vert.x**. In a separate test we read an order 165,731 times a second to its 112,365, and it beat us on creating them, 66,934 to 59,745.
 
-So we went looking for a harder fight. This is an orders service with a database, two cores and 128 MB, against Rust, Go and .NET compiled ahead of time:
+So we went looking for a harder fight. This is an orders service that keeps its orders in memory, on two cores and 128 MB, against Rust, Go and .NET compiled ahead of time:
 
 ![Reading, listing and creating orders against Actix, Go and ASP.NET Core, and creating them again with a third core](/blog/media-1225/server-orders.svg)
 
@@ -391,7 +391,7 @@ Each name links to a page with the rows, the sources and the benchmarks. The [co
 | [Delphi FireMonkey](/vs/codename-one-vs-delphi-firemonkey/) | 7 | 7 | 0 | - |
 | [Dioxus](/vs/codename-one-vs-dioxus/) | 9 | 8 | 0 | - |
 | [Flutter](/vs/codename-one-vs-flutter/) | 8 | 8 | 0 | - |
-| [Kotlin Multiplatform](/vs/codename-one-vs-kotlin-multiplatform/) | 8 | 8 | 0 | - |
+| [Kotlin Multiplatform](/vs/codename-one-vs-kotlin-multiplatform/) | 7 | 9 | 0 | - |
 | [Lynx](/vs/codename-one-vs-lynx/) | 10 | 5 | 0 | - |
 | [NativeScript](/vs/codename-one-vs-nativescript/) | 12 | 3 | 0 | - |
 | [OpenFL](/vs/codename-one-vs-haxe-openfl/) | 6 | 9 | 0 | - |
@@ -409,7 +409,7 @@ Each name links to a page with the rows, the sources and the benchmarks. The [co
 | [AppKit](/vs/codename-one-vs-appkit/) | 15 | 2 | 0 | - |
 | [GTK](/vs/codename-one-vs-gtk/) | 9 | 4 | 0 | - |
 | [Jetpack Compose](/vs/codename-one-vs-jetpack-compose/) | 13 | 8 | 1 | Release app size |
-| [SwiftUI](/vs/codename-one-vs-swiftui/) | 15 | 6 | 2 | Release app size; Idle memory |
+| [SwiftUI](/vs/codename-one-vs-swiftui/) | 15 | 6 | 2 | Release app size; Memory after filtering |
 | [WinUI 3](/vs/codename-one-vs-winui/) | 13 | 4 | 0 | - |
 | [WPF](/vs/codename-one-vs-wpf/) | 14 | 3 | 0 | - |
 
@@ -507,7 +507,7 @@ Each name links to a page with the rows, the sources and the benchmarks. The [co
 | [PyPy](/vs/codename-one-vs-pypy/) | 11 | 6 | 0 | - |
 | [PySide and PyQt](/vs/codename-one-vs-pyside/) | 5 | 10 | 0 | - |
 | [Streamlit](/vs/codename-one-vs-streamlit/) | 13 | 4 | 0 | - |
-| [Tkinter](/vs/codename-one-vs-tkinter/) | 11 | 6 | 0 | - |
+| [Tkinter](/vs/codename-one-vs-tkinter/) | 10 | 7 | 0 | - |
 
 **Java to native toolchains**
 

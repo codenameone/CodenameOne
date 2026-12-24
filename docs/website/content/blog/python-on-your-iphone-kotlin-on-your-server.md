@@ -49,6 +49,9 @@ def main():
         form.add(button)
     form.add(out)
     form.show()
+
+
+main()
 ```
 
 There's no server involved. The phone translates the Python, compiles the result and runs it. The API is the same one a Java program uses, so your Python gets the framework's UI and its device features: camera, location, Bluetooth, animations.
@@ -79,8 +82,8 @@ Your sources, theme and images go over Wi-Fi, and the app starts. Change a line,
 flowchart LR
     A[Edit on your computer] -->|push over Wi-Fi| B[Runs on the iPhone]
     B -->|a few seconds| A
-    B -->|happy with it| C[cn1 build ios]
-    C --> D[Native app for the store]
+    B -->|happy with it| C[Build for the App Store]
+    C --> D[Native app]
 {{< /mermaid >}}
 
 Pushed code is interpreted, so it's slower than the app you'll ship, and a small label on the screen says so. When you build for the store, your Python or Java is compiled to native code. {{< post-link path="/blog/run-your-app-on-an-iphone-in-seconds" text="The first Instant post" >}} explains how it works.

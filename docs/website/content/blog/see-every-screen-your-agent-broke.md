@@ -97,7 +97,7 @@ jobs:
           distribution: temurin
           java-version: 17
       - run: sudo apt-get update && sudo apt-get install -y xvfb
-      - run: ./mvnw cn1:ui-diff -Dcn1.uidiff.base=origin/main
+      - run: ./mvnw cn1:ui-diff -Dcn1.uidiff.base=origin/${{ github.base_ref }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -105,7 +105,7 @@ jobs:
           path: "**/cn1-ui-diff/index.html"
 ```
 
-By default a difference doesn't fail the build, since most differences are the point of the change. When you know which screens should change, say so, and any other one stops the merge:
+By default a difference doesn't fail the build, since most differences are the point of the change. When you know which screens should change, say so, and any other one fails the run. Make that a required check, and it stops the merge:
 
 ```bash
 mvn cn1:ui-diff -Dcn1.uidiff.expect=Checkout,Cart

@@ -106,7 +106,7 @@ product:
       - `cn1:aso-report -Ddays=30` writes `target/cn1-aso/insights.json`, which the advisor and your agent read.
       - Gradle projects use `cn1AsoTrack` and `cn1AsoReport`.
       - Ratings and reviews are in the same console, and you can answer them there.
-      - The app has to be enrolled in [analytics](/developer-guide/), which asks your users for consent.
+      - The app has to be enrolled in [analytics](/developer-guide/), which sends nothing until the user agrees in your app.
     detail_title: Commands and options
   - kind: split
     reverse: true

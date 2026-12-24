@@ -77,7 +77,7 @@ cells:
     at: 2026-12-16
   ui.model:
     v: Shared UI with Compose Multiplatform, or native UI with SwiftUI or UIKit, or a mix of both
-    r: win
+    r: par
     src: https://kotlinlang.org/docs/multiplatform/kmp-overview.html
     at: 2026-12-16
   perf.app_size:

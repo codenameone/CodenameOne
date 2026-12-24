@@ -31,7 +31,7 @@ mvn cn1:aso-track -Dcompetitors=1234567890 -Dstore=apple
 [INFO] Tracking "streaks" (apple/us): #4, difficulty 47/100
 ```
 
-From then on it searches the App Store and Google Play once a day for each term and records your position, the apps above you and how strong they are. It also watches the competitors you name and records when they change their listing.
+Run it with `-Dstore=google` too, for your Google Play listing. From then on it searches each store once a day for each term and records your position, the apps above you and how strong they are. It also watches the competitors you name and records when they change their listing.
 
 ![The search rank chart, one line per keyword with rank 1 at the top](/blog/media-1225/aso-console-rank.png)
 
@@ -160,6 +160,6 @@ Keyword tools and mobile analytics are normally separate subscriptions. Here the
 - **Pro, $85 a month billed yearly:** 50 keywords and 5 competitors, a reviews inbox you can answer from, the store funnel with your own events as goals, and 180 days of history.
 - **Enterprise:** 200 keywords, 20 competitors, breakdowns by source, country and campaign, targets, milestones, and 13 months.
 
-The app has to be enrolled in [analytics](/developer-guide/), which asks your users for consent and works the way {{< post-link path="/blog/privacy-first-analytics" text="we described here" >}}. Then connect the store once in the console and run `cn1:aso-track` with five terms today. Rank history can't be bought later, so the best day to start recording it is before you need it. More about both tools is on the [search ranks](/app-store-optimization/) and [store funnel](/store-funnel/) pages.
+The app has to be enrolled in [analytics](/developer-guide/), which sends nothing until the user agrees in your app, and works the way {{< post-link path="/blog/privacy-first-analytics" text="we described here" >}}. Then connect the store once in the console and run `cn1:aso-track` with five terms today. Rank history can't be bought later, so the best day to start recording it is before you need it. More about both tools is on the [search ranks](/app-store-optimization/) and [store funnel](/store-funnel/) pages.
 
 Tomorrow: {{< post-link path="/blog/be-the-only-choice-in-a-small-store" text="Be the Only Choice in a Small Store" >}}. There's an easier way to rank first than beating two million apps.

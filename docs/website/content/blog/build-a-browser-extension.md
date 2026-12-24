@@ -144,7 +144,15 @@ public class ReadingList extends ExtensionApplication {
         return f;
     }
 
-    // count() returns the number of saved items.
+    static int count() {
+        int n = 0;
+        for (String key : Extension.storage().keys()) {
+            if (key.startsWith("item:")) {
+                n++;
+            }
+        }
+        return n;
+    }
 }
 ```
 

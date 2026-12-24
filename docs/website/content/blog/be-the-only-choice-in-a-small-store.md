@@ -114,7 +114,7 @@ Invites.share(invite, "Come and try this with me")
 ```
 {{< /code-langs >}}
 
-The link knows who sent it. When the friend installs, the app can greet them by context ("Dana shared a list with you") and reward both sides. {{< post-link path="/blog/invite-link-through-app-store" text="Getting an invite through an app store install" >}} was the hard part, and it's done.
+The link knows who sent it. When the friend installs on a phone, the app can greet them by context ("Dana shared a list with you") and reward both sides. {{< post-link path="/blog/invite-link-through-app-store" text="Getting an invitation through the App Store and Google Play" >}} was the hard part, and it's done.
 
 Here's what that does to four users. If each install brings half another one, 100 installs become 200 in the end, since the friends invite friends too. At 0.8, 100 becomes 500. An ad budget stops working the day you stop paying. This doesn't, if you ask at the right moment, which is just after the app did something the user was proud of.
 
