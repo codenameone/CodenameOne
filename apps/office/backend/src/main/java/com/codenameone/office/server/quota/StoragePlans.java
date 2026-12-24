@@ -37,6 +37,9 @@ import com.codenameone.office.server.settings.ServerSettings;
 import com.codenameone.office.server.storage.OfficeStorage;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -690,12 +693,70 @@ public class StoragePlans {
     /// The stub tail content written for `payer` carries: "" for content in the
     /// server's own store (every hosted account, and so every stub written today), or
     /// [#ACCOUNT_TAIL] and the account id for an account's own store.
+    ///
+    /// The account id is followed by [#TAG_MARK] and the bucket's [#tagOf] tag, so a
+    /// stub keeps naming the bucket it was written to after the account connects
+    /// another one, or goes back to hosted storage, while its content is being moved.
     public String storeTail(Payer payer) {
         String backend = payer.getBackend();
         if (backend.isEmpty() || StorageAccount.HOSTED.equals(backend) || opener.get() == null) {
             return "";
         }
-        return ACCOUNT_TAIL + payer.getKey();
+        StorageAccount a = accounts.findById(payer.getKey());
+        if (a == null || StorageAccount.HOSTED.equals(a.getBackend())) {
+            return "";
+        }
+        return ACCOUNT_TAIL + a.getId() + TAG_MARK + tagOf(a);
+    }
+
+    /// Separates an account id from its bucket's tag in a stub tail.
+    public static final char TAG_MARK = '#';
+
+    /// The tag of the bucket `a` names: eight hex digits of the SHA-256 of its
+    /// provider, endpoint, region and bucket. Never of the credential, which is
+    /// replaced when keys are rotated without the content moving.
+    public static String tagOf(StorageAccount a) {
+        return tag(a.getProvider(), a.getEndpoint(), a.getRegion(), a.getBucket());
+    }
+
+    /// [#tagOf] for a bucket's descriptor.
+    public static String tag(String provider, String endpoint, String region, String bucket) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] h = md.digest((provider + "\n" + endpoint + "\n" + region + "\n" + bucket)
+                    .getBytes(StandardCharsets.UTF_8));
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < 4; i++) {
+                b.append(Character.forDigit((h[i] >> 4) & 0xf, 16)).append(Character.forDigit(h[i] & 0xf, 16));
+            }
+            return b.toString();
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    /// The account id a stub tail after [#ACCOUNT_TAIL] names, without its tag.
+    public static String tailAccount(String rest) {
+        return splitTail(rest)[0];
+    }
+
+    private static String[] splitTail(String rest) {
+        int n = rest.length();
+        if (n > 9 && rest.charAt(n - 9) == TAG_MARK) {
+            boolean hex = true;
+            for (int i = n - 8; i < n && hex; i++) {
+                hex = Character.digit(rest.charAt(i), 16) >= 0;
+            }
+            if (hex) {
+                return new String[] {rest.substring(0, n - 9), rest.substring(n - 8)};
+            }
+        }
+        return new String[] {rest, ""};
+    }
+
+    /// Forgets every store opened for an account: credentials or a bucket changed.
+    public void forgetStores() {
+        stores.clear();
     }
 
     /// The store a stub's [#ACCOUNT_TAIL] names, cached by account and backend; null
@@ -709,21 +770,36 @@ public class StoragePlans {
     /// #### Returns
     ///
     /// the store, or null for the server's own
-    public OfficeStorage accountStore(String accountId) throws IOException {
+    ///
+    /// A tail whose tag is not the account's current bucket names the bucket its
+    /// content is being moved out of, which the opener still knows
+    /// ([StorageBackendOpener#source]) until the move finishes.
+    public OfficeStorage accountStore(String tail) throws IOException {
+        String[] parts = splitTail(tail);
+        String accountId = parts[0];
+        String tag = parts[1];
         StorageAccount a = accounts.findById(accountId);
-        if (a == null || StorageAccount.HOSTED.equals(a.getBackend())) {
-            return null;
+        boolean connected = a != null && !StorageAccount.HOSTED.equals(a.getBackend());
+        StorageBackendOpener o = opener.get();
+        StorageAccount target = connected && (tag.isEmpty() || tag.equals(tagOf(a))) ? a : null;
+        if (target == null && !tag.isEmpty() && o != null) {
+            target = o.source(accountId, tag);
         }
-        String cacheKey = a.getId() + "/" + a.getBackend();
+        if (target == null) {
+            if (tag.isEmpty() && !connected) {
+                return null;
+            }
+            throw new ResponseStatusException(503, "This document is in a bucket that is no longer connected");
+        }
+        String cacheKey = accountId + "/" + tagOf(target);
         OfficeStorage s = stores.get(cacheKey);
         if (s != null) {
             return s;
         }
-        StorageBackendOpener o = opener.get();
         if (o == null) {
             throw new ResponseStatusException(503, "This account's own storage is not connected");
         }
-        s = o.open(a);
+        s = o.open(target);
         OfficeStorage raced = stores.putIfAbsent(cacheKey, s);
         return raced == null ? s : raced;
     }

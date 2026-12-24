@@ -36,6 +36,7 @@ import com.codenameone.office.server.policy.Policies;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 /// Managing groups and every way into one. Whatever the path -- an
 /// administrator's assignment, a CSV roster, an invite code, an approved
@@ -91,6 +92,21 @@ public class GroupDirectory {
         this.model = model;
         this.accounts = accounts;
         this.policies = policies;
+    }
+
+    private final AtomicReference<MembershipListener> listener = new AtomicReference<MembershipListener>();
+
+    /// Registers who hears that a person's memberships changed; null for nobody.
+    /// Storage accounting registers here, so this class names nothing of it.
+    public void setMembershipListener(MembershipListener l) {
+        listener.set(l);
+    }
+
+    private void changed(String username) {
+        MembershipListener l = listener.get();
+        if (l != null) {
+            l.membershipChanged(username);
+        }
     }
 
     private static boolean admin() {
@@ -288,9 +304,13 @@ public class GroupDirectory {
 
     /// Removes every membership record of a group, after SCIM deleted it.
     void dropGroup(String id) {
+        List<GroupMember> were = members.findByGroupId(id);
         members.deleteByGroupId(id);
         memberships.deleteByGroupId(id);
         links.deleteByGroupId(id);
+        for (GroupMember m : were) {
+            changed(m.getUsername());
+        }
     }
 
     /// Removes every membership of an account that is being deleted.
@@ -310,6 +330,7 @@ public class GroupDirectory {
         for (Membership m : memberships.findByUsername(username)) {
             memberships.deleteById(m.getId());
         }
+        changed(username);
     }
 
     /// Removes the requests `username` made to join groups, with an account that is
@@ -345,6 +366,7 @@ public class GroupDirectory {
                 links.deleteById(l.getId());
             }
         }
+        changed(username);
     }
 
     /// The source links of a membership. A membership written before links
@@ -465,6 +487,7 @@ public class GroupDirectory {
         } else {
             memberships.save(m);
         }
+        changed(username);
         return exists ? CHANGED : ADDED;
     }
 

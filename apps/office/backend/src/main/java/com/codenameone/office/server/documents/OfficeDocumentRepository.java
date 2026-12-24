@@ -92,4 +92,15 @@ public interface OfficeDocumentRepository extends CrudRepository<OfficeDocument,
     int replaceContent(@Param("id") String id, @Param("title") String title, @Param("data") String data,
             @Param("contentVersion") long contentVersion, @Param("updatedAt") Instant updatedAt,
             @Param("readData") String readData, @Param("readContentVersion") long readContentVersion);
+
+    /// Moves the row's `data` from `readData` to `data` and nothing else: content
+    /// moved between stores, which is the same content at the same version.
+    ///
+    /// #### Returns
+    ///
+    /// 1 when the row was written, 0 when it changed since it was read
+    @Modifying(clearAutomatically = true)
+    @Query("update com.codenameone.office.server.documents.OfficeDocument d set d.data = :data "
+            + "where d.id = :id and d.data = :readData")
+    int replaceData(@Param("id") String id, @Param("data") String data, @Param("readData") String readData);
 }

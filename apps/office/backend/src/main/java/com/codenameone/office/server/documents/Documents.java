@@ -203,14 +203,14 @@ public class Documents {
     /// What the row holds for content `data`: the content itself, or the stub naming
     /// where [OfficeStorage] keeps it.
     private String stubFor(String data, String owner) throws IOException {
-        if (storage == null) {
-            return data;
-        }
-        // An account with a store of its own names it in the tail; a hosted account (every
-        // one until such stores can be connected) writes exactly the stub written before.
+        // An account with a store of its own names it in the tail, also on a server with
+        // no store of its own; a hosted account writes exactly the stub written before.
         String own = plans.storeTail(plans.resolve(owner));
         if (own.length() > 0) {
             return STORED + data.length() + ":" + Ids.next() + "\t" + own;
+        }
+        if (storage == null) {
+            return data;
         }
         String dir = storageUrl.startsWith("file:") ? serverSettings.get(ServerSettings.STORAGE_DIR, storageDir) : storageDir;
         return STORED + data.length() + ":" + Ids.next() + (dir.equals(storageDir) ? "" : "\t" + dir);
@@ -257,7 +257,7 @@ public class Documents {
     /// A failure is not the caller's: the row is right either way, and what is left
     /// is an object nothing names.
     private void dropData(String stub, String id) {
-        if (stub == null || !stub.startsWith(STORED) || storage == null) {
+        if (stub == null || !stub.startsWith(STORED) || storage == null && !ownStore(stub)) {
             return;
         }
         try {
@@ -273,7 +273,7 @@ public class Documents {
         if (!d.startsWith(STORED)) {
             return d;
         }
-        if (storage == null) {
+        if (storage == null && !ownStore(d)) {
             throw new ResponseStatusException(503, "The document store is not configured");
         }
         String id = document.getId();
@@ -297,7 +297,7 @@ public class Documents {
     }
 
     private void removeData(OfficeDocument document) throws IOException {
-        if (storage != null && document.getData().startsWith(STORED)) {
+        if ((storage != null || ownStore(document.getData())) && document.getData().startsWith(STORED)) {
             storeOf(document.getData()).delete(blobKey(document.getId(), document.getData()));
         }
     }
@@ -402,9 +402,102 @@ public class Documents {
         int tab = stub.indexOf('\t');
         if (tab >= 0 && stub.startsWith(StoragePlans.ACCOUNT_TAIL, tab + 1)) {
             OfficeStorage own = plans.accountStore(stub.substring(tab + 1 + StoragePlans.ACCOUNT_TAIL.length()));
+            if (own == null && storage == null) {
+                throw new ResponseStatusException(503, "The document store is not configured");
+            }
             return own == null ? storage : own;
         }
         return store(stubDir(stub));
+    }
+
+    /// Whether `stub` names an account's own store.
+    private static boolean ownStore(String stub) {
+        return !ownTail(stub).isEmpty();
+    }
+
+    /// The tail after [StoragePlans#ACCOUNT_TAIL] in `stub`, or "".
+    private static String ownTail(String stub) {
+        int tab = stub.indexOf('\t');
+        if (tab >= 0 && stub.startsWith(StoragePlans.ACCOUNT_TAIL, tab + 1)) {
+            return stub.substring(tab + 1);
+        }
+        return "";
+    }
+
+    /// The documents a move of account `accountId`'s content concerns: those it pays
+    /// for, and those whose content is still in one of its buckets.
+    public List<String> concerning(String accountId) throws IOException {
+        Map<String, String> payerOf = new HashMap<String, String>();
+        List<String> out = new ArrayList<String>();
+        for (OfficeDocument d : documents.findAll()) {
+            String payer = payerOf.get(d.getOwner());
+            if (payer == null) {
+                payer = plans.resolve(d.getOwner()).getKey();
+                payerOf.put(d.getOwner(), payer);
+            }
+            String tail = ownTail(d.getData());
+            if (accountId.equals(payer) || tail.length() > 0
+                    && accountId.equals(StoragePlans.tailAccount(tail.substring(StoragePlans.ACCOUNT_TAIL.length())))) {
+                out.add(d.getId());
+            }
+        }
+        return out;
+    }
+
+    /// Recharges every document `owner` owns to the payer that resolves now: after a
+    /// group membership changed which account pays for them.
+    public void rechargeOwner(String owner) throws IOException {
+        for (OfficeDocument d : documents.findByOwner(owner)) {
+            charge(d.getId());
+        }
+    }
+
+    /// Moves document `id`'s stored content to the store its payer writes to now,
+    /// when that is not where it is: copy, then a compare-and-set of the row's stub,
+    /// then the old object is removed after the commit ([#swapped]). A save racing it
+    /// wins: the compare-and-set fails, the copy is removed, and the row read again
+    /// already names the right store. End-to-end encrypted content is moved as the
+    /// opaque text it is. Only the stored content moves; the log stays in the row.
+    ///
+    /// #### Returns
+    ///
+    /// true when the content is where it belongs, false when it kept changing
+    @Transactional(rollbackFor = IOException.class)
+    public boolean relocate(String id) throws IOException {
+        for (int attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
+            OfficeDocument read = documents.findById(id);
+            if (read == null) {
+                return true;
+            }
+            String old = read.getData();
+            String target = plans.storeTail(plans.resolve(read.getOwner()));
+            String at = ownTail(old);
+            boolean wrong = target.isEmpty() ? !at.isEmpty() : !target.equals(at);
+            if (!wrong) {
+                return true;
+            }
+            String data = loadData(read);
+            String stub = stubFor(data, read.getOwner());
+            putData(stub, id, data);
+            Runnable race = relocateRace;
+            if (race != null) {
+                race.run();
+            }
+            if (documents.replaceData(id, stub, old) == 1) {
+                swapped(old, stub, id);
+                return true;
+            }
+            dropData(stub, id);
+        }
+        return false;
+    }
+
+    /// Runs between a move's copy and its compare-and-set; tests land a save there.
+    private Runnable relocateRace;
+
+    /// Sets the hook [#relocate] runs before its compare-and-set; null for none.
+    public void setRelocateRace(Runnable race) {
+        relocateRace = race;
     }
 
     /// The directory a stub names, or the configured one.

@@ -41,4 +41,20 @@ public interface StorageBackendOpener {
     ///
     /// its store
     OfficeStorage open(StorageAccount account) throws IOException;
+
+    /// The bucket account `accountId` used before, whose [StoragePlans#tagOf] tag is
+    /// `tag`, while its content is moved out of it: a descriptor to [#open], or null
+    /// when there is none.
+    ///
+    /// #### Parameters
+    ///
+    /// - `accountId`: the account
+    /// - `tag`: the tag a stub's tail carries
+    ///
+    /// #### Returns
+    ///
+    /// the earlier bucket, or null
+    default StorageAccount source(String accountId, String tag) throws IOException {
+        return null;
+    }
 }

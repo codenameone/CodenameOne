@@ -225,4 +225,10 @@ public class StorageAccount {
     public void setUpdatedAt(long updatedAt) {
         this.updatedAt = updatedAt;
     }
+
+    /// Names the account and its bucket; never the credential.
+    @Override
+    public String toString() {
+        return "StorageAccount[" + id + " " + backend + " " + provider + " " + bucket + " credential=<redacted>]";
+    }
 }

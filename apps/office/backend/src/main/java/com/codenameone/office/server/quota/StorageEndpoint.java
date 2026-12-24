@@ -25,7 +25,15 @@ package com.codenameone.office.server.quota;
 import com.codename1.appkit.server.Caller;
 import com.codename1.backend.annotations.Component;
 import com.codenameone.office.api.StorageApiServer;
+import com.codenameone.office.api.StorageBackendDto;
+import com.codenameone.office.api.StorageConnectDto;
+import com.codenameone.office.api.StorageConnectResultDto;
+import com.codenameone.office.api.StorageDisconnectDto;
+import com.codenameone.office.api.StorageMigrationDto;
 import com.codenameone.office.api.StoragePlanDto;
+import com.codenameone.office.api.StorageProviderDto;
+
+import java.util.List;
 
 /// `GET /api/storage`: the caller's own storage, what the app's storage meter and
 /// its upgrade prompt show.
@@ -33,8 +41,11 @@ import com.codenameone.office.api.StoragePlanDto;
 public class StorageEndpoint implements StorageApiServer {
     private final StoragePlans plans;
 
-    public StorageEndpoint(StoragePlans plans) {
+    private final StorageConnections connections;
+
+    public StorageEndpoint(StoragePlans plans, StorageConnections connections) {
         this.plans = plans;
+        this.connections = connections;
     }
 
     @Override
@@ -45,5 +56,31 @@ public class StorageEndpoint implements StorageApiServer {
         Payer p = plans.resolve(me);
         return new StoragePlanDto(p.getKind(), p.getKey(), p.getName(), p.getPlan(), plans.used(p.getKey()),
                 p.getQuotaBytes(), p.getPaidUntil(), plans.canUpgrade(p, me));
+    }
+
+    @Override
+    public List<StorageProviderDto> providers() throws Exception {
+        return StorageProviders.dtos();
+    }
+
+    @Override
+    public StorageBackendDto backend() throws Exception {
+        return connections.backendOf(Caller.name());
+    }
+
+    @Override
+    public StorageConnectResultDto connect(StorageConnectDto request) throws Exception {
+        return connections.connect(Caller.name(), request);
+    }
+
+    @Override
+    public StorageMigrationDto migration() throws Exception {
+        return connections.migrationOf(Caller.name());
+    }
+
+    @Override
+    public StorageConnectResultDto disconnect(StorageDisconnectDto request) throws Exception {
+        return connections.disconnect(Caller.name(), request == null ? null : request.ownerKind(),
+                request == null ? null : request.ownerId());
     }
 }
