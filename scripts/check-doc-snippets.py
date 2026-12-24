@@ -170,10 +170,12 @@ def harness_classpath():
     subprocess.run(["mvn", "-q", "-B", "-nsu", *args, "-f", str(PLAYGROUND / "pom.xml"),
                     "-pl", "common", "-am", "-DskipTests", "install"], check=True)
     subprocess.run(["mvn", "-q", "-B", "-nsu", *args, "-f", pom, "-DskipTests", "test-compile"], check=True)
-    if not cp_file.is_file():
-        BUILD_DIR.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["mvn", "-q", "-B", "-nsu", *args, "-f", pom, "dependency:build-classpath",
-                        "-Dmdep.includeScope=test", "-Dmdep.outputFile=" + str(cp_file)], check=True)
+    # The class path is rebuilt too: it names jars by their path in the local repository, so one
+    # kept from an earlier run can name another repository's (a checkout's .m2-repo against
+    # ~/.m2) -- older snapshots, or jars that are gone.
+    BUILD_DIR.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["mvn", "-q", "-B", "-nsu", *args, "-f", pom, "dependency:build-classpath",
+                    "-Dmdep.includeScope=test", "-Dmdep.outputFile=" + str(cp_file)], check=True)
     common = PLAYGROUND / "common" / "target"
     return f"{common / 'test-classes'}:{common / 'classes'}:{cp_file.read_text().strip()}"
 

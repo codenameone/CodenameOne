@@ -57,7 +57,9 @@
  * write is an eliminable dead store under whole-program optimization -- this
  * cannot be optimized away and shares no cross-thread state. clang-cl (the
  * compiler for this port) supports GNU inline asm. */
-#define CN1_SOCKET_KEEP_ALIVE(obj) __asm__ __volatile__("" : : "r"(obj))
+/* The "memory" clobber is what keeps the barrier after the blocking call it follows: without it
+ * the compiler may move even a volatile asm above a call (CN1_KEEP_ALIVE in cn1_globals.h). */
+#define CN1_SOCKET_KEEP_ALIVE(obj) __asm__ __volatile__("" : : "r"(obj) : "memory")
 
 typedef struct CN1Socket {
     SOCKET s;

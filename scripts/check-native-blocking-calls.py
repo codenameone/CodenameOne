@@ -95,8 +95,8 @@ Rules:
      must still hold that object there: after `a = b;` neither `a` nor `b`
      keeps the array `a` held before, an alias made before still does. It
      runs on every path out of the region -- not in a branch, before any
-     return, goto, break, continue or throw that leaves after a use, and
-     under every #if arm the region is under. A region written by hand,
+     return, goto, break, continue or throw that leaves after it, used or
+     not, and under every #if arm the region is under. A region written by hand,
      CN1_YIELD_THREAD to each CN1_RESUME_THREAD that ends it, is held to the
      same keep-alive, which the ports' CN1_SOCKET_KEEP_ALIVE and
      CN1_KEEP_ALIVE_ACROSS_SAFEPOINT also are; and in every file that calls
@@ -198,20 +198,26 @@ Known gaps:
   * two over-reports, both failing safe: rules 1-7 check code under #if 0
     like any other arm, and a return inside a block literal written in a
     region is reported as leaving the region, though it leaves only the block;
-  * rule 8 reads #if arms by their condition only for `#if 0` and `#if 1`: a
-    keep-alive in every arm of an #if / #else is not told from one in a
-    single arm, and is reported; put one where every build of the region has it;
+  * rule 8 reads #if arms by their text, evaluating only `#if 0` and `#if 1`:
+    two blocks under the same `#ifdef X` are one arm, but a keep-alive in
+    every arm of an #if / #else is not told from one in a single arm, and is
+    reported; put one where every build of the region has it;
   * a `cn1-parked-only` marker on a prototype line is not told from one on
     the definition;
+  * rule 8 accepts the ports' CN1_SOCKET_KEEP_ALIVE and
+    CN1_KEEP_ALIVE_ACROSS_SAFEPOINT by name, in any file, without reading
+    what that file defines them as;
   * storage or a cached NSString handed to a function or method that parks
     inside itself (cn1IntentsWriteStagedImages, setBody:, transferFile:) is
     not followed into it; those callers keep the object alive by hand;
   * paths are read from the text, not from a control-flow graph: a jump's
     landing is followed (a break or continue out of the loop or switch that
     holds the region, a goto to its label), a use in another arm of an
-    if / else than the jump is not on its path, and a struct is followed
-    field by field (`job.data = p` makes job.data the holder, `job.result`
-    is no use of it).
+    if / else than the jump is not on its path, a reassignment ends what a
+    name held only where it runs on every path to the region, and a struct is
+    followed field by field (`job.data = p` makes job.data the holder,
+    `job.result` is no use of it; an array of them, `iov[0].iov_base = p`,
+    is held whole).
 
 Rules 5 and 6 (below) check the two kinds of reason that make a claim about
 OTHER code: "holders never wait" (every section of that lock, in every file)
@@ -1892,7 +1898,9 @@ PARKED_FORBIDDEN = re.compile(r'\bPOOL_END\b|@synchronized\b')
 PARKED_HEAP = re.compile(r'\bCN1_ARRAY_DATA\s*\(|\(\s*JAVA_ARRAY\s*\)|\bstruct\s+obj__\w+'
                          r'|->java_\w+|\bcn1Str\w*\s*\(|->\s*length\b')
 # Storage taken from a Java array or String, and what keeps its object reachable past a region.
-STORAGE_OF = re.compile(r'\b(?:CN1_ARRAY_DATA|cn1StrChars)\s*\((?:\s*\()*\s*(?:\(\s*\w+\s*\**\s*\)\s*)?(\w+)\s*\)'
+STORAGE_OF = re.compile(r'(?:\b(?:CN1_ARRAY_DATA|cn1StrChars)\s*\((?:\s*\()*\s*(?:\(\s*\w+\s*\**\s*\)\s*)?'
+                        r'|\(\s*\(\s*JAVA_ARRAY\s*\)\s*(?=\w+\s*\)\s*->\s*data\b))'   # the macro written out
+                        r'(\w+)\s*\)(?:\s*->\s*data\b)?'
                         r'(?!\s*[\w(])')   # `((JAVA_ARRAY)v)`: JAVA_ARRAY followed by v was a cast
 # A String's cached NSString: owned by the String, released when its slot is reclaimed. Every
 # message sent to it, or to what it answers, is taken to carry it (`[p UTF8String]` does).
@@ -1900,8 +1908,9 @@ STORAGE_OF = re.compile(r'\b(?:CN1_ARRAY_DATA|cn1StrChars)\s*\((?:\s*\()*\s*(?:\
 PEER_OF = re.compile(r'\btoNSString\s*\(\s*(?:CN1_THREAD_(?:GET_)?STATE_PASS_ARG|\w+(?:\s*\(\s*\))?\s*,)\s*'
                      r'(?:\(\s*\w+\s*\**\s*\)\s*)?(\w+)\s*\)')
 RETURN_EXPR = re.compile(r'\breturn\b([^;]*);')
-# The sockets' asm barrier and nativeMethods.m's volatile store (clang-cl has no __asm__) are the
-# same promise under the names those files define.
+# The sockets' asm barrier (with the "memory" clobber that keeps it after the call) and
+# nativeMethods.m's store to a volatile static are the same promise under the names those files
+# define; the names are trusted, not their definitions.
 KEPT_ALIVE = re.compile(r'\b(?:CN1_KEEP_ALIVE|CN1_SOCKET_KEEP_ALIVE|CN1_KEEP_ALIVE_ACROSS_SAFEPOINT)'
                         r'\s*\(\s*(\w+)\s*\)')
 ALIAS_OF = re.compile(r'\b(\w+)\s*=\s*(?:\(\s*\w+\s*\**\s*\)\s*)?(\w+)\s*;')
@@ -2036,7 +2045,8 @@ def _call_args(code, m):
 
 
 # Calls whose result points into the storage they are handed: what they answer carries it.
-POINTS_INTO = frozenset('strchr strrchr strstr strpbrk memchr memrchr'.split())
+POINTS_INTO = frozenset('strchr strrchr strstr strpbrk memchr memrchr memmem strcasestr strnstr strchrnul '
+                        'strsep strtok strtok_r wcschr wcsrchr wcsstr'.split())
 CALL_HEAD = re.compile(r'\b(\w+)\s*\(')
 
 
@@ -2075,33 +2085,105 @@ def _lvalue_pat(holder):
     return r'%s\s*(?:\.|->)\s*%s' % (re.escape(base), re.escape(field))
 
 
-def _derived(code, lo, hi, names, messages=False):
+# An assignment: the name it writes, its first field (`job.data = p` writes job.data; `iov[0].iov_base
+# = p` writes iov.iov_base, which every use of iov but through another field reads), and the value.
+ASSIGNMENT = re.compile(r'\s*(?:[\w\s*]*?\b)?(\w+)(?:\s*\[[^\]]*\])*(?:\s*(?:->|\.)\s*(\w+))?'
+                        r'(?:\s*(?:\[[^\]]*\]|(?:->|\.)\s*\w+))*\s*=(?!=)(.*)$', re.S)
+# What precedes a statement's own text: an if, loop or switch head, else, do, a case or goto label.
+STATEMENT_LEAD = re.compile(r'\s*(?:(?:if|while|for|switch)\s*\(|else\b|do\b|case\b[^:;]*:(?!:)|default\s*:'
+                            r'|\w+\s*:(?!:))')
+
+
+def _assignments(code, lo, hi):
+    """(start, end, holder, rhs) for each assignment in [lo, hi): statements split at `;`, at braces
+    and at commas outside parentheses (`char *p = ..., *q = ...`), read past the head of the if, loop
+    or else they are the body of. An initializer's braces (`= { p, n }`) are part of its value."""
+    out = []
+    parts, depth, begin, i = [], 0, lo, lo
+    while i < hi:
+        c = code[i]
+        if c in '([':
+            depth += 1
+        elif c in ')]':
+            depth = max(0, depth - 1)
+        elif c == '{' and depth == 0 and code[max(lo, i - 80):i].rstrip()[-1:] in ('=', ','):
+            close = _close_brace(code, i, hi)
+            i = close
+        elif depth == 0 and c in ';{},':
+            parts.append((begin, i))
+            begin = i + 1
+        i += 1
+    parts.append((begin, hi))
+    for a, b in parts:
+        while True:
+            m = STATEMENT_LEAD.match(code, a, b)
+            if m is None:
+                break
+            a = _close_paren(code, m.end() - 1) + 1 if m.group(0).endswith('(') else m.end()
+            if a <= m.start():
+                break
+        m = ASSIGNMENT.match(code[a:b])
+        if m is None:
+            continue
+        holder = m.group(1) + ('.' + m.group(2) if m.group(2) else '')
+        out.append((a, b, holder, m.group(3)))
+    return out
+
+
+def _close_brace(code, at, hi):
+    """The offset of the brace that closes the one at `at`, or hi."""
+    depth = 0
+    for i in range(at, hi):
+        if code[i] == '{':
+            depth += 1
+        elif code[i] == '}':
+            depth -= 1
+            if depth == 0:
+                return i
+    return hi
+
+
+def _carried(rhs, names, messages):
+    """What of the expression rhs can carry storage: without its calls (but what a POINTS_INTO call is
+    handed) and its messages (but, with `messages`, the receiver of one sent to one of names)."""
+    rhs = _strip_calls(rhs)
+    while True:
+        # The receiver is a name, or a literal (`[@"file:" stringByAppendingString:ns]`, blanked).
+        calls = re.sub(r'(?<![\w\])])\[\s*(?:@\s*|(\w+)\b)[^\[\]]*\]',
+                       lambda k: ' %s ' % k.group(1) if messages and k.group(1) in names else ' ', rhs)
+        if calls == rhs:
+            return rhs
+        rhs = _strip_calls(calls)
+
+
+def _derived(code, lo, hi, names, messages=False, at=None, pairs=None):
     """names, and every variable assigned in [lo, hi) from an expression that carries one of them:
     `bytes = n ? (const void*)data : ""` carries data; `rc = f(data)` and `d = [NSData
     dataWithBytes:data length:n]` do not -- a call or a message uses it, and `data[i]` carries it.
     With `messages`, a message sent to one of them carries it, `c = [p UTF8String]`: what an
-    NSString answers can be its own storage. One that only takes it as an argument does not."""
+    NSString answers can be its own storage. One that only takes it as an argument does not.
+    With `at` (name -> where it was given what it carries) and `pairs`, a name carries nothing
+    once a statement that runs on every path to the use gave it another value (`q = p + off;
+    p = NULL;` leaves q holding it, and p not), and `at` is filled in for every name found."""
     names = set(names)
-    stmts = code[lo:hi].split(';')
+    assigns = _assignments(code, lo, hi)
+
+    def carries(n, t):
+        if at is None or pairs is None or n not in at:
+            return True
+        return at[n] <= t and _reassigned_before(code, n, at[n], t, pairs) is None
     grew = True
     while grew:
         grew = False
-        for st in stmts:
-            m = re.match(r'\s*(?:[\w\s*]*?\b)?(\w+)(?:\s*(?:->|\.)\s*(\w+))?(?:\s*(?:->|\.)\s*\w+)*\s*=(?!=)(.*)$',
-                         st, re.S)
-            if m is None:
+        for a, b, lhs, rhs in assigns:
+            if lhs.split('.')[0] in names and lhs not in names:
                 continue
-            lhs = m.group(1) + ('.' + m.group(2) if m.group(2) else '')
-            if lhs in names or m.group(1) in names:
+            rhs = _carried(rhs, names, messages)
+            if not any(_use_re(n).search(rhs) and carries(n, a) for n in names):
                 continue
-            rhs = _strip_calls(m.group(3))
-            while True:
-                calls = re.sub(r'(?<![\w\])])\[\s*(\w+)\b[^\[\]]*\]',
-                               lambda k: ' %s ' % k.group(1) if messages and k.group(1) in names else ' ', rhs)
-                if calls == rhs:
-                    break
-                rhs = _strip_calls(calls)
-            if any(_use_re(n).search(rhs) for n in names):
+            if at is not None and at.get(lhs, -1) < b + 1:
+                at[lhs] = b + 1
+            if lhs not in names:
                 names.add(lhs)
                 grew = True
     return names
@@ -2201,26 +2283,63 @@ def _leaves_past(code, pairs, s, e, lo, x):
     return None
 
 
-def _lands_kept(code, pairs, s, e, lo, t, keeps, seen=()):
-    """Whether a jump that lands at t runs a keep-alive there before anything leaves: one that
-    every path from t reaches, with no jump between them that leaves past it. A jump that lands
-    again is followed; one back to a landing already being followed (a goto to a retry label) is a
-    loop, which leaves only by another jump, judged on its own. Past a few landings, it is not."""
-    if t in seen:
-        return True
-    if len(seen) > 6:
-        return False
-    seen = seen + (t,)
+def _lands_kept(code, pairs, s, e, lo, t, keeps, memo=None):
+    """Whether every path from a jump that lands at t runs a keep-alive before it leaves: one that
+    every path from t reaches, with no jump between them that leaves past it unless a keep-alive
+    has run on its way. A jump that lands again is followed, each landing read once (`memo`:
+    landing -> what it was found to do), so one back to a landing already followed (a goto to a
+    retry label) is a loop, which leaves only by another jump; past 64 landings, it is not."""
+    memo = {} if memo is None else memo
+    todo, seen = [t], {t}
+    while todo:
+        u = todo.pop()
+        if u not in memo:
+            memo[u] = _landing(code, pairs, s, e, lo, u, keeps)
+        leaves, onward = memo[u]
+        if leaves:
+            return False
+        for v in onward:
+            if v not in seen:
+                if len(seen) >= 64:
+                    return False
+                seen.add(v)
+                todo.append(v)
+    return True
+
+
+def _landing(code, pairs, s, e, lo, t, keeps):
+    """(whether a path from the landing t leaves with no keep-alive, the landings its jumps go to)."""
     for k in KEPT_ALIVE.finditer(code, t, e):
         if not keeps(k) or not _runs_after(code, t, k.start(), pairs):
             continue
+        onward = []
         for y in FUNCTION_EXIT.finditer(code, t, k.start()):
+            if any(keeps(j) and _dominates(code, pairs, j.start(), y.start())
+                   for j in KEPT_ALIVE.finditer(code, t, y.start())):
+                continue
             went = _leaves_past(code, pairs, s, e, lo, y.start())
-            if went is not None and (went == LEAVES_FUNCTION
-                                     or not _lands_kept(code, pairs, s, e, lo, went, keeps, seen)):
-                return False
-        return True
-    return False
+            if went == LEAVES_FUNCTION:
+                return True, []
+            if went is not None:
+                onward.append(went)
+        return False, onward
+    return True, []
+
+
+def _dominates(code, pairs, a, b):
+    """Whether the statement at a runs on every path that reaches b (a < b): it is no branch's or
+    loop's body, no block holding it closes before b, and no label between them can be jumped to
+    past it -- a goto label, or a case label of a switch opened before a."""
+    if re.search(r'\b(?:if|while|for|switch)\s*\(|\belse\b|\bdo\b', _statement_head(code, 0, a)):
+        return False
+    if any(o < a < c < b for o, c in pairs.items()):
+        return False
+    if any(_innermost_open(pairs, c.start()) < a for c in CASE_LABEL.finditer(code, a, b)):
+        return False
+    return GOTO_LABEL.search(code, a, b) is None
+
+
+GOTO_LABEL = re.compile(r'[;{}]\s*(?!default\b|case\b)\w+\s*:(?!:)')
 
 
 def _exclusive(code, pairs, u, x):
@@ -2283,7 +2402,7 @@ def _element_access(code, m):
         j += 1
     before = code[max(0, m.start() - 120):m.start()].rstrip()
     while True:
-        stripped = re.sub(r'(?:\(\s*\w+\s*\**\s*\)|\()\s*$', '', before)
+        stripped = re.sub(r'(?:\(\s*\w[\w\s]*?\**\s*\)|\()\s*$', '', before)
         if stripped == before:
             break
         before = stripped
@@ -2325,12 +2444,33 @@ def _enclosing_call(code, pos):
     return name, _call_args(code, _At())
 
 
+def _from_itself(code, name, at):
+    """Whether the assignment to name whose `=` follows at gives it a value carried from itself:
+    `p = p + off` and `p = strchr(p, 47)` still point into what p held; `ns = [@"file:"
+    stringByAppendingString:ns]` is a string of its own, and `s = [s retain]` is s."""
+    eq = code.index('=', at)
+    end = code.find(';', eq)
+    rhs = _carried(code[eq + 1:end if end >= 0 else len(code)], {name}, True)
+    return _use_re(name).search(rhs) is not None
+
+
 def _reassigned(code, name, a, b, pairs):
     """Where `name` is given another value in [a, b) by a statement of its own that runs on every
     path from a, or None: what it held before is not what it holds after. One in a branch
     (`if (n < 0) p = buf;`) leaves the other paths holding what it held."""
     for m in re.compile(r'(?:[;{})]|\belse)\s*(%s)\s*=(?!=)' % _lvalue_pat(name)).finditer(code, a, b):
-        if _runs_after(code, a, m.start(1), pairs):
+        if _runs_after(code, a, m.start(1), pairs) and not _from_itself(code, name, m.end(1)):
+            return m.start()
+    return None
+
+
+def _reassigned_before(code, name, a, b, pairs):
+    """Where `name` is given another value in [a, b) by a statement that runs on every path to b
+    (`_dominates`), or None. One in a branch the region is not in leaves that path holding what it
+    held; one in the branch that holds the region (`if (x) { p = buf; CN1_PARKED(...p...); }`) does
+    not."""
+    for m in re.compile(r'(?:[;{})]|\belse)\s*(%s)\s*=(?!=)' % _lvalue_pat(name)).finditer(code, a, b):
+        if _dominates(code, pairs, m.start(1), b) and not _from_itself(code, name, m.end(1)):
             return m.start()
     return None
 
@@ -2344,32 +2484,35 @@ FUNCTION_EXIT = re.compile(r'(?<![\w@])(?:return|goto|break|continue|throw)\b|@t
 
 def _exit_findings(code, path, s, e, lo, hi, kept_at, uses, keeps, obj, kind, kept_alive_line, pairs,
                    elsewhere=lambda p: False):
-    """A path that leaves between the region and the keep-alive that `kept_at` names, after using
-    what was taken, needs a keep-alive of its own before it leaves, on every path to the jump: the
-    one after it is never reached on that path. `uses` are the positions where what was taken is
-    read after the region; the function is s..e. A break, continue or goto that lands where a
-    keep-alive still runs leaves nothing; a use in another arm of an if / else than the jump is not
-    on its path."""
+    """Every path out of the region runs a keep-alive, so one that leaves between the region and the
+    keep-alive that `kept_at` names needs its own before it leaves: after the last use on its path
+    and on every path to the jump. Whether or not that path uses what was taken after the region --
+    where the jump's condition is known before the region, the compiler may give each path a copy
+    of the region (loop unswitching does), and the copy on a path without a keep-alive holds
+    nothing through it. `uses` are where what was taken is read after the region; the function is
+    s..e. A break, continue or goto that lands where a keep-alive still runs leaves nothing; a use
+    in another arm of an if / else than the jump is not on its path."""
     out = []
+    memo = {}
     for x in FUNCTION_EXIT.finditer(code, hi, kept_at):
         if elsewhere(x.start()):
             continue
         went = _leaves_past(code, pairs, s, e, lo, x.start())
-        if went is None or (went != LEAVES_FUNCTION and _lands_kept(code, pairs, s, e, lo, went, keeps)):
+        if went is None or (went != LEAVES_FUNCTION and _lands_kept(code, pairs, s, e, lo, went, keeps, memo)):
             continue
         end = code.find(';', x.start())
         end = kept_at if end < 0 else min(end, kept_at)
         before = [u for u in uses if hi <= u < end and not _exclusive(code, pairs, u, x.start())]
-        if not before:
-            continue
-        last = max(before)
-        if any(keeps(k) and _runs_after(code, last, k.start(), pairs)
+        last = max(before) if before else hi
+        if any(keeps(k) and _dominates(code, pairs, k.start(), x.start())
                for k in KEPT_ALIVE.finditer(code, last, x.start())):
             continue
-        out.append((path, line_of(code, last), 8,
-                    '%s of %s is used here and the function can leave at line %d, before'
-                    ' CN1_KEEP_ALIVE(%s) at line %d: keep %s alive before it leaves too'
-                    % (kind[0].upper() + kind[1:], obj, line_of(code, x.start()), obj, kept_alive_line, obj)))
+        out.append((path, line_of(code, last if before else x.start()), 8,
+                    '%s of %s is used in the parked region at line %d, and the function can leave at line %d'
+                    ' without running CN1_KEEP_ALIVE(%s) at line %d: on that path nothing keeps %s reachable'
+                    '%s; keep it alive before it leaves too'
+                    % (kind[0].upper() + kind[1:], obj, line_of(code, lo), line_of(code, x.start()), obj,
+                       kept_alive_line, obj, ' past its use here' if before else ' through the region')))
     return out
 
 
@@ -2427,6 +2570,14 @@ def _assigned_by(code, pos):
     i = pos
     while i > 0 and code[i - 1] not in ';{}':
         i -= 1
+    depth = 0
+    for j in range(i, pos):   # `char *p = ..., *q = ...`: the declarator pos is in
+        if code[j] in '([':
+            depth += 1
+        elif code[j] in ')]':
+            depth -= 1
+        elif code[j] == ',' and depth == 0:
+            i = j + 1
     m = re.match(r'\s*(?:[\w\s*]*?\b)?(\w+)\s*(?:\[[^\]]*\]\s*)*(?:(?:->|\.)\s*\w+\s*(?:\[[^\]]*\]\s*)*)*=(?!=)',
                  code[i:pos])
     return m.group(1) if m else None
@@ -2595,36 +2746,37 @@ def _other_build(mine, region):
 def compiled_arms(text):
     """Per line (1-based), the #if arms the line is compiled under, as a frozenset: an arm that is
     always compiled (`#if 1`, the #else of `#if 0`) is left out, and one that never is (`#if 0`,
-    the rest of `#if 1`) is marked 'never', so it holds no line a build compiles."""
+    the rest of `#if 1`) is marked 'never', so it holds no line a build compiles. An arm is known by
+    its #if as written and the directives that led to it, so two `#ifdef X` blocks are one arm."""
     arms = [frozenset()]
-    stack = []   # [if id, arm number, the #if's own condition]
-    counter = 0
+    stack = []   # [the #if as written, the directives that led to this arm, the #if's own condition]
     for line in text.split('\n'):
         m = PP_DIRECTIVE.match(line)
         if m:
             d = m.group(1)
+            cond = ' '.join(line[m.end():].split('//')[0].split('/*')[0].split())
             if d.startswith('if'):
-                counter += 1
-                stack.append([counter, 0, line[m.end():].split('//')[0].strip() if d == 'if' else None])
+                stack.append([d + ' ' + cond, (), cond if d == 'if' else None])
             elif d == 'endif':
                 if stack:
                     stack.pop()
             elif stack:
-                stack[-1][1] += 1
+                stack[-1][1] += ((d + ' ' + cond).strip(),)
                 if d != 'else':
                     stack[-1][2] = stack[-1][2] if stack[-1][2] == '1' else None   # #elif: unknown
         keys = set()
-        for n, arm, cond in stack:
+        for n, path, cond in stack:
+            arm = len(path)
             if cond == '0':
                 if arm == 0:
-                    keys.add((n, arm, 'never'))
+                    keys.add((n, path, 'never'))
                 elif arm > 1:
-                    keys.add((n, arm))
+                    keys.add((n, path))
             elif cond == '1':
                 if arm:
-                    keys.add((n, arm, 'never'))
+                    keys.add((n, path, 'never'))
             else:
-                keys.add((n, arm))
+                keys.add((n, path))
         arms.append(frozenset(keys))
     return arms
 
@@ -2728,8 +2880,9 @@ def _keep_alive_findings(code, path, fns, spans, parked, pairs, arms=None):
                              for i in returns[m.group(0).rstrip('( \t')] if i < len(args) and args[i]]
             for where, obj, held, kind, messages in need:
                 taken_end = code.find(';', where) + 1 or where
-                held = {h for h in held if _reassigned(code, h, taken_end, lo, pairs) is None}
-                held = _derived(code, where, lo, held, messages)
+                given = {h: taken_end for h in held}
+                held = _derived(code, where, lo, held, messages, given, pairs)
+                held = {h for h in held if _reassigned_before(code, h, given.get(h, taken_end), lo, pairs) is None}
                 if not any(_use_re(h).search(code, lo, hi) for h in held):
                     continue   # nothing taken reaches the region
                 if holds is None:
@@ -2790,8 +2943,8 @@ def _keep_alive_findings(code, path, fns, spans, parked, pairs, arms=None):
                 early = [k for k in KEPT_ALIVE.finditer(code, hi, last) if keeps(k) and not elsewhere(k.start())]
                 if early:
                     out.append((path, line_of(code, where), 8,
-                                '%s of %s is used at line %d, after CN1_KEEP_ALIVE(%s) at line %d: nothing keeps'
-                                ' %s reachable there; move the keep-alive past that use'
+                                '%s of %s is used at line %d, and CN1_KEEP_ALIVE(%s) at line %d does not run after'
+                                ' it on that path: nothing keeps %s reachable there; keep it alive past that use'
                                 % (kind[0].upper() + kind[1:], obj, line_of(code, last - 1), obj,
                                    line_of(code, early[-1].start()), obj)))
                     continue
@@ -3491,7 +3644,9 @@ def self_test():
         ('rule 8: what was taken is used on a path that returns before the keep-alive', [5], False,
          'void f(JAVA_OBJECT a, int n) {\n char* p = (char*)CN1_ARRAY_DATA(a);\n int rc;\n'
          ' CN1_PARKED(rc = g(p, n));\n if (rc) { log(p); return; }\n CN1_KEEP_ALIVE(a);\n}\n'),
-        ('rule 8: a path that returns is kept alive before it leaves, or uses nothing first', False, False,
+        # h: no use before its return, but the region still needs the array on that path -- `if (n)`
+        # could be decided before the region, and the copy of the region on that path holds nothing.
+        ('rule 8: a path that returns is kept alive before it leaves, used first or not', [12], False,
          'void f(JAVA_OBJECT a, int n) {\n char* p = (char*)CN1_ARRAY_DATA(a);\n int rc;\n'
          ' CN1_PARKED(rc = g(p, n));\n if (rc) { log(p); CN1_KEEP_ALIVE(a); return; }\n CN1_KEEP_ALIVE(a);\n}\n'
          'void h(JAVA_OBJECT a, int n) {\n char* p = (char*)CN1_ARRAY_DATA(a);\n int rc;\n'
@@ -3606,7 +3761,7 @@ def self_test():
         ('rule 8: a break of an unbraced loop inside the region\'s loop stays', False, False,
          KH + ' for (;;) {\n  CN1_PARKED(rc = g(p, n));\n  log(p);\n  while (n) if (rc) break;\n'
          '  CN1_KEEP_ALIVE(a);\n }\n}\n'),
-        ('rule 8: a use in the other arm of an if / else than the return', False, False,
+        ('rule 8: a return in the other arm of an if / else than a use still leaves', [5], False,
          KH + ' CN1_PARKED(rc = g(p, n));\n if (rc) { log(p); } else { return; }\n CN1_KEEP_ALIVE(a);\n}\n'),
         ('rule 8: a use and a return in the same arm', [5], False,
          KH + ' CN1_PARKED(rc = g(p, n));\n if (rc) { log(p); return; }\n CN1_KEEP_ALIVE(a);\n}\n'),
@@ -3686,6 +3841,68 @@ def self_test():
          'void f(JAVA_OBJECT a, int n) {\n int rc;\n#if X\n char* p = (char*) CN1_ARRAY_DATA(a);\n'
          ' CN1_PARKED(rc = g(p, n));\n CN1_KEEP_ALIVE(a);\n#else\n char* p = (char*) CN1_ARRAY_DATA(a);\n'
          ' CN1_PARKED(rc = h(p, n));\n CN1_KEEP_ALIVE(a);\n#endif\n}\n'),
+        # Round 6: what the reviewer found.
+        ('rule 8: a name derived before the holder is given another value still holds', [2], False,
+         KH + ' char* q = p + n;\n p = 0;\n CN1_PARKED(rc = g(q, n));\n}\n'),
+        ('rule 8: a name given a value carried from itself still holds', [2], False,
+         KH + ' p = p + n;\n CN1_PARKED(rc = g(p, n));\n}\n'),
+        ('rule 8: a reassignment in the branch that holds the region ends the holder there', False, False,
+         KH + ' char buf[4];\n if (n) {\n  p = buf;\n  CN1_PARKED(rc = g(p, n));\n  return;\n }\n'
+         ' CN1_PARKED(rc = g(p, n));\n CN1_KEEP_ALIVE(a);\n}\n'),
+        ('rule 8: a name derived in a braced branch', [2], False,
+         KH + ' char* q = 0;\n if (n) { q = p + 1; }\n CN1_PARKED(rc = g(q, n));\n}\n'),
+        ('rule 8: a name derived in an unbraced branch', [2], False,
+         KH + ' char* q = 0;\n if (n) q = p + 1;\n CN1_PARKED(rc = g(q, n));\n}\n'),
+        ('rule 8: a return straight after the region skips the keep-alive', [5], False,
+         KH + ' CN1_PARKED(rc = g(p, n));\n return;\n CN1_KEEP_ALIVE(a);\n}\n'),
+        ('rule 8: a return in each arm of an if / else skips the keep-alive', [5], False,
+         KH + ' CN1_PARKED(rc = g(p, n));\n if (rc) { return; } else { return; }\n CN1_KEEP_ALIVE(a);\n}\n'),
+        ('rule 8: a return that a keep-alive runs before, with no use', False, False,
+         KH + ' CN1_PARKED(rc = g(p, n));\n if (rc) { CN1_KEEP_ALIVE(a); return; }\n CN1_KEEP_ALIVE(a);\n}\n'),
+        ('rule 8: a goto to a path that skips the keep-alive', [2], False,
+         KH + ' CN1_PARKED(rc = g(p, n));\n if (rc) goto fail;\n CN1_KEEP_ALIVE(a);\n return;\n'
+         'fail:\n log(p);\n}\n'),
+        ('rule 8: an element of an array of structs holds the storage', [2], False,
+         KH + ' struct iovec iov[1];\n iov[0].iov_base = p;\n CN1_PARKED(rc = writev(n, iov, 1));\n}\n'),
+        ('rule 8: many gotos between the region and the keep-alive are each followed once', False, False,
+         KH + ' CN1_PARKED(rc = g(p, n));\n'
+         + ''.join('L%d:\n' % i + ''.join(' if (rc == %d) goto L%d;\n' % (j, (i + j) % 10) for j in range(10))
+                   for i in range(10))
+         + ' CN1_KEEP_ALIVE(a);\n}\n'),
+        ('rule 8: the address of an element, through a cast of two words', [2], False,
+         'void f(JAVA_OBJECT a, struct s* q) {\n q->p = &((unsigned char*) CN1_ARRAY_DATA(a))[0];\n CN1_PARKED(g(q));\n}\n'),
+        ('rule 8: a dereference through a cast of two words is a copy', False, False,
+         'void f(JAVA_OBJECT a, struct s* q) {\n q->v = *(const JAVA_INT*) CN1_ARRAY_DATA(a);\n CN1_PARKED(g(q));\n}\n'),
+        ('rule 8: the second of two declarators', [2], False,
+         'void f(JAVA_OBJECT a, JAVA_OBJECT b) {\n char *p = (char*) CN1_ARRAY_DATA(a), *q = (char*) CN1_ARRAY_DATA(b);\n'
+         ' CN1_PARKED(g(q));\n CN1_KEEP_ALIVE(a);\n}\n'),
+        ('rule 8: memmem answers a pointer into the storage', [2], False,
+         KH + ' char* q = memmem(p, n, "x", 1);\n CN1_PARKED(rc = g(q, n));\n}\n'),
+        ('rule 8: the storage macro written out', [2], False,
+         'void f(JAVA_OBJECT a) {\n char* p = (char*) ((JAVA_ARRAY) a)->data;\n CN1_PARKED(g(p));\n}\n'),
+        ('rule 8: the length written out is no storage', False, False,
+         'void f(JAVA_OBJECT a) {\n int n = ((JAVA_ARRAY) a)->length;\n CN1_PARKED(g(n));\n}\n'),
+        ('rule 8: a region and its keep-alive under two blocks of one #ifdef', False, False,
+         KH + '#ifdef X\n CN1_PARKED(rc = g(p, n));\n#endif\n k();\n#ifdef X\n CN1_KEEP_ALIVE(a);\n#endif\n}\n'),
+        ('rule 8: a region and its keep-alive under two different #ifdefs', [2], False,
+         KH + '#ifdef X\n CN1_PARKED(rc = g(p, n));\n#endif\n k();\n#ifdef Y\n CN1_KEEP_ALIVE(a);\n#endif\n}\n'),
+        ('rule 8: a cached NSString replaced by a string of its own in the branch of the region', False, False,
+         'JAVA_LONG f(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT file) {\n NSString* ns = toNSString(threadStateData, file);\n'
+         ' NSData* d = nil;\n if ([ns hasPrefix:@"//"]) {\n  ns = [@"file:" stringByAppendingString:ns];\n'
+         '  CN1_PARKED(d = [NSData dataWithContentsOfURL:[NSURL URLWithString:ns]]);\n  return (JAVA_LONG) d;\n }\n'
+         ' CN1_PARKED(d = [NSData dataWithContentsOfFile:ns]);\n CN1_KEEP_ALIVE(file);\n return (JAVA_LONG) d;\n}\n'),
+        ('rule 8: a cached NSString answered back by a message sent to it still holds', [2], False,
+         'JAVA_LONG f(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT file) {\n NSString* ns = toNSString(threadStateData, file);\n'
+         ' NSData* d = nil;\n ns = [ns stringByStandardizingPath];\n CN1_PARKED(d = [NSData dataWithContentsOfFile:ns]);\n'
+         ' return (JAVA_LONG) d;\n}\n'),
+        ('rule 8: a use after the keep-alive through a value the holder carried from itself', [2], False,
+         KH + ' CN1_PARKED(rc = g(p, n));\n CN1_KEEP_ALIVE(a);\n p = p + 1;\n log(p);\n}\n'),
+        ('rule 8: a use after the keep-alive through a message the cached NSString answered', [2], False,
+         'JAVA_LONG f(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT file) {\n NSString* ns = toNSString(threadStateData, file);\n'
+         ' NSData* d = nil;\n CN1_PARKED(d = [NSData dataWithContentsOfFile:ns]);\n CN1_KEEP_ALIVE(file);\n'
+         ' ns = [ns stringByStandardizingPath];\n log(ns);\n return (JAVA_LONG) d;\n}\n'),
+        ('rule 8: a return in the other arm of an if / else is reported where it leaves', [8], False,
+         KH + ' CN1_PARKED(rc = g(p, n));\n if (rc) {\n  log(p);\n } else {\n  return;\n }\n CN1_KEEP_ALIVE(a);\n}\n'),
     ]
     for case in rule8:
         label, want, sq, src = case[:4]

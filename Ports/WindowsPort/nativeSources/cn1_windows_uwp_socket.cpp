@@ -53,7 +53,9 @@ using namespace ABI::Windows::Storage::Streams;
 using namespace Microsoft::WRL;
 using namespace Microsoft::WRL::Wrappers;
 
-#define CN1_SOCKET_KEEP_ALIVE(obj) __asm__ __volatile__("" : : "r"(obj))
+/* The "memory" clobber is what keeps the barrier after the blocking call it follows: without it
+ * the compiler may move even a volatile asm above a call (CN1_KEEP_ALIVE in cn1_globals.h). */
+#define CN1_SOCKET_KEEP_ALIVE(obj) __asm__ __volatile__("" : : "r"(obj) : "memory")
 #define CN1_UWP_READ_CHUNK 65536
 
 typedef struct CN1UwpSocket {
