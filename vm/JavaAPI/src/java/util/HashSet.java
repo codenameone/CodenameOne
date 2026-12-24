@@ -21,7 +21,7 @@ package java.util;
  * HashSet is an implementation of a Set. All optional operations (adding and
  * removing) are supported. The elements can be any objects.
  */
-public class HashSet<E> extends AbstractSet<E> implements Set<E> {
+public class HashSet<E> extends AbstractSet<E> implements Set<E>, java.io.Serializable {
 
     // A SET DOES NOT NEED A MAP. Every HashSet used to be a HashMap with the set
     // stored as every value, so each paid for a map object AND for that map's VALUES

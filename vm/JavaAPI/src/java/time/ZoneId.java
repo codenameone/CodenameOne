@@ -30,7 +30,7 @@ import java.util.TimeZone;
 /// As in the JDK, `ZoneId.of("UTC")` and `ZoneId.of("GMT")` are regions
 /// named that way, not [ZoneOffset#UTC] (whose id is `Z`), and
 /// `ZoneId.of("UTC+01:00")` keeps its prefix in its id.
-public class ZoneId {
+public class ZoneId implements java.io.Serializable {
     private final String id;
     /// The offset of a region that never changes it (`UTC`, `GMT`, `UT`
     /// and those followed by an offset), or null.

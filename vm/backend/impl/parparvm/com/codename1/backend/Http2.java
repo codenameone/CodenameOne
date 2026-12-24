@@ -364,6 +364,12 @@ public final class Http2 {
         return wantsMoreImpl(session);
     }
 
+    /// Whether a stream is under way: a request still arriving, or a response the peer
+    /// has not taken all of. Without one the connection is idle.
+    public boolean hasOpenStreams() {
+        return session != 0 && hasOpenStreamsImpl(session);
+    }
+
     /// Heap held by response bodies that have been submitted and not yet fully
     /// written, which is NOT what drain() empties: that buffer is what nghttp2
     /// has already serialised. nghttp2 pulls from a submitted body only as the
@@ -509,6 +515,7 @@ public final class Http2 {
     private static native int respondImpl(long session, int streamId, String status,
                                           byte[] headerLines, byte[] body);
     private static native boolean wantsMoreImpl(long session);
+    private static native boolean hasOpenStreamsImpl(long session);
     private static native long pendingBodyBytesImpl(long session);
     private static native int pendingBodyFilesImpl();
     private static native long pendingBodyBytesAllImpl();

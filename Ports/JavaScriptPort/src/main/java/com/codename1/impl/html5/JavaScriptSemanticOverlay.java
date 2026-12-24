@@ -298,19 +298,13 @@ public final class JavaScriptSemanticOverlay {
     /**
      * Whether a framework focus change onto {@code owner} should open its editor rather than
      * move DOM focus to the field's hidden SET_TEXT control. True for an editable, enabled
-     * text component on a desktop browser, other than a NUMERIC one.
+     * text component on a desktop browser.
      */
     static boolean opensEditorOnFocus(Component owner) {
         if (!(owner instanceof TextArea)) {
             return false;
         }
         TextArea ta = (TextArea) owner;
-        // Not a NUMERIC field: its editor is an input of type=number, which sanitizes model
-        // text such as "1,234" to "" and commits that on blur. Opening it without a user
-        // edit would erase the value; those fields keep the overlay control until clicked.
-        if ((ta.getConstraint() & 0xffff) == TextArea.NUMERIC) {
-            return false;
-        }
         return ta.isEditable() && ta.isEnabled() && !HTML5Implementation.isPhoneOrTablet_();
     }
 
@@ -1077,7 +1071,7 @@ public final class JavaScriptSemanticOverlay {
         String value = element.getAttribute(ATTRIBUTE_MULTILINE) != null
                 ? ((HTMLTextAreaElement) element).getValue()
                 : ((HTMLInputElement) element).getValue();
-        return value == null ? "" : value;
+        return value == null ? "" : HTML5Implementation.typedText(element, value);
     }
 
     /**

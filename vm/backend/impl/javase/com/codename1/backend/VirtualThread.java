@@ -95,6 +95,24 @@ public final class VirtualThread {
         return false;
     }
 
+    /// No virtual threads here, so no host has turns to time, or to end.
+    public static void enterHost(int index) {
+    }
+
+    public static void sliced(boolean value) {
+    }
+
+    public static boolean isSliced() {
+        return false;
+    }
+
+    public static void supervise(int hosts) {
+    }
+
+    public static boolean overdue(int index) {
+        return false;
+    }
+
     /// No virtual threads here, so there is nothing to step aside for.
     public static void yieldNow() {
     }

@@ -89,7 +89,7 @@ struct cn1VirtualThread {
      * own stack instead, and this lets the collector treat that wait as switched out.
      * 0 = not stopped, 2 = stopped (pinnedSp published), 3 = the collector holds it.
      * The thread enters 2 itself and leaves only by CAS 2 -> 0, so while the
-     * collector holds 3 it cannot move. See cn1VirtualThreadPinnedGcStop.
+     * collector holds 3 it cannot move. See cn1VirtualThreadStopInPlace.
      */
     int    gcPinnedStop;
     void*  pinnedSp;    /* lowest live address of the stopped thread's stack */
@@ -100,7 +100,6 @@ struct cn1VirtualThread {
     void*  arg;
     void*  returnSp;    /* the resumer's saved stack pointer */
     int    finished;
-    int    started;
 };
 
 static __thread struct cn1VirtualThread* cn1CurrentVirtualThread = 0;
@@ -204,6 +203,36 @@ int cn1VirtualThreadSnapshot(struct cn1VirtualThread** out, int max) {
     return n;
 }
 
+/*
+ * The virtual thread `addr` lies in, by the registry itself: one that started after the
+ * snapshot was taken. A server starts one per connection, so without this there was a host on
+ * such a stack in most cycles of a busy one, and every one of those cycles skipped its sweep.
+ *
+ * Tried, not taken: a thread the collector has frozen may hold the lock. What is found cannot
+ * go away, because it is found by the stack pointer of a host that is stopped on it.
+ */
+static struct cn1VirtualThread* cn1VirtualThreadStartedSince(void* addr) {
+    struct cn1VirtualThread* vt;
+    int tries = 0;
+    while(pthread_mutex_trylock(&cn1VirtualThreadRegistryLock) != 0) {
+        if(++tries > 300) {
+            return 0;
+        }
+        if(tries < 200) {
+            cn1VirtualThreadSpinHint();
+        } else {
+            usleep(20);
+        }
+    }
+    for(vt = cn1VirtualThreadRegistry ; vt != 0 ; vt = vt->registryNext) {
+        if(addr >= vt->stackLow && addr < vt->stackHigh) {
+            break;
+        }
+    }
+    pthread_mutex_unlock(&cn1VirtualThreadRegistryLock);
+    return vt;
+}
+
 struct cn1VirtualThread* cn1VirtualThreadForStackAddress(void* addr, int count,
                                                          struct cn1VirtualThread** snapshot) {
     int i;
@@ -216,7 +245,7 @@ struct cn1VirtualThread* cn1VirtualThreadForStackAddress(void* addr, int count,
             return vt;
         }
     }
-    return 0;
+    return cn1VirtualThreadStartedSince(addr);
 }
 
 /** The high end of this virtual thread's stack, for a range the caller bounds. */
@@ -250,6 +279,8 @@ void cn1VirtualThreadSetState(struct cn1VirtualThread* vt, void* state) {
 extern void cn1VirtualThreadSwitch(void** saveSp, void* newSp);
 /* The trampoline the new stack is primed to return into. */
 extern void cn1VirtualThreadTrampoline(void);
+/* Set up the initial frame so the first switch lands in the trampoline. */
+extern void* cn1VirtualThreadPrime(void* stackHigh, void* co, void* trampoline);
 
 /* Entered on the virtual thread's own stack, with the virtual thread in x19/rbx. */
 void cn1VirtualThreadMain(struct cn1VirtualThread* co) {
@@ -299,8 +330,9 @@ struct cn1VirtualThread* cn1VirtualThreadCreate(cn1VirtualThreadBody body, void*
     co->body = body;
     co->arg = arg;
     co->finished = 0;
-    co->started = 0;
-    co->sp = 0;
+    /* Ready to run from here on, so that its stack has bounds: without any the collector
+     * takes one it meets before the first resume for a stack it could not read. */
+    co->sp = cn1VirtualThreadPrime(co->stackHigh, co, (void*)cn1VirtualThreadTrampoline);
     co->running = 0;
     co->vmState = 0;
     co->yieldReason = CN1_VT_YIELD_IO;
@@ -389,7 +421,7 @@ void cn1VirtualThreadStackBounds(struct cn1VirtualThread* co, void** low, void**
      * the saved sp is dead space the collector must not read: it is untouched
      * mmap in the best case and a previous call's debris otherwise. */
     if(co != 0 && __atomic_load_n(&co->gcPinnedStop, __ATOMIC_SEQ_CST) >= 2) {
-        /* Stopped at a handshake, possibly before its first switch-out (sp == 0). */
+        /* Stopped in place, possibly before its first switch-out. */
         *low = __atomic_load_n(&co->pinnedSp, __ATOMIC_RELAXED);
         *high = co->stackHigh;
         return;
@@ -400,9 +432,6 @@ void cn1VirtualThreadStackBounds(struct cn1VirtualThread* co, void** low, void**
     *low = co->sp;
     *high = co->stackHigh;
 }
-
-/* Set up the initial frame so the first switch lands in the trampoline. */
-extern void* cn1VirtualThreadPrime(void* stackHigh, void* co, void* trampoline);
 
 void cn1VirtualThreadResume(struct cn1VirtualThread* co) {
     struct cn1VirtualThread* previous = cn1CurrentVirtualThread;
@@ -432,10 +461,6 @@ void cn1VirtualThreadResume(struct cn1VirtualThread* co) {
         }
         __atomic_store_n(&co->running, 1, __ATOMIC_SEQ_CST);
     }
-    if(!co->started) {
-        co->started = 1;
-        co->sp = cn1VirtualThreadPrime(co->stackHigh, co, (void*)cn1VirtualThreadTrampoline);
-    }
     cn1CurrentVirtualThread = co;
     cn1VirtualThreadMonitorCount = &co->monitors;
     /* NOTE, and this is a KNOWN GAP rather than an oversight -- see the block above
@@ -462,7 +487,7 @@ void cn1VirtualThreadSpinHint(void) {
 #endif
 }
 
-/* The collector's half of the handshake stop (see cn1VirtualThreadPinnedGcStop): 1 when it now holds the thread. */
+/* The collector's half of the handshake stop (see cn1VirtualThreadStopInPlace): 1 when it now holds the thread. */
 static int cn1VirtualThreadClaimPinnedStop(struct cn1VirtualThread* co) {
     int stopped = 2;
     return __atomic_compare_exchange_n(&co->gcPinnedStop, &stopped, 3, 0,
@@ -477,7 +502,7 @@ static int cn1VirtualThreadClaimPinnedStop(struct cn1VirtualThread* co) {
  * thread was not running when the claim was already visible -- and 0 when the
  * virtual thread is running, in which case the claim is dropped before
  * returning and the caller must leave the table alone. A running thread that is
- * waiting out a GC block in cn1VirtualThreadPinnedGcStop counts as switched out.
+ * in cn1VirtualThreadStopInPlace counts as switched out.
  */
 int cn1VirtualThreadGcClaim(struct cn1VirtualThread* co) {
     if(co == 0) {
@@ -539,11 +564,15 @@ extern int cn1GcStateBlockedByGc(void* state);
  * &here is below every frame that can hold a reference, including the caller's
  * spilled registers.
  */
-static __attribute__((noinline)) void cn1VirtualThreadPinnedGcWait(struct cn1VirtualThread* co) {
+static __attribute__((noinline)) void cn1VirtualThreadPinnedGcWait(struct cn1VirtualThread* co,
+                                                                  void (*wait)(void* arg), void* arg) {
     volatile char here = 0;
     int spins = 0;
     __atomic_store_n(&co->pinnedSp, (void*)&here, __ATOMIC_RELAXED);
     __atomic_store_n(&co->gcPinnedStop, 2, __ATOMIC_SEQ_CST);
+    if(wait != 0) {
+        wait(arg);
+    }
     for(;;) {
         if(!cn1GcStateBlockedByGc(co->vmState)) {
             int stopped = 2;
@@ -579,10 +608,14 @@ static __attribute__((noinline)) void cn1VirtualThreadPinnedGcWait(struct cn1Vir
  * capture the claim comment rejects: the address is taken now, by the thread
  * itself, and the thread cannot leave until the collector lets go (CAS 2 -> 0
  * fails while the collector holds 3).
+ *
+ * `wait` runs stopped as well, and may take as long as it likes: see
+ * cn1VirtualThreadWaitStopped.
  */
-static __attribute__((noinline)) void cn1VirtualThreadPinnedGcStop(struct cn1VirtualThread* co) {
+__attribute__((noinline)) void cn1VirtualThreadStopInPlace(void (*wait)(void* arg), void* arg) {
+    struct cn1VirtualThread* co = cn1CurrentVirtualThread;
     __builtin_unwind_init();
-    cn1VirtualThreadPinnedGcWait(co);
+    cn1VirtualThreadPinnedGcWait(co, wait, arg);
     /* Not a tail call: one would restore the spilled registers and pop this frame
      * before Wait runs, putting references back where the scan cannot see them. */
     __asm__ __volatile__("" ::: "memory");
@@ -591,7 +624,7 @@ static __attribute__((noinline)) void cn1VirtualThreadPinnedGcStop(struct cn1Vir
 void cn1VirtualThreadGcStopIfVirtual(void) {
     struct cn1VirtualThread* co = cn1CurrentVirtualThread;
     if(co != 0 && co->vmState != 0 && cn1GcStateBlockedByGc(co->vmState)) {
-        cn1VirtualThreadPinnedGcStop(co);
+        cn1VirtualThreadWaitStopped(0, 0);
     }
 }
 
@@ -604,10 +637,11 @@ int cn1VirtualThreadYieldIfVirtual(void) {
     }
     if(cn1CurrentVirtualThread->monitors > 0) {
         struct cn1VirtualThread* co = cn1CurrentVirtualThread;
-        if(co->vmState != 0 && cn1GcStateBlockedByGc(co->vmState)) {
+        int blocked = co->vmState != 0 && cn1GcStateBlockedByGc(co->vmState);
+        cn1VirtualThreadLetCollectorIn();
+        if(blocked) {
             /* Answered as a yield: the caller re-tests its condition, as it would
              * after any resume. */
-            cn1VirtualThreadPinnedGcStop(co);
             return 1;
         }
         cn1TracePinned("waiting (sleep/monitor) while holding a monitor");

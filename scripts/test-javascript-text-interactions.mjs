@@ -12,6 +12,7 @@ function extract(name) {
 const messages = [];
 const context = {
   workerCallbackProxies: {},
+  fieldSwitch: null,
   global: { __parparWorker: { postMessage: message => messages.push(message) } },
   serializeEventForWorker: event => ({ type: event.type, defaultPrevented: event.defaultPrevented }),
   diag() {}
@@ -276,3 +277,95 @@ assert.equal(messages.length, 0, 'the terminating mouse click stays native');
 const semanticClick = Object.assign(event('click', canvas), {detail: 0});
 listeners.click(semanticClick); callback(semanticClick);
 assert.equal(messages.pop().args[0].type, 'click', 'keyboard and semantic activation are not mouse gesture continuations');
+
+// Keys typed between leaving one text field and the opening of the next one.
+{
+  const windowListeners = {}, typed = [], timers = [];
+  function element(id, className) {
+    const el = { id, tagName: className ? 'INPUT' : 'CANVAS', value: '', selectionStart: 0, selectionEnd: 0,
+      classList: { contains: name => (className || '').split(' ').includes(name) }, getAttribute: () => null,
+      focus() { page.activeElement = el; }, blur() { page.activeElement = null; },
+      dispatchEvent(e) { e.target = el; if (windowListeners[e.type]) windowListeners[e.type](e); typed.push((id || 'editor') + ' ' + e.type + ' ' + (e.key || ''));
+        return !e.defaultPrevented; } };
+    return el;
+  }
+  const page = { activeElement: null, getElementById: () => screen,
+    execCommand(command, ui, value) { typed.push(command + ' ' + (value || '')); } };
+  const screen = element('codenameone-canvas'), editor = element('', 'cn1-edit-string');
+  class InputEvent {
+    constructor(type, init) {
+      Object.assign(this, { key: undefined, code: undefined, button: 0, pointerType: 'mouse', altKey: false, ctrlKey: false,
+        metaKey: false, shiftKey: false }, init, { type, defaultPrevented: false, stopped: false, __cn1Replayed: false });
+    }
+    preventDefault() { this.defaultPrevented = true; }
+    stopImmediatePropagation() { this.stopped = true; }
+  }
+  const answers = {};
+  const fields = { fieldSwitch: null, nativeSelectionElement: () => null, resolveHostRef: value => value,
+    hostBridge: { register(name, fn) { answers[name] = fn; } },
+    global: { document: page, KeyboardEvent: InputEvent, navigator: { platform: 'MacIntel' }, clearTimeout() {},
+      setTimeout(fn) { timers.push(fn); return timers.length; }, addEventListener(type, fn) { windowListeners[type] = fn; } } };
+  vm.createContext(fields);
+  vm.runInContext(['numberText', 'isFieldEditor', 'beginFieldSwitch', 'isCommandKey', 'belongsToNextField', 'holdForNextField',
+    'installFieldSwitch', 'typeInto', 'replayForNextField', 'endFieldSwitch'].map(extract).join('\n'), fields);
+  fields.installFieldSwitch();
+  const send = (type, target, data) => {
+    const e = new InputEvent(type, Object.assign({ target }, data));
+    windowListeners[type](e);
+    return e;
+  };
+  const switched = value => { typed.length = 0; answers.__cn1_field_switched__(value); return typed.join(); };
+
+  editor.focus();
+  assert.equal(send('pointerdown', screen).stopped, false, 'the click itself goes through');
+  assert.equal(page.activeElement, null, 'the field that was left has no keyboard');
+  assert.equal(send('pointerup', screen).stopped, false, 'and so does its release');
+  assert.equal(send('keydown', screen, { key: 'a', code: 'KeyA' }).stopped, true, 'a key waits for the next field');
+  assert.equal(send('keydown', screen, { key: 'c', code: 'KeyC', metaKey: true }).stopped, false, 'a shortcut does not');
+  assert.equal(switched(editor), 'editor keydown a,insertText a', 'the waiting key is typed into the next field');
+  assert.equal(page.activeElement, editor);
+  assert.equal(switched(editor), '', 'a late answer changes nothing');
+
+  assert.equal(send('keydown', editor, { key: 'Tab', code: 'Tab' }).defaultPrevented, true, 'the browser does not move the focus');
+  for (const key of ['b', 'Tab', 'c']) send('keydown', screen, { key, code: key });
+  assert.equal(switched(editor), 'editor keydown b,insertText b,editor keydown Tab', 'a second Tab leaves the field again');
+  assert.equal(switched(null), 'codenameone-canvas keydown c,codenameone-canvas keypress c', 'without a field the form gets the key');
+
+  editor.focus();
+  send('pointerdown', screen, { button: 2 });
+  assert.equal(page.activeElement, editor, 'a right click holds nothing');
+  for (const [type, target] of [['pointerup', page], ['pointercancel', screen]]) {
+    editor.focus();
+    send('pointerdown', screen);
+    send(type, target);
+    assert.equal(send('keydown', screen, { key: 'd', code: 'KeyD' }).stopped, false, type + ' the worker does not hear of ends the wait');
+  }
+  editor.focus();
+  send('pointerdown', screen);
+  timers.at(-1)();
+  assert.equal(send('pointerdown', screen).stopped, false, 'a missing answer does not block the page for good');
+  console.log('PASS keys typed while a text field is left reach the next one');
+}
+
+// Which component a posted message belongs to.
+vm.runInContext(extract('belongsToPage'), context);
+const appWindow = { opener: null };
+appWindow.parent = appWindow;
+const pageWindow = { parent: appWindow }, otherPage = { parent: appWindow };
+const nested = { parent: { parent: pageWindow } };
+const popup = opener => { const win = { opener }; win.parent = win; return win; };
+for (const [source, expected, what] of [
+  [pageWindow, true, 'the page'],
+  [nested, true, 'a frame in a frame of the page'],
+  [popup(pageWindow), true, 'a window the page opened'],
+  [popup(nested), true, 'a window a frame of the page opened'],
+  [otherPage, false, 'the page of another component'],
+  [appWindow, false, 'the application'],
+  [popup(appWindow), false, 'a window the application opened'],
+  [{ parent: null, opener: null }, false, 'a closed window']
+]) {
+  assert.equal(context.belongsToPage(source, pageWindow), expected, what);
+}
+const circle = popup(null);
+circle.opener = popup(circle);
+assert.equal(context.belongsToPage(circle, pageWindow), false, 'windows that opened each other');

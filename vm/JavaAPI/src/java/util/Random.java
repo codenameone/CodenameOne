@@ -22,7 +22,7 @@ package java.util;
  * The algorithms implemented by class Random use a protected utility method that on each invocation can supply up to 32 pseudorandomly generated bits.
  * Since: JDK1.0, CLDC 1.0 Version: 12/17/01 (CLDC 1.1)
  */
-public class Random{
+public class Random implements java.io.Serializable {
     private static final long multiplier = 0x5deece66dL;
 
     /**

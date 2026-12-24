@@ -30,7 +30,7 @@ package java.util;
  * 
  * @since 1.6
  */
-public class ArrayDeque<E> extends AbstractCollection<E> implements Deque<E> {
+public class ArrayDeque<E> extends AbstractCollection<E> implements Deque<E>, java.io.Serializable {
 
     private static final int DEFAULT_SIZE = 16;
 

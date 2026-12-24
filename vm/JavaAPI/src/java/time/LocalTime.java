@@ -30,7 +30,7 @@ import java.time.temporal.TemporalAmount;
 import java.time.temporal.TemporalUnit;
 
 /// A time of day with no date and no zone, such as 10:15:30.
-public final class LocalTime implements Temporal, Comparable<LocalTime> {
+public final class LocalTime implements Temporal, Comparable<LocalTime>, java.io.Serializable {
     /// 00:00.
     public static final LocalTime MIDNIGHT = new LocalTime(0, 0, 0, 0);
     /// 00:00, the earliest time of day.

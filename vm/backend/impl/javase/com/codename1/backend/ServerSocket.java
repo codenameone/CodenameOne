@@ -160,6 +160,14 @@ public final class ServerSocket {
         return exact;
     }
 
+    /// Nothing to do: every read answers with an array of its own here.
+    public static void keepThreadBuffer() {
+    }
+
+    /// The other half of [#keepThreadBuffer].
+    public static void returnThreadBuffer(byte[] buffer) {
+    }
+
     /// A reusable per-thread read buffer of at least `capacity` bytes.
     ///
     /// The same array comes back on every call for a thread, so a server that reads

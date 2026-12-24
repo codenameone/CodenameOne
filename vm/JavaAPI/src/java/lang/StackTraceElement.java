@@ -22,7 +22,7 @@
  */
 package java.lang;
 
-public class StackTraceElement {
+public class StackTraceElement implements java.io.Serializable {
     private String declaringClass;
     private String methodName;
     private String fileName;

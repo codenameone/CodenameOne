@@ -53,17 +53,39 @@ class UtilTest extends UITestBase {
     }
 
     @EdtTest
-    void copyClosesStreamsAndInvokesCleanup() throws IOException {
+    void copyClosesBothStreamsOnce() throws IOException {
         byte[] source = "payload".getBytes(StandardCharsets.UTF_8);
         InputStream input = new ByteArrayInputStream(source);
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        final int[] closed = new int[1];
+        ByteArrayOutputStream output = new ByteArrayOutputStream() {
+            @Override
+            public void close() {
+                closed[0]++;
+            }
+        };
 
         Util.copy(input, output);
 
         assertArrayEquals(source, output.toByteArray());
         List<Object> cleanup = implementation.getCleanupCalls();
         assertTrue(cleanup.contains(input));
-        assertTrue(cleanup.contains(output));
+        assertEquals(1, closed[0]);
+    }
+
+    @EdtTest
+    void copyReportsAnOutputThatCouldNotBeClosed() {
+        final InputStream input = new ByteArrayInputStream(new byte[10]);
+        final ByteArrayOutputStream output = new ByteArrayOutputStream() {
+            @Override
+            public void close() throws IOException {
+                throw new IOException("no space left");
+            }
+        };
+
+        IOException failure = assertThrows(IOException.class, () -> Util.copy(input, output));
+
+        assertEquals("no space left", failure.getMessage());
+        assertTrue(implementation.getCleanupCalls().contains(input));
     }
 
     @EdtTest

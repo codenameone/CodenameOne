@@ -410,10 +410,15 @@ public class SimpleDateFormat extends DateFormat {
                     break;
                 case MONTH_LETTER:
                     v = calendar.get(Calendar.MONTH) - Calendar.JANUARY;
-                    if (len > 3) {
-                        toAppendTo.append(applyMonthLengthRestriction(L10NManager.getInstance().getLongMonthName(source), len));
-                    } else if (len == 3) {
-                        toAppendTo.append(applyMonthLengthRestriction(L10NManager.getInstance().getShortMonthName(source), len));
+                    if (len >= 3) {
+                        // Without symbols nobody has set a bundle on them.
+                        String name = dateFormatSymbols == null ? null
+                                : dateFormatSymbols.getBundleMonth(v, len > 3);
+                        if (name == null) {
+                            L10NManager l10n = L10NManager.getInstance();
+                            name = len > 3 ? l10n.getLongMonthName(source) : l10n.getShortMonthName(source);
+                        }
+                        toAppendTo.append(applyMonthLengthRestriction(name, len));
                     } else {
                         toAppendTo.append(leftPad(v + 1, len));
                     }

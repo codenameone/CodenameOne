@@ -2144,6 +2144,9 @@ public class BackendBeansTest {
             {"y", "spring.mail.host=mail.example.com\n", "smtp", "y"},
             {"y", "cn1.mail.url=${MAIL_URL}\n", "smtp ses", "y"},
             {"y", "cn1.mail.transports=ses\n", "ses", "y"},
+            // A development URL in the properties, the deployment's own set outside.
+            {"n", "cn1.mail.url=log:\ncn1.mail.transports=smtp\n", "smtp", "y"},
+            {"n", "cn1.mail.url=log:\ncn1.mail.transports=smtps\n", "smtp", "y"},
             // No bean takes one, and a server is named: MailSender.current()
             // and the security flows still have to find it.
             {"n", "cn1.mail.url=smtp://mail.example.com\n", "smtp", "y"},

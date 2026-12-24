@@ -85,6 +85,12 @@ CodenameOne/src/com/codename1/processing/ContainsEvaluator.java | Eric Coolman c
 CodenameOne/src/com/codename1/processing/XMLContent.java | Eric Coolman contribution retaining his copyright line above the standard GPLv2 + Classpath Exception text
 vm/JavaAPI/src/java/util/AbstractCollection.java | Apache Harmony source retaining its original Apache-2.0 notice
 vm/JavaAPI/src/java/util/AbstractList.java | Apache Harmony source retaining its original Apache-2.0 notice
+vm/JavaAPI/src/java/util/AbstractMap.java | Apache Harmony source retaining its original Apache-2.0 notice
+vm/JavaAPI/src/java/util/BitSet.java | Apache Harmony source retaining its original Apache-2.0 notice
+vm/JavaAPI/src/java/util/LinkedList.java | Apache Harmony source retaining its original Apache-2.0 notice
+vm/JavaAPI/src/java/util/PriorityQueue.java | Apache Harmony source retaining its original Apache-2.0 notice
+vm/JavaAPI/src/java/util/TreeMap.java | Apache Harmony source retaining its original Apache-2.0 notice
+vm/JavaAPI/src/java/util/TreeSet.java | Apache Harmony source retaining its original Apache-2.0 notice
 vm/JavaAPI/src/java/util/AbstractSet.java | Apache Harmony source retaining its original Apache-2.0 notice
 vm/JavaAPI/src/java/util/ArrayDeque.java | Apache Harmony source retaining its original Apache-2.0 notice
 vm/JavaAPI/src/java/util/HashSet.java | Apache Harmony source retaining its original Apache-2.0 notice

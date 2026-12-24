@@ -192,6 +192,8 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
     private Map<String, String> properties = new HashMap<>();
     private boolean blockCopyAndPaste;
     private PeerComponent browserComponent;
+    private boolean browserMessageListenerSupported;
+    private final List<String> browserMessageListenerCalls = new ArrayList<>();
     private final List<String> browserExecuted = new ArrayList<>();
     private final Map<PeerComponent, String> browserUrls = new HashMap<PeerComponent, String>();
     private boolean editorNativePeerSupported = false;
@@ -1244,6 +1246,27 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         this.browserComponent = browserComponent;
     }
 
+    /** Whether this port listens to browser messages itself, as the JavaScript port does. */
+    public void setBrowserMessageListenerSupported(boolean supported) {
+        browserMessageListenerSupported = supported;
+    }
+
+    public List<String> getBrowserMessageListenerCalls() {
+        return browserMessageListenerCalls;
+    }
+
+    @Override
+    public boolean installMessageListener(Object browserComponent) {
+        browserMessageListenerCalls.add("install");
+        return browserMessageListenerSupported;
+    }
+
+    @Override
+    public boolean uninstallMessageListener(Object browserComponent) {
+        browserMessageListenerCalls.add("uninstall");
+        return browserMessageListenerSupported;
+    }
+
     private boolean locationButtonSupported;
     private boolean locationButtonReady = true;
     private SuccessCallback<Boolean> locationButtonCallback;
@@ -1662,6 +1685,8 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         databases.clear();
         browserExecuted.clear();
         browserUrls.clear();
+        browserMessageListenerSupported = false;
+        browserMessageListenerCalls.clear();
         editorNativePeerSupported = false;
         textInputSupported = true;
         lastEditorType = null;

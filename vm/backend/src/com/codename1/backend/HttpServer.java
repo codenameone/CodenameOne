@@ -99,7 +99,7 @@ public final class HttpServer {
         /// The connection this request arrived on; null for HTTP/2, see respond.
         private Conn conn;
         /// The connection that may copy its next body into this request's array,
-        /// until [#getBodyBytes] hands the array out; see readRequestOnce.
+        /// until [#getBodyBytes] hands the array out; see readRequest.
         private Conn bodyOwner;
         /// The bytes the header block was read from.
         private byte[] raw;
@@ -1794,21 +1794,26 @@ public final class HttpServer {
 
         /// Writes the deferred value into `out`, through its encoder when it has one.
         void writeDeferredJson(ByteSink out) {
-            if (deferredEncoder != null) {
-                deferredEncoder.write(deferredJson, out);
-            } else {
-                Json.write(deferredJson, out);
+            // The application's code, and as long as its value is: a turn may end in it as
+            // it may in the handler.
+            boolean before = VirtualThread.isSliced();
+            VirtualThread.sliced(true);
+            try {
+                if (deferredEncoder != null) {
+                    deferredEncoder.write(deferredJson, out);
+                } else {
+                    Json.write(deferredJson, out);
+                }
+            } finally {
+                VirtualThread.sliced(before);
             }
         }
 
         /// The deferred value as its own array, for the paths with no connection
         /// buffer to render into (HTTP/2 frames, serialising before a copy).
         byte[] deferredJsonBytes() {
-            if (deferredEncoder == null) {
-                return bytes(Json.write(deferredJson));
-            }
             ByteSink sink = new ByteSink(256);
-            deferredEncoder.write(deferredJson, sink);
+            writeDeferredJson(sink);
             byte[] out = new byte[sink.length()];
             System.arraycopy(sink.bytes(), 0, out, 0, out.length);
             return out;
@@ -3234,6 +3239,14 @@ public final class HttpServer {
                     });
                     server.pollers[iter].start();
                 }
+                Thread supervisor = new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        server.superviseHosts();
+                    }
+                });
+                supervisor.setDaemon(true);
+                supervisor.start();
             } catch (IOException err) {
                 abandonStart(listener, server);
                 throw err;
@@ -3270,6 +3283,7 @@ public final class HttpServer {
             LIVE_SERVERS.decrementAndGet();
         }
         server.running = false;
+        server.hostsMayEnd = true;
         if (server.pollLoopsEnded(POLL_LOOP_JOIN_MILLIS)) {
             server.closePollers();
         }
@@ -3445,8 +3459,11 @@ public final class HttpServer {
         taskDrainDeadline = System.currentTimeMillis() + drainMillis;
         outputDrainDeadline = System.currentTimeMillis() + drainMillis;
         running = false;
-        reactor.remove(listener.getFd());
-        listener.close();
+        synchronized (acceptLock) {     // whoever is accepting is done, and nobody starts
+            reactor.remove(listener.getFd());
+            listener.close();
+        }
+        wakeHosts();
         // Before the pool stops taking work: responses parked mid-write have no
         // worker, and the reactor stops dispatching, so each is handed to one
         // here and finished within the drain window -- as the synchronous write
@@ -3524,7 +3541,15 @@ public final class HttpServer {
             // shutdown breaks the connection in both directions, so a worker blocked
             // on it wakes exactly as before, but frees no number; drop() is the only
             // place a connection's descriptor is closed, and it closes it once.
-            ServerSocket.shutdown(fd);
+            //
+            // Under the map's own lock, which drop() takes to remove the number before it
+            // closes it: requests still run here, and one of them can end its connection
+            // and be given the number again for a socket of its own.
+            synchronized (liveConnections) {
+                if (liveConnections.containsKey(Integer.valueOf(fd))) {
+                    ServerSocket.shutdown(fd);
+                }
+            }
         }
         // Then give those workers a moment to notice and unwind. Freeing a session
         // while one is still inside it is the thing being avoided, so the sweep below
@@ -3546,7 +3571,10 @@ public final class HttpServer {
         // sessions are left alone. That leaks one per live connection, which a
         // process about to exit does not care about and a use-after-free is not
         // a trade for.
-        if (workOutstanding()) {
+        //
+        // The virtual-thread hosts have to be gone as well, not only idle: what is
+        // released below is what they poll and resume.
+        if (workOutstanding() || !hostsEnded()) {
             releaseVirtualThreadSlot();
             synchronized (stopped) {
                 fullyStopped = true;
@@ -3564,7 +3592,7 @@ public final class HttpServer {
                 @Override
                 public void run() {
                     long giveUpAt = System.currentTimeMillis() + STRANDED_RELEASE_WAIT_MILLIS;
-                    while (workOutstanding()) {
+                    while (workOutstanding() || !hostsEnded()) {
                         if (System.currentTimeMillis() > giveUpAt) {
                             // A handler that never returns keeps its sessions in
                             // use; freeing them under it is the crash this path
@@ -3735,13 +3763,15 @@ public final class HttpServer {
         // not a control.
         if (Boolean.TRUE.equals(SERVING_WS.get())) {
             return inFlightRequests.get() > 0 || activeRequests.get() > 0
+                    || connectionsBeingServed() > 1
                     || http2Turns.get() > 0 || webSocketTurns.get() > 1
                     || pendingWork.get() > 0;
         }
         if (Boolean.TRUE.equals(SERVING_UPGRADE.get())) {
             // A handshake holds its connection and nothing else: no request is
             // in flight for it and no websocket turn is running yet.
-            return inFlightRequests.get() > 0 || activeRequests.get() > 1
+            return inFlightRequests.get() > 0
+                    || activeRequests.get() + connectionsBeingServed() > 1
                     || http2Turns.get() > 0 || webSocketTurns.get() > 0
                     || pendingWork.get() > 0;
         }
@@ -3758,7 +3788,8 @@ public final class HttpServer {
         // without this the shutdown waits out the whole drain window and then
         // the release grace for a counter that is its own.
         int ownWsTurn = Boolean.TRUE.equals(SERVING_WS.get()) ? 1 : 0;
-        return inFlightRequests.get() > 1 || activeRequests.get() > 1
+        return inFlightRequests.get() > 1
+                || activeRequests.get() + connectionsBeingServed() > 1
                 || http2Turns.get() > ownTurn || webSocketTurns.get() > ownWsTurn
                 || pendingWork.get() > 0;
     }
@@ -3766,7 +3797,92 @@ public final class HttpServer {
     private boolean workOutstanding() {
         return inFlightRequests.get() > 0 || http2Turns.get() > 0
                 || webSocketTurns.get() > 0
-                || pendingWork.get() > 0 || activeRequests.get() > 0;
+                || pendingWork.get() > 0 || activeRequests.get() > 0
+                || connectionsBeingServed() > 0;
+    }
+
+    /// The connections the stopping virtual-thread hosts are still answering.
+    ///
+    /// Counted by the hosts, and only while the server stops: see
+    /// [#settleStoppingHost]. A worker counts its stay on a connection in
+    /// activeRequests, but a virtual thread stays on its connection for the whole
+    /// life of it, the wait for a next request that may never come included -- so
+    /// counting that stay made one idle keep-alive connection hold every stop() for
+    /// the whole drain window (issue 6524).
+    private int connectionsBeingServed() {
+        VtHost[] hosts = vtHosts;
+        if (hosts == null || running) {
+            return 0;
+        }
+        int count = 0;
+        for (VtHost host : hosts) {
+            if (host != null) {
+                synchronized (host.inbox) {
+                    // One that has not looked yet is inside somebody's turn.
+                    count += host.settled ? host.beingServed : 1;
+                }
+            }
+        }
+        return count;
+    }
+
+    /// Ends every host's poll now rather than when its timeout runs out.
+    private void wakeHosts() {
+        VtHost[] hosts = vtHosts;
+        if (hosts == null) {
+            return;
+        }
+        for (VtHost host : hosts) {
+            if (host != null) {
+                synchronized (host.inbox) {
+                    // Under the lock that closes the pipe, for submitVirtualTask's reason.
+                    if (!host.inboxClosed && host.wakeWrite >= 0) {
+                        Reactor.wake(host.wakeWrite);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Set once stop() needs nothing more from the hosts: each ends when the last
+    /// connection and task it is running does.
+    private volatile boolean hostsMayEnd; //NOPMD AvoidUsingVolatile - set by stop(), read by every host thread
+
+    /// Lets the virtual-thread hosts end, and answers whether they all have. Always
+    /// true without them.
+    private boolean hostsEnded() {
+        if (vtHosts == null) {
+            return true;
+        }
+        hostsMayEnd = true;
+        wakeHosts();
+        // A virtual thread that stops the server is on one of them, and joining it
+        // from there is waiting for itself.
+        return !VirtualThread.isVirtual() && pollLoopsEnded(POLL_LOOP_JOIN_MILLIS);
+    }
+
+    /// The application's answer to a request, or null. The one place its handler is
+    /// called, so that a long one shares its host; see VirtualThread.sliced.
+    private Response handled(Request request) throws Exception {
+        boolean before = VirtualThread.isSliced();
+        VirtualThread.sliced(true);
+        try {
+            return handler.handle(request);
+        } finally {
+            VirtualThread.sliced(before);
+        }
+    }
+
+    /// Lets the application write a streamed body. A turn may end in it as it may in the
+    /// handler: an export can compute for as long before it writes anything.
+    private static void writeBody(BodyWriter writer, OutputStream output) throws IOException {
+        boolean before = VirtualThread.isSliced();
+        VirtualThread.sliced(true);
+        try {
+            writer.writeTo(output);
+        } finally {
+            VirtualThread.sliced(before);
+        }
     }
 
     /// How long stop() waits for the poll loops before giving up on closing them.
@@ -3822,9 +3938,9 @@ public final class HttpServer {
 
     /// Frees every virtual thread still parked on a connection, at shutdown.
     ///
-    /// Only safe because nothing is running by the time it is called: the poll loop
-    /// has stopped, so no host can resume one of these handles, and a handle that is
-    /// freed while its thread could still be resumed is a use-after-free -- the same
+    /// Only safe because nothing is running by the time it is called: [#hostsEnded]
+    /// has answered true, so no host can resume one of these handles, and a handle that
+    /// is freed while its thread could still be resumed is a use-after-free -- the same
     /// hazard the RUNNABLE path guards with poller.remove().
     private void freeParkedVirtualThreads() {
         VtHost[] hosts = vtHosts;
@@ -3841,6 +3957,7 @@ public final class HttpServer {
                     host.setHandle(fd, 0);
                     host.setDeadline(fd, 0);
                     VirtualThread.free(handle);
+                    closeLeft(host, fd);
                 }
             }
         }
@@ -3911,20 +4028,25 @@ public final class HttpServer {
                 new ArrayList(pooledDeadlines.entrySet()).iterator();
         while (it.hasNext()) {
             Map.Entry entry = (Map.Entry) it.next();
-            if (((Long) entry.getValue()).longValue() > now) {
+            // Read once. The VM's entry is a view of the map's slot, so a worker that
+            // removes the connection meanwhile empties it, and the exception ended the
+            // reactor; and below it is empty because this method removed it.
+            Object key = entry.getKey();
+            Object at = entry.getValue();
+            if (key == null || at == null || ((Long) at).longValue() > now) {
                 continue;
             }
-            int fd = ((Integer) entry.getKey()).intValue();
+            int fd = ((Integer) key).intValue();
             synchronized (pooledDeadlines) {
                 // Claimed only if it is still THIS deadline: since the snapshot
                 // the connection may have been handed off and parked again with
                 // a new one, and that connection is live, not expired.
-                if (pooledDeadlines.get(entry.getKey()) != entry.getValue()) { //NOPMD CompareObjectsWithEquals - identity of the published deadline
+                if (pooledDeadlines.get(key) != at) { //NOPMD CompareObjectsWithEquals - identity of the published deadline
                     continue;
                 }
-                pooledDeadlines.remove(entry.getKey());
+                pooledDeadlines.remove(key);
             }
-            Object parked = webSockets.get(entry.getKey());
+            Object parked = webSockets.get(key);
             if (parked != null) {
                 // An idle websocket, parked here between turns. It gets its
                 // onClose, as it did when the worker's read timed out.
@@ -3932,7 +4054,7 @@ public final class HttpServer {
                 expireParkedWebSocket(fd, (WebSocketSession) parked);
                 continue;
             }
-            final Conn partial = (Conn) parkedConns.remove(entry.getKey());
+            final Conn partial = (Conn) parkedConns.remove(key);
             if (partial != null && partial.output == null
                     && (partial.available() > 0 || partial.collector != null)) {
                 // A request started and never finished: it is owed the 408 the
@@ -4157,9 +4279,12 @@ public final class HttpServer {
             return;
         }
         TASK_HOST.set(host);
+        boolean before = VirtualThread.isSliced();
+        VirtualThread.sliced(true);
         try {
             task.run();
         } finally {
+            VirtualThread.sliced(before);
             TASK_HOST.set(null);
         }
     }
@@ -4481,15 +4606,15 @@ public final class HttpServer {
         /// read buffer, or null.
         ///
         /// That buffer is per HOST, not per connection, so the next read by ANY
-        /// virtual thread on the host overwrites it. advance() privatises the
+        /// virtual thread on the host overwrites it. advance() sees to the
         /// buffer of a connection that stops mid-request, but that depends on
         /// finding the connection again by descriptor after the switch, and a
         /// pipelined pair still came back "400 duplicate Host header" on CI: the
         /// second request parsed out of bytes another connection's read had
         /// written. Rather than close one more switch path, the READER evicts:
         /// before a zero-copy read, a different connection still borrowing the
-        /// buffer is given its own copy first (Conn.evictOtherBorrower). That
-        /// holds however the switch happened, and copies only on a real overlap.
+        /// buffer keeps it, and the host takes another (Conn.evictOtherBorrower).
+        /// That holds however the switch happened, and costs only on a real overlap.
         /// Only the host's own virtual threads touch it, so it needs no lock.
         Conn borrower;
 
@@ -4534,6 +4659,19 @@ public final class HttpServer {
 
         /// Set, under the inbox lock, once a stopping host has finished its tasks.
         boolean tasksDrained;
+        /// While stopping, both under `inbox`: whether this host has closed its idle
+        /// connections, and how many it is still answering.
+        boolean settled;
+        int beingServed;
+        /// While stopping, this host's alone: whether it has polled once since, and
+        /// whether abandonUnstartedTasks has run.
+        boolean lastLook;
+        boolean tasksAbandoned;
+
+        /// Connections accepted for this host that it has not looked at yet; under the
+        /// inbox lock. Handed over here and not written into the tables below, which
+        /// are the host's own. See takeFresh.
+        final ArrayList fresh = new ArrayList();
 
         /// Handles of napping virtual threads another thread asked to wake early;
         /// under the inbox lock, like the inbox. See nudgeVirtualThread.
@@ -4816,6 +4954,36 @@ public final class HttpServer {
             }
         }
 
+        /// Descriptors whose connection is over while its virtual thread is not. Under
+        /// this host's lock: another thread can end a websocket.
+        private boolean[] leftByFd = new boolean[0];
+
+        /// Shuts `fd` down and leaves the closing to whoever frees its virtual thread.
+        /// False when it has none, and the caller closes it. Both under the lock: once
+        /// left it can be closed at any moment, and the number be another connection's.
+        synchronized boolean leave(int fd) {
+            if (handleFor(fd) == 0) {
+                return false;
+            }
+            if (fd >= leftByFd.length) {
+                boolean[] grown = new boolean[Math.max(fd + 1, leftByFd.length * 2)];
+                System.arraycopy(leftByFd, 0, grown, 0, leftByFd.length);
+                leftByFd = grown;
+            }
+            leftByFd[fd] = true;
+            ServerSocket.shutdown(fd);
+            return true;
+        }
+
+        /// Whether `fd` was left, once. Asked after its handle was cleared.
+        synchronized boolean takeLeft(int fd) {
+            boolean left = fd < leftByFd.length && leftByFd[fd];
+            if (left) {
+                leftByFd[fd] = false;
+            }
+            return left;
+        }
+
         /// Forget everything this host knows about a descriptor, EXCEPT the handle.
         ///
         /// Called from drop() while the descriptor is still open, which is what makes
@@ -4909,13 +5077,13 @@ public final class HttpServer {
     /// Which host owns each descriptor, so a connection can be re-armed on the
     /// poller it actually lives in.
     ///
-    /// Written only by the accept loop, which runs on host 0 alone, and read only
+    /// Written only under acceptLock, and read only
     /// by the owning host -- which cannot learn the descriptor exists until the
     /// registration syscall below has already happened, so the write is published
     /// before any reader can reach it.
     private int[] vtOwnerByFd = new int[1024];
 
-    /// Round-robin cursor for handing new connections out. Accept thread only.
+    /// Round-robin cursor for handing new connections out. Under acceptLock.
     private int nextVtHost;
 
     private void setVtOwner(int fd, int host) {
@@ -4942,104 +5110,130 @@ public final class HttpServer {
         return vtHosts[index];
     }
 
+    /// The longest a stopping host sleeps in its poll: stop() waits for what the host
+    /// reports between two polls.
+    private static final int STOPPING_POLL_MILLIS = 20;
+
     /// Until when a stopping host keeps running its background tasks.
     private volatile long taskDrainDeadline; //NOPMD AvoidUsingVolatile - set by stop(), read by every host thread
 
-    /// After the loop: the background tasks this host is running, run to the end
-    /// or to the drain deadline. Only they are resumed -- no polling, no
-    /// connections, which stop() is taking down -- and a host that exits with a
-    /// yielded task still in its ring would leave that task's Future unfinished
-    /// and its executor's active count stuck forever.
-    private void drainTasksAfterStop(VtHost me) {
-        try {
-            while (System.currentTimeMillis() < taskDrainDeadline) {
-                drainTaskInbox(me);
-                // Napping tasks are still running ones; the drain resumes them too.
-                wakeNappers(me, Long.MAX_VALUE);
-                int budget = me.ringCount;
-                int tasks = 0;
-                while (budget-- > 0 && !me.ringEmpty()) {
-                    long handle = me.ringTake();
-                    if (VirtualThread.descriptorOf(handle) < 0) {
-                        advanceTask(me, handle);
-                        tasks++;
-                    } else if (h2TurnAwaitingHandlers(handle)) {
-                        // An HTTP/2 turn whose handlers run as tasks: it is what
-                        // sends their replies, so it is resumed with them, or a
-                        // handler finishing inside the drain window would have
-                        // its answer dropped.
-                        advance(me, VirtualThread.descriptorOf(handle), handle);
-                        tasks++;
-                    } else {
-                        // A connection's: stop() reclaims those.
-                        me.ringAdd(handle);
-                    }
-                }
-                if (tasks == 0 && !me.hasQueuedTasks()) {
-                    // A task parked on a database or HTTP call is still running;
-                    // wait for its descriptor rather than abandoning it.
-                    if (me.taskWaiters() == 0) {
-                        return;
-                    }
-                    pumpTaskWaiters(me, (int) Math.max(1, Math.min(50,
-                            taskDrainDeadline - System.currentTimeMillis())));
-                }
-            }
-            // Out of time. A task that never had its first turn has no frames:
-            // its stack is freed and its Future failed. One that STARTED is never
-            // freed -- free() does not unwind, so its finally blocks and monitor
-            // exits would never run, and a lock it holds would stay owned by a
-            // thread that no longer exists. It goes on running past the deadline
-            // instead, as a platform task that overruns does; the drain is over
-            // for the rest of the stop either way.
-            int abandoned = 0;
-            int overrunning = 0;
-            wakeNappers(me, Long.MAX_VALUE);
-            int left = me.ringCount;
-            while (left-- > 0 && !me.ringEmpty()) {
-                long handle = me.ringTake();
-                if (VirtualThread.descriptorOf(handle) >= 0) {
-                    me.ringAdd(handle);
-                    continue;
-                }
-                Long token = (Long) me.taskTokens.get(Long.valueOf(handle));
-                // Present only until runVirtual takes it on the task's first turn.
-                Runnable unstarted = token == null ? null : takeVirtualTask(token.longValue());
-                if (unstarted == null) {
-                    me.ringAdd(handle);
-                    overrunning++;
-                    continue;
-                }
-                Runnable task = (Runnable) me.tasks.remove(Long.valueOf(handle));
-                me.taskTokens.remove(Long.valueOf(handle));
-                VirtualThread.free(handle);
-                TaskExecutor.abandoned(task != null ? task : unstarted);
-                abandoned++;
-            }
-            // Parked on outbound I/O means STARTED: those overrun like any other.
-            overrunning += me.taskWaiters();
-            if (abandoned > 0) {
-                System.err.println(abandoned + " background task(s) on virtual threads did "
-                        + "not start within the shutdown window and were dropped");
-            }
-            if (overrunning > 0) {
-                System.err.println(overrunning + " background task(s) on virtual threads are "
-                        + "still running past the shutdown window; they are left to finish");
-                synchronized (me.inbox) {
-                    me.tasksDrained = true;
-                }
-                finishOverrunningTasks(me);
-            }
-        } finally {
-            synchronized (me.inbox) {
+    /// What a stopping host does between two turns of its loop. True once it may end.
+    ///
+    /// The loop itself goes on, exactly as it ran before: requests being answered,
+    /// background tasks, naps, database calls and slow clients all still depend on it.
+    /// It used to end here, and the drain that followed resumed the tasks alone -- so a
+    /// request that was asleep or waiting for its database when the server was told to
+    /// stop never got another turn, and its client got a closed connection.
+    private boolean settleStoppingHost(VtHost me) {
+        if (!me.lastLook) {
+            // One more poll first: a request that arrived before the stop is served.
+            me.lastLook = true;
+            return false;
+        }
+        boolean mayEnd = hostsMayEnd;   // read first: nothing is delivered once it is set
+        takeFresh(me);
+        int serving = closeIdleConnections(me);
+        if (!me.taskTokens.isEmpty() && System.currentTimeMillis() >= taskDrainDeadline) {
+            abandonUnstartedTasks(me);
+        }
+        boolean tasksLeft = !me.taskTokens.isEmpty() || me.hasQueuedTasks();
+        synchronized (me.inbox) {
+            me.settled = true;
+            me.beingServed = serving;
+            if (!tasksLeft || System.currentTimeMillis() >= taskDrainDeadline) {
                 me.tasksDrained = true;
             }
         }
+        return mayEnd && serving == 0 && !tasksLeft;
     }
 
-    /// Resumes a stopped host's started tasks until each has finished, so every
-    /// one unwinds -- its finally blocks run, its monitors are released -- rather
-    /// than having its stack freed from under it.
+    /// Closes this host's connections that have nothing to finish, and counts the
+    /// ones that have. On the host, which is the only thread that can tell that a
+    /// virtual thread is parked and that nothing is about to resume it.
+    ///
+    /// A websocket waiting for its peer, and an HTTP/2 connection between turns, are
+    /// neither closed nor counted: a goodbye, or a response held back by the peer's
+    /// window, may still be going out. stop() ends those after the drain.
+    private int closeIdleConnections(VtHost me) {
+        int serving = 0;
+        for (int fd = 0 ; fd < me.vtByFd.length ; fd++) {
+            long handle = me.handleFor(fd);
+            // On the poller, and since this host is running this it is not running a
+            // connection: a virtual thread here is parked on its own socket. One that
+            // yielded, naps or waits for a database is off the poller; see advance().
+            boolean armed = me.isArmed(fd);
+            if (handle == 0) {
+                if (armed && !http2Sessions.containsKey(Integer.valueOf(fd))) {
+                    drop(fd);           // accepted, and never said anything
+                }
+                continue;
+            }
+            if (!armed) {
+                serving++;
+                continue;
+            }
+            if (me.isWebSocket(fd)) {
+                continue;
+            }
+            Conn conn = me.connOf(fd);
+            if (conn != null && conn.awaitingRequest) {
+                me.setHandle(fd, 0);
+                VirtualThread.free(handle);
+                if (!closeLeft(me, fd)) {
+                    drop(fd);
+                }
+            } else {
+                serving++;              // in the middle of reading a request
+            }
+        }
+        return serving;
+    }
+
+    /// Drops the background tasks of a stopping host that never got their first turn.
+    ///
+    /// A task that never had it has no frames: its stack is freed and its Future
+    /// failed. One that STARTED is never freed -- free() does not unwind, so its
+    /// finally blocks and monitor exits would never run, and a lock it holds would
+    /// stay owned by a thread that no longer exists. It goes on running past the
+    /// deadline instead, as a platform task that overruns does; the drain is over
+    /// for the rest of the stop either way.
+    private void abandonUnstartedTasks(VtHost me) {
+        if (me.tasksAbandoned) {
+            return;
+        }
+        me.tasksAbandoned = true;
+        int abandoned = 0;
+        int left = me.ringCount;
+        while (left-- > 0 && !me.ringEmpty()) {
+            long handle = me.ringTake();
+            Long token = VirtualThread.descriptorOf(handle) >= 0 ? null
+                    : (Long) me.taskTokens.get(Long.valueOf(handle));
+            // Present only until runVirtual takes it on the task's first turn.
+            Runnable unstarted = token == null ? null : takeVirtualTask(token.longValue());
+            if (unstarted == null) {
+                me.ringAdd(handle);
+                continue;
+            }
+            Runnable task = (Runnable) me.tasks.remove(Long.valueOf(handle));
+            me.taskTokens.remove(Long.valueOf(handle));
+            VirtualThread.free(handle);
+            TaskExecutor.abandoned(task != null ? task : unstarted);
+            abandoned++;
+        }
+        if (abandoned > 0) {
+            System.err.println(abandoned + " background task(s) on virtual threads did "
+                    + "not start within the shutdown window and were dropped");
+        }
+        if (!me.taskTokens.isEmpty()) {
+            System.err.println(me.taskTokens.size() + " background task(s) on virtual threads are "
+                    + "still running past the shutdown window; they are left to finish");
+        }
+    }
+
+    /// For a host whose loop failed: resumes its started tasks until each has
+    /// finished, so every one unwinds -- its finally blocks run, its monitors are
+    /// released -- rather than having its stack freed from under it. Its connections
+    /// are past help. A host that stops normally has none left by now.
     private void finishOverrunningTasks(VtHost me) {
         while (true) {
             // A napping task is a running one: back on the ring each pass.
@@ -5114,6 +5308,7 @@ public final class HttpServer {
     /// per-thread allocator state correct under a parked virtual thread.
     private void runVirtualThreadHost(int index) {
         VtHost me = vtHosts[index];
+        VirtualThread.enterHost(index);
         try {
             runVirtualThreadHostLoop(me, index);
         } catch (RuntimeException | Error err) {
@@ -5130,7 +5325,15 @@ public final class HttpServer {
         } finally {
             // Every way out, the early returns on a failed poller included, or
             // stop() would wait out the whole window for a flag never set.
-            drainTasksAfterStop(me);
+            if (!me.taskTokens.isEmpty()) {
+                abandonUnstartedTasks(me);
+            }
+            synchronized (me.inbox) {
+                me.settled = true;
+                me.beingServed = 0;
+                me.tasksDrained = true;
+            }
+            finishOverrunningTasks(me);
         }
     }
 
@@ -5138,9 +5341,10 @@ public final class HttpServer {
         int[] ready = new int[READY_CAPACITY];
         int listenFd = listener.getFd();
         boolean owner = (index == 0);       // only one host accepts
-        while (running) {
+        while (running || !settleStoppingHost(me)) {
             drainNudges(me);
             drainTaskInbox(me);
+            takeFresh(me);
             // Runnable virtual threads first: they wait for a turn, not for the
             // network, so polling before running them would delay them by the
             // whole poll timeout.
@@ -5157,9 +5361,14 @@ public final class HttpServer {
                 // idle interval: the napper wakes on time, and nothing spins.
                 timeout = (int) Math.max(0, Math.min(250, nextNap - schedulerMillis()));
             }
+            if (!running) {
+                timeout = Math.min(timeout, STOPPING_POLL_MILLIS);
+            }
             int n;
+            long sweepAt = 0;
             try {
                 n = me.poller.await(ready, timeout);
+                takeFresh(me);          // before a descriptor of theirs is looked up
                 // On ELAPSED TIME, not on an idle poll. Sweeping only when a poll
                 // came back empty meant a host that always had at least one event
                 // never swept at all -- and a client can keep that true with a
@@ -5176,7 +5385,7 @@ public final class HttpServer {
                 long now = System.currentTimeMillis();
                 if ((n == 0 && timeout > 0) || now - me.lastSweep >= SWEEP_INTERVAL_MILLIS) {
                     me.lastSweep = now;
-                    sweepDeadlines(me);
+                    sweepAt = now;
                 }
             } catch (IOException err) {
                 if (running) {
@@ -5201,15 +5410,17 @@ public final class HttpServer {
                     Reactor.drainWake(fd);
                     continue;
                 }
-                if (owner && fd == listenFd) {
+                // Once stopping the listener is closed, and its number may already be
+                // an outbound descriptor's, which has a waiter.
+                if (owner && fd == listenFd && (running || me.waiterFor(fd) == 0)) {
                     acceptAll();
                     try {
                         me.poller.modify(listenFd, CONN_EVENTS);
                     } catch (IOException err) {
                         if (running) {
                             System.err.println("could not re-arm the listener: " + err);
+                            return;
                         }
-                        return;
                     }
                     continue;
                 }
@@ -5226,7 +5437,17 @@ public final class HttpServer {
                     }
                     continue;
                 }
-                advance(me, fd, me.handleFor(fd));
+                long handle = me.handleFor(fd);
+                if (handle == 0 && !me.isArmed(fd)) {
+                    continue;           // moved to another host; see moveFresh
+                }
+                advance(me, fd, handle);
+            }
+            // After what was ready: a request that came in time is not late because this
+            // host was busy when its connection's deadline passed. And as of the poll: one
+            // that passed since may have a request waiting that no poll has seen.
+            if (sweepAt != 0) {
+                sweepDeadlines(me, sweepAt);
             }
         }
     }
@@ -5253,8 +5474,8 @@ public final class HttpServer {
     ///
     /// The three answers are the whole scheduler. FINISHED means the connection is
     /// over. PARKED_IO means it wants bytes, so the descriptor goes back to this
-    /// host's poller. RUNNABLE means it gave up its turn but is ready now -- it is
-    /// waiting on the collector, not on its socket -- and handing that one to the
+    /// host's poller. RUNNABLE means it gave up its turn but is ready now -- it
+    /// waited on the collector, or its time slice was over -- and handing that one to the
     /// poller would wait for a client that is itself waiting for the response this
     /// virtual thread still owes it.
     private void advance(VtHost me, int fd, long handle) {
@@ -5301,16 +5522,35 @@ public final class HttpServer {
             // the optimisation: a request that is read, served and written without
             // ever stopping -- the whole of /plaintext -- never reaches this line,
             // so the steady state still allocates nothing per request.
-            privatiseBorrowedBuffer(me.connOf(fd));
+            //
+            // Or not copying at all: one that is ready to go on was stopped wherever it
+            // happened to be, and keeps the buffer. See keepBorrowed.
+            Conn stopped = me.connOf(fd);
+            if (stopped != null && stopped.borrowed) {
+                if (state == VirtualThread.RUNNABLE) {
+                    stopped.keepBorrowed();
+                } else {
+                    stopped.detachPreservingOffsets();
+                }
+            }
         }
         if (state == VirtualThread.FINISHED) {
             // The thread handed its connection back (armConnection) and has now
             // really finished: watch it for the next request. drop() clears the
             // request, so a closed or reused number is never registered here.
-            if (me.handleFor(fd) == handle && me.takeRearm(fd) && !me.isArmed(fd)) {
+            if (me.handleFor(fd) == handle && me.takeRearm(fd)) {
                 try {
-                    me.poller.add(fd, CONN_EVENTS);
-                    me.setArmed(fd, true);
+                    if (!me.isArmed(fd)) {
+                        me.poller.add(fd, CONN_EVENTS);
+                        me.setArmed(fd, true);
+                    }
+                    // An HTTP/2 client that said nothing more kept its connection for ever.
+                    // Only with no stream under way: one that reads a large answer slowly
+                    // owes nothing until it has used up its window.
+                    Object h2 = http2Sessions.get(Integer.valueOf(fd));
+                    if (h2 == null || !((Http2) h2).hasOpenStreams()) {
+                        me.setDeadline(fd, System.currentTimeMillis() + SOCKET_TIMEOUT_MILLIS);
+                    }
                 } catch (IOException err) {
                     System.err.println("could not re-arm fd=" + fd
                             + " after its turn, so the connection was dropped: " + err);
@@ -5325,8 +5565,17 @@ public final class HttpServer {
             // that one parked it was re-added to an epoll set that already held it --
             // EEXIST, an IOException, and a connection dropped with no response at
             // all. See drop().
+            // Off the poller while the handle still keeps the number, when another thread
+            // ended this connection: shut down it reads as ready for ever, and without a
+            // handle that meant a new virtual thread each time, on a dead connection.
+            if (me.handleFor(fd) == handle && me.isArmed(fd)
+                    && !liveConnections.containsKey(Integer.valueOf(fd))) {
+                me.poller.remove(fd);
+                me.forget(fd);
+            }
             me.releaseHandle(fd, handle);
             VirtualThread.free(handle);
+            closeLeft(me, fd);
             return;
         }
         if (state == VirtualThread.WAITING) {
@@ -5340,6 +5589,7 @@ public final class HttpServer {
             // own timeout.
             me.poller.remove(fd);
             me.setArmed(fd, false);
+            me.setDeadline(fd, 0);      // a websocket's loop sets it before its handler runs
             parkWaiter(me, handle, false);
             return;
         }
@@ -5352,6 +5602,7 @@ public final class HttpServer {
             // disarming as it delivered.
             me.poller.remove(fd);
             me.setArmed(fd, false);
+            me.setDeadline(fd, 0);
             ringOrNap(me, handle);
             return;
         }
@@ -5392,21 +5643,10 @@ public final class HttpServer {
                     + "response: " + err);
             me.setHandle(fd, 0);
             VirtualThread.free(handle);
-            drop(fd);
+            if (!closeLeft(me, fd)) {
+                drop(fd);
+            }
         }
-    }
-
-    /// Give a connection its own copy of the host's read buffer.
-    ///
-    /// A no-op unless it is actually borrowing, which is what makes it cheap
-    /// enough to call at every park. The Request is re-pointed with it: its slices
-    /// name positions in the ARRAY, so copying the connection's reference alone
-    /// would leave the request reading the storage the copy was made to escape.
-    private static void privatiseBorrowedBuffer(Conn conn) {
-        if (conn == null || !conn.borrowed) {
-            return;
-        }
-        conn.detachPreservingOffsets();
     }
 
     /// Close connections whose deadline passed while they were parked.
@@ -5414,12 +5654,11 @@ public final class HttpServer {
     /// Swept on the poll timeout rather than per event: a connection making
     /// progress is resumed by readability long before this runs, so the only
     /// descriptors it ever finds are the silent ones.
-    private void sweepDeadlines(VtHost me) {
+    private void sweepDeadlines(VtHost me, long now) {
         // A descriptor whose close was deferred for a writer that had not left
         // yet. Swept here because both modes already run one of these
         // periodically, and neither needs a thread of its own to do it.
         sweepDeferredCloses();
-        long now = System.currentTimeMillis();
         long[] deadlines = me.deadlineByFd;
         for (int fd = 0 ; fd < deadlines.length ; fd++) {
             long at = deadlines[fd];
@@ -5430,9 +5669,21 @@ public final class HttpServer {
             trace("deadline fd=" + fd + " handle=" + handle + " ws=" + me.isWebSocket(fd)
                     + " late=" + (now - at) + "ms");
             me.setDeadline(fd, 0);
+            if (handle != 0 && me.isWebSocket(fd)) {
+                // Woken rather than freed: its endpoint is owed an onClose.
+                ServerSocket.shutdown(fd);
+                continue;
+            }
             if (handle != 0) {
+                Conn conn = me.connOf(fd);
                 me.setHandle(fd, 0);
                 VirtualThread.free(handle);
+                if (conn != null) {
+                    conn.returnKept();
+                }
+                if (closeLeft(me, fd)) {
+                    continue;
+                }
             }
             drop(fd);
         }
@@ -5463,25 +5714,14 @@ public final class HttpServer {
     /// set is only ever reported to that host -- so choosing the set at accept
     /// time is what assigns the owner, and the virtual thread is then created by
     /// whichever host first sees it. The accept loop never touches another host's
-    /// descriptor table, so that table stays single-writer.
+    /// descriptor table, so that table stays single-writer: see deliver.
     private void armConnection(int fd, boolean fresh) throws IOException {
         if (!virtualThreads) {
             publishAndArm(fd, System.currentTimeMillis() + SOCKET_TIMEOUT_MILLIS, connEvents(fd));
             return;
         }
         if (fresh) {
-            int host = nextVtHost;
-            nextVtHost = host + 1 >= vtHosts.length ? 0 : host + 1;
-            setVtOwner(fd, host);
-            vtHosts[host].poller.add(fd, CONN_EVENTS);
-            vtHosts[host].setArmed(fd, true);
-            // Its clock starts NOW, not when it first parks. A connection that sends
-            // nothing never becomes readable, so advance() never runs for it and the
-            // deadline it would have set never exists -- and SO_RCVTIMEO does not
-            // close a socket that is only sitting in a poller. Without this, opening
-            // connections and saying nothing fills MAX_CONNECTIONS and the server
-            // starts refusing real ones.
-            vtHosts[host].setDeadline(fd, System.currentTimeMillis() + SOCKET_TIMEOUT_MILLIS);
+            deliver(fd, hostForConnection());
             return;
         }
         // A virtual thread that hands its connection back here is about to
@@ -5503,7 +5743,136 @@ public final class HttpServer {
         ownerOf(fd).setRearm(fd);
     }
 
+    /// Held while accepting and while moving accepted connections: by host 0, and by
+    /// the supervisor when that host is busy.
+    private final Object acceptLock = new Object();
+
+    /// The next host in turn, passing over one whose current turn is overdue.
+    private int hostForConnection() {
+        int host = nextVtHost;
+        for (int tries = 1 ; tries < vtHosts.length && VirtualThread.overdue(host) ; tries++) {
+            host = host + 1 >= vtHosts.length ? 0 : host + 1;
+        }
+        nextVtHost = host + 1 >= vtHosts.length ? 0 : host + 1;
+        return host;
+    }
+
+    /// Gives an accepted connection to a host.
+    ///
+    /// Queued BEFORE the poller can report it, so the host finds it in the queue by the
+    /// time it sees the descriptor. Its tables are not touched from here: they are the
+    /// host's alone, and growing them while it wrote to them lost the write -- a
+    /// connection above the table's size that was never read again.
+    private void deliver(int fd, int index) throws IOException {
+        VtHost host = vtHosts[index];
+        Integer key = Integer.valueOf(fd);
+        setVtOwner(fd, index);
+        synchronized (host.inbox) {
+            host.fresh.add(key);
+        }
+        try {
+            host.poller.add(fd, CONN_EVENTS);
+        } catch (IOException err) {
+            boolean taken;
+            synchronized (host.inbox) {
+                taken = !host.fresh.remove(key);
+            }
+            // The host may have looked in between. The connection is its own from then on,
+            // and it closes it at the deadline, as one that never says anything.
+            if (!taken) {
+                throw err;
+            }
+        }
+    }
+
+    /// Takes over the connections delivered to `me` since it last looked.
+    private static void takeFresh(VtHost me) {
+        // Without the lock first, for drainNudges' reason: a connection queued just
+        // after this read is taken on the next pass, or as soon as it says something.
+        if (me.fresh.isEmpty()) {
+            return;
+        }
+        synchronized (me.inbox) {
+            for (Object key : me.fresh) {
+                int fd = ((Integer) key).intValue();
+                me.setArmed(fd, true);
+                // Its clock starts NOW, not when it first parks. A connection that sends
+                // nothing never becomes readable, so advance() never runs for it and the
+                // deadline it would have set never exists -- and SO_RCVTIMEO does not
+                // close a socket that is only sitting in a poller. Without this, opening
+                // connections and saying nothing fills MAX_CONNECTIONS and the server
+                // starts refusing real ones.
+                me.setDeadline(fd, System.currentTimeMillis() + SOCKET_TIMEOUT_MILLIS);
+            }
+            me.fresh.clear();
+        }
+    }
+
+    /// Runs for as long as the hosts do, and keeps one long turn from holding up what
+    /// does not need the host it is on. The turn itself ends at its next loop, if it can;
+    /// see VirtualThread.supervise. One that cannot -- it is inside a native call, or
+    /// holds a monitor -- still leaves its host's new connections to the others, and
+    /// accepting them when that host is the one that accepts.
+    private void superviseHosts() {
+        while (!hostsMayEnd) {
+            VirtualThread.supervise(vtHosts.length);
+            try {
+                relieveHosts();
+            } catch (RuntimeException err) {
+                // Nothing is expected here. But without this thread no turn would end
+                // before its handler does, for as long as the server runs.
+                System.err.println("could not relieve a busy host: " + err);
+            }
+        }
+        VirtualThread.supervise(0);     // leaves no loop asking whether its turn is over
+    }
+
+    private void relieveHosts() {
+        for (int iter = 0 ; running && iter < vtHosts.length ; iter++) {
+            if (VirtualThread.overdue(iter)) {
+                moveFresh(vtHosts[iter]);
+                if (iter == 0) {
+                    acceptAll();
+                }
+            }
+        }
+    }
+
+    /// Gives the connections `from` has not looked at yet to hosts that will.
+    private void moveFresh(VtHost from) {
+        if (from.fresh.isEmpty()) {
+            return;
+        }
+        synchronized (acceptLock) {
+            if (!running || VirtualThread.overdue(hostForConnection())) {
+                return;                 // stopping, or no host is free
+            }
+            Integer[] moved;
+            synchronized (from.inbox) {
+                moved = (Integer[]) from.fresh.toArray(new Integer[from.fresh.size()]);
+                from.fresh.clear();
+            }
+            for (Integer key : moved) {
+                int fd = key.intValue();
+                // Reported to the old host in the meantime, it is skipped there: the host
+                // has neither a thread for it nor a record of it. See the poll loop.
+                from.poller.remove(fd);
+                try {
+                    deliver(fd, hostForConnection());
+                } catch (IOException err) {
+                    drop(fd);
+                }
+            }
+        }
+    }
+
     private void acceptAll() {
+        synchronized (acceptLock) {
+            acceptPending();
+        }
+    }
+
+    private void acceptPending() {
         while (running) {
             int fd = listener.accept();
             if (fd < 0) {
@@ -5589,6 +5958,26 @@ public final class HttpServer {
             trace("drop fd=" + fd + " (not live)");
             return;
         }
+        dropClaimed(fd);
+    }
+
+    /// Ends the connection of `socket`, if it still has one. The application can hold a
+    /// session long after the peer left, and end it when the number is another client's.
+    ///
+    /// One step under the lock drop() claims a connection with: while the session is in
+    /// the map its descriptor is open, so the connection claimed here is its own.
+    private void dropSession(int fd, WebSocketSession socket) {
+        synchronized (liveConnections) {
+            if (webSockets.get(Integer.valueOf(fd)) != socket //NOPMD CompareObjectsWithEquals - identity of the session
+                    || liveConnections.remove(Integer.valueOf(fd)) == null) {
+                return;
+            }
+        }
+        dropClaimed(fd);
+    }
+
+    /// The rest of drop(), for whoever took `fd` out of liveConnections.
+    private void dropClaimed(int fd) {
         trace("drop fd=" + fd);
         // Before anything else: a descriptor number is reused as soon as it is
         // closed, so an entry left behind here would time out the NEXT connection
@@ -5642,11 +6031,55 @@ public final class HttpServer {
         }
         abandonHttp2Spans(fd);
         Object session = sessions.remove(Integer.valueOf(fd));
-        if (session != null) {
+        if (session != null && hasOtherOwner(fd)) {
+            // Its virtual thread is parked inside a read on it, and wakes there. Freed
+            // with the descriptor, by closeLeft() or below.
+            deferredTlsSessions.put(Integer.valueOf(fd), session);
+        } else if (session != null) {
             Tls.closeSession(((Long) session).longValue());
         }
+        // Not while a virtual thread still has it. The number would go to the next
+        // connection, and with it, in the host's table, that virtual thread: an HTTP/2 one
+        // naps after this until its handlers have returned, and a websocket's is parked
+        // when another thread aborts it. The new client was never answered, and the old
+        // virtual thread resumed and freed by two owners. Shut down, the client sees the
+        // end now and a parked reader wakes; closeLeft() closes the number after it.
+        if (vtHosts != null && ownerOf(fd).leave(fd)) {
+            return;
+        }
+        forgetVtState(fd);      // it can have ended since the first time
+        closeDeferredTls(fd);
         ServerSocket.closeFd(fd);
         openConnections.decrementAndGet();
+    }
+
+    /// Whether a virtual thread other than the caller has this connection.
+    private boolean hasOtherOwner(int fd) {
+        if (vtHosts == null) {
+            return false;
+        }
+        long handle = ownerOf(fd).handleFor(fd);
+        return handle != 0 && handle != VirtualThread.current();
+    }
+
+    private void closeDeferredTls(int fd) {
+        Object tls = deferredTlsSessions.remove(Integer.valueOf(fd));
+        if (tls != null) {
+            Tls.closeSession(((Long) tls).longValue());
+        }
+    }
+
+    /// Closes what drop() left open because the virtual thread that is now gone had it.
+    /// True when it did: the number may be another connection's from here on.
+    private boolean closeLeft(VtHost me, int fd) {
+        if (!me.takeLeft(fd)) {
+            return false;
+        }
+        me.forget(fd);      // the virtual thread went on after drop() did this
+        closeDeferredTls(fd);
+        ServerSocket.closeFd(fd);
+        openConnections.decrementAndGet();
+        return true;
     }
 
     // ------------------------------------------------------------------------
@@ -5855,6 +6288,9 @@ public final class HttpServer {
         conn.buffer = EMPTY_BODY;
         conn.pos = 0;
         conn.releaseIdleMemory();
+        // A buffer kept because this request was stopped in the middle goes back now, and not
+        // when the session ends, which can be hours from here.
+        conn.returnKept();
 
         try {
             writeHandshakeResponse(conn, WebSocketHandshake.accept(key), subprotocol,
@@ -6019,7 +6455,10 @@ public final class HttpServer {
         // drain window, every time, for a peer with nothing to say. Give it back
         // here and take it again in the finally, so serve()'s own decrement stays
         // balanced. A turn that is actually running is counted by webSocketTurns.
-        activeRequests.decrementAndGet();
+        // serve() counts nothing on a virtual thread.
+        if (!virtualThreads) {
+            activeRequests.decrementAndGet();
+        }
         boolean parked = false;
         if (!virtualThreads) {
             // A pooled idle deadline exists only while the descriptor is PARKED.
@@ -6056,6 +6495,8 @@ public final class HttpServer {
                 read = true;
                 webSocketTurns.incrementAndGet();
                 SERVING_WS.set(Boolean.TRUE);
+                boolean before = VirtualThread.isSliced();
+                VirtualThread.sliced(true);
                 try {
                     socket.pump();
                 } catch (IOException err) {
@@ -6066,6 +6507,7 @@ public final class HttpServer {
                     // hold it for the life of the connection, and stop() would
                     // wait out its whole drain window for a peer that has nothing
                     // to say.
+                    VirtualThread.sliced(before);
                     SERVING_WS.set(null);
                     webSocketTurns.decrementAndGet();
                 }
@@ -6076,12 +6518,14 @@ public final class HttpServer {
                 if (!virtualThreads && quietWebSocket(fd)) {
                     // The session is NOT touched after this: once the reactor
                     // holds the descriptor another worker may already be in it.
-                    parked = parkWebSocket(fd);
+                    parked = parkWebSocket(fd, socket);
                     break;
                 }
             }
         } finally {
-            activeRequests.incrementAndGet();
+            if (!virtualThreads) {
+                activeRequests.incrementAndGet();
+            }
             if (!parked) {
                 finishWebSocket(fd, socket);
             }
@@ -6106,17 +6550,23 @@ public final class HttpServer {
 
     /// Gives a quiet pooled websocket back to the reactor. False when it cannot be
     /// registered, and the caller finishes the session.
-    private boolean parkWebSocket(int fd) {
+    private boolean parkWebSocket(int fd, WebSocketSession socket) {
         // Ownership token: whoever removes it -- the reader the reactor hands
         // the fd to, the idle sweep, or shutdown -- owns the session; the
         // others back off. Put before the deadline so the sweep can never see a
         // deadline without it.
-        parkedWebSockets.put(Integer.valueOf(fd), Boolean.TRUE);
         try {
-            ServerSocket.setBlocking(fd, false);
-            synchronized (pooledDeadlines) {    // one step for the sweep; see publishAndArm
-                armWebSocketDeadline(fd);
-                reactor.add(fd, connEvents(fd));
+            synchronized (liveConnections) {    // see dropSession
+                if (webSockets.get(Integer.valueOf(fd)) != socket //NOPMD CompareObjectsWithEquals - identity of the session
+                        || !liveConnections.containsKey(Integer.valueOf(fd))) {
+                    return false;       // aborted, and the number may be another client's
+                }
+                parkedWebSockets.put(Integer.valueOf(fd), Boolean.TRUE);
+                ServerSocket.setBlocking(fd, false);
+                synchronized (pooledDeadlines) {    // one step for the sweep; see publishAndArm
+                    armWebSocketDeadline(fd);
+                    reactor.add(fd, connEvents(fd));
+                }
             }
             trace("ws fd=" + fd + " parked");
             if (!acceptingUpgrades && parkedWebSockets.remove(Integer.valueOf(fd)) != null) {
@@ -6216,9 +6666,7 @@ public final class HttpServer {
         }
         // Only while the number still means this session: an abort may have
         // dropped it while onClose was queued, and the kernel reuses numbers.
-        if (webSockets.get(Integer.valueOf(fd)) == socket) { //NOPMD CompareObjectsWithEquals - identity of the session
-            drop(fd);
-        }
+        dropSession(fd, socket);
     }
 
     private void reportWebSocketError(WebSocketSession socket, Exception err) {
@@ -6398,20 +6846,29 @@ public final class HttpServer {
     }
 
     /// Closes the descriptor behind a session, called from the session itself.
-    void dropWebSocket(int fd) {
+    void dropWebSocket(int fd, WebSocketSession socket) {
         // A parked session aborted from outside (a send that failed elsewhere)
         // has no worker to deliver its onClose; the abort claims it and ends it
         // through the one exit. Not parked: the turn running it finishes it.
-        if (parkedWebSockets.remove(Integer.valueOf(fd)) != null) {
-            Object socket = webSockets.get(Integer.valueOf(fd));
-            if (socket != null) {
-                reactor.remove(fd);
-                pooledDeadlines.remove(Integer.valueOf(fd));
-                finishClaimedWebSocket(fd, (WebSocketSession) socket);
+        boolean parked;
+        synchronized (liveConnections) {        // see dropSession
+            if (webSockets.get(Integer.valueOf(fd)) != socket) { //NOPMD CompareObjectsWithEquals - identity of the session
+                return;
+            }
+            parked = parkedWebSockets.remove(Integer.valueOf(fd)) != null;
+            // In the same step, or its worker could park it in between and leave: nobody
+            // would tell the endpoint.
+            if (!parked && liveConnections.remove(Integer.valueOf(fd)) == null) {
                 return;
             }
         }
-        drop(fd);
+        if (parked) {
+            reactor.remove(fd);
+            pooledDeadlines.remove(Integer.valueOf(fd));
+            finishClaimedWebSocket(fd, socket);
+            return;
+        }
+        dropClaimed(fd);
     }
 
     /// Descriptors whose close is waiting for a writer to leave.
@@ -6441,7 +6898,10 @@ public final class HttpServer {
                 Map.Entry entry = (Map.Entry) entries.next();
                 // Non-blocking: this runs on the reactor thread, which is also
                 // the accepting thread. See WebSocketSession.isQuiescent.
-                if (((WebSocketSession) entry.getValue()).isQuiescent()) {
+                // Nor while its virtual thread is there; see the end of drop().
+                int deferred = ((Integer) entry.getKey()).intValue();
+                if (((WebSocketSession) entry.getValue()).isQuiescent()
+                        && (vtHosts == null || ownerOf(deferred).handleFor(deferred) == 0)) {
                     done.add(entry.getKey());
                     entries.remove();
                 }
@@ -6601,6 +7061,11 @@ public final class HttpServer {
         if (hosts == null) {
             return;     // pool mode: pooledDeadlines above is the whole of it
         }
+        if (hasOtherOwner(fd)) {
+            // It goes on until it sees the end, and is on the poller as its flag says:
+            // cleared under it, it was added a second time. See closeLeft().
+            return;
+        }
         ownerOf(fd).forget(fd);
     }
 
@@ -6627,6 +7092,13 @@ public final class HttpServer {
 
     private void serve(int fd) {
         trace("serve fd=" + fd);
+        if (virtualThreads) {
+            // Not counted: this stay is the life of the connection. See
+            // connectionsBeingServed. The deadline sweep also frees the thread of a
+            // silent client without unwinding it, so the count never came down again.
+            serveOne(fd);
+            return;
+        }
         activeRequests.incrementAndGet();
         try {
             serveOne(fd);
@@ -6678,7 +7150,7 @@ public final class HttpServer {
         final int fd;
         final long session;
         /// The previous request's body array, for the next one of the same length
-        /// to be copied into; see readRequestOnce.
+        /// to be copied into; see readRequest.
         byte[] bodyScratch;
         /// The request bodyScratch was read for. Kept here and not found through
         /// liveRequest, which an idle wait clears and a bodiless request replaces:
@@ -6704,14 +7176,19 @@ public final class HttpServer {
         /// answer before it lets go of a borrow, and "is there anything left to
         /// read" is NOT the same question -- see the comment there.
         boolean parsedFromBuffer;
-        /// The array readRequestOnce began parsing a head out of, and where in it,
-        /// for as long as that parse is under way; null otherwise. See readRequest.
-        byte[] headRaw;
+        /// Where in `buffer` the head readRequest parsed last begins.
         int headStart;
         /// The last zero-copy read did not fill the buffer, so the socket is very
         /// likely empty: a virtual thread waits for the poller before reading again
         /// rather than spending a recv to learn EAGAIN. See fill().
         boolean drained;
+        /// Read buffers of the host's that stay with this connection until its request
+        /// is over; see keepBorrowed. Null until there is one.
+        ArrayList kept;
+        /// Between two requests: answered everything it was sent, waiting for more. Set
+        /// and read on the connection's own host, which closes such a connection when
+        /// the server stops. An exception out of that wait ends the connection.
+        boolean awaitingRequest;
 
         /// Memoised request targets for this connection. See internTarget.
         /// Null until the connection's second distinct target: a connection
@@ -7527,17 +8004,18 @@ public final class HttpServer {
         }
 
         /// Before this connection reads into the host's shared buffer, give the
-        /// connection that still borrows it a copy of its own. See VtHost.borrower.
-        /// That connection is suspended on this same host, so nothing reads its
-        /// buffer while it is replaced -- the same thing advance() does.
+        /// connection that still borrows it that one for good. See VtHost.borrower.
         private void evictOtherBorrower() {
             VtHost h = host;
             if (h == null) {
                 return;
             }
+            // Asked again after each: this virtual thread may be stopped in keepBorrowed, and
+            // yet another connection borrow the buffer meanwhile.
             Conn other = h.borrower;
-            if (other != null && other != this && other.borrowed) { //NOPMD CompareObjectsWithEquals - connections are compared by identity
-                other.detachPreservingOffsets();
+            while (other != null && other != this && other.borrowed) { //NOPMD CompareObjectsWithEquals - connections are compared by identity
+                other.keepBorrowed();
+                other = h.borrower;
             }
             h.borrower = null;
         }
@@ -7611,10 +8089,74 @@ public final class HttpServer {
             }
         }
 
+        /// Leaves the host's read buffer with this connection until its request is over;
+        /// the host reads into another one. See ServerSocket.keepThreadBuffer.
+        ///
+        /// For a virtual thread that stopped without asking to: at the end of its slice,
+        /// or in an allocation that waited for the collector. A copy, which does for one
+        /// that waits for its socket or a database, is not enough then. The code it was
+        /// stopped in may hold the array itself -- asciiString allocates its characters
+        /// first and then reads the bytes -- and would go on in whatever the next
+        /// connection read there: a handler was given another client's header.
+        void keepBorrowed() {
+            if (kept == null) {
+                // Room for all there ever is, the request's head and what was read last, so
+                // that nothing below allocates. A reader that calls this for another
+                // connection may be stopped right here, and that connection go on.
+                ArrayList room = new ArrayList(4);
+                if (!borrowed) {
+                    return;
+                }
+                kept = room;
+            }
+            // A request whose body is read as it arrives can stop in many buffers. Only
+            // the one its head is in is still needed: whoever reads a body looks at
+            // `buffer` anew after each fill().
+            for (int iter = kept.size() - 1 ; iter >= 0 ; iter--) {
+                byte[] old = (byte[]) kept.get(iter);
+                if (liveRequest == null || liveRequest.raw != old) { //NOPMD CompareObjectsWithEquals - whether the request still reads this very array
+                    kept.remove(iter);
+                    ServerSocket.returnThreadBuffer(old);
+                }
+            }
+            kept.add(buffer);
+            borrowed = false;
+            ServerSocket.keepThreadBuffer();
+        }
+
+        /// Hands what keepBorrowed kept back to the host.
+        ///
+        /// What is unread in it is copied out first, while it is still kept and not
+        /// `borrowed`: the allocation may stop this virtual thread for the collector,
+        /// and the host would then keep the same buffer once more. The way back itself
+        /// allocates nothing, so nothing comes in between.
+        void returnKept() {
+            List back = kept;
+            if (back == null) {
+                return;
+            }
+            int count = back.size();
+            for (int iter = 0 ; iter < count ; iter++) {
+                if (buffer == back.get(iter)) { //NOPMD CompareObjectsWithEquals - whether it is this very array that goes back
+                    ownUnread();
+                }
+            }
+            kept = null;
+            for (int iter = 0 ; iter < count ; iter++) {
+                ServerSocket.returnThreadBuffer((byte[]) back.get(iter));
+            }
+        }
+
         void releaseBorrowed() {
             if (!borrowed) {
                 return;
             }
+            ownUnread();
+            borrowed = false;
+        }
+
+        /// Moves what is unread of `buffer` into an array of this connection's own.
+        private void ownUnread() {
             int keep = available();
             if (keep > 0) {
                 byte[] owned = new byte[keep];
@@ -7624,7 +8166,6 @@ public final class HttpServer {
                 buffer = EMPTY_BODY;
             }
             pos = 0;
-            borrowed = false;
         }
 
         void write(byte[] data) throws IOException {
@@ -8071,7 +8612,7 @@ public final class HttpServer {
                 if (startsLive()) {
                     goDirect();
                 }
-                response.bodyWriter.writeTo(this);
+                writeBody(response.bodyWriter, this);
                 if (overflowed) {
                     if (direct instanceof LiveOutput) {
                         ((LiveOutput) direct).complete();
@@ -8661,6 +9202,14 @@ public final class HttpServer {
             if (virtualThreads || conn.parkedTurn < myTurn) {
                 conn.discardBody();
             }
+            // Nor does it read the host's buffer any more. Still down as its borrower, a
+            // connection that had ended was made to keep that buffer by the next one to
+            // read there, for ever: a buffer lost with every connection. Before the kept
+            // ones go back, because the copy of what is unread can add this one to them.
+            if (virtualThreads) {
+                conn.releaseBorrowed();
+            }
+            conn.returnKept();
         }
     }
 
@@ -8702,7 +9251,7 @@ public final class HttpServer {
             }
         }
         // Registered with the host that resumes this virtual thread, so advance()
-        // can privatise the read buffer if this connection stops mid-request. Same
+        // can see to the read buffer if this connection stops mid-request. Same
         // thread as the reader, since the virtual thread runs on its own host.
         if (virtualThreads) {
             ownerOf(fd).setConn(fd, conn);
@@ -8867,7 +9416,7 @@ public final class HttpServer {
                     // A handler that threw past its MDC.remove left its context on
                     // this thread; the next request must not log under it.
                     com.codename1.backend.log.MDC.clear();
-                    response = handler.handle(request);
+                    response = handled(request);
                     if (response == null) {
                         response = fallback(request, 404, "not found");
                     }
@@ -8903,6 +9452,11 @@ public final class HttpServer {
                         response = fallback(request, 500, "internal error");
                     }
                 }
+                if (!running) {
+                    // Stopping: this is the connection's last answer, and saying so
+                    // keeps the client from sending a request nobody will read.
+                    keepAlive = false;
+                }
                 // Read before the write: writing releases what the Response held.
                 int status = response.status;
                 try {
@@ -8936,6 +9490,7 @@ public final class HttpServer {
                 if (span != null) {
                     Tracing.endServer(span, sentStatus, handlerError);
                 }
+                conn.returnKept();
             }
             if (conn.output != null) {
                 // The client has not taken the whole response yet.
@@ -9079,7 +9634,9 @@ public final class HttpServer {
                     // window by construction -- the handler has returned and the
                     // response is on the wire.
                     conn.parsedFromBuffer = false;
+                    conn.awaitingRequest = true;
                     more = conn.fill();
+                    conn.awaitingRequest = false;
                 } catch (ParkConnection park) {
                     break;                  // half a TLS record: the poller can have it
                 } catch (IOException err) {
@@ -9239,7 +9796,7 @@ public final class HttpServer {
                 // this thread; the next request must not log under it.
                 com.codename1.backend.log.MDC.clear();
                 try {
-                    response = handler.handle(request);
+                    response = handled(request);
                     if (response == null) {
                         response = fallback(request, 404, "not found");
                     }
@@ -9792,12 +10349,6 @@ public final class HttpServer {
         /// Exchanges that may still signal; the pipe is closed only at zero.
         final java.util.concurrent.atomic.AtomicInteger outstanding =
                 new java.util.concurrent.atomic.AtomicInteger();
-        /// Replies the turn still owes -- exchanges in its window and open
-        /// streamed bodies -- published by the turn before it waits. A handler
-        /// that has finished no longer counts in `outstanding`, but its reply is
-        /// still the turn's to send, so a stopping host resumes on either.
-        final java.util.concurrent.atomic.AtomicInteger owed =
-                new java.util.concurrent.atomic.AtomicInteger();
         // Touched by the turn only.
         int readFd = -1;
         Reactor poller;
@@ -9825,29 +10376,9 @@ public final class HttpServer {
     private H2Wake newHttp2Wake(int fd) {
         long self = virtualThreads ? VirtualThread.current() : 0;
         if (self != 0 && vtHosts != null) {
-            H2Wake made = new H2Wake(ownerOf(fd), self);
-            h2Turns.put(Long.valueOf(self), made);
-            return made;
+            return new H2Wake(ownerOf(fd), self);
         }
         return new H2Wake(null, 0);
-    }
-
-    /// Virtual-thread turns by handle, for the stopping hosts: see
-    /// [#h2TurnAwaitingHandlers].
-    private final Map h2Turns = java.util.Collections.synchronizedMap(new java.util.HashMap());
-
-    /// True for an HTTP/2 turn with handlers still out, which a stopping host
-    /// resumes along with the tasks running them.
-    private boolean h2TurnAwaitingHandlers(long handle) {
-        H2Wake wake = (H2Wake) h2Turns.get(Long.valueOf(handle));
-        return wake != null && (wake.outstanding.get() > 0 || wake.owed.get() > 0);
-    }
-
-    /// Publishes what the turn still owes before it waits; see H2Wake.owed.
-    private static void publishHttp2Owed(H2Wake wake, List window, List pipes) {
-        if (wake != null) {
-            wake.owed.set(window.size() + pipes.size());
-        }
     }
 
     /// Waits for a handler to finish or for the peer to send, at most `limit`
@@ -9948,9 +10479,6 @@ public final class HttpServer {
     private void closeHttp2Wake(H2Wake wake) {
         if (wake == null) {
             return;
-        }
-        if (wake.host != null) {
-            h2Turns.remove(Long.valueOf(wake.handle));
         }
         while (wake.outstanding.get() > 0) {
             if (virtualThreads && VirtualThread.current() != 0) {
@@ -10459,7 +10987,6 @@ public final class HttpServer {
                         // between events, where it never sees the cancel.
                         break;
                     }
-                    publishHttp2Owed(wake, window, pipes);
                     awaitHttp2Progress(fd, peerGone, wake, 1000, quiet);
                     int pumped = pumpHttp2(fd, session, h2);
                     peerGone = pumped < 0;
@@ -10512,7 +11039,6 @@ public final class HttpServer {
                     // Nothing finished yet. Run one nobody has started (a busy
                     // pool), or wait a moment and take whatever frames arrived.
                     if (virtualThreads || !runUnclaimedHttp2Exchange(window)) {
-                        publishHttp2Owed(wake, window, pipes);
                         awaitHttp2Progress(fd, peerGone, wake,
                                 virtualThreads ? 1000 : untilUnclaimedDue(window), quiet);
                         if (!peerGone) {
@@ -12007,62 +12533,6 @@ public final class HttpServer {
     /// Reads one request. Null when the peer closed; ProtocolException when what
     /// arrived is not a request this server will act on.
     private Request readRequest(Conn conn) throws IOException {
-        // A HEAD PARSED OUT OF A BUFFER THAT WAS PRIVATISED UNDER IT IS PARSED AGAIN.
-        //
-        // The head is parsed in place out of the host's shared __thread read
-        // buffer, through a LOCAL copy of conn.buffer. A virtual thread can lose its
-        // host in the middle of that scan without reading anything: every String the
-        // parse builds (internTarget, internHost, asciiString) and every slice table
-        // it grows is an allocation, and an allocation can wait out a collection or
-        // the allocation pacer by yielding to the other virtual threads on this
-        // host. advance() then privatises the buffer -- conn.buffer becomes an owned
-        // copy taken before anyone else ran, and liveRequest is re-pointed -- but
-        // during the head scan liveRequest is still the PREVIOUS request (or null),
-        // and nothing can re-point a parser's local. The next connection resumed on
-        // the host reads into the shared storage, and the rest of this head is
-        // scanned out of that client's bytes, inside this head's bounds: the CI
-        // failure was a pipelined pair answered 400 "duplicate Host header", two
-        // Host lines with no request line between them.
-        //
-        // Detected rather than prevented, so the read stays zero-copy: the parse
-        // remembers which array it started on, and if conn.buffer is no longer that
-        // array when it finishes -- or when it throws, since the corrupted bytes are
-        // what makes it throw -- it rewinds and starts again from the owned copy,
-        // which holds this request's bytes at the same offsets. One retry at most:
-        // an owned buffer is never privatised again.
-        while (true) {
-            try {
-                return readRequestOnce(conn);
-            } catch (ParkConnection park) {
-                throw park;
-            } catch (IOException err) {
-                if (!rewindPrivatisedHead(conn)) {
-                    throw err;
-                }
-            } catch (RuntimeException err) {
-                // The shared array's length is set per read, so a slice of the
-                // original head can run past the end of another client's shorter one.
-                if (!rewindPrivatisedHead(conn)) {
-                    throw err;
-                }
-            }
-        }
-    }
-
-    /// True, with the connection rewound to the start of its head, when the head
-    /// parse that just stopped was reading a buffer advance() has since
-    /// privatised. See readRequest.
-    private static boolean rewindPrivatisedHead(Conn conn) {
-        byte[] started = conn.headRaw;
-        conn.headRaw = null;
-        if (started == null || started == conn.buffer) { //NOPMD CompareObjectsWithEquals - identity: is this still the very array the head was parsed from
-            return false;
-        }
-        conn.pos = conn.headStart;
-        return true;
-    }
-
-    private Request readRequestOnce(Conn conn) throws IOException {
         // Cleared before the header block is read and raised once it has been
         // parsed, so fill() can tell "start of a request" from "midway through
         // one" -- which an empty buffer alone cannot say.
@@ -12122,7 +12592,6 @@ public final class HttpServer {
         byte[] raw = conn.buffer;
         int blockStart = conn.pos;
         int blockEnd = headerEnd;
-        conn.headRaw = raw;
         conn.headStart = blockStart;
         conn.pos = headerEnd + 4;
 
@@ -12453,13 +12922,6 @@ public final class HttpServer {
         String contentLength = contentLengthAt < 0 ? null : "set";
         int declaredLength = contentLengthAt < 0 ? -1
                 : sliceToInt(raw, slices[contentLengthAt + 2], slices[contentLengthAt + 3]);
-        // The last read of the head through `raw`, and the last point before
-        // anything irreversible (a 100 Continue, a body read): if the buffer was
-        // privatised during the scan, readRequest parses it again. See there.
-        if (raw != conn.buffer) { //NOPMD CompareObjectsWithEquals - identity: was the borrowed array swapped for a private copy mid-parse
-            throw new IllegalStateException("head buffer privatised mid-parse");
-        }
-        conn.headRaw = null;
 
         if (chunked && contentLength != null) {
             // Both framings in one request is precisely how a request is smuggled
@@ -13404,7 +13866,7 @@ public final class HttpServer {
                     conn.streamTakeover.direct = output;   // the sink feeds it
                     return;
                 }
-                response.bodyWriter.writeTo(output);
+                writeBody(response.bodyWriter, output);
                 output.complete();
             }
             return;

@@ -3349,8 +3349,9 @@ void cn1RetireVirtualThread(struct cn1VirtualThread* vt) {
  * another shares that one's carrier.
  *
  * Nothing here needs the collector's cooperation. The carrier is inside a native
- * call with threadActive raised for the whole of the run, so it is never held while
- * the virtual thread allocates on its behalf; and the virtual thread's own array is
+ * call with threadActive raised for as long as the virtual thread runs, so it is never
+ * held while that allocates on its behalf (cn1VirtualThreadWaitStopped lowers it, but does
+ * not return before it is raised again); and the virtual thread's own array is
  * never written, so the collector, which reads only own arrays, sees nothing move.
  */
 void cn1ResumeVirtualThreadOn(CODENAME_ONE_THREAD_STATE, struct cn1VirtualThread* vt) {
@@ -3362,6 +3363,82 @@ void cn1ResumeVirtualThreadOn(CODENAME_ONE_THREAD_STATE, struct cn1VirtualThread
                 ? threadStateData->rtSavedBibopCur : threadStateData->bibopCur;
     }
     cn1VirtualThreadResume(vt);
+}
+
+static __thread struct ThreadLocalData* cn1VtHostState = 0;
+
+void cn1VirtualThreadHostState(void* threadStateData) {
+    cn1VtHostState = (struct ThreadLocalData*)threadStateData;
+}
+
+static inline JAVA_BOOLEAN cn1VtAsked(struct ThreadLocalData* ts) {
+    return ts != 0 && __atomic_load_n(&ts->threadBlockedByGC, __ATOMIC_ACQUIRE);
+}
+
+/*
+ * See cn1_virtual_thread.h. The host's capture is taken on the virtual thread's stack, which
+ * the scan of a host knows: it reads that one and the host's own below the resume.
+ *
+ * The virtual thread's own flag is lowered too where it is up. The collector knows a virtual
+ * thread by the list it made as the cycle began; one that started since is an ordinary thread
+ * to it, for whose flag it waits without a limit.
+ *
+ * Not CN1_RESUME_THREAD_TS: that switches a virtual thread out if it can, to a host which is
+ * marked as stopped. This one stays and answers the collector for both of them, and raises
+ * neither flag for good before it can raise both.
+ */
+void cn1VirtualThreadWaitStopped(void (*wait)(void* arg), void* arg) {
+    struct cn1VirtualThread* vt = cn1VirtualThreadCurrent();
+    struct ThreadLocalData* host = cn1VtHostState;
+    struct ThreadLocalData* own;
+    JAVA_BOOLEAN hostRan;
+    JAVA_BOOLEAN ownRan;
+    if(vt == 0) {
+        if(wait != 0) {
+            wait(arg);
+        }
+        return;
+    }
+    own = (struct ThreadLocalData*)cn1VirtualThreadState(vt);
+    hostRan = host != 0 && host->threadActive;
+    ownRan = own != 0 && own->threadActive;
+    if(ownRan) {
+        CN1_YIELD_THREAD_TS(own);
+    }
+    if(hostRan) {
+        CN1_YIELD_THREAD_TS(host);
+    }
+    cn1VirtualThreadStopInPlace(wait, arg);
+    for(;;) {
+        while(cn1VtAsked(own) || (hostRan && cn1VtAsked(host))) {
+            cn1VirtualThreadStopInPlace(0, 0);
+            usleep(50);
+        }
+        if(ownRan && !cn1GcTryResumeActive(own)) {
+            continue;
+        }
+        if(!hostRan || cn1GcTryResumeActive(host)) {
+            break;
+        }
+        if(ownRan) {
+            CN1_YIELD_THREAD_TS(own);
+        }
+    }
+    if(ownRan) {
+        CN1_GC_PARK_RELEASE(own);
+    }
+    if(hostRan) {
+        CN1_GC_PARK_RELEASE(host);
+    }
+}
+
+void cn1VirtualThreadLetCollectorIn(void) {
+    struct cn1VirtualThread* vt = cn1VirtualThreadCurrent();
+    struct ThreadLocalData* host = cn1VtHostState;
+    if(vt != 0 && (cn1VtAsked((struct ThreadLocalData*)cn1VirtualThreadState(vt))
+            || (cn1VtAsked(host) && host->threadActive))) {
+        cn1VirtualThreadWaitStopped(0, 0);
+    }
 }
 #endif /* CN1_VIRTUAL_THREADS -- see the capability gate in cn1_virtual_thread.h */
 
@@ -3664,6 +3741,63 @@ JAVA_VOID java_lang_Runtime_exitImpl___int(CODENAME_ONE_THREAD_STATE, JAVA_INT i
     exit(i);
 }
 
+#ifdef CN1_VIRTUAL_THREADS
+struct cn1MutexWait {
+    pthread_mutex_t* mutex;
+    int err;
+};
+
+static void cn1MutexWaitRun(void* arg) {
+    struct cn1MutexWait* w = (struct cn1MutexWait*)arg;
+    w->err = pthread_mutex_lock(w->mutex); // cn1-blocking: runs inside cn1VirtualThreadWaitStopped, which parks the virtual thread and its host
+}
+#endif
+
+/*
+ * The lock of a monitor somebody else may hold. That holder can be waiting for memory, so a
+ * virtual thread must not keep the collector out for as long as it waits here: with enough of
+ * them no sweep ran, the holder never went on and the whole server stood still.
+ */
+static int cn1MonitorLock(struct CN1ThreadData* data) {
+#ifdef CN1_VIRTUAL_THREADS
+    if(cn1VirtualThreadCurrent() != 0) {
+        struct cn1MutexWait w;
+        w.mutex = &data->__codenameOneMutex;
+        w.err = pthread_mutex_trylock(w.mutex);
+        if(w.err == EBUSY) {
+            cn1VirtualThreadWaitStopped(cn1MutexWaitRun, &w);
+        }
+        return w.err;
+    }
+#endif
+    return pthread_mutex_lock(&data->__codenameOneMutex); // cn1-blocking: monitorEnter's own lock, which marks the thread inactive around it
+}
+
+struct cn1MonitorWait {
+    struct CN1ThreadData* data;
+    struct timespec* until;
+    int err;
+};
+
+static void cn1MonitorWaitRun(void* arg) {
+    struct cn1MonitorWait* w = (struct cn1MonitorWait*)arg;
+    if(w->until == 0) {
+        w->err = pthread_cond_wait(&w->data->__codenameOneCondition, &w->data->__codenameOneMutex); // cn1-blocking: Object.wait has parked the thread, and cn1VirtualThreadWaitStopped its host
+    } else {
+        w->err = pthread_cond_timedwait(&w->data->__codenameOneCondition, &w->data->__codenameOneMutex, w->until); // cn1-blocking: Object.wait has parked the thread, and cn1VirtualThreadWaitStopped its host
+    }
+}
+
+/* Object.wait's block, until notified when `until` is 0. The caller has parked its thread. */
+static int cn1MonitorAwait(struct CN1ThreadData* data, struct timespec* until) {
+    struct cn1MonitorWait w;
+    w.data = data;
+    w.until = until;
+    w.err = 0;
+    cn1VirtualThreadWaitStopped(cn1MonitorWaitRun, &w);
+    return w.err;
+}
+
 JAVA_VOID monitorEnter(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj) {
     // TAGGED Integers lock like any other object: the monitor lives in the
     // pointer-keyed side table below and a tagged value is a perfectly stable
@@ -3736,7 +3870,7 @@ JAVA_VOID monitorEnter(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj) {
             cn1MonitorDataSet(obj, data);
         }
         unlockCriticalSection();
-        err = pthread_mutex_lock(&data->__codenameOneMutex);
+        err = cn1MonitorLock(data);
         data->ownerThread = CN1_MONITOR_SELF();
         data->counter++;
         cn1VirtualThreadMonitorEntered();
@@ -3783,7 +3917,7 @@ JAVA_VOID monitorEnter(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj) {
         // The saving is real but small, and it is not worth reintroducing without
         // a way to prove the thread-state invariants hold.
         __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
-        err = pthread_mutex_lock(&data->__codenameOneMutex);
+        err = cn1MonitorLock(data);
         data->counter++;
         data->ownerThread = own;
         cn1VirtualThreadMonitorEntered();
@@ -4188,7 +4322,7 @@ JAVA_VOID java_lang_Object_wait___long_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJEC
     if(interruptedBeforeWait) {
         // already interrupted: the JDK throws without waiting
     } else if(timeout == 0 && nanos == 0) {
-        errCode = pthread_cond_wait(&data->__codenameOneCondition, &data->__codenameOneMutex); // cn1-blocking: hand-parked above (capture + threadActive FALSE), resumed by the cn1GcTryResumeActive loop below
+        errCode = cn1MonitorAwait(data, 0);
         if(errCode != 0) {
             printf("Error with wait %i EINVAL %i, ETIMEDOUT %i, EPERM %i\n", errCode, EINVAL, ETIMEDOUT, EPERM);
         }
@@ -4222,7 +4356,7 @@ JAVA_VOID java_lang_Object_wait___long_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJEC
                        + (JAVA_LONG)nanos;
         ts.tv_sec = (time_t)((JAVA_LONG)tv.tv_sec + addSeconds + nsec / 1000000000);
         ts.tv_nsec = (long)(nsec % 1000000000);
-        pthread_cond_timedwait(&data->__codenameOneCondition, &data->__codenameOneMutex, &ts); // cn1-blocking: hand-parked above, resumed by the cn1GcTryResumeActive loop below
+        cn1MonitorAwait(data, &ts);
     }
 
     // Gone active through cn1GcTryResumeActive's handshake: a block the collector raises
@@ -4239,7 +4373,7 @@ JAVA_VOID java_lang_Object_wait___long_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJEC
                 ts.tv_nsec -= 1000000000;
                 ts.tv_sec++;
             }
-            pthread_cond_timedwait(&data->__codenameOneCondition, &data->__codenameOneMutex, &ts); // cn1-blocking: still parked: this is the resume handshake waiting out the collector
+            cn1MonitorAwait(data, &ts);
         }
     } while(!cn1GcTryResumeActive(threadStateData));
 #ifdef CN1_CONSERVATIVE_GC_ROOTS
@@ -4363,6 +4497,12 @@ static JAVA_LONG cn1SleepNowMicros(void) {
 #endif
 }
 
+static void cn1SleepRun(void* micros) {
+    // JAVA_INT cast, not useconds_t: the MSVC/clang-cl target's cn1_win_compat
+    // usleep shim has no useconds_t typedef (same reason the old code cast here)
+    usleep((JAVA_INT)*(JAVA_LONG*)micros); // cn1-blocking: sleepImpl has parked the thread, and cn1VirtualThreadWaitStopped its host
+}
+
 // Bound to Thread.sleepImpl: the public Thread.sleep(long) is Java code that
 // throws IllegalArgumentException for negative millis (per the JDK contract)
 // before delegating here, so millis is always >= 0 at this point.
@@ -4413,9 +4553,8 @@ JAVA_VOID java_lang_Thread_sleepImpl___long(CODENAME_ONE_THREAD_STATE, JAVA_LONG
         if(remainMicros > 50000) {
             remainMicros = 50000;
         }
-        // JAVA_INT cast, not useconds_t: the MSVC/clang-cl target's cn1_win_compat
-        // usleep shim has no useconds_t typedef (same reason the old code cast here)
-        usleep((JAVA_INT)remainMicros); // cn1-blocking: hand-parked above (capture + threadActive FALSE), resumed by CN1_GC_RESUME_ACTIVE below
+        // Asleep inside `synchronized`, a virtual thread keeps its host.
+        cn1VirtualThreadWaitStopped(cn1SleepRun, &remainMicros);
     }
     CN1_GC_RESUME_ACTIVE(threadStateData);
 #ifdef CN1_CONSERVATIVE_GC_ROOTS
@@ -5693,28 +5832,6 @@ static char* cn1_strdup(const char* value) {
     return out;
 }
 
-static pthread_mutex_t cn1_timezone_mutex = PTHREAD_MUTEX_INITIALIZER;
-
-static void cn1_with_timezone(const char* zoneId, void (*func)(void*), void* ctx) {
-    pthread_mutex_lock(&cn1_timezone_mutex);
-    char* original = cn1_strdup(getenv("TZ"));
-    if (zoneId != NULL && strlen(zoneId) > 0) {
-        setenv("TZ", zoneId, 1);
-    } else {
-        unsetenv("TZ");
-    }
-    tzset();
-    func(ctx);
-    if (original != NULL) {
-        setenv("TZ", original, 1);
-        free(original);
-    } else {
-        unsetenv("TZ");
-    }
-    tzset();
-    pthread_mutex_unlock(&cn1_timezone_mutex);
-}
-
 /*
  * Windows named-zone support.
  *
@@ -5755,30 +5872,14 @@ static long long cn1WinUtcMillis(int year, int month, int day, int millisOfDay) 
 }
 #endif
 
-typedef struct {
-    int year;
-    int month;
-    int day;
-    int millis;
-    int result;
-} cn1_timezone_offset_ctx;
-
 /* Past the last transition a zone repeats its recurring rule forever, and
  * the Gregorian calendar repeats every 400 years (146097 days, a whole
  * number of weeks), so a far-future instant has the offset of its
  * counterpart in 2400-2799. The JDK answers that, and so does macOS's libc,
  * but glibc answers standard time for distant years: the year 81190086
  * resolved to EST in July. Folding first makes every libc answer the same. */
-#define CN1_TZ_FOLD_FROM_YEAR 2400
 #define CN1_TZ_FOLD_CYCLE_SECONDS (146097LL * 86400LL)
 #define CN1_TZ_FOLD_FROM_SECONDS 13569465600LL /* 2400-01-01T00:00Z */
-
-static int cn1_fold_timezone_year(int year) {
-    if (year >= CN1_TZ_FOLD_FROM_YEAR + 400) {
-        return CN1_TZ_FOLD_FROM_YEAR + (year - CN1_TZ_FOLD_FROM_YEAR) % 400;
-    }
-    return year;
-}
 
 static long long cn1_fold_timezone_seconds(long long seconds) {
     if (seconds >= CN1_TZ_FOLD_FROM_SECONDS + CN1_TZ_FOLD_CYCLE_SECONDS) {
@@ -5788,84 +5889,254 @@ static long long cn1_fold_timezone_seconds(long long seconds) {
     return seconds;
 }
 
-static void cn1_compute_timezone_offset(void* data) {
-    cn1_timezone_offset_ctx* ctx = (cn1_timezone_offset_ctx*)data;
-    struct tm utc;
-    memset(&utc, 0, sizeof(utc));
-    utc.tm_year = cn1_fold_timezone_year(ctx->year) - 1900;
-    utc.tm_mon = ctx->month - 1;
-    utc.tm_mday = ctx->day;
-    utc.tm_hour = ctx->millis / 3600000;
-    utc.tm_min = (ctx->millis / 60000) % 60;
-    utc.tm_sec = (ctx->millis / 1000) % 60;
-    utc.tm_isdst = 0;
-    time_t epoch = timegm(&utc);
-    struct tm resolved;
-    localtime_r(&epoch, &resolved);
-#if defined(__APPLE__) || defined(__USE_MISC)
-    ctx->result = (int)resolved.tm_gmtoff * 1000;
-#else
-    ctx->result = 0;
-#endif
+static long long cn1_floor_div(long long value, long long divisor) {
+    long long q = value / divisor;
+    return value % divisor != 0 && (value < 0) != (divisor < 0) ? q - 1 : q;
 }
 
-typedef struct {
-    long long millis;
-    int result;
-} cn1_timezone_dst_ctx;
-
-static void cn1_compute_timezone_dst(void* data) {
-    cn1_timezone_dst_ctx* ctx = (cn1_timezone_dst_ctx*)data;
-    time_t epoch = (time_t)cn1_fold_timezone_seconds(ctx->millis / 1000LL);
-    struct tm resolved;
-    localtime_r(&epoch, &resolved);
-    ctx->result = resolved.tm_isdst > 0 ? JAVA_TRUE : JAVA_FALSE;
+/* Days since 1970-01-01 of a proleptic Gregorian date; month 1-12. */
+static long long cn1_civil_days(long long year, int month, int day) {
+    long long y = month <= 2 ? year - 1 : year;
+    long long era = cn1_floor_div(y, 400);
+    long long yoe = y - era * 400;
+    long long doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1;
+    return era * 146097LL + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468LL;
 }
 
-typedef struct {
-    int januaryOffset;
-    int januaryIsDst;
-    int julyOffset;
-    int julyIsDst;
-} cn1_timezone_raw_ctx;
+/* The UTC year an instant is in. */
+static long long cn1_civil_year(long long seconds) {
+    long long z = cn1_floor_div(seconds, 86400) + 719468LL;
+    long long era = cn1_floor_div(z, 146097);
+    long long doe = z - era * 146097;
+    long long yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    long long doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    /* The computed year starts in March: January and February are the next one's. */
+    return yoe + era * 400 + (doy >= 306 ? 1 : 0);
+}
 
-static void cn1_compute_timezone_raw(void* data) {
-    cn1_timezone_raw_ctx* ctx = (cn1_timezone_raw_ctx*)data;
-    time_t now = time(NULL);
-    struct tm sample;
-    localtime_r(&now, &sample);
-    sample.tm_year = 124;
-    sample.tm_mon = 0;
-    sample.tm_mday = 1;
-    sample.tm_hour = 12;
-    sample.tm_min = 0;
-    sample.tm_sec = 0;
-    sample.tm_isdst = -1;
-    time_t january = mktime(&sample);
-    localtime_r(&january, &sample);
+/*
+ * WHAT A ZONE DOES IN ONE UTC YEAR, read once and then only looked up.
+ *
+ * The C library knows the zone rules but only answers for the process's own zone,
+ * so asking about another one means setting TZ, calling tzset(), and putting both
+ * back. That costs 1 to 2 ms, on Linux as on macOS, under a lock every other
+ * thread then waits for -- and one Instant.atZone asked three times: 500
+ * conversions took over a second on a server (issue 6524).
+ *
+ * One swap now reads the whole year: its offset at the start and every change in
+ * it. The table is a fixed size, in sets of four indexed by zone and year; a full
+ * set replaces its oldest entry, so no request can make it grow. (One entry per
+ * position was not enough: two years that met there evicted each other for ever,
+ * and every lookup of either was a swap again.) An entry is guarded by a sequence
+ * number and not by a lock: a reader never waits, so a thread the collector stops
+ * in here holds nothing another one needs.
+ */
+#define CN1_ZONE_SETS 256
+#define CN1_ZONE_WAYS 4
+#define CN1_ZONE_ID_BYTES 48
+#define CN1_ZONE_CHANGES 8
+
+typedef struct {
+    char id[CN1_ZONE_ID_BYTES];                 /* "" in an unused entry */
+    long long year;
+    long long changeAt[CN1_ZONE_CHANGES];       /* the first second of state i + 1 */
+    int offset[CN1_ZONE_CHANGES + 1];           /* seconds east of UTC */
+    int dst[CN1_ZONE_CHANGES + 1];
+    int changes;
+    int reserved;                               /* no padding: copied as words */
+} cn1_zone_year;
+
+#define CN1_ZONE_WORDS (sizeof(cn1_zone_year) / sizeof(unsigned int))
+
+typedef struct {
+    unsigned int sequence;                      /* odd while an entry is written */
+    unsigned int words[CN1_ZONE_WORDS];
+} cn1_zone_slot;
+
+static cn1_zone_slot cn1_zone_table[CN1_ZONE_SETS][CN1_ZONE_WAYS];
+/* The entry of a full set to replace next. */
+static unsigned char cn1_zone_oldest[CN1_ZONE_SETS];
+/* Held around the TZ swap, and by whoever writes the table or cn1_zone_oldest. */
+static pthread_mutex_t cn1_timezone_mutex = PTHREAD_MUTEX_INITIALIZER;
+
+static unsigned int cn1_zone_set(const char* id, long long year) {
+    unsigned int hash = (unsigned int)year * 31U;
+    while (*id != 0) {
+        hash = hash * 31U + (unsigned char)*id++;
+    }
+    return (hash ^ (hash >> 15)) % CN1_ZONE_SETS;
+}
+
+/* Copies one entry into `out` if it is this zone's year. */
+static int cn1_zone_read_slot(cn1_zone_slot* slot, const char* id, long long year, cn1_zone_year* out) {
+    unsigned int copy[CN1_ZONE_WORDS];
+    size_t i;
+    unsigned int before = __atomic_load_n(&slot->sequence, __ATOMIC_ACQUIRE);
+    if (before == 0 || (before & 1U) != 0) {
+        return 0;
+    }
+    for (i = 0; i < CN1_ZONE_WORDS; i++) {
+        copy[i] = __atomic_load_n(&slot->words[i], __ATOMIC_RELAXED);
+    }
+    __atomic_thread_fence(__ATOMIC_ACQUIRE);
+    if (__atomic_load_n(&slot->sequence, __ATOMIC_RELAXED) != before) {
+        return 0;
+    }
+    memcpy(out, copy, sizeof(*out));
+    return out->year == year && strcmp(out->id, id) == 0;
+}
+
+/* Copies the entry for a zone's year into `out`; 0 when the table has none. */
+static int cn1_zone_read(const char* id, long long year, cn1_zone_year* out) {
+    cn1_zone_slot* set = cn1_zone_table[cn1_zone_set(id, year)];
+    int way;
+    for (way = 0; way < CN1_ZONE_WAYS; way++) {
+        if (cn1_zone_read_slot(&set[way], id, year, out)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* With cn1_timezone_mutex held: there is one writer at a time. */
+static void cn1_zone_write(const cn1_zone_year* entry) {
+    unsigned int set = cn1_zone_set(entry->id, entry->year);
+    unsigned int way = cn1_zone_oldest[set];
+    cn1_zone_slot* slot = &cn1_zone_table[set][way];
+    unsigned int copy[CN1_ZONE_WORDS];
+    unsigned int sequence = __atomic_load_n(&slot->sequence, __ATOMIC_RELAXED);
+    size_t i;
+    cn1_zone_oldest[set] = (unsigned char)((way + 1U) % CN1_ZONE_WAYS);
+    memcpy(copy, entry, sizeof(*entry));
+    __atomic_store_n(&slot->sequence, sequence + 1U, __ATOMIC_RELAXED);
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    for (i = 0; i < CN1_ZONE_WORDS; i++) {
+        __atomic_store_n(&slot->words[i], copy[i], __ATOMIC_RELAXED);
+    }
+    /* 0 means never written, so a sequence that wraps skips it. */
+    sequence += 2U;
+    __atomic_store_n(&slot->sequence, sequence == 0 ? 2U : sequence, __ATOMIC_RELEASE);
+}
+
+/* What the zone TZ names now does at an instant. */
+static void cn1_zone_state(long long seconds, int* offset, int* dst) {
+    time_t epoch = (time_t)seconds;
+    struct tm resolved;
+    memset(&resolved, 0, sizeof(resolved));
+    localtime_r(&epoch, &resolved);
 #if defined(__APPLE__) || defined(__USE_MISC)
-    ctx->januaryOffset = (int)sample.tm_gmtoff * 1000;
-    ctx->januaryIsDst = sample.tm_isdst > 0;
+    *offset = (int)resolved.tm_gmtoff;
 #else
-    ctx->januaryOffset = 0;
-    ctx->januaryIsDst = 0;
+    *offset = 0;
 #endif
-    sample.tm_year = 124;
-    sample.tm_mon = 6;
-    sample.tm_mday = 1;
-    sample.tm_hour = 12;
-    sample.tm_min = 0;
-    sample.tm_sec = 0;
-    sample.tm_isdst = -1;
-    time_t july = mktime(&sample);
-    localtime_r(&july, &sample);
-#if defined(__APPLE__) || defined(__USE_MISC)
-    ctx->julyOffset = (int)sample.tm_gmtoff * 1000;
-    ctx->julyIsDst = sample.tm_isdst > 0;
-#else
-    ctx->julyOffset = 0;
-    ctx->julyIsDst = 0;
-#endif
+    *dst = resolved.tm_isdst > 0;
+}
+
+/*
+ * Every change of state in entry->year, found by looking once a day and then
+ * searching the day that differs. Answers 0 when the year has more changes than
+ * an entry holds.
+ */
+static int cn1_zone_scan(cn1_zone_year* entry) {
+    long long at = cn1_civil_days(entry->year, 1, 1) * 86400LL;
+    long long last = cn1_civil_days(entry->year + 1, 1, 1) * 86400LL - 1;
+    entry->changes = 0;
+    cn1_zone_state(at, &entry->offset[0], &entry->dst[0]);
+    while (at < last) {
+        long long next = at + 86400LL < last ? at + 86400LL : last;
+        int offset;
+        int dst;
+        int n = entry->changes;
+        cn1_zone_state(next, &offset, &dst);
+        if (offset == entry->offset[n] && dst == entry->dst[n]) {
+            at = next;
+            continue;
+        }
+        if (n == CN1_ZONE_CHANGES) {
+            return 0;
+        }
+        while (next - at > 1) {
+            long long middle = at + (next - at) / 2;
+            cn1_zone_state(middle, &offset, &dst);
+            if (offset == entry->offset[n] && dst == entry->dst[n]) {
+                at = middle;
+            } else {
+                next = middle;
+            }
+        }
+        cn1_zone_state(next, &entry->offset[n + 1], &entry->dst[n + 1]);
+        entry->changeAt[n] = next;
+        entry->changes = n + 1;
+        at = next;
+    }
+    return 1;
+}
+
+/* The offset in seconds, and whether daylight time is in force, in a zone at an instant. */
+static void cn1_zone_at(CODENAME_ONE_THREAD_STATE, const char* zoneId, long long seconds,
+                        int* offset, int* dst) {
+    cn1_zone_year entry;
+    size_t length = zoneId == NULL ? 0 : strlen(zoneId);
+    /* No name is the machine's own zone, which may change while the process runs. */
+    int cached = length > 0 && length < CN1_ZONE_ID_BYTES;
+    int known = 0;
+    int i;
+    seconds = cn1_fold_timezone_seconds(seconds);
+    memset(&entry, 0, sizeof(entry));
+    if (cached) {
+        long long year = cn1_civil_year(seconds);
+        known = cn1_zone_read(zoneId, year, &entry);
+        if (!known) {
+            memset(&entry, 0, sizeof(entry));
+            memcpy(entry.id, zoneId, length);
+            entry.year = year;
+        }
+    }
+    if (!known) {
+        /* Parked: the lock and the swap take milliseconds, and a collection must
+         * not wait for them. zoneId is the thread's own buffer, not a Java object. */
+        CN1_YIELD_THREAD_TS(threadStateData);
+        pthread_mutex_lock(&cn1_timezone_mutex);
+        if (cached) {
+            /* Another thread may have read this year while this one waited. */
+            cn1_zone_year found;
+            known = cn1_zone_read(zoneId, entry.year, &found);
+            if (known) {
+                entry = found;
+            }
+        }
+        if (!known) {
+            char* original = cn1_strdup(getenv("TZ"));
+            if (length > 0) {
+                setenv("TZ", zoneId, 1);
+            } else {
+                unsetenv("TZ");
+            }
+            tzset();
+            cn1_zone_state(seconds, offset, dst);
+            if (cached && cn1_zone_scan(&entry)) {
+                cn1_zone_write(&entry);
+            }
+            if (original != NULL) {
+                setenv("TZ", original, 1);
+                free(original);
+            } else {
+                unsetenv("TZ");
+            }
+            tzset();
+        }
+        pthread_mutex_unlock(&cn1_timezone_mutex);
+        CN1_RESUME_THREAD_TS(threadStateData);
+        if (!known) {
+            return;
+        }
+    }
+    i = entry.changes;
+    while (i > 0 && seconds < entry.changeAt[i - 1]) {
+        i--;
+    }
+    *offset = entry.offset[i];
+    *dst = entry.dst[i];
 }
 #endif
 
@@ -5885,7 +6156,8 @@ JAVA_OBJECT java_util_TimeZone_getTimezoneId___R_java_lang_String(CODENAME_ONE_T
 
 JAVA_INT java_util_TimeZone_getTimezoneOffset___java_lang_String_int_int_int_int_R_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT name, JAVA_INT year, JAVA_INT month, JAVA_INT day, JAVA_INT timeOfDayMillis) {
     const char* buffer = stringToUTF8(threadStateData, name);
-    cn1_timezone_offset_ctx ctx;
+    int offsetSeconds = 0;
+    int dstInForce = 0;
 #ifdef _WIN32
     {
         /* The fields are UTC, matching the POSIX path below (timegm) and every
@@ -5901,18 +6173,17 @@ JAVA_INT java_util_TimeZone_getTimezoneOffset___java_lang_String_int_int_int_int
         }
     }
 #endif
-    ctx.year = year;
-    ctx.month = month;
-    ctx.day = day;
-    ctx.millis = timeOfDayMillis;
-    ctx.result = 0;
-    cn1_with_timezone(buffer, cn1_compute_timezone_offset, &ctx);
-    return ctx.result;
+    cn1_zone_at(threadStateData, buffer, cn1_civil_days(year, month, day) * 86400LL
+            + cn1_floor_div(timeOfDayMillis, 1000), &offsetSeconds, &dstInForce);
+    return offsetSeconds * 1000;
 }
 
 JAVA_INT java_util_TimeZone_getTimezoneRawOffset___java_lang_String_R_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT name) {
     const char* buffer = stringToUTF8(threadStateData, name);
-    cn1_timezone_raw_ctx ctx;
+    int january = 0;
+    int january_dst = 0;
+    int july = 0;
+    int july_dst = 0;
 #ifdef _WIN32
     {
         /* The raw offset is the standard-time one in force right now. ICU keeps
@@ -5932,23 +6203,21 @@ JAVA_INT java_util_TimeZone_getTimezoneRawOffset___java_lang_String_R_int(CODENA
         }
     }
 #endif
-    ctx.januaryOffset = 0;
-    ctx.januaryIsDst = 0;
-    ctx.julyOffset = 0;
-    ctx.julyIsDst = 0;
-    cn1_with_timezone(buffer, cn1_compute_timezone_raw, &ctx);
-    if (!ctx.januaryIsDst) {
-        return ctx.januaryOffset;
+    /* Whichever of the two solstices is not in daylight time. */
+    cn1_zone_at(threadStateData, buffer, cn1_civil_days(2024, 1, 1) * 86400LL + 43200,
+            &january, &january_dst);
+    if (!january_dst) {
+        return january * 1000;
     }
-    if (!ctx.julyIsDst) {
-        return ctx.julyOffset;
-    }
-    return ctx.januaryOffset < ctx.julyOffset ? ctx.januaryOffset : ctx.julyOffset;
+    cn1_zone_at(threadStateData, buffer, cn1_civil_days(2024, 7, 1) * 86400LL + 43200,
+            &july, &july_dst);
+    return (!july_dst || july < january ? july : january) * 1000;
 }
 
 JAVA_BOOLEAN java_util_TimeZone_isTimezoneDST___java_lang_String_long_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT name, JAVA_LONG millis) {
     const char* buffer = stringToUTF8(threadStateData, name);
-    cn1_timezone_dst_ctx ctx;
+    int offsetSeconds = 0;
+    int dstInForce = 0;
 #ifdef _WIN32
     {
         int dst = 0;
@@ -5957,10 +6226,9 @@ JAVA_BOOLEAN java_util_TimeZone_isTimezoneDST___java_lang_String_long_R_boolean(
         }
     }
 #endif
-    ctx.millis = millis;
-    ctx.result = JAVA_FALSE;
-    cn1_with_timezone(buffer, cn1_compute_timezone_dst, &ctx);
-    return ctx.result;
+    cn1_zone_at(threadStateData, buffer, cn1_floor_div((long long)millis, 1000), &offsetSeconds,
+            &dstInForce);
+    return dstInForce ? JAVA_TRUE : JAVA_FALSE;
 }
 #endif
 

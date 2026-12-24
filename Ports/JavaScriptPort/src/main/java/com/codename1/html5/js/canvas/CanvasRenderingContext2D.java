@@ -62,6 +62,8 @@ public interface CanvasRenderingContext2D extends JSObject {
     String getFont();
     void setTextAlign(String align);
     String getTextAlign();
+    void setDirection(String direction);
+    String getDirection();
     void setTextBaseline(String baseline);
     String getTextBaseline();
     void setShadowColor(String color);

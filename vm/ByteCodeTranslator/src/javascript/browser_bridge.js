@@ -1932,7 +1932,8 @@
     if ('pointerId' in evt) out.pointerId = evt.pointerId | 0;
     if ('button'  in evt) out.button  = evt.button  | 0;
     if ('buttons' in evt) out.buttons = evt.buttons | 0;
-    if ('detail'  in evt) out.detail  = evt.detail  | 0;
+    // A number for the browser's own events, the message for a cn1inbox event.
+    if ('detail'  in evt) out.detail  = typeof evt.detail === 'string' ? evt.detail : evt.detail | 0;
     if ('deltaX'  in evt) out.deltaX  = +evt.deltaX || 0;
     if ('deltaY'  in evt) out.deltaY  = +evt.deltaY || 0;
     if ('deltaZ'  in evt) out.deltaZ  = +evt.deltaZ || 0;
@@ -2157,6 +2158,180 @@
     }, true);
   }
 
+  // What a NUMERIC field takes of the text typed at its caret, or null when it refuses it.
+  // The place of a composition is not known, so a sign is taken anywhere in it.
+  function numberText(el, typed, composition) {
+    var text = typed.trim(), allowed = /^-?[0-9]*$/;
+    if (!composition) {
+      if (el.selectionStart > 0) allowed = /^[0-9]*$/;
+      else if (el.value.charAt(el.selectionEnd) === '-') allowed = /^$/;
+    }
+    return allowed.test(text) ? text : null;
+  }
+
+  // A NUMERIC field takes digits after an optional sign, and is an input of type "text" (see
+  // applyTextInputConstraints). Anything else is refused here, on the main thread, because by
+  // the time the worker hears of it the text is already there and more was typed.
+  function installNumericFields() {
+    var doc = global.document;
+    if (!doc || doc.__cn1NumericFields) return;
+    doc.__cn1NumericFields = true;
+    var refused = null;
+    doc.addEventListener('beforeinput', function(event) {
+      var el = event.target;
+      refused = null;
+      if (!el || !el.getAttribute || el.getAttribute('data-cn1-numeric') !== 'true') return;
+      var typed = event.data;
+      if (typed == null && event.dataTransfer) typed = event.dataTransfer.getData('text/plain');
+      if (!typed) return;
+      var text = numberText(el, typed, !event.cancelable);
+      if (text === typed) return;
+      if (event.cancelable) {
+        event.preventDefault();
+        // A copied number often comes with white space around it.
+        if (text) doc.execCommand('insertText', false, text);
+      } else {
+        // An input method cannot be refused, only undone.
+        refused = { el: el, value: el.value, start: el.selectionStart, end: el.selectionEnd };
+      }
+    }, true);
+    doc.addEventListener('input', function(event) {
+      if (refused && refused.el === event.target) {
+        refused.el.value = refused.value;
+        refused.el.setSelectionRange(refused.start, refused.end);
+      }
+      refused = null;
+    }, true);
+  }
+
+  // Leaving a text field for the next one takes a while: the worker has to end the first edit
+  // before it can open the second editor, which may even be the same DOM element. Keys typed
+  // in between used to land in the field that was left. They wait here from the click or Tab
+  // that leaves a field until the worker calls __cn1_field_switched__, together with any
+  // further press, so that everything arrives in the order it was made.
+  var fieldSwitch = null;
+
+  // Not the "preemptive" editors of iOS, where the browser itself moves from field to field.
+  function isFieldEditor(el) {
+    return !!(el && el.classList && el.classList.contains('cn1-edit-string') && !el.classList.contains('preemptive'));
+  }
+
+  function beginFieldSwitch(editor) {
+    fieldSwitch = { held: [], pressed: false,
+      // Never leave the keyboard dead, whatever happened to the answer of the worker.
+      timer: global.setTimeout(function() { endFieldSwitch(null); }, 10000) };
+    // An input method writes to the focused element without keys that could be held.
+    if (isFieldEditor(editor)) editor.blur();
+  }
+
+  function isCommandKey(event) {
+    return (event.ctrlKey || event.metaKey) && !(event.getModifierState && event.getModifierState('AltGraph'))
+        || event.altKey && !/Mac/.test(global.navigator && global.navigator.platform || '');
+  }
+
+  function belongsToNextField(event) {
+    if (event.type.indexOf('pointer') === 0) return fieldSwitch.pressed || event.type === 'pointerdown';
+    if (event.type === 'keyup') {
+      return fieldSwitch.held.some(function(held) { return held.type === 'keydown' && held.code === event.code; });
+    }
+    // Browser commands and modifiers go on as usual; an input method cannot be replayed.
+    return !event.isComposing && event.keyCode !== 229 && !isCommandKey(event)
+        && !/^(Dead|Shift|Control|Alt|AltGraph|Meta|CapsLock|NumLock|Fn|F[0-9]+)$/.test(event.key);
+  }
+
+  function holdForNextField(event) {
+    fieldSwitch.pressed = fieldSwitch.pressed || event.type === 'pointerdown';
+    fieldSwitch.held.push(event);
+  }
+
+  function installFieldSwitch() {
+    var doc = global.document;
+    if (!doc || !global.addEventListener || doc.__cn1FieldSwitch) return;
+    doc.__cn1FieldSwitch = true;
+    function listener(event) {
+      if (fieldSwitch) {
+        if (!event.__cn1Replayed && belongsToNextField(event)) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          holdForNextField(event);
+        } else if (event.type === 'pointercancel'
+            || event.type === 'pointerup' && !(event.target && event.target.id === 'codenameone-canvas')) {
+          // The worker hears of a release on the canvas only, so this press opens nothing.
+          endFieldSwitch(null);
+        }
+        return;
+      }
+      if (event.type === 'pointerdown') {
+        // A context menu can swallow the release of a right click.
+        if (event.pointerType !== 'touch' && event.button === 0 && isFieldEditor(doc.activeElement)
+            && event.target && event.target.id === 'codenameone-canvas') beginFieldSwitch(doc.activeElement);
+      } else if (event.type === 'keydown' && event.key === 'Tab' && !event.isComposing
+          && !event.ctrlKey && !event.altKey && !event.metaKey) {
+        var el = event.target;
+        if (isFieldEditor(el) || /^(INPUT|TEXTAREA)$/.test(el && el.tagName) && nativeSelectionElement(el)) {
+          // The worker chooses the next field, not the browser.
+          event.preventDefault();
+          event.__cn1FieldTab = isFieldEditor(el);
+          beginFieldSwitch(el);
+        }
+      }
+    }
+    // The first listeners of the window, so a held event reaches nobody else.
+    ['keydown', 'keyup', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach(function(type) {
+      global.addEventListener(type, listener, { capture: true, passive: false });
+    });
+  }
+
+  function typeInto(editor, event) {
+    var doc = global.document, key = event.key;
+    if (key === 'Backspace' || key === 'Delete') {
+      doc.execCommand(key === 'Delete' ? 'forwardDelete' : 'delete');
+      return;
+    }
+    var text = key === 'Enter' && editor.tagName === 'TEXTAREA' ? '\n' : key.length === 1 ? key : null;
+    if (text && editor.getAttribute('data-cn1-numeric') === 'true') text = numberText(editor, text);
+    if (text) doc.execCommand('insertText', false, text);
+  }
+
+  function replayForNextField(event, editor) {
+    var canvas = global.document.getElementById('codenameone-canvas');
+    var isKey = event.type.indexOf('key') === 0;
+    var target = isKey ? editor || canvas : canvas;
+    if (!target) return;
+    // The copy takes the coordinates, the key and the modifiers from the event.
+    var copy = new event.constructor(event.type, event);
+    copy.__cn1Replayed = true;
+    if (!target.dispatchEvent(copy) || event.type !== 'keydown') return;
+    if (editor) {
+      typeInto(editor, event);
+    } else if (event.key.length === 1) {
+      var code = event.key.charCodeAt(0);
+      target.dispatchEvent(new global.KeyboardEvent('keypress', { key: event.key, code: event.code,
+        charCode: code, keyCode: code, which: code, shiftKey: event.shiftKey, bubbles: true, cancelable: true }));
+    }
+  }
+
+  function endFieldSwitch(editor) {
+    if (!fieldSwitch) return;
+    var held = fieldSwitch.held;
+    global.clearTimeout(fieldSwitch.timer);
+    fieldSwitch = null;
+    if (editor) editor.focus({ preventScroll: true });
+    // A Tab or a press among them leaves the new field as well. What follows it waits again.
+    held.forEach(function(event) {
+      if (fieldSwitch && belongsToNextField(event)) {
+        holdForNextField(event);
+      } else {
+        replayForNextField(event, editor);
+      }
+    });
+  }
+
+  hostBridge.register('__cn1_field_switched__', function(editorArg) {
+    endFieldSwitch(editorArg == null ? null : resolveHostRef(editorArg));
+    return true;
+  });
+
   function nativeTextOwnsKey(event, nativeText) {
     var code = event.keyCode || event.which || 0;
     var key = event.key || '';
@@ -2192,6 +2367,9 @@
       // listeners too starts CN1's selection or moves focus after the browser has
       // already selected text. Copy must likewise stay inside this dispatch.
       if (event && event.__cn1NativeTextGesture && !nativeSelectionElement(event.currentTarget)) return;
+      // The editor moves on to the next field. The key listeners of the window would have the
+      // form move the focus as well, and skip a field.
+      if (event && event.__cn1FieldTab && event.currentTarget !== event.target) return;
       var nativeText = nativeSelectionElement(event && event.target);
       if (!nativeText && event && event.type === 'copy' && global.getSelection) {
         var selection = global.getSelection();
@@ -2482,6 +2660,76 @@
     return true;
   });
 
+  // BrowserComponent messages. Only the main thread can compare the window a message came
+  // from with the window of an iframe, so one listener here hands each message to the
+  // component whose page posted it: the page itself, a frame in it, or a window it opened,
+  // such as the one of a payment provider. A message from any other window belongs to none.
+  var browserMessageListeners = [];
+
+  function belongsToPage(source, page) {
+    // These two properties can be read whatever the origin is. The limit is there because
+    // windows can be made to open each other in a circle.
+    for (var win = source, i = 0; win && i < 32; i++) {
+      if (win === page) return true;
+      win = win.parent && win.parent !== win ? win.parent : win.opener;
+    }
+    return false;
+  }
+
+  function deliverBrowserMessage(event) {
+    if (!event.source) {
+      return;
+    }
+    for (var i = 0; i < browserMessageListeners.length; i++) {
+      var page = browserMessageListeners[i].iframe.contentWindow;
+      if (page && belongsToPage(event.source, page)) {
+        var data = event.data;
+        browserMessageListeners[i].callback(data == null || typeof data === 'object' ? null : String(data));
+        return;
+      }
+    }
+  }
+
+  function removeBrowserMessageListener(iframe) {
+    browserMessageListeners = browserMessageListeners.filter(function(entry) {
+      return entry.iframe !== iframe;
+    });
+    if (!browserMessageListeners.length) {
+      global.removeEventListener('message', deliverBrowserMessage, false);
+    }
+  }
+
+  hostBridge.register('__cn1_browser_install_message_listener__', function(iframeArg, callbackArg) {
+    var iframe = resolveHostRef(iframeArg);
+    var callback = callbackArg;
+    if (callback && typeof callback === 'object'
+            && typeof callback.__cn1WorkerCallback === 'number') {
+      callback = makeWorkerCallback(callback.__cn1WorkerCallback);
+    }
+    if (!iframe || typeof callback !== 'function') {
+      throw new Error('Browser message listener needs an iframe and a callback');
+    }
+    removeBrowserMessageListener(iframe);
+    browserMessageListeners.push({ iframe: iframe, callback: callback });
+    global.addEventListener('message', deliverBrowserMessage, false);
+    return true;
+  });
+
+  hostBridge.register('__cn1_browser_uninstall_message_listener__', function(iframeArg) {
+    removeBrowserMessageListener(resolveHostRef(iframeArg));
+    return true;
+  });
+
+  hostBridge.register('__cn1_browser_post_message__', function(iframeArg, message, targetOrigin) {
+    var iframe = resolveHostRef(iframeArg);
+    // An iframe outside of the document has no window, and no page that could listen.
+    if (!iframe || !iframe.contentWindow) {
+      return false;
+    }
+    iframe.contentWindow.postMessage(message, targetOrigin);
+    return true;
+  });
+
   // Install a `writeBuffer(arr)` method on `ImageData.prototype` so the
   // worker can copy bytes into the live host-side `imageData.data` buffer in
   // one shot. The worker can't write to `imageData.data` from its side
@@ -2600,6 +2848,8 @@
     // the host page hundreds of pixels down (Firefox).
     if (kind !== 'getter' && kind !== 'setter' && member === 'focus' && !(payload.args && payload.args.length)
         && receiver && typeof receiver.focus === 'function') {
+      // The field the user has just left must not get the keyboard back.
+      if (fieldSwitch && isFieldEditor(receiver)) return null;
       receiver.focus({ preventScroll: true });
       return null;
     }
@@ -2653,6 +2903,15 @@
           throw new Error('Missing JS member ' + member + ' for host receiver');
         }
       }
+    }
+    // A member that answers later marks its promise (the file store in
+    // js/localforage-shim.js); the worker's thread stays parked until it settles.
+    // Any other promise is an object the caller asked for and is handed over.
+    if (value && value.cn1Await === true) {
+      return value.then(function(settled) {
+        // Fresh bytes: posting them copies them once, hostResult would again.
+        return ArrayBuffer.isView(settled) ? settled : hostResult(settled);
+      });
     }
     if (kind === 'getter' && member === 'data' && value && typeof value.length === 'number') {
       if (value.slice) {
@@ -2723,6 +2982,7 @@
     CLOSE_PATH: 28, MOVE_TO: 29, LINE_TO: 30, QUAD_TO: 31, BEZIER_TO: 32, ARC: 33,
     ARC_TO: 34, ELLIPSE: 35, RECT: 36, FILL: 37, STROKE: 38, CLIP: 39,
     FILL_TEXT: 40, STROKE_TEXT: 41, SET_LINE_DASH_OFFSET: 42, SET_LINE_DASH: 43,
+    SET_DIRECTION: 44,
     CREATE_LINEAR_GRADIENT: 50, CREATE_RADIAL_GRADIENT: 51, ADD_COLOR_STOP: 52,
     SET_FILL_GRADIENT: 53, SET_STROKE_GRADIENT: 54, CREATE_PATTERN: 55, SET_FILL_PATTERN: 56,
     CREATE_PATTERN_SURFACE: 57,
@@ -3614,6 +3874,7 @@
         case SURF.SET_FONT: ctx.font = objs[oi++]; break;
         case SURF.SET_TEXT_ALIGN: ctx.textAlign = objs[oi++]; break;
         case SURF.SET_TEXT_BASELINE: ctx.textBaseline = objs[oi++]; break;
+        case SURF.SET_DIRECTION: ctx.direction = objs[oi++]; break;
         case SURF.SET_SHADOW_COLOR: ctx.shadowColor = objs[oi++]; break;
         case SURF.SET_SHADOW_BLUR: ctx.shadowBlur = nums[ni++]; break;
         case SURF.SET_SHADOW_OFFX: ctx.shadowOffsetX = nums[ni++]; break;
@@ -5444,35 +5705,67 @@
   // into a hidden iframe and invoke the browser print dialog. Resolves {ok,
   // error} once afterprint fires or the 1s fallback elapses; the worker then
   // invokes the Java PrintFrameCallback with the outcome.
-  // FileChooser: read the file the user picked in the <input type=file>. The
-  // input host-ref is resolved here; the worker only ever sees the bytes.
+  // AppUpdates: cn1-pwa.js, which registers the service worker, knows about new
+  // versions. A page without one (an extension, an unpackaged bundle) has none.
+  hostBridge.register('__cn1_app_update__', function(action) {
+    var updates = global.cn1AppUpdate;
+    return updates ? updates[action === 'start' ? 'start' : 'check']() : false;
+  });
+
+  // FileChooser: the files the user picked in the <input type=file>. The input
+  // host-ref is resolved here, and a file goes from the page straight to the
+  // file store; the worker names it and hears whether it was stored.
+  function pickedFile(request) {
+    var el = resolveHostRef(request && request.el);
+    return (el && el.files) ? el.files[request.index | 0] : null;
+  }
+
   hostBridge.register('__cn1_input_file_count__', function(request) {
     var el = resolveHostRef(request && request.el);
     return (el && el.files) ? el.files.length : 0;
   });
 
-  hostBridge.register('__cn1_read_input_file__', function(request) {
-    var el = resolveHostRef(request && request.el);
-    var index = (request && request.index) | 0;
-    var f = (el && el.files) ? el.files[index] : null;
+  hostBridge.register('__cn1_input_file_name__', function(request) {
+    var f = pickedFile(request);
+    return f ? (f.name || '') : null;
+  });
+
+  // Answers null when the file is stored, or the reason why it is not.
+  hostBridge.register('__cn1_store_input_file__', function(request) {
+    var f = pickedFile(request);
     if (!f) {
-      return null;
+      return 'the browser does not have the file any more';
     }
-    return new Promise(function(resolve) {
-      try {
-        var fr = new FileReader();
-        fr.onload = function() {
-          var res = String(fr.result || '');
-          var comma = res.indexOf(',');
-          var b64 = comma >= 0 ? res.substring(comma + 1) : res;
-          resolve((f.name || '') + '\n' + b64);
-        };
-        fr.onerror = function() { resolve(null); };
-        fr.readAsDataURL(f);
-      } catch (e) {
-        resolve(null);
-      }
+    return global.cn1FileStore.storePickedFile(String(request.key), f).then(function() {
+      return null;
+    }, function(err) {
+      return String(err);
     });
+  });
+
+  // Opens the dialog of a file input: 1 when it opened, 0 when the user has to
+  // click first (no user activation, or the browser refused), -1 in a browser
+  // that cannot tell. Asked here and now, because the click that led to this
+  // call reached the worker first and its activation may have run out.
+  hostBridge.register('__cn1_open_input_file__', function(request) {
+    var el = resolveHostRef(request && request.el);
+    var activation = global.navigator && global.navigator.userActivation;
+    if (!el || !activation) {
+      return -1;
+    }
+    if (!activation.isActive) {
+      return 0;
+    }
+    try {
+      if (typeof el.showPicker === 'function') {
+        el.showPicker();
+      } else {
+        el.click();
+      }
+      return 1;
+    } catch (refused) {
+      return 0;
+    }
   });
 
   // Live camera (com.codename1.camera.Camera). The whole getUserMedia/<video>/
@@ -7971,6 +8264,8 @@
 
   function installWorkerMode() {
     installNativeTextInteractions();
+    installNumericFields();
+    installFieldSwitch();
     log('worker-mode');
     diag('BOOT', 'bridgeMode', 'worker');
     // The build stamps a hash of the whole bundle on <html data-cn1-app-version>, and

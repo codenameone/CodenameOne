@@ -2235,6 +2235,13 @@ JAVA_BOOLEAN com_codename1_backend_Http2_wantsMoreImpl___long_R_boolean(CODENAME
             ? JAVA_TRUE : JAVA_FALSE;
 }
 
+JAVA_BOOLEAN com_codename1_backend_Http2_hasOpenStreamsImpl___long_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_LONG handle) {
+    CN1H2Session* s = (CN1H2Session*)(intptr_t)handle;
+    return s != NULL && (s->open != NULL || s->readyHead != NULL || s->current != NULL
+            || s->inbound != NULL || s->bodies != NULL || nghttp2_session_want_write(s->session))
+            ? JAVA_TRUE : JAVA_FALSE;
+}
+
 JAVA_VOID com_codename1_backend_Http2_destroyImpl___long(CODENAME_ONE_THREAD_STATE, JAVA_LONG handle) {
     CN1H2Session* s = (CN1H2Session*)(intptr_t)handle;
     CN1H2Request* r;

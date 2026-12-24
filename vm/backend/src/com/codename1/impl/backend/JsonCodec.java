@@ -419,12 +419,33 @@ public final class JsonCodec {
             return null;
         }
         if (json instanceof String) {
-            byte[] out = Base64.decode((String) json);
+            byte[] out = Base64.decode(withoutLineBreaks((String) json));
             if (out != null) {
                 return out;
             }
         }
         throw mismatch(at, name, index, "base64 text", json);
+    }
+
+    /// `text` with CR and LF removed, or `text` itself when it has neither.
+    ///
+    /// Generated client mappers used to break the lines of a byte array's Base64
+    /// every 76 characters, MIME style, and applications built that way are
+    /// installed on devices: their fields of 57 bytes or more were refused with a
+    /// 400 (issue 6524). Only the line breaks are forgiven; anything else that is
+    /// not Base64 is still refused.
+    private static String withoutLineBreaks(String text) {
+        if (text.indexOf('\n') < 0 && text.indexOf('\r') < 0) {
+            return text;
+        }
+        StringBuilder out = new StringBuilder(text.length());
+        for (int i = 0 ; i < text.length() ; i++) {
+            char c = text.charAt(i);
+            if (c != '\n' && c != '\r') {
+                out.append(c);
+            }
+        }
+        return out.toString();
     }
 
     /// Milliseconds since the epoch -- the form [#writeDate] writes and the
