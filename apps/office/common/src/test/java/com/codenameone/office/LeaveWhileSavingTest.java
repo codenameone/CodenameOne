@@ -301,6 +301,54 @@ public class LeaveWhileSavingTest {
         use(new LocalStorageProvider());
     }
 
+    // found on the phone: a server reset refuses the kept sign-in while this device's step runs
+    // at start; "Sign in" on "Signed out" showed the page, and the step finishing then showed
+    // the files over it
+    @Test
+    public void aRefusalWhileStartingLeavesTheSignInPageOnShow() throws Exception {
+        final java.lang.reflect.Method home = OfficeApp.class.getDeclaredMethod("homeAfterRestore", int.class);
+        home.setAccessible(true);
+        final Field refusals = OfficeApp.class.getDeclaredField("refusals");
+        refusals.setAccessible(true);
+        final Field homeForm = OfficeApp.class.getDeclaredField("homeForm");
+        homeForm.setAccessible(true);
+        final Form[] signIn = new Form[1];
+        final Object[] files = new Object[3];
+        UserInput.onEdt(() -> {
+            try {
+                files[0] = homeForm.get(app);
+                int before = refusals.getInt(app);
+                // what the refusal does: counted, and its sign-in page shown
+                refusals.setInt(app, before + 1);
+                signIn[0] = new Form("Sign in");
+                signIn[0].show();
+                home.invoke(app, before);
+                files[1] = homeForm.get(app);
+            } catch (ReflectiveOperationException ex) {
+                throw new IllegalStateException(ex);
+            }
+        });
+        UserInput.settle();
+        assertTrue(CN.getCurrentForm() == signIn[0], "the sign-in page stays: " //NOPMD CompareObjectsWithEquals - the form shown
+                + CN.getCurrentForm().getTitle());
+        assertTrue(files[1] == files[0], "and no file list was built over it"); //NOPMD CompareObjectsWithEquals - the same form
+        // with no refusal on the way, the step ends on the files as before
+        UserInput.onEdt(() -> {
+            try {
+                home.invoke(app, refusals.getInt(app));
+                files[2] = homeForm.get(app);
+            } catch (ReflectiveOperationException ex) {
+                throw new IllegalStateException(ex);
+            }
+        });
+        UserInput.settle();
+        assertTrue(files[2] != files[0], "no refusal: the files are shown"); //NOPMD CompareObjectsWithEquals - a new form
+        if (CN.getCurrentForm() instanceof com.codename1.ui.Dialog) {
+            UserInput.onEdt(((com.codename1.ui.Dialog) CN.getCurrentForm())::dispose);
+            UserInput.settle();
+        }
+    }
+
     // found on the phone: with room again, "Try again" sent every kept file up and the guide
     // stayed, still saying "Your storage is full"; with no room it said nothing at all
     @Test

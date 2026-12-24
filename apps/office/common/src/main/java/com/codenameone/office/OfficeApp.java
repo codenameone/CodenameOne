@@ -394,12 +394,9 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             });
         }
         if (SERVER.equals(chosen) && OfficeServer.isKnown()) {
+            final int refusalsBefore = refusals;
             OfficeServer.restore(signedIn -> {
-                Runnable home = () -> {
-                    showFiles();
-                    externalOpens.ready();
-                    DefaultApps.offerWhenShown(CN.getCurrentForm());
-                };
+                Runnable home = () -> homeAfterRestore(refusalsBefore);
                 if (signedIn.booleanValue()) {
                     storage = new ServerStorageProvider();
                     // a device still waiting for approval, or one another device waits on, is
@@ -587,9 +584,30 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 com.codenameone.office.server.AccountUi::signOut).show();
     }
 
+    // the places once a kept sign-in was picked up at start and this device's step is done. A
+    // refusal on the way (a server that was reset answers this device's step with 401) has
+    // already shown the sign-in page, or this device's files: the list must not cover them.
+    // Found on the phone, where "Sign in" on "Signed out" showed the page and the files
+    // replaced it a moment later, when this device's step finished
+    private void homeAfterRestore(int refusalsBefore) {
+        if (refusals == refusalsBefore) {
+            showFiles();
+            externalOpens.ready();
+            DefaultApps.offerWhenShown(CN.getCurrentForm());
+        } else {
+            // a file opened from outside still opens; the default-app question waits for a start
+            // that is not interrupted by a sign-in
+            externalOpens.ready();
+        }
+    }
+
+    // how many times the server refused this device's sign-in since the app started
+    private int refusals;
+
     // the server refused this device's sign-in (it expired or was revoked): the app shows itself
     // signed out and offers the sign-in, rather than failing every save with the account on show
     private void signInEnded() {
+        refusals++;
         String server = OfficeServer.name();
         final OpenDoc d = openDoc;
         final boolean onServer = storage instanceof ServerStorageProvider;
