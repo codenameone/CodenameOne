@@ -4082,6 +4082,11 @@
         "tags_set": true,
         "canonical_set": true,
         "syndicated_at": "2026-12-24T01:01:10+00:00"
+      },
+      "devto": {
+        "id": 5359403,
+        "url": "https://dev.to/codenameone/build-a-static-linux-server-binary-on-your-mac-49jd",
+        "syndicated_at": "2026-12-24T14:16:15+00:00"
       }
     }
   }
