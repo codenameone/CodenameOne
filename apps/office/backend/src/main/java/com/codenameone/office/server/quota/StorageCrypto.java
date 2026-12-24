@@ -22,22 +22,17 @@
  */
 package com.codenameone.office.server.quota;
 
+import com.codename1.backend.Crypto;
+import com.codename1.backend.Json;
+
 import java.io.IOException;
-import java.io.UnsupportedEncodingException;
-import java.net.URLDecoder;
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
-import java.security.MessageDigest;
-import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import javax.crypto.Cipher;
-import javax.crypto.spec.GCMParameterSpec;
-import javax.crypto.spec.SecretKeySpec;
 
-/// Seals bucket credentials at rest: AES-256-GCM under a key derived (SHA-256) from
+/// Seals bucket credentials at rest: AES-256-GCM ([Crypto#aesGcmEncrypt], which
+/// the native build has too) under a key derived (SHA-256) from
 /// `office.storage.secret-key`, a fresh 96-bit nonce per value, written as
 /// `g1:<Base64 of nonce and ciphertext>`. Without the setting nothing is sealed, and
 /// connecting a bucket is refused.
@@ -45,19 +40,10 @@ final class StorageCrypto {
     private static final String PREFIX = "g1:";
     private static final int NONCE = 12;
     private final byte[] key;
-    private final SecureRandom random = new SecureRandom();
 
     StorageCrypto(String secret) {
         String s = secret == null ? "" : secret.trim();
-        this.key = s.isEmpty() ? null : sha256(s.getBytes(StandardCharsets.UTF_8));
-    }
-
-    static byte[] sha256(byte[] in) {
-        try {
-            return MessageDigest.getInstance("SHA-256").digest(in);
-        } catch (GeneralSecurityException impossible) {
-            throw new IllegalStateException(impossible);
-        }
+        this.key = s.isEmpty() ? null : Crypto.sha256(s.getBytes(StandardCharsets.UTF_8));
     }
 
     /// Whether a server key is configured.
@@ -70,19 +56,12 @@ final class StorageCrypto {
         if (key == null) {
             throw new IOException("office.storage.secret-key is not set");
         }
-        try {
-            byte[] nonce = new byte[NONCE];
-            random.nextBytes(nonce);
-            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
-            c.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, nonce));
-            byte[] body = c.doFinal(plain.getBytes(StandardCharsets.UTF_8));
-            byte[] out = new byte[NONCE + body.length];
-            System.arraycopy(nonce, 0, out, 0, NONCE);
-            System.arraycopy(body, 0, out, NONCE, body.length);
-            return PREFIX + Base64.getEncoder().encodeToString(out);
-        } catch (GeneralSecurityException failed) {
-            throw new IOException("The credential could not be sealed", failed);
-        }
+        byte[] nonce = Crypto.randomBytes(NONCE);
+        byte[] body = Crypto.aesGcmEncrypt(key, nonce, null, plain.getBytes(StandardCharsets.UTF_8));
+        byte[] out = new byte[NONCE + body.length];
+        System.arraycopy(nonce, 0, out, 0, NONCE);
+        System.arraycopy(body, 0, out, NONCE, body.length);
+        return PREFIX + Base64.getEncoder().encodeToString(out);
     }
 
     /// What [#seal] sealed; an IOException when the key differs or the text was changed.
@@ -93,49 +72,39 @@ final class StorageCrypto {
         if (sealed == null || !sealed.startsWith(PREFIX)) {
             throw new IOException("The stored credential is not sealed");
         }
+        byte[] in;
         try {
-            byte[] in = Base64.getDecoder().decode(sealed.substring(PREFIX.length()));
-            if (in.length <= NONCE) {
-                throw new IOException("The stored credential is truncated");
-            }
-            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
-            c.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, in, 0, NONCE));
-            return new String(c.doFinal(in, NONCE, in.length - NONCE), StandardCharsets.UTF_8);
-        } catch (GeneralSecurityException | IllegalArgumentException failed) {
-            throw new IOException("The stored credential cannot be read: office.storage.secret-key changed", failed);
+            in = Base64.getDecoder().decode(sealed.substring(PREFIX.length()));
+        } catch (IllegalArgumentException bad) {
+            throw new IOException("The stored credential is not sealed", bad);
         }
+        if (in.length <= NONCE) {
+            throw new IOException("The stored credential is truncated");
+        }
+        byte[] nonce = new byte[NONCE];
+        byte[] body = new byte[in.length - NONCE];
+        System.arraycopy(in, 0, nonce, 0, NONCE);
+        System.arraycopy(in, NONCE, body, 0, body.length);
+        byte[] plain = Crypto.aesGcmDecrypt(key, nonce, null, body);
+        if (plain == null) {
+            throw new IOException("The stored credential cannot be read: office.storage.secret-key changed");
+        }
+        return new String(plain, StandardCharsets.UTF_8);
     }
 
-    /// `values` as one line of URL-encoded `name=value` pairs.
+    /// `values` as a JSON object.
     static String encode(Map<String, String> values) {
-        StringBuilder b = new StringBuilder();
-        try {
-            for (Map.Entry<String, String> e : values.entrySet()) {
-                if (b.length() > 0) {
-                    b.append('&');
-                }
-                b.append(URLEncoder.encode(e.getKey(), "UTF-8")).append('=')
-                        .append(URLEncoder.encode(e.getValue(), "UTF-8"));
-            }
-        } catch (UnsupportedEncodingException impossible) {
-            throw new IllegalStateException(impossible);
-        }
-        return b.toString();
+        return Json.write(values);
     }
 
     /// What [#encode] wrote.
-    static Map<String, String> decode(String line) {
+    static Map<String, String> decode(String json) throws IOException {
         Map<String, String> out = new LinkedHashMap<String, String>();
-        try {
-            for (String pair : line.split("&")) {
-                int eq = pair.indexOf('=');
-                if (eq > 0) {
-                    out.put(URLDecoder.decode(pair.substring(0, eq), "UTF-8"),
-                            URLDecoder.decode(pair.substring(eq + 1), "UTF-8"));
-                }
+        for (Object e : Json.parseObject(json).entrySet()) {
+            Map.Entry entry = (Map.Entry) e;
+            if (entry.getValue() instanceof String) {
+                out.put(String.valueOf(entry.getKey()), (String) entry.getValue());
             }
-        } catch (UnsupportedEncodingException impossible) {
-            throw new IllegalStateException(impossible);
         }
         return out;
     }

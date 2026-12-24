@@ -269,6 +269,15 @@ class StorageConnectTest {
             String eli = Http.account(accounts, "eli-byo");
             assertEquals("account-id-needed", failCode(eli, "{\"provider\":\"r2\",\"fields\":[{\"name\":\"token\","
                     + "\"value\":\"nope\"}]}"));
+            store.failing.put("createBucket", new IOException("S3 CREATE BUCKET failed with 403 "
+                    + "InvalidAccessKeyId: unknown"));
+            assertEquals("wrong-account-id", failCode(eli, "{\"provider\":\"r2\",\"fields\":[{\"name\":\"token\","
+                    + "\"value\":\"tok-value\"},{\"name\":\"accountId\",\"value\":\"acct42\"}]}"));
+            store.failing.put("createBucket", new IOException("S3 CREATE BUCKET failed with 403 NotEntitled: "
+                    + "Please enable R2 through the Cloudflare Dashboard."));
+            assertEquals("r2-not-enabled", failCode(eli, "{\"provider\":\"r2\",\"fields\":[{\"name\":\"token\","
+                    + "\"value\":\"tok-value\"},{\"name\":\"accountId\",\"value\":\"acct42\"}]}"));
+            store.failing.clear();
             assertEquals("bad-token", failCode(eli, "{\"provider\":\"r2\",\"fields\":[{\"name\":\"token\","
                     + "\"value\":\"nope\"},{\"name\":\"accountId\",\"value\":\"acct42\"}]}"));
         } finally {
@@ -323,6 +332,8 @@ class StorageConnectTest {
 
         Map back = Json.parseObject(Http.body(mvc, as(json(post("/api/storage/disconnect"), "{}"), fay)));
         assertEquals(Boolean.TRUE, back.get("ok"), String.valueOf(back));
+        assertEquals("running", Json.parseObject(Http.body(mvc, as(get("/api/storage/migration"), fay)))
+                .get("state"));
         // until the move runs, the documents are still read from the bucket
         assertEquals("b25l", content(fay, one));
         connections.runMigration("user:" + fay);
@@ -353,6 +364,9 @@ class StorageConnectTest {
         assertEquals(413, status(mvc, as(json(post("/api/storage/disconnect"), "{}"), gus)));
         Map body = Json.parseObject(Http.body(mvc, as(json(post("/api/storage/disconnect"), "{}"), gus)));
         assertEquals("quota", body.get("error"));
+        // nor can an administrator revoke it, which would lose the only key to the bucket
+        assertEquals(409, status(mvc, admin(json(post("/api/admin/storage/accounts/revoke"),
+                "{\"ownerKind\":\"user\",\"ownerId\":\"" + gus + "\",\"quotaBytes\":0,\"plan\":\"\",\"paidUntil\":0}"))));
         assertEquals("own", Json.parseObject(Http.body(mvc, as(get("/api/storage/backend"), gus))).get("kind"));
     }
 

@@ -647,8 +647,14 @@ public class StoragePlans {
         String kind = ownerKind == null ? "" : ownerKind.trim();
         String id = StorageAccount.USER.equalsIgnoreCase(kind) ? Accounts.email(ownerId) : ownerId;
         String key = StorageAccount.key(kind, id == null ? "" : id.trim());
-        if (accounts.findById(key) == null) {
+        StorageAccount a = accounts.findById(key);
+        if (a == null) {
             throw new ResponseStatusException(404, "There is no such storage account");
+        }
+        // its documents are in its bucket, and the row holds the only key to it
+        if (!StorageAccount.HOSTED.equals(a.getBackend())) {
+            throw new ResponseStatusException(409, "This account keeps its documents in a bucket of its own: "
+                    + "disconnect the bucket first (POST /api/storage/disconnect), which moves them back");
         }
         accounts.deleteById(key);
         policies.record(actor, PLAN_CHANGED, key, "revoked");

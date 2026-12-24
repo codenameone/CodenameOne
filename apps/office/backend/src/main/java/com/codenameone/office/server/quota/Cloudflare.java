@@ -22,20 +22,21 @@
  */
 package com.codenameone.office.server.quota;
 
+import com.codename1.backend.Crypto;
 import com.codename1.backend.Json;
+import com.codename1.backend.Web;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
-/// Turns a Cloudflare API token into R2's S3 keys. Cloudflare's R2 documentation
-/// gives the S3 access key id as the token's **id** and the secret as the hex
-/// SHA-256 of the token's **value**; the id comes from the token-verify API.
+/// Turns a Cloudflare API token into R2's S3 keys: the S3 access key id is the
+/// token's **id** and the secret the hex SHA-256 of the token's **value**, with the
+/// id from the token-verify API. That derivation and both verify paths are as R2's
+/// token documentation was described when this was written; they could not be
+/// re-read against the page then, and a change there shows up as `bad-token` or
+/// `bad-credentials` on connect, never as a stored bad key (the probe runs first).
 ///
 /// The API base is `office.cloudflare.api` (`https://api.cloudflare.com/client/v4`),
 /// so a test points it at a local fake.
@@ -84,7 +85,7 @@ final class Cloudflare {
             if (account.isEmpty()) {
                 account = firstAccount(token);
             }
-            return new String[] {(String) id, hex(StorageCrypto.sha256(token.getBytes(StandardCharsets.UTF_8))),
+            return new String[] {(String) id, hex(Crypto.sha256(token.getBytes(StandardCharsets.UTF_8))),
                 account};
         } catch (IOException unreachable) {
             throw ConnectFailure.classify("token", unreachable, StorageProviders.R2, false);
@@ -106,30 +107,14 @@ final class Cloudflare {
 
     /// The body of a successful call, or null when Cloudflare answered with an error.
     private Map get(String path, String token) throws IOException {
-        HttpURLConnection c = (HttpURLConnection) new URL(api + path).openConnection();
-        c.setConnectTimeout(10000);
-        c.setReadTimeout(20000);
-        c.setRequestProperty("Authorization", "Bearer " + token);
-        c.setRequestProperty("Accept", "application/json");
-        int status = c.getResponseCode();
-        InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
-        String body = in == null ? "" : read(in);
-        if (status >= 400 || body.isEmpty()) {
+        Web.Result r = Web.getJson(api + path, token);
+        int status = r.getStatus();
+        String body = r.getBodyAsString();
+        if (status >= 400 || body == null || body.isEmpty()) {
             return null;
         }
         Map m = Json.parseObject(body);
         return Boolean.TRUE.equals(m.get("success")) ? m : null;
-    }
-
-    private static String read(InputStream in) throws IOException {
-        try (InputStream s = in) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[4096];
-            for (int n = s.read(buf); n > 0; n = s.read(buf)) {
-                out.write(buf, 0, n);
-            }
-            return new String(out.toByteArray(), StandardCharsets.UTF_8);
-        }
     }
 
     static String hex(byte[] b) {

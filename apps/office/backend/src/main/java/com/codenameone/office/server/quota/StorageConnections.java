@@ -192,9 +192,8 @@ public class StorageConnections implements StorageBackendOpener, MembershipListe
     public void membershipChanged(String username) {
         try {
             documents.rechargeOwner(username);
-        } catch (IOException failed) {
-            // the hourly recount settles it
-            throw new IllegalStateException(failed);
+        } catch (IOException | RuntimeException failed) { //NOPMD AvoidCatchingGenericException - a membership write must not fail over accounting; the hourly recount settles the charge
+            // left to the hourly recount
         }
     }
 
@@ -294,7 +293,6 @@ public class StorageConnections implements StorageBackendOpener, MembershipListe
         StorageAccount a = save(t, p.id, endpoint, region, bucket, crypto.seal(StorageCrypto.encode(credential)), m);
         policies.record(caller, "storage-connect", t.getKey(), p.id + " " + bucket);
         documents.recountStorage();
-        kick(t.getKey());
         return new StorageConnectResultDto(true, "", "", "Connected", "", backend(a));
     }
 
@@ -314,12 +312,29 @@ public class StorageConnections implements StorageBackendOpener, MembershipListe
                         d.help().isEmpty() ? "It is needed to reach the bucket." : d.help());
             }
         }
-        if (StorageProviders.S3.equals(p.kind) && f.containsKey("bucket")
-                && !f.get("bucket").matches("[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]")) {
+        if (StorageProviders.S3.equals(p.kind) && f.containsKey("bucket") && !bucketName(f.get("bucket"))) {
             throw new ConnectFailure("input", "bad-bucket-name", "That is not a valid bucket name.",
                     "Use 3 to 63 lower-case letters, digits, dots and hyphens, or leave it empty.");
         }
         return f;
+    }
+
+    /// Whether `b` is a valid S3 bucket name: 3 to 63 lower-case letters, digits, dots
+    /// and hyphens, starting and ending with a letter or digit. A loop, not a regular
+    /// expression: the native build's String has none.
+    private static boolean bucketName(String b) {
+        int n = b.length();
+        if (n < 3 || n > 63) {
+            return false;
+        }
+        for (int i = 0; i < n; i++) {
+            char c = b.charAt(i);
+            boolean alnum = c >= 'a' && c <= 'z' || c >= '0' && c <= '9';
+            if (!alnum && ((c != '.' && c != '-') || i == 0 || i == n - 1)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private String shortId() {
@@ -468,7 +483,6 @@ public class StorageConnections implements StorageBackendOpener, MembershipListe
         plans.forgetStores();
         policies.record(caller, "storage-disconnect", t.getKey(), m.getSourceProvider() + " " + m.getSourceBucket());
         documents.recountStorage();
-        kick(t.getKey());
         return new StorageConnectResultDto(true, "", "", "Moving back to the server's storage", "",
                 new StorageBackendDto(StorageAccount.HOSTED, "", "", "", ""));
     }
@@ -501,33 +515,33 @@ public class StorageConnections implements StorageBackendOpener, MembershipListe
     }
 
     /// The move of `caller`'s paying account's documents.
+    ///
+    /// After a user's own account disconnected and was removed, they are paid for by
+    /// another account, so their own account's move is looked up as well.
     public StorageMigrationDto migrationOf(String caller) throws IOException {
         StorageMigration m = migrations.findById(plans.resolve(caller).getKey());
+        if (m == null) {
+            m = migrations.findById(StorageAccount.key(StorageAccount.USER, caller));
+        }
         if (m == null) {
             return new StorageMigrationDto(StorageMigration.NONE, 0L, 0L, 0L, "");
         }
         return new StorageMigrationDto(m.getState(), m.getDone(), m.getTotal(), m.getFailed(), m.getLastError());
     }
 
-    private void kick(final String key) {
-        if (!auto) {
-            return;
-        }
-        Thread t = new Thread(() -> runQuietly(key), "storage-move");
-        t.setDaemon(true);
-        t.start();
-    }
-
-    private void runQuietly(String key) {
-        try {
-            runMigration(key);
-        } catch (IOException | RuntimeException failed) { //NOPMD AvoidCatchingGenericException - a background pass records nothing more; the next one retries
-            // the row stays running and the next scheduled pass resumes it
+    /// Runs every move that is under way: a connect or disconnect starts one by
+    /// writing its row, and this picks it up within seconds, after that request's
+    /// transaction committed. The same pass resumes a move a restart interrupted, and
+    /// retries documents an earlier pass left behind. Off with
+    /// `office.storage.migrate.auto=false`, where tests run [#runMigration] themselves.
+    @Scheduled(fixedDelay = 20000, initialDelay = 20000)
+    public void tick() throws IOException {
+        if (auto) {
+            resume();
         }
     }
 
-    /// Resumes every move a restart or a failure left: what makes moves resumable.
-    @Scheduled(fixedDelay = 300000, initialDelay = 30000)
+    /// One pass over every move under way, now.
     public void resume() throws IOException {
         for (StorageMigration m : migrations.findAll()) {
             if (m.isMoving()) {
