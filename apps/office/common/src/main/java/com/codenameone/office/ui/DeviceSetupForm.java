@@ -81,6 +81,8 @@ public final class DeviceSetupForm {
     // the waiting device's code this run last asked about, on either way to the page: the
     // app's own look for waiting devices does not ask about it again ([#wasAsked(String)])
     private static String lastAsked;
+    // what the last page announced as it opened; EDT only, like the rest of the page
+    private static String lastArrival;
 
     private DeviceSetupForm(ServerStorageProvider provider, Runnable then) {
         this.provider = provider;
@@ -111,6 +113,19 @@ public final class DeviceSetupForm {
     /// asked about again at the next start, not every few seconds.
     public static boolean wasAsked(String code) {
         return code != null && code.equals(lastAsked);
+    }
+
+    /// What the last page said to a screen reader as it opened.
+    ///
+    /// #### Returns
+    ///
+    /// the announcement, or null before any page opened in this run
+    public static String arrival() {
+        return lastArrival;
+    }
+
+    private static void arrived(String spoken) {
+        lastArrival = spoken;
     }
 
     private static void asked(String code) {
@@ -212,7 +227,10 @@ public final class DeviceSetupForm {
         lost.add(lostTitle).add(what).add(label).add(typed).add(problem).add(use);
         // the look waits for a request, so it runs after the animation pass, not inside it
         UITimer.timer(POLL_MILLIS, true, form, () -> CN.callSerially(this::check));
-        reveal(title);
+        // the card's title alone ("On another device") says where, not what: say the page's task, and
+        // the code, which someone who cannot see the screen needs to compare with the other device
+        reveal(title, "Approve this device on another device signed in to your account, if it shows the code "
+                + grouped(provider.ownApprovalCode()));
     }
 
     // A trusted device, and another of the account waits for it. Approving compares the code
@@ -467,10 +485,15 @@ public final class DeviceSetupForm {
     }
 
     private void reveal(Label title) {
+        reveal(title, title.getText());
+    }
+
+    private void reveal(Label title, String spoken) {
         heading = title;
         form.show();
         SignInForm.relayout(form);
-        CN.announceForAccessibility(title, title.getText());
+        arrived(spoken);
+        CN.announceForAccessibility(title, spoken);
     }
 
     // "123456" as "123 456", the way the other device shows it too

@@ -119,6 +119,12 @@ public class DeviceSetupPagesTest {
         UserInput.onEdt(() -> own[0] = next.ownApprovalCode());
         assertEquals(own[0].substring(0, 3) + " " + own[0].substring(3),
                 ((Label) UserInput.byName("device.code")).getText());
+        final String[] spoken = new String[1];
+        UserInput.onEdt(() -> spoken[0] = DeviceSetupForm.arrival());
+        String grouped = own[0].substring(0, 3) + " " + own[0].substring(3);
+        // the card's title says where, not what, so a screen reader must hear the page's task and the code
+        assertTrue(spoken[0] != null && spoken[0].startsWith("Approve this device") && spoken[0].contains(grouped),
+                "a screen reader hears: " + spoken[0]);
         assertTrue(text("device.waiting").contains("cannot open your encrypted documents"));
         assertNull(UserInput.byName("device.problem"), "a problem before anything was typed");
 
