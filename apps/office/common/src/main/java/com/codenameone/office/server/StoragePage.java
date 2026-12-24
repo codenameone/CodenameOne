@@ -421,10 +421,21 @@ public final class StoragePage {
         return f;
     }
 
-    // a page whose Back returns to wherever it was opened from
+    // a page of the storage flow whose Back returns to wherever it was opened from
     static Form page(String title, Container column) {
+        return page(title, column, true);
+    }
+
+    // a page whose Back returns to wherever it was opened from. One that is not part of a storage
+    // flow (the account page, where Storage is opened) names no flow home, or Storage opened from
+    // it would go back past it to whatever the account page was opened from
+    static Form page(String title, Container column, boolean inFlow) {
         final Form previous = CN.getCurrentForm();
         Form f = SignInForm.page(title, column);
+        if (!inFlow) {
+            backTo(f, previous);
+            return f;
+        }
         // every page of the storage flow knows the page the flow was opened from; the storage
         // page itself goes back there, so the one a finished connect or move shows does not
         // lead back through the steps it just finished (a form holding a secret key among them)
@@ -432,15 +443,19 @@ public final class StoragePage {
         Object inherited = previous == null ? null : previous.getClientProperty(HOME);
         final Form home = inherited instanceof Form ? (Form) inherited : previous;
         f.putClientProperty(HOME, home);
-        final Form back = TITLE.equals(title) ? home : previous;
-        if (back != null) {
-            if (f.getToolbar() != null) {
-                f.getToolbar().setBackCommand("Back", e -> back.showBack());
-            } else {
-                f.setBackCommand(com.codename1.ui.Command.create("Back", null, e -> back.showBack()));
-            }
-        }
+        backTo(f, TITLE.equals(title) ? home : previous);
         return f;
+    }
+
+    private static void backTo(Form f, final Form back) {
+        if (back == null) {
+            return;
+        }
+        if (f.getToolbar() != null) {
+            f.getToolbar().setBackCommand("Back", e -> back.showBack());
+        } else {
+            f.setBackCommand(com.codename1.ui.Command.create("Back", null, e -> back.showBack()));
+        }
     }
 
     // the client property naming the page a storage flow was opened from

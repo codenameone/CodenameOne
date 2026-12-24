@@ -52,7 +52,7 @@ public final class AccountPage {
     public static Form build(String accountName, String server, final Runnable openFiles, final Runnable storage,
             final Runnable signOut) {
         Container column = new Container(BoxLayout.y());
-        Form f = StoragePage.page(accountName == null ? "Account" : accountName, column);
+        Form f = StoragePage.page(accountName == null ? "Account" : accountName, column, false);
         Container card = StoragePage.card(column);
         Label head = StoragePage.title(accountName == null ? "Account" : accountName, FontImage.MATERIAL_PERSON,
                 "account.title");

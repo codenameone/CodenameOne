@@ -350,10 +350,13 @@ public class StorageConnectTest {
                 true);
         final StoragePlanDto own = new StoragePlanDto("user", "own:ann", "ann@x.test", "Own storage", MB, -1, 0,
                 true);
-        final Form account = new Form("Account");
+        // the real account page, opened from the files: Storage goes back to it, not past it
+        final Form[] account = new Form[1];
         final Form[] after = new Form[1];
         UserInput.onEdt(() -> {
-            account.show();
+            new Form("Places").show();
+            account[0] = AccountPage.build("ann@x.test", null, null, () -> { }, () -> { });
+            account[0].show();
             StoragePage.build(free, new StorageBackendDto("hosted", "", "", "", "")).show();
             StoragePage.page("Connected", new Container()).show();
             after[0] = StoragePage.build(own, new StorageBackendDto("own", "minio", "MinIO", "office-ann", "h"));
@@ -364,7 +367,7 @@ public class StorageConnectTest {
         assertNotNull(find(after[0], "storage.freeUp"));
         UserInput.onEdt(() -> after[0].getBackCommand().actionPerformed(null));
         flush();
-        assertTrue(CN.getCurrentForm() == account, "back where Storage was opened: " //NOPMD CompareObjectsWithEquals - the form shown
+        assertTrue(CN.getCurrentForm() == account[0], "back where Storage was opened: " //NOPMD CompareObjectsWithEquals - the form shown
                 + CN.getCurrentForm().getTitle());
     }
 
