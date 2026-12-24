@@ -319,7 +319,9 @@ public class LeaveWhileSavingTest {
         UserInput.click(retry[0], retry[1]);
         UserInput.settle();
         assertTrue(CN.getCurrentForm() == guide, "still full: the guide stays, not " + CN.getCurrentForm().getTitle()); //NOPMD CompareObjectsWithEquals - the form shown
-        assertNotNull(UserInput.byName("full.still"), "and says there is still no room");
+        com.codename1.ui.Component still = UserInput.byName("full.still");
+        assertTrue(still != null && still.isVisible() && !still.isHidden() && still.getHeight() > 0,
+                "and says there is still no room");
 
         server.room();
         retry = UserInput.centre(UserInput.byName("full.retry"));

@@ -392,15 +392,19 @@ public final class StoragePage {
             next.add(text(StorageText.askWho(kind), "full.ask"));
         }
         Button again = secondary("Try again", "full.retry");
-        final boolean[] said = new boolean[1];
+        // built with the page and revealed: added after the page was shown, it took its room on
+        // the phone and painted no text
+        final SpanLabel still = text("There is still not enough room. Free up space or get more storage, then "
+                + "try again.", "full.still");
+        still.setHidden(true);
+        still.setVisible(false);
         again.addActionListener(e -> {
             StorageSpace.freed();
             if (StorageSpace.stillWaiting()) {
                 // the guide stays: it said nothing before, and kept showing "full" either way
-                if (!said[0]) {
-                    said[0] = true;
-                    next.add(text("There is still not enough room. Free up space or get more storage, then "
-                            + "try again.", "full.still"));
+                if (still.isHidden()) {
+                    still.setHidden(false);
+                    still.setVisible(true);
                     f.revalidate();
                 }
                 return;
@@ -412,6 +416,7 @@ public final class StoragePage {
             com.codename1.components.ToastBar.showInfoMessage("There is room again. Your changes are saved.");
         });
         next.add(again);
+        next.add(still);
         announce(head, spoken.toString());
         return f;
     }
