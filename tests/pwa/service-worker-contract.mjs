@@ -327,6 +327,9 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
     assert.equal(names(), 'a,b', 'and none of its own');
     assert.equal(await b.say({command: 'cn1Version'}), 'b');
 
+    assert.equal(await b.say({command: 'cn1Version', page: scope + '?from=mail#top'}), 'b');
+    assert.equal(await b.say({command: 'cn1Version', page: scope + 'deep/link'}), null, 'a page of the server\'s');
+
     // The running version deletes that cache while it is being filled again. What is written to
     // it from then on is lost, although nothing fails.
     broken = false;
@@ -343,17 +346,17 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
 {
     const page = fs.readFileSync(new URL('../../maven/build-engine/src/main/resources/com/codename1/builders/javascript/pwa.js', import.meta.url), 'utf8');
     const settle = () => new Promise(resolve => setTimeout(resolve, 5));
-    const worker = (state, version = 'b') => Object.assign(new EventTarget(), {state, asked:[], postMessage(message, ports) {
+    const worker = (state, version = 'b') => Object.assign(new EventTarget(), {state, scriptURL: scope + 'sw.js', asked:[], postMessage(message, ports) {
         if (message.command === 'cn1Version') ports[0].postMessage(version);
         else this.asked.push(message.command);
     }});
     const become = (w, state) => { w.state = state; w.dispatchEvent(new Event('statechange')); };
     async function load(controller, registration, limit = 3000) {
-        const window = Object.assign(new EventTarget(), {told:[], reloads:0, location:{reload() { window.reloads++; }}});
+        const window = Object.assign(new EventTarget(), {told:[], reloads:0, location:{href: scope, reload() { window.reloads++; }}});
         const serviceWorker = Object.assign(new EventTarget(), {controller, register: async () => registration});
         window.addEventListener('cn1inbox', event => window.told.push(event.detail + ' ' + event.code));
-        const document = {documentElement:{getAttribute: name => name === 'data-cn1-app-version' ? 'a' : null}};
-        vm.runInNewContext(page, {window, document, navigator:{serviceWorker}, CustomEvent, MessageChannel, Promise, setTimeout: work => setTimeout(work, limit), clearTimeout, console:{warn() {}}});
+        const document = {baseURI: scope, documentElement:{getAttribute: name => name === 'data-cn1-app-version' ? 'a' : null}};
+        vm.runInNewContext(page, {window, document, navigator:{serviceWorker}, CustomEvent, MessageChannel, Promise, URL, setTimeout: work => setTimeout(work, limit), clearTimeout, console:{warn() {}}});
         await settle();
         return {window, serviceWorker, start: () => window.dispatchEvent(new Event('aftercn1start'))};
     }
@@ -421,8 +424,29 @@ console.log('PASS: atomic precache, waiting updates, scope isolation, navigation
     // Another tab switched while this page was loading.
     const during = await load(worker('activated', 'b'), registrationOf({active:old}));
     assert.equal(await during.window.cn1AppUpdate.check(), true, 'the worker is not of this page\'s version');
+    during.start();
+    assert.deepEqual(during.window.told, ['cn1-update-ready 428']);
     assert.equal(during.window.cn1AppUpdate.start(), true);
     assert.equal(during.window.reloads, 1);
+
+    // The worker answers null: this page came from the server, and reloading it changes nothing.
+    const served = await load(worker('activated', null), registrationOf({active:old}));
+    served.start();
+    assert.equal(await served.window.cn1AppUpdate.check(), false);
+    assert.equal(served.window.cn1AppUpdate.start(), false);
+
+    // An application inside the scope of another one, whose worker controls the first visit.
+    const outer = Object.assign(worker('activated', 'z'), {scriptURL: 'https://example.com/sw.js'});
+    const own = worker('installing', 'a'), inside = registrationOf({}), guest = await load(outer, inside);
+    guest.start();
+    install(inside, own);
+    installed(inside, own);
+    assert.equal(await guest.window.cn1AppUpdate.check(), false, 'its own first install');
+    inside.waiting = null;
+    inside.active = guest.serviceWorker.controller = own;
+    guest.serviceWorker.dispatchEvent(new Event('controllerchange'));
+    assert.equal(await guest.window.cn1AppUpdate.check(), false);
+    assert.deepEqual(guest.window.told, []);
 
     // A waiting worker that takes longer to answer than the page waits.
     const slow = worker('installed', 'b'), answer = slow.postMessage;

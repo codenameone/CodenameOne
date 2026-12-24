@@ -18,7 +18,7 @@ const server = http.createServer(async (req, res) => {
         const prefix = url.pathname.startsWith('/second/') ? '/second/' : '/cn1test/';
         if (!url.pathname.startsWith(prefix)) { res.writeHead(404).end(); return; }
         let relative = decodeURIComponent(url.pathname.slice(prefix.length)) || 'index.html';
-        if (relative === 'dashboard') relative = 'index.html';
+        if (relative === 'dashboard' || relative === 'deep') relative = 'index.html';
         if (relative.split('/').includes('..')) { res.writeHead(400).end(); return; }
         let body = await fs.readFile(path.join(fixture, relative));
         if (version === 2 && prefix === '/cn1test/') {
@@ -137,6 +137,22 @@ try {
     assert.equal(await other.evaluate(() => document.documentElement.getAttribute('data-cn1-app-version')), 'second-build');
     await app.reload();
     await eventually(app, 'the older version\'s cache is deleted', async () => (await caches.keys()).length === 1);
+    // An application that switches without asking, on a page the worker leaves to the server. Such
+    // a page is newer than its worker after a deployment, and must not reload for ever.
+    version = 1;
+    const eager = await browser.newContext(), first = await eager.newPage();
+    await first.goto(origin + '/cn1test/');
+    await waitForControl(first);
+    await eager.addInitScript(() => {
+        sessionStorage.setItem('loads', Number(sessionStorage.getItem('loads')) + 1);
+        window.addEventListener('load', () => window.cn1AppUpdate.check().then(ready => ready && window.cn1AppUpdate.start()));
+    });
+    version = 2;
+    const deep = await eager.newPage();
+    await deep.goto(origin + '/cn1test/deep');
+    await deep.waitForTimeout(4000);
+    assert.ok(await loads(deep) <= 3, 'reloaded ' + await loads(deep) + ' times');
+    assert.equal(await deep.evaluate(async () => (await (await fetch('assets/theme.res')).text())), 'theme-v2', 'and it has switched');
     console.log('PASS: update event, switch on request, one reload, other tabs keep their version');
     console.log('PASS: manifest/installability, subpath offline reload, chunks/resources, API exclusion, waiting update, cache isolation');
 } finally {

@@ -27,6 +27,7 @@
     'use strict';
     if (!('serviceWorker' in navigator)) return;
     var workers = navigator.serviceWorker;
+    var script = new URL('sw.js', document.baseURI).href;
     // The worker of this page's version: it loaded the page, or claimed it on a first visit.
     var ownWorker = null;
     var adopted = Promise.resolve();
@@ -39,38 +40,50 @@
     var newer = null;
     var announced = null;
 
-    // A worker of a version that does not know the question never answers.
-    function askVersion(worker, answered) {
+    // The worker that controls this page. On a first visit that can be the one of another
+    // application, whose scope this one's is part of: it says nothing about this one.
+    function controller() {
+        var worker = workers.controller;
+        return worker && worker.scriptURL === script ? worker : null;
+    }
+
+    // A worker of a version that does not know the question never answers. With a page, one that
+    // does not serve it answers null.
+    function askVersion(worker, page, answered) {
         var channel = new MessageChannel();
         channel.port1.onmessage = function (answer) {
             channel.port1.close();
             answered(answer.data);
         };
-        worker.postMessage({command: 'cn1Version'}, [channel.port2]);
+        worker.postMessage({command: 'cn1Version', page: page}, [channel.port2]);
     }
 
     // Another tab may have switched to a newer version while this page was loading, or before a
-    // worker claimed it: then none of the workers is this page's own.
+    // worker claimed it: then none of the workers is this page's own. A page the worker does not
+    // serve comes from the server and may be the newer one: reloading it would change nothing.
     function adopt(worker) {
         ownWorker = worker === newer ? {} : worker;
         if (!ownVersion || ownWorker !== worker) return;
         adopted = new Promise(function (resolve) {
             var limit = setTimeout(resolve, 3000);
-            askVersion(worker, function (version) {
+            askVersion(worker, window.location.href, function (version) {
                 clearTimeout(limit);
-                if (version && version !== ownVersion) ownWorker = {};
+                if (version && version !== ownVersion) {
+                    ownWorker = {};
+                    announce(worker);
+                }
                 resolve();
             });
         });
     }
-    if (workers.controller) adopt(workers.controller);
+    if (controller()) adopt(controller());
     workers.addEventListener('controllerchange', function () {
-        if (!ownWorker && workers.controller) adopt(workers.controller);
+        if (!ownWorker && controller()) adopt(controller());
     });
 
     // The worker of a newer version, once isNewer() has answered for it.
     function waiting() {
-        return current && (workers.controller || newer === current.waiting) ? current.waiting : null;
+        return current && (controller() || newer === current.waiting) ? current.waiting : null;
     }
 
     // Whether an installed worker is of a newer version than this page. A page no worker controls
@@ -78,11 +91,11 @@
     // be the version it runs, so that worker is asked. One that does not answer is no newer, and
     // one that answers late, on a slow device, is announced then.
     function isNewer(worker) {
-        if (workers.controller) return Promise.resolve(true);
+        if (controller()) return Promise.resolve(true);
         return new Promise(function (resolve) {
             var late = false;
             var limit = setTimeout(function () { late = true; resolve(false); }, 3000);
-            askVersion(worker, function (version) {
+            askVersion(worker, null, function (version) {
                 clearTimeout(limit);
                 if (ownVersion && version && version !== ownVersion) newer = worker;
                 if (late && waiting() === worker) announce(worker);
@@ -97,7 +110,7 @@
 
     // Another tab switched to the new version, so this page is what is left of the old one.
     function outdated() {
-        return !!ownWorker && workers.controller !== ownWorker;
+        return !!ownWorker && controller() !== ownWorker;
     }
 
     // Once for each new version.

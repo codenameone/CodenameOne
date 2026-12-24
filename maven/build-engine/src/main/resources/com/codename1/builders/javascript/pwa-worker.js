@@ -43,6 +43,15 @@
             startRoute = null;
         }
     } catch (_) { startRoute = null; }
+    // The file a navigation gets. Query parameters on it select application state, not another
+    // copy of the shell.
+    function navigated(address) {
+        var url = new URL(address);
+        url.search = '';
+        url.hash = '';
+        return url.href === self.registration.scope ||
+                (!assets.has(url.href) && startRoute && url.href === startRoute.href) ? shell : url;
+    }
     // A host that serves index.html as a redirect (Cloudflare Pages answers
     // /app/index.html with 301 -> /app/index/) gets that redirect followed by
     // cache.addAll, and the cached response is marked redirected. A navigation
@@ -227,24 +236,22 @@
     });
     self.addEventListener('message', function (event) {
         if (!event.data) return;
-        // Only pages with ?v= URLs send this: every port that can ask for the switch has them. So
-        // the pages that stay open name the version of each file they want (see fetch).
+        // Every build that can ask for the switch has ?v= URLs, so the pages of such a build that
+        // stay open name the version of each file they want (see fetch). A page of a build from
+        // before those URLs gets this version's files.
         if (event.data.command === 'cn1ActivateUpdate') event.waitUntil(self.skipWaiting());
-        if (event.data.command === 'cn1Version') event.ports[0].postMessage(self.cn1Pwa.bundle);
+        if (event.data.command === 'cn1Version') {
+            var served = !event.data.page || assets.has(navigated(event.data.page).href);
+            event.ports[0].postMessage(served ? self.cn1Pwa.bundle : null);
+        }
     });
     self.addEventListener('fetch', function (event) {
         if (event.request.method !== 'GET') return;
         var url = new URL(event.request.url);
-        // Query parameters on navigations select application state, not another
-        // copy of the shell. Never intercept unknown URLs, APIs or proxy traffic.
+        // Never intercept unknown URLs, APIs or proxy traffic.
         if (event.request.mode === 'navigate') {
             event.waitUntil(forgetClosedPages());
-            url.search = '';
-            url.hash = '';
-            if (url.href === self.registration.scope ||
-                    (!assets.has(url.href) && startRoute && url.href === startRoute.href)) {
-                url = shell;
-            }
+            url = navigated(url.href);
         }
         // The build versions every bundle URL with ?v=<hash> (JavaScriptCacheBusting): a file's
         // own hash, or the bundle's. Such a URL names exact bytes. When they are the bytes this
