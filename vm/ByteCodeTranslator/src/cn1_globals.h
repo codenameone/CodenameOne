@@ -419,6 +419,11 @@ extern void cn1GcRegisterClazz(struct clazz* c);
 #else
 #define CN1_CLAZZ_REGISTER(cptr) do {} while(0)
 #endif
+// Waits, up to 200ms and only while one is undelivered, for the collector's diagnostic
+// lines to reach stderr. exit() does this itself; a port that ends the process with _exit
+// calls it first. Declared in every configuration: without conservative roots there is no
+// pipe, and the definition is empty.
+extern void cn1GcFlushDiagnostics(void);
 
 // Allocation volume BY CLASS. "The heap is 60MB" names nothing anyone can act
 // on; "3.1MB of java_lang_Long" names a fix. Counted at every allocation path
@@ -1280,12 +1285,81 @@ if(SP[-1].type == CN1_TYPE_LONG || SP[-1].type == CN1_TYPE_DOUBLE) {\
     SP++; \
 }
 
-struct elementStruct* BC_DUP2_X2_DD(struct elementStruct* SP);
-struct elementStruct* BC_DUP2_X2_DSS(struct elementStruct* SP);
-struct elementStruct* BC_DUP2_X2_SSD(struct elementStruct* SP);
-struct elementStruct* BC_DUP2_X2_SSSS(struct elementStruct* SP);
-struct elementStruct* BC_DUP_X2_SD(struct elementStruct* SP);
-struct elementStruct* BC_DUP_X2_SSS(struct elementStruct* SP);
+// The DUP_X2 / DUP2_X2 shuffles are static inline, not runtime functions. A call that
+// takes SP makes every operand-stack slot of the calling method escape, so the compiler
+// keeps the whole stack in memory across it; without LTO (gcc, and zig cc as shipped on
+// Linux) nothing could inline them. A counting sort's `order[cur[c]++] = i` compiles to
+// a DUP_X2 and paid a call plus that spill on every iteration.
+static inline struct elementStruct* BC_DUP2_X2_DD(struct elementStruct* SP) {
+    (*SP).data.l = SP[-1].data.l;
+    SP[-1].data.l = SP[-2].data.l;
+    SP[-2].data.l = (*SP).data.l;
+    (*SP).type = SP[-1].type;
+    SP[-1].type = SP[-2].type;
+    SP[-2].type = (*SP).type;
+    return (struct elementStruct*)(SP+1);
+}
+static inline struct elementStruct* BC_DUP2_X2_DSS(struct elementStruct* SP) {
+    SP[0].data.l = SP[-1].data.l;
+    SP[-1].data.l = SP[-2].data.l;
+    SP[-2].data.l = SP[-3].data.l;
+    SP[-3].data.l = SP[0].data.l;
+    SP[0].type = SP[-1].type;
+    SP[-1].type = SP[-2].type;
+    SP[-2].type = SP[-3].type;
+    SP[-3].type = SP[0].type;
+    return SP+1;
+}
+static inline struct elementStruct* BC_DUP2_X2_SSD(struct elementStruct* SP) {
+    SP[1].data.l = SP[-1].data.l;
+    SP[0].data.l = SP[-2].data.l;
+    SP[-1].data.l = SP[-3].data.l;
+    SP[-2].data.l = SP[1].data.l;
+    SP[-3].data.l = SP[0].data.l;
+    SP[1].type = SP[-1].type;
+    SP[0].type = SP[-2].type;
+    SP[-1].type = SP[-3].type;
+    SP[-2].type = SP[1].type;
+    SP[-3].type = SP[0].type;
+    return SP+2;
+}
+static inline struct elementStruct* BC_DUP2_X2_SSSS(struct elementStruct* SP) {
+    SP[1].data.l = SP[-1].data.l;
+    SP[0].data.l = SP[-2].data.l;
+    SP[-1].data.l = SP[-3].data.l;
+    SP[-2].data.l = SP[-4].data.l;
+    SP[-3].data.l = SP[1].data.l;
+    SP[-4].data.l = SP[0].data.l;
+    SP[1].type = SP[-1].type;
+    SP[0].type = SP[-2].type;
+    SP[-1].type = SP[-3].type;
+    SP[-2].type = SP[-4].type;
+    SP[-3].type = SP[1].type;
+    SP[-4].type = SP[0].type;
+    return SP+2;
+}
+
+static inline struct elementStruct* BC_DUP_X2_SD(struct elementStruct* SP) {
+    SP[0].data.l = SP[-1].data.l;
+    SP[-1].data.l = SP[-2].data.l;
+    SP[-2].data.l = SP[0].data.l;
+    SP[0].type = SP[-1].type;
+    SP[-1].type = SP[-2].type;
+    SP[-2].type = SP[0].type;
+    return SP+1;
+}
+
+static inline struct elementStruct* BC_DUP_X2_SSS(struct elementStruct* SP) {
+    SP[0].data.l = SP[-1].data.l;
+    SP[-1].data.l = SP[-2].data.l;
+    SP[-2].data.l = SP[-3].data.l;
+    SP[-3].data.l = SP[0].data.l;
+    SP[0].type = SP[-1].type;
+    SP[-1].type = SP[-2].type;
+    SP[-2].type = SP[-3].type;
+    SP[-3].type = SP[0].type;
+    return SP+1;
+}
 
 #define IS_DOUBLE_WORD(offset) (SP[offset].type == CN1_TYPE_LONG || SP[offset].type == CN1_TYPE_DOUBLE)
 
@@ -3681,14 +3755,18 @@ extern struct ThreadLocalData* cn1ThreadLocalDataIfAttached(void);
         __VA_ARGS__; \
         if (cn1ParkedTs != 0) { CN1_RESUME_THREAD_TS(cn1ParkedTs); } } while (0)
 
-/* Keeps a Java object reachable up to this point; place it after the last CN1_PARKED of a
- * native that hands a native peer of that object to the parked call. toNSString returns the
- * String's own cached NSString, owned by the String alone and released when the String's
- * slot is reclaimed. The collector scans a parked thread from its capture, and a parameter
- * the optimizer no longer needs is in no register or stack slot by then -- so without this
- * the String can be swept, and its peer freed, while Foundation is still reading it. A fresh
- * peer is safe anyway (the native's pool holds it); a cached one is not. Emits no
- * instruction; the memory clobber keeps it from being moved above the call. */
+/* Keeps a Java object reachable up to this point; place it after a parked region -- a
+ * CN1_PARKED, or each CN1_RESUME_THREAD that ends a CN1_YIELD_THREAD region -- of a native
+ * that hands something the object owns to the code running in it: an array's storage
+ * (CN1_ARRAY_DATA, a pointer into the body that no scan resolves to its array), or a
+ * String's cached NSString (toNSString returns the String's own peer, owned by the String
+ * alone and released when the String's slot is reclaimed). The collector scans a parked
+ * thread from its capture, and a parameter the optimizer no longer needs is in no register
+ * or stack slot by then -- so without this the object can be swept while the blocking call,
+ * or Foundation, is still using what it owns. A fresh peer is safe anyway (the native's pool
+ * holds it); a cached one is not. Rule 8 of scripts/check-native-blocking-calls.py holds
+ * every native to it. Emits no instruction; the memory clobber keeps it from being moved
+ * above the call. */
 #if defined(__GNUC__) || defined(__clang__)
 #define CN1_KEEP_ALIVE(obj) __asm__ __volatile__("" : : "r"(obj) : "memory")
 #else
@@ -4142,6 +4220,26 @@ static inline CN1_CLINIT_ATTR JAVA_BOOLEAN cn1_array_access_validate(CODENAME_ON
     return JAVA_TRUE;
 }
 
+/* The element helpers below guard with CN1_ARRAY_ACCESS_GUARD, whose throw is noreturn.
+ * They used to call cn1_array_access_validate() and fall through with a 0 on failure:
+ * that call may return, so clang had to assume it clobbers memory and reloaded the
+ * field holding the array and its header on every iteration of a loop reading it --
+ * 18% of a 20,000-entity neighbour scan (scripts/compare/game-bench). The exception
+ * thrown is the same one, and it is what the statement-form loads already did.
+ *
+ * Where CN1_IMPLICIT_NULL_CHECKS is on, a null array faults on the length load and the
+ * fault handler throws through cn1ImplicitNpeStub with getThreadLocalData(), not the
+ * threadStateData passed here. Those are one state: getThreadLocalData() answers the
+ * running virtual thread's own state when one is mounted (nativeMethods.m) and the
+ * pthread's otherwise, which is the state every generated method on that thread was
+ * handed. A caller holding another thread's state would already be broken everywhere
+ * else it allocates or throws. Both throws, that stub's and cn1ThrowArrayIndexOrDie's,
+ * resume a translator-parked loop (CN1_LOOP_PARK) before they allocate. */
+/* Except this one, deliberately. With a noreturn guard clang pairs a[i] and a[i+1] into
+ * one 8-byte ldp, and in a prefix sum (a[i+1] += a[i]) that load straddles the 4-byte
+ * store of the previous iteration: a store-forwarding stall every element on Apple cores,
+ * 15us over a 16,000-cell grid, which cost more than the hoist saved. Measured on the
+ * same GameStep build, int helper either way: 1k step 37 vs 52us, 20k unchanged. */
 static inline JAVA_INT cn1_array_element_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT array, JAVA_INT index) {
     if (!cn1_array_access_in_bounds(array, index) && !cn1_array_access_validate(threadStateData, array, index)) {
         return 0;
@@ -4150,109 +4248,79 @@ static inline JAVA_INT cn1_array_element_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJ
 }
 
 static inline JAVA_BYTE cn1_array_element_byte(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT array, JAVA_INT index) {
-    if (!cn1_array_access_in_bounds(array, index) && !cn1_array_access_validate(threadStateData, array, index)) {
-        return 0;
-    }
+    CN1_ARRAY_ACCESS_GUARD(array, index);
     return ((JAVA_ARRAY_BYTE*) CN1_ARRAY_DATA((JAVA_ARRAY)array))[index];
 }
 
 static inline JAVA_FLOAT cn1_array_element_float(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT array, JAVA_INT index) {
-    if (!cn1_array_access_in_bounds(array, index) && !cn1_array_access_validate(threadStateData, array, index)) {
-        return 0;
-    }
+    CN1_ARRAY_ACCESS_GUARD(array, index);
     return ((JAVA_ARRAY_FLOAT*) CN1_ARRAY_DATA((JAVA_ARRAY)array))[index];
 }
 
 static inline JAVA_DOUBLE cn1_array_element_double(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT array, JAVA_INT index) {
-    if (!cn1_array_access_in_bounds(array, index) && !cn1_array_access_validate(threadStateData, array, index)) {
-        return 0;
-    }
+    CN1_ARRAY_ACCESS_GUARD(array, index);
     return ((JAVA_ARRAY_DOUBLE*) CN1_ARRAY_DATA((JAVA_ARRAY)array))[index];
 }
 
 static inline JAVA_LONG cn1_array_element_long(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT array, JAVA_INT index) {
-    if (!cn1_array_access_in_bounds(array, index) && !cn1_array_access_validate(threadStateData, array, index)) {
-        return 0;
-    }
+    CN1_ARRAY_ACCESS_GUARD(array, index);
     return ((JAVA_ARRAY_LONG*) CN1_ARRAY_DATA((JAVA_ARRAY)array))[index];
 }
 
 static inline JAVA_OBJECT cn1_array_element_object(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT array, JAVA_INT index) {
-    if (!cn1_array_access_in_bounds(array, index) && !cn1_array_access_validate(threadStateData, array, index)) {
-        return JAVA_NULL;
-    }
+    CN1_ARRAY_ACCESS_GUARD(array, index);
     return ((JAVA_ARRAY_OBJECT*) CN1_ARRAY_DATA((JAVA_ARRAY)array))[index];
 }
 
 static inline JAVA_SHORT cn1_array_element_short(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT array, JAVA_INT index) {
-    if (!cn1_array_access_in_bounds(array, index) && !cn1_array_access_validate(threadStateData, array, index)) {
-        return 0;
-    }
+    CN1_ARRAY_ACCESS_GUARD(array, index);
     return ((JAVA_ARRAY_SHORT*) CN1_ARRAY_DATA((JAVA_ARRAY)array))[index];
 }
 
 static inline JAVA_CHAR cn1_array_element_char(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT array, JAVA_INT index) {
-    if (!cn1_array_access_in_bounds(array, index) && !cn1_array_access_validate(threadStateData, array, index)) {
-        return 0;
-    }
+    CN1_ARRAY_ACCESS_GUARD(array, index);
     return ((JAVA_ARRAY_CHAR*) CN1_ARRAY_DATA((JAVA_ARRAY)array))[index];
 }
 
 static inline JAVA_VOID cn1_set_array_element_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT array, JAVA_INT index, JAVA_INT value) {
-    if (!cn1_array_access_in_bounds(array, index) && !cn1_array_access_validate(threadStateData, array, index)) {
-        return;
-    }
+    CN1_ARRAY_ACCESS_GUARD(array, index);
     ((JAVA_ARRAY_INT*) CN1_ARRAY_DATA((JAVA_ARRAY)array))[index] = value;
 }
 
 static inline JAVA_VOID cn1_set_array_element_byte(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT array, JAVA_INT index, JAVA_BYTE value) {
-    if (!cn1_array_access_in_bounds(array, index) && !cn1_array_access_validate(threadStateData, array, index)) {
-        return;
-    }
+    CN1_ARRAY_ACCESS_GUARD(array, index);
     ((JAVA_ARRAY_BYTE*) CN1_ARRAY_DATA((JAVA_ARRAY)array))[index] = value;
 }
 
 static inline JAVA_VOID cn1_set_array_element_float(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT array, JAVA_INT index, JAVA_FLOAT value) {
-    if (!cn1_array_access_in_bounds(array, index) && !cn1_array_access_validate(threadStateData, array, index)) {
-        return;
-    }
+    CN1_ARRAY_ACCESS_GUARD(array, index);
     ((JAVA_ARRAY_FLOAT*) CN1_ARRAY_DATA((JAVA_ARRAY)array))[index] = value;
 }
 
 static inline JAVA_VOID cn1_set_array_element_double(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT array, JAVA_INT index, JAVA_DOUBLE value) {
-    if (!cn1_array_access_in_bounds(array, index) && !cn1_array_access_validate(threadStateData, array, index)) {
-        return;
-    }
+    CN1_ARRAY_ACCESS_GUARD(array, index);
     ((JAVA_ARRAY_DOUBLE*) CN1_ARRAY_DATA((JAVA_ARRAY)array))[index] = value;
 }
 
 static inline JAVA_VOID cn1_set_array_element_long(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT array, JAVA_INT index, JAVA_LONG value) {
-    if (!cn1_array_access_in_bounds(array, index) && !cn1_array_access_validate(threadStateData, array, index)) {
-        return;
-    }
+    CN1_ARRAY_ACCESS_GUARD(array, index);
     ((JAVA_ARRAY_LONG*) CN1_ARRAY_DATA((JAVA_ARRAY)array))[index] = value;
 }
 
 static inline JAVA_VOID cn1_set_array_element_object(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT array, JAVA_INT index, JAVA_OBJECT value) {
-    if (!cn1_array_access_in_bounds(array, index) && !cn1_array_access_validate(threadStateData, array, index)) {
-        return;
-    }
+    CN1_ARRAY_ACCESS_GUARD(array, index);
     CN1_WRITE_BARRIER(array, value); // SATB: record the ref being stored
     CN1_SATB_DELETE(&((JAVA_ARRAY_OBJECT*) CN1_ARRAY_DATA((JAVA_ARRAY)array))[index]); // SATB: preserve overwritten ref
     ((JAVA_ARRAY_OBJECT*) CN1_ARRAY_DATA((JAVA_ARRAY)array))[index] = value;
 }
 
 static inline JAVA_VOID cn1_set_array_element_short(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT array, JAVA_INT index, JAVA_SHORT value) {
-    if (!cn1_array_access_in_bounds(array, index) && !cn1_array_access_validate(threadStateData, array, index)) {
-        return;
-    }
+    CN1_ARRAY_ACCESS_GUARD(array, index);
     ((JAVA_ARRAY_SHORT*) CN1_ARRAY_DATA((JAVA_ARRAY)array))[index] = value;
 }
 
 static inline JAVA_VOID cn1_set_array_element_char(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT array, JAVA_INT index, JAVA_CHAR value) {
-    if (!cn1_array_access_in_bounds(array, index) && !cn1_array_access_validate(threadStateData, array, index)) {
-        return;
-    }
+    CN1_ARRAY_ACCESS_GUARD(array, index);
     ((JAVA_ARRAY_CHAR*) CN1_ARRAY_DATA((JAVA_ARRAY)array))[index] = value;
 }
 
@@ -4279,6 +4347,33 @@ static inline JAVA_VOID cn1_set_array_element_char(CODENAME_ONE_THREAD_STATE, JA
 #define CN1_ARRAY_ELEMENT_OBJECT_NOCHK(array, index) (((JAVA_ARRAY_OBJECT*) CN1_ARRAY_DATA(array))[(index)])
 #define CN1_ARRAY_ELEMENT_SHORT_NOCHK(array, index) (((JAVA_ARRAY_SHORT*) CN1_ARRAY_DATA(array))[(index)])
 #define CN1_ARRAY_ELEMENT_CHAR_NOCHK(array, index) (((JAVA_ARRAY_CHAR*) CN1_ARRAY_DATA(array))[(index)])
+
+// Array reads through a header the translator cached at method entry (ThisFieldHoist):
+// the array is a final field of `this`, so its length and element pointer cannot change
+// while the method runs, and reading them once keeps clang from reloading the field and
+// both header words after every store (the build is -fno-strict-aliasing). `len` is 0
+// for a null array, so a null or out-of-range index takes the ordinary checked read on
+// the real array, which throws what it always threw.
+#define CN1_VIEW_ELEMENT_FN(T, t) \
+static inline JAVA_##T cn1_view_element_##t(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT array, JAVA_INT len, void* data, JAVA_INT index) { \
+    if (__builtin_expect((unsigned int)index >= (unsigned int)len, 0)) { \
+        return cn1_array_element_##t(threadStateData, array, index); \
+    } \
+    return ((JAVA_ARRAY_##T*)data)[index]; \
+}
+CN1_VIEW_ELEMENT_FN(INT, int)
+CN1_VIEW_ELEMENT_FN(BYTE, byte)
+CN1_VIEW_ELEMENT_FN(FLOAT, float)
+CN1_VIEW_ELEMENT_FN(DOUBLE, double)
+CN1_VIEW_ELEMENT_FN(LONG, long)
+CN1_VIEW_ELEMENT_FN(OBJECT, object)
+CN1_VIEW_ELEMENT_FN(SHORT, short)
+CN1_VIEW_ELEMENT_FN(CHAR, char)
+#undef CN1_VIEW_ELEMENT_FN
+// A read the bounds-check elimination proved in range, through the cached pointer.
+#define CN1_VIEW_NOCHK(arrayType, data, index) (((arrayType*)(data))[(index)])
+// arr.length through the cached length; a null array still faults or throws as before.
+#define CN1_VIEW_LENGTH(array, len) (__builtin_expect((array) != JAVA_NULL, 1) ? (len) : CN1_ARRAY_LENGTH(array))
 
 // Unchecked array element WRITES, the store half of the reads above and emitted
 // under the same proof. The pass marks a store only when the operand stack walks
@@ -4923,6 +5018,34 @@ extern void cn1ComputeNativeStackLimit(CODENAME_ONE_THREAD_STATE);
             return retval; \
         } \
     } while(0)
+
+/* Whether a native about to call into Java has room for the call AND for handling whatever it
+ * throws: CN1_JAVA_CALLBACK_FRAMES call frames, that many frames' worth of object stack, and
+ * CN1_JAVA_CALLBACK_STACK_BYTES of native stack above the frameless guard's band. A callback
+ * that must let nothing escape asks before it calls -- a SQL function, whose throw would longjmp
+ * past SQLite's frames with the connection's mutex held. Its Java side catches everything, but a
+ * StackOverflowError raised at the depth where it catches is raised again by the very methods
+ * that report it, from inside the handler, and gets out. With this much room the handler always
+ * runs: a deeper overflow unwinds to it first. */
+#define CN1_JAVA_CALLBACK_FRAMES 64
+#define CN1_JAVA_CALLBACK_STACK_BYTES (64 * 1024)
+static inline int cn1JavaCallbackHasRoom(struct ThreadLocalData* ts) {
+    JAVA_LONG here = (JAVA_LONG)(intptr_t)__builtin_frame_address(0);
+    if (ts->callStackOffset >= CN1_STACK_OVERFLOW_CALL_DEPTH_LIMIT - CN1_JAVA_CALLBACK_FRAMES) {
+        return 0;
+    }
+    if (ts->threadObjectStackOffset >= CN1_MAX_OBJECT_STACK_DEPTH - 1024 - CN1_JAVA_CALLBACK_FRAMES * 32) {
+        return 0;
+    }
+    /* Two-sided like CN1_FRAMELESS_SOE_GUARD: short of room only inside the band and the
+     * margin above it. 0 is a limit not computed, and a foreign stack lies nowhere near. */
+    if (ts->nativeStackLimit != 0
+            && here >= ts->nativeStackLimit - (JAVA_LONG)CN1_FRAMELESS_STACK_GUARD_BAND
+            && here < ts->nativeStackLimit + (JAVA_LONG)CN1_JAVA_CALLBACK_STACK_BYTES) {
+        return 0;
+    }
+    return 1;
+}
 
 
 #if defined(__APPLE__) && defined(__OBJC__)
