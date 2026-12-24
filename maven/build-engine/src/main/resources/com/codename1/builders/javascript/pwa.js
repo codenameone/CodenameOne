@@ -73,6 +73,7 @@
     // worker did not replace comes from the server and is the newer one.
     function adopt(worker) {
         ownWorker = worker === newer ? {} : worker;
+        if (worker === newer) announce(worker);     // it may have stopped waiting before it answered
         if (!ownVersion || ownWorker !== worker) return;
         adopted = new Promise(function (resolve) {
             var limit = setTimeout(resolve, 3000);
