@@ -141,7 +141,7 @@ public class StorageQuotaTest {
         assertEquals(StoragePage.FULL_TITLE, f.getTitle());
         assertEquals("Your storage is full", ((Label) find(f, "full.title")).getText());
         assertEquals(StorageText.usage(100 * MB, 100 * MB),
-                ((Label) find(f, "full.used")).getText());
+                ((SpanLabel) find(f, "full.used")).getText());
         assertEquals("Your free storage", ((SpanLabel) find(f, "full.payer")).getText());
         assertEquals(StorageText.KEPT, ((SpanLabel) find(f, "full.kept")).getText());
         assertNotNull(find(f, "full.getMore"));
@@ -157,6 +157,33 @@ public class StorageQuotaTest {
         assertFalse(p.isPendingForSpace(id));
     }
 
+    // found on the phone: "0 bytes of 1000 bytes u" -- the usage, in large type, ran off the
+    // screen mid-word
+    @Test
+    public void aLongUsageWrapsInsideItsCard() {
+        final Form[] f = new Form[1];
+        UserInput.onEdt(() -> {
+            f[0] = StoragePage.full(new StorageFull("user", "ann@x.test", "free", 999L * 1024 * MB,
+                    1000L * 1024 * MB, 0, true), true);
+            // a phone's width, whatever the test display is
+            f[0].setWidth(390);
+            f[0].setHeight(844);
+            f[0].setShouldCalcPreferredSize(true);
+            f[0].layoutContainer();
+        });
+        final Component used = find(f[0], "full.used");
+        final int[] w = new int[3];
+        UserInput.onEdt(() -> {
+            w[0] = used.getWidth();
+            w[1] = used.getParent().getWidth();
+            Component text = used instanceof Container && ((Container) used).getComponentCount() > 0
+                    ? ((Container) used).getComponentAt(0) : used;
+            w[2] = text.getPreferredW();
+        });
+        assertTrue(w[0] <= w[1], "inside its card");
+        assertTrue(w[2] <= w[0], "its text fits the width it was given: " + w[2] + " > " + w[0]);
+    }
+
     @Test
     public void theStoragePageNamesUsageAndPayer() throws Exception {
         final Form[] f = new Form[3];
@@ -167,9 +194,9 @@ public class StorageQuotaTest {
                     50L * 1024 * MB, 0, false));
             f[2] = StoragePage.build(new StoragePlanDto("org", "acme", "Acme", "Enterprise", 7 * MB, -1, 0, false));
         });
-        assertEquals(StorageText.usage(12 * MB, 100 * MB), ((Label) find(f[0], "storage.used")).getText());
-        assertTrue(((Label) find(f[0], "storage.used")).getText().endsWith(" used"));
-        assertTrue(((Label) find(f[0], "storage.used")).getText().contains(" of "));
+        assertEquals(StorageText.usage(12 * MB, 100 * MB), ((SpanLabel) find(f[0], "storage.used")).getText());
+        assertTrue(((SpanLabel) find(f[0], "storage.used")).getText().endsWith(" used"));
+        assertTrue(((SpanLabel) find(f[0], "storage.used")).getText().contains(" of "));
         assertEquals("Your free storage", ((Label) find(f[0], "storage.payer")).getText());
         assertNotNull(find(f[0], "storage.getMore"));
         assertNull(find(f[0], "storage.ask"));
@@ -180,7 +207,7 @@ public class StorageQuotaTest {
         assertEquals("Ask your team lead or administrator for more space.",
                 ((SpanLabel) find(f[1], "storage.ask")).getText());
 
-        assertTrue(((Label) find(f[2], "storage.used")).getText().endsWith("unlimited"));
+        assertTrue(((SpanLabel) find(f[2], "storage.used")).getText().endsWith("unlimited"));
         assertEquals("Paid by Acme", ((Label) find(f[2], "storage.payer")).getText());
         // unlimited: nobody to ask for more, and nothing to get
         assertNull(find(f[2], "storage.ask"));

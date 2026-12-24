@@ -913,10 +913,17 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 CloudAccounts.microsoft().isSignedIn(), com.codenameone.office.storage.SyncedFolders.detect()));
         List<FileEntry> files = null;
         String error = null;
+        final Form shownBefore = CN.getCurrentForm();
         try {
             files = storage.list();
         } catch (IOException ex) {
             error = Trouble.explain(ex);
+        }
+        if (CN.getCurrentForm() != shownBefore) { //NOPMD CompareObjectsWithEquals - the form on show
+            // the list waits on the server with the event queue running, and something showed
+            // a page meanwhile: a refused sign-in's "Sign in" page, a list of its own. It stays;
+            // this list, often only "Cannot list files", covered it on the phone
+            return;
         }
         String key = storage instanceof LocalStorageProvider ? "local"
                 : com.codename1.io.Preferences.get("office.storage", "local");

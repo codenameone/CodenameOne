@@ -154,8 +154,7 @@ public final class StoragePage {
             announce(title, TITLE);
             return f;
         }
-        Label used = new Label(StorageText.usage(p.usedBytes(), p.quotaBytes()), "TileFigure");
-        used.setName("storage.used");
+        SpanLabel used = figure(StorageText.usage(p.usedBytes(), p.quotaBytes()), "storage.used");
         card.add(used);
         if (p.quotaBytes() >= 0) {
             card.add(new AdminDashboard.Bar(p.quotaBytes() == 0 ? 1 : (float) p.usedBytes() / p.quotaBytes()));
@@ -365,8 +364,7 @@ public final class StoragePage {
         card.add(head);
         StringBuilder spoken = new StringBuilder("Your storage is full.");
         if (info != null) {
-            Label used = new Label(StorageText.usage(info.getUsedBytes(), info.getQuotaBytes()), "TileFigure");
-            used.setName("full.used");
+            SpanLabel used = figure(StorageText.usage(info.getUsedBytes(), info.getQuotaBytes()), "full.used");
             card.add(used);
             if (info.getQuotaBytes() > 0) {
                 card.add(new AdminDashboard.Bar((float) info.getUsedBytes() / info.getQuotaBytes()));
@@ -437,6 +435,15 @@ public final class StoragePage {
         t.setMaterialIcon(icon);
         t.setName(name);
         return t;
+    }
+
+    // the usage in large type: a sentence ("0 bytes of 1000 bytes used"), not a dashboard
+    // number, so it wraps -- as a Label it ran off a phone's screen mid-word
+    static SpanLabel figure(String text, String name) {
+        SpanLabel s = new SpanLabel(text);
+        s.setTextUIID("TileFigure");
+        s.setName(name);
+        return s;
     }
 
     static SpanLabel text(String text, String name) {

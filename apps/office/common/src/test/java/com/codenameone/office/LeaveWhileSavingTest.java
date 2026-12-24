@@ -274,4 +274,30 @@ public class LeaveWhileSavingTest {
                 + CN.getCurrentForm().getTitle());
         assertEquals(0, server.documents(), "nothing reached the full account");
     }
+
+    // found on the phone after the server was reset: the refused sign-in's "Sign in" page came
+    // up while the file list was loading, and the list -- reading only "Cannot list files" --
+    // was shown over it
+    @Test
+    public void aPageShownWhileTheListLoadsIsNotCoveredByTheList() throws Exception {
+        final Form[] signIn = new Form[1];
+        final LocalStorageProvider real = new LocalStorageProvider();
+        use((StorageProvider) java.lang.reflect.Proxy.newProxyInstance(StorageProvider.class.getClassLoader(),
+                new Class<?>[]{StorageProvider.class}, (proxy, m, args) -> {
+                    if ("list".equals(m.getName())) {
+                        signIn[0] = new Form("Sign in");
+                        signIn[0].show();
+                        throw new java.io.IOException("Sign in to the server again");
+                    }
+                    try {
+                        return m.invoke(real, args);
+                    } catch (java.lang.reflect.InvocationTargetException ex) {
+                        throw ex.getCause();
+                    }
+                }));
+        UserInput.settle();
+        assertTrue(CN.getCurrentForm() == signIn[0], "the page stays: " //NOPMD CompareObjectsWithEquals - the form shown
+                + CN.getCurrentForm().getTitle());
+        use(new LocalStorageProvider());
+    }
 }
