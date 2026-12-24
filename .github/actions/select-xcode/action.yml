@@ -1,0 +1,21 @@
+name: Select Xcode
+description: Select the Xcode scripts/lib/xcode.sh pins (CN1_XCODE_MAJOR, CN1_XCODE_VERSION_PIN) for every later step of the job, including steps that never source xcode.sh.
+
+# The macOS jobs that left the scarce `xcode-27` image run on macos-15 with
+# CN1_XCODE_MAJOR=26. Some of their steps call xcodebuild, clang or xcrun
+# directly, and those would take whatever the image's xcode-select points at,
+# which need not be Xcode 26 at all. Exporting DEVELOPER_DIR here makes every
+# step of the job use the pinned Xcode; scripts that source xcode.sh select the
+# same one again, since they read the same pin.
+runs:
+  using: composite
+  steps:
+    - name: Select the pinned Xcode
+      shell: bash
+      run: |
+        set -euo pipefail
+        # shellcheck source=/dev/null
+        source scripts/lib/xcode.sh
+        cn1_select_xcode
+        echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+        xcodebuild -version

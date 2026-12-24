@@ -19,10 +19,15 @@ concurrency:
 
 jobs:
   ios:
-    runs-on: xcode-27
+    runs-on: macos-15
+    env:
+      # Off the scarce xcode-27 image: Xcode 26 on macos-15 (see
+      # .github/actions/select-xcode).
+      CN1_XCODE_MAJOR: '26'
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v6
+      - uses: ./.github/actions/select-xcode
       - name: Use Google's copy of Maven Central first
         uses: ./.github/actions/maven-central-mirror
       - name: Build xcframeworks

@@ -1675,16 +1675,29 @@ workflows of the samples, cn1libs and feature trees; nothing else.
   schedules, so the nightlies dispatch them as before.
 - **One build per platform family, then the tests.** `scripts-ios.yml` builds
   the iOS and Mac ports once (`_build-ios-port.yml`, `mac_port: true`) and runs
-  Metal, watchOS, tvOS, macOS and iOS fidelity as steps of ONE `xcode-27` job
-  that **stops at the first failure** -- do not put `!cancelled()` back on a
-  suite step; only a failed suite's own upload steps run after it. xcodebuild
+  the suites in TWO jobs, split by the Xcode they need: iOS Metal and iOS
+  fidelity on `xcode-27` (their goldens are iOS 27 renders), watchOS, tvOS and
+  macOS on `macos-15` with Xcode 26. Each job **stops at the first failure** --
+  do not put `!cancelled()` back on a suite step; only a failed suite's own
+  upload steps run after it. xcodebuild
   goes through `cn1_xcodebuild_quiet` (`scripts/lib/xcode.sh`): the full log is
   a file in the suite's artifacts, the job log gets errors and verdicts only. A
   teed build once made one job log 157 MB, which GitHub cannot display. `linux-build-run.yml` holds every native ParparVM suite (Linux, Windows
   cross and native, the ParparVM JVM tests) behind one `prepare-suite`
   producer, and Android fidelity runs inside `scripts-android.yml`. Do not split
-  a suite back out into its own workflow or runner; the `xcode-27` image is
-  scarce and every extra job is another wait.
+  a suite back out into its own workflow or runner: every extra macOS job is
+  another wait.
+- **Only what needs Xcode 27 runs on `xcode-27`.** That image is a small pool
+  GitHub sometimes cannot fill for hours ("not acquired by Runner of type
+  hosted"), and we have no paid larger runners. With every macOS job on it,
+  the iOS nightly died waiting for its port build. Everything else -- the port
+  build, `native`, `packaging`, the samples, the cn1lib and natives checks --
+  runs on `macos-15` with `CN1_XCODE_MAJOR: '26'` and
+  `.github/actions/select-xcode`, which pins that Xcode for every step of the
+  job. The two left on `xcode-27` besides the suites are the dispatch-only
+  macOS AppKit reference capture and `purchase-e2e`'s StoreKit 2 leg. A new
+  macOS job goes on `macos-15` unless it truly needs the newer SDK, simulator
+  or look.
 - **One run shares its artifacts.** Inside a member `github.workflow` is `CI`, so each member's concurrency group
   starts with its own file name; keep that on a new one.
 - **Check names are `CI / <member> / <job>`.** Branch protection and anything

@@ -24,7 +24,11 @@ on:
 
 jobs:
   build:
-    runs-on: xcode-27
+    runs-on: macos-15
+    env:
+      # Off the scarce xcode-27 image: Xcode 26 on macos-15 (see
+      # .github/actions/select-xcode).
+      CN1_XCODE_MAJOR: '26'
     # 90, not 60: without the cn1-built cache this job is setup-workspace plus
     # the port build, and setup-workspace alone was measured at 27, 34 and 40+
     # minutes on three macOS runners in one night (2026-11-18). See the step
@@ -35,6 +39,7 @@ jobs:
       cn1_built_cache_key: ${{ steps.cn1_built_key.outputs.key }}
     steps:
       - uses: actions/checkout@v6
+      - uses: ./.github/actions/select-xcode
 
       - name: Use Google's copy of Maven Central first
         uses: ./.github/actions/maven-central-mirror
@@ -220,7 +225,9 @@ jobs:
       # not evicted for the life of the run (and survive partial `--failed`
       # re-runs), so the handoff is reliable. tar relative to / so the home
       # (~/.m2) and workspace paths restore to identical absolute locations on
-      # the consumer (same xcode-27 image -> same /Users/runner paths).
+      # the consumer. This job runs on macos-15 and one consumer (the iOS Metal
+      # suite) on xcode-27: every GitHub macOS image runs as /Users/runner on
+      # arm64, and the bundle holds jars and sources, nothing built for one OS.
       - name: Bundle built CN1 + iOS port artifacts
         run: |
           set -euo pipefail
