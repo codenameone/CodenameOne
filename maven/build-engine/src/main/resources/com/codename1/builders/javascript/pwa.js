@@ -73,7 +73,11 @@
     // worker did not replace comes from the server and is the newer one.
     function adopt(worker) {
         ownWorker = worker === newer ? {} : worker;
-        if (worker === newer) announce(worker);     // it may have stopped waiting before it answered
+        // It may have stopped waiting before it answered. What the application hears is what it
+        // hears while that version waits, so it does not depend on when the other tab switched.
+        // The worker is not asked whether it replaced this page's version: the page may come
+        // from the server, with no older cache that would tell.
+        if (worker === newer) announce(worker);
         if (!ownVersion || ownWorker !== worker) return;
         adopted = new Promise(function (resolve) {
             var limit = setTimeout(resolve, 3000);
