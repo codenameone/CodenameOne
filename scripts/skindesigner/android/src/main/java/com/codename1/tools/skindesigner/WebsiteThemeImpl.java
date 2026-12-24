@@ -5,6 +5,9 @@ public class WebsiteThemeImpl {
         return "";
     }
 
+    public void notifyUiReady() {
+    }
+
     public boolean isSupported() {
         return false;
     }

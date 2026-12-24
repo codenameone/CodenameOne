@@ -6,6 +6,9 @@
     return @"";
 }
 
+-(void)notifyUiReady{
+}
+
 -(BOOL)isSupported{
     return NO;
 }

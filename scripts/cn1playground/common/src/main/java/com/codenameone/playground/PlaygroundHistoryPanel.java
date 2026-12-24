@@ -24,7 +24,7 @@ final class PlaygroundHistoryPanel {
     PlaygroundHistoryPanel(boolean darkMode, Runnable onClose, Listener listener) {
         this.darkMode = darkMode;
         this.listener = listener;
-        panel = new PlaygroundSidePanel("HISTORY", darkMode, onClose);
+        panel = new PlaygroundSidePanel("History", darkMode, onClose);
         listContainer = new Container(BoxLayout.y());
         listContainer.getAllStyles().setBgTransparency(0);
         panel.getBody().add(listContainer);
@@ -64,7 +64,7 @@ final class PlaygroundHistoryPanel {
     private Component createRow(PlaygroundStateStore.HistoryEntry entry) {
         Label line1 = new Label(entry.detail(currentEntries));
         line1.setUIID(darkMode ? "PlaygroundHistoryLine1Dark" : "PlaygroundHistoryLine1");
-        Label line2 = new Label(formatRelative(entry.timestamp));
+        Label line2 = new Label(entry.language.label + ", " + formatRelative(entry.timestamp));
         line2.setUIID(darkMode ? "PlaygroundHistoryLine2Dark" : "PlaygroundHistoryLine2");
 
         Container lines = new Container(BoxLayout.y());

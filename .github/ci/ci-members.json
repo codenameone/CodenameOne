@@ -880,6 +880,10 @@
     "pull_request": {
       "paths": [
         "scripts/cn1playground/**",
+        "scripts/initializr/common/src/main/resources/*.zip",
+        "scripts/initializr/common/src/main/resources/barebones-pom.xml",
+        "maven/python-transpiler/**",
+        "maven/python-runtime/**",
         "vm/JavaCompiler/**",
         "maven/javac/**",
         ".github/workflows/cn1playground-language.yml"

@@ -24,6 +24,7 @@
 package com.codenameone.playground;
 
 import com.codename1.components.SplitPane;
+import com.codename1.components.ToastBar;
 import com.codename1.io.Log;
 import com.codename1.io.NetworkEvent;
 import com.codename1.io.Util;
@@ -103,6 +104,7 @@ public class CN1Playground extends Lifecycle {
     private String activeDeviceThemeKey;
     private boolean websiteDarkMode = DEFAULT_DARK_MODE;
     private String currentScript;
+    private PlaygroundLanguage language = PlaygroundLanguage.JAVA;
     private String currentCss;
     private String currentMode = PlaygroundTopBar.MODE_CODE;
     private String currentActivity = PlaygroundActivityBar.NONE;
@@ -113,6 +115,12 @@ public class CN1Playground extends Lifecycle {
     private int editSequence;
     private int autoRunSequence;
     private int historySequence;
+    private int pythonLoadSequence;
+    private static final int MAX_MESSAGES = 200;
+    /// The log of the run in progress, and of the last one; see showLateMessage.
+    private List<PlaygroundRunner.InlineMessage> currentRunLog;
+    private List<PlaygroundRunner.InlineMessage> latestRunLog;
+    private boolean lateMessagesQueued;
     private WebsiteThemeNative websiteThemeNative;
     private boolean websiteThemeInitialized;
     /// Embedded under a documentation snippet (``?mode=inline``): a compact
@@ -167,6 +175,7 @@ public class CN1Playground extends Lifecycle {
         Dialog.setDefaultInteractionDialogMode(true);
         theme = Resources.getGlobalResources();
         inlineMode = isInlineRequested();
+        language = resolveInitialLanguage();
         currentScript = resolveInitialScript();
         currentCss = resolveInitialCss();
         currentMode = inlineMode ? PlaygroundTopBar.MODE_CODE : PlaygroundStateStore.loadMode(PlaygroundTopBar.MODE_CODE);
@@ -187,11 +196,16 @@ public class CN1Playground extends Lifecycle {
             toolbar.hideToolbar();
         }
 
-        editor = new PlaygroundCodeEditor(PlaygroundCodeEditor.Mode.JAVA, currentScript, websiteDarkMode, this::handleSourceChanged);
+        editor = new PlaygroundCodeEditor(PlaygroundCodeEditor.Mode.of(language), currentScript, websiteDarkMode, this::handleSourceChanged);
         cssEditor = new PlaygroundCodeEditor(PlaygroundCodeEditor.Mode.CSS, currentCss, websiteDarkMode, this::handleCssChanged);
         inspector = new PlaygroundInspector(websiteDarkMode, (component, property, value) -> handlePropertyChanged(component));
 
-        topBar = new PlaygroundTopBar(currentMode, websiteDarkMode, new PlaygroundTopBar.Actions() {
+        topBar = new PlaygroundTopBar(language, currentMode, websiteDarkMode, new PlaygroundTopBar.Actions() {
+            @Override
+            public void onLanguageChanged(PlaygroundLanguage selected) {
+                switchLanguage(selected);
+            }
+
             @Override
             public void onModeChanged(String key) {
                 switchMode(key);
@@ -204,7 +218,7 @@ public class CN1Playground extends Lifecycle {
 
             @Override
             public void onDownload() {
-                projectExporter.export(currentScript, currentCss);
+                projectExporter.export(currentScript, language, currentCss);
             }
         });
         if (inlineMode) {
@@ -219,7 +233,7 @@ public class CN1Playground extends Lifecycle {
         currentActivity = inlineMode ? PlaygroundActivityBar.NONE : PlaygroundStateStore.loadPanel(PlaygroundActivityBar.NONE);
         activityBar = new PlaygroundActivityBar(activityItems, currentActivity, websiteDarkMode, this::handleActivitySelected);
 
-        samplesPanel = new PlaygroundSamplesPanel(websiteDarkMode, () -> handleActivitySelected(PlaygroundActivityBar.NONE), this::handleSampleSelected);
+        samplesPanel = new PlaygroundSamplesPanel(language, websiteDarkMode, () -> handleActivitySelected(PlaygroundActivityBar.NONE), this::handleSampleSelected);
         historyPanel = new PlaygroundHistoryPanel(websiteDarkMode, () -> handleActivitySelected(PlaygroundActivityBar.NONE), this::handleHistorySelected);
         historyPanel.setEntries(PlaygroundStateStore.loadHistory());
 
@@ -307,7 +321,7 @@ public class CN1Playground extends Lifecycle {
         Container wrapper = new Container(new BorderLayout());
         wrapper.setUIID(websiteDarkMode ? "PlaygroundSidePanelDark" : "PlaygroundSidePanel");
 
-        Label headerLabel = new Label("INSPECTOR");
+        Label headerLabel = new Label("Inspector");
         headerLabel.setUIID(websiteDarkMode ? "PlaygroundSidePanelHeaderDark" : "PlaygroundSidePanelHeader");
 
         Button closeButton = new Button();
@@ -463,7 +477,8 @@ public class CN1Playground extends Lifecycle {
     }
 
     private void assembleDesktopLayout(boolean compact) {
-        topBar.setCompact(compact);
+        // Even the narrowest of these layouts has room for the names in the top bar.
+        topBar.setCompact(false);
         topBar.setMobile(false);
         previewColumn.setCompact(compact);
         previewColumn.setMobile(false);
@@ -759,11 +774,47 @@ public class CN1Playground extends Lifecycle {
     }
 
     private void handleSampleSelected(PlaygroundExamples.Sample sample) {
-        setScript(sample.script, true);
+        openScript(sample.in(language), language);
     }
 
     private void handleHistorySelected(PlaygroundStateStore.HistoryEntry entry) {
-        setScript(entry.script, true);
+        openScript(entry.script, entry.language);
+    }
+
+    /// Opens a script the reader picked. On a phone the panel it was picked from covers
+    /// the editor, so it closes.
+    private void openScript(String script, PlaygroundLanguage scriptLanguage) {
+        applyLanguage(scriptLanguage);
+        if (isMobileLayout()) {
+            handleActivitySelected(PlaygroundActivityBar.NONE);
+        }
+        setScript(script, true);
+    }
+
+    /// The other language, with the same sample when the source is one unedited, else
+    /// with what was last written in it.
+    private void switchLanguage(PlaygroundLanguage selected) {
+        if (selected == language) {
+            return;
+        }
+        persistCurrentState();
+        PlaygroundExamples.Sample sample = PlaygroundExamples.findByScript(currentScript, language);
+        String script = sample == null ? null : sample.in(selected);
+        applyLanguage(selected);
+        setScript(script == null ? PlaygroundStateStore.loadCurrentScript(selected) : script, true);
+    }
+
+    private void applyLanguage(PlaygroundLanguage selected) {
+        if (selected == language) {
+            return;
+        }
+        language = selected;
+        if (!inlineMode) {
+            PlaygroundStateStore.saveLanguage(selected);
+        }
+        topBar.setLanguage(selected);
+        samplesPanel.setLanguage(selected);
+        editor.setLanguage(selected);
     }
 
     private void switchMode(String mode) {
@@ -792,6 +843,26 @@ public class CN1Playground extends Lifecycle {
     }
 
     private void executeRunScript(Form form) {
+        if (language == PlaygroundLanguage.PYTHON && !PlaygroundPython.isLoaded()) {
+            topBar.showBusy("Loading Python");
+            final int ticket = ++pythonLoadSequence;
+            PlaygroundPython.load(error -> {
+                // Edits and samples picked while it loads each ask for a run; the last one gets it.
+                if (ticket != pythonLoadSequence) {
+                    return;
+                }
+                if (error == null) {
+                    executeRunScript(form);
+                } else if (language == PlaygroundLanguage.PYTHON) {
+                    showRunResult(new PlaygroundRunner.RunResult(null,
+                            errorAtStart(error), new ArrayList<PlaygroundRunner.InlineMessage>()),
+                            errorMessage(error));
+                } else {
+                    executeRunScript(form);
+                }
+            });
+            return;
+        }
         CN.callSerially(() -> {
             List<PlaygroundRunner.InlineMessage> loggedMessages = new ArrayList<>();
             // Lambdas wired up by the previous run may still be holding
@@ -803,7 +874,14 @@ public class CN1Playground extends Lifecycle {
                     form,
                     previewColumn.getContentHost(),
                     theme,
-                    message -> loggedMessages.add(new PlaygroundRunner.InlineMessage(0, message, "info")),
+                    message -> {
+                        PlaygroundRunner.InlineMessage m = new PlaygroundRunner.InlineMessage(0, message, "info");
+                        if (currentRunLog == loggedMessages) {
+                            loggedMessages.add(m);
+                        } else {
+                            showLateMessage(m, loggedMessages);
+                        }
+                    },
                     this::reportLambdaRuntimeError
             );
             // A form the code shows later (a button that opens a second screen) becomes the preview.
@@ -814,40 +892,83 @@ public class CN1Playground extends Lifecycle {
             }));
             installListenerErrorReporting();
 
-            PlaygroundRunner.RunResult result = runner.run(currentScript, context);
-
-            currentMessages = new ArrayList<>(loggedMessages);
-            currentMessages.addAll(result.getMessages());
-
-            boolean hasErrors = false;
-            List<PlaygroundRunner.Diagnostic> diagnostics = result.getDiagnostics();
-            for (int i = 0; i < diagnostics.size(); i++) {
-                if ("error".equalsIgnoreCase(diagnostics.get(i).severity)) {
-                    hasErrors = true;
-                    break;
-                }
+            currentRunLog = loggedMessages;
+            latestRunLog = loggedMessages;
+            PlaygroundRunner.RunResult result;
+            try {
+                result = runner.run(currentScript, language, context);
+            } finally {
+                currentRunLog = null;
             }
-
-            if (hasErrors) {
-                topBar.showFailed();
-                previewColumn.setStale(true);
-            } else {
-                topBar.showLive();
-                previewColumn.setStale(false);
-                replacePreview(result.getComponent());
-            }
-
-            editor.setMarkers(diagnostics);
-            editor.setInlineMessages(currentMessages);
-            List<String> visibleUiids = PlaygroundCssSupport.collectVisibleUiids(previewColumn.getContentHost());
-            editor.setUiidCompletions(visibleUiids);
-            cssEditor.setUiidCompletions(visibleUiids);
-            applyCurrentCss();
-            persistCurrentState();
-            if (inlineMode) {
-                notifyInlineResult(hasErrors, diagnostics);
-            }
+            showRunResult(result, loggedMessages);
         });
+    }
+
+    private static List<PlaygroundRunner.Diagnostic> errorAtStart(String message) {
+        List<PlaygroundRunner.Diagnostic> out = new ArrayList<>();
+        out.add(new PlaygroundRunner.Diagnostic(1, 1, 1, 2, message, "error"));
+        return out;
+    }
+
+    private static List<PlaygroundRunner.InlineMessage> errorMessage(String message) {
+        List<PlaygroundRunner.InlineMessage> out = new ArrayList<>();
+        out.add(new PlaygroundRunner.InlineMessage(0, message, "error"));
+        return out;
+    }
+
+    /// Something the program logged after its run: a listener or a timer. A program that
+    /// is no longer on screen says nothing.
+    private void showLateMessage(PlaygroundRunner.InlineMessage message, List<PlaygroundRunner.InlineMessage> run) {
+        if (run != latestRunLog) {
+            return;
+        }
+        currentMessages.add(message);
+        if (currentMessages.size() > MAX_MESSAGES) {
+            currentMessages.remove(0);
+        }
+        if (lateMessagesQueued) {
+            return;
+        }
+        // One refresh for everything an event printed.
+        lateMessagesQueued = true;
+        UITimer.timer(80, false, appForm, () -> {
+            lateMessagesQueued = false;
+            editor.setInlineMessages(currentMessages);
+        });
+    }
+
+    private void showRunResult(PlaygroundRunner.RunResult result, List<PlaygroundRunner.InlineMessage> logged) {
+        currentMessages = new ArrayList<>(logged);
+        currentMessages.addAll(result.getMessages());
+
+        boolean hasErrors = false;
+        List<PlaygroundRunner.Diagnostic> diagnostics = result.getDiagnostics();
+        for (int i = 0; i < diagnostics.size(); i++) {
+            if ("error".equalsIgnoreCase(diagnostics.get(i).severity)) {
+                hasErrors = true;
+                break;
+            }
+        }
+
+        if (hasErrors) {
+            topBar.showFailed();
+            previewColumn.setStale(true);
+        } else {
+            topBar.showLive();
+            previewColumn.setStale(false);
+            replacePreview(result.getComponent());
+        }
+
+        editor.setMarkers(diagnostics);
+        editor.setInlineMessages(currentMessages);
+        List<String> visibleUiids = PlaygroundCssSupport.collectVisibleUiids(previewColumn.getContentHost());
+        editor.setUiidCompletions(visibleUiids);
+        cssEditor.setUiidCompletions(visibleUiids);
+        applyCurrentCss();
+        persistCurrentState();
+        if (inlineMode) {
+            notifyInlineResult(hasErrors, diagnostics);
+        }
     }
 
     private void notifyInlineResult(boolean hasErrors, List<PlaygroundRunner.Diagnostic> diagnostics) {
@@ -1000,10 +1121,27 @@ public class CN1Playground extends Lifecycle {
             return sharedScript == null ? "" : sharedScript;
         }
         if (sharedScript != null) {
-            PlaygroundStateStore.saveCurrentState(sharedScript, resolveInitialCss(), PlaygroundStateStore.loadCurrentOutput());
+            PlaygroundStateStore.saveLanguage(language);
+            PlaygroundStateStore.saveCurrentState(language, sharedScript, resolveInitialCss(), PlaygroundStateStore.loadCurrentOutput());
             return sharedScript;
         }
-        return PlaygroundStateStore.loadCurrentScript();
+        return PlaygroundStateStore.loadCurrentScript(language);
+    }
+
+    /// A link names its language; one that carries code without naming any is Java, as
+    /// every link was before there was a choice.
+    private PlaygroundLanguage resolveInitialLanguage() {
+        String href = browserHref();
+        String lang = href == null ? null : queryParam(href, "lang");
+        if (lang != null) {
+            return PlaygroundLanguage.of(lang);
+        }
+        if (inlineMode || href != null && (queryParam(href, "code") != null || queryParam(href, "sample") != null)) {
+            PlaygroundExamples.Sample sample = href == null ? null
+                    : PlaygroundExamples.findBySlug(queryParam(href, "sample"));
+            return sample != null && sample.script == null ? PlaygroundLanguage.PYTHON : PlaygroundLanguage.JAVA;
+        }
+        return PlaygroundStateStore.loadLanguage();
     }
 
     /// Resolves the host-page URL. ``CN.getProperty("browser.window.location.href")``
@@ -1053,7 +1191,7 @@ public class CN1Playground extends Lifecycle {
 
         String sample = queryParam(href, "sample");
         PlaygroundExamples.Sample found = PlaygroundExamples.findBySlug(sample);
-        return found == null ? null : found.script;
+        return found == null ? null : found.in(language);
     }
 
     private String cssFromUrl() {
@@ -1112,6 +1250,7 @@ public class CN1Playground extends Lifecycle {
         String url = currentSourceUrl();
         if (url != null) {
             Display.getInstance().copyToClipboard(url);
+            ToastBar.showInfoMessage("Link copied. It carries your code, so anyone can open it.");
         }
     }
 
@@ -1132,12 +1271,22 @@ public class CN1Playground extends Lifecycle {
             base = base.substring(0, hash);
         }
 
+        // The page around the app, with the site's header and loading screen, not the bare app.
+        int app = base.indexOf("/playground-app/");
+        if (app >= 0) {
+            base = base.substring(0, app) + "/playground/";
+        }
+
         String encoded = encodeSharedScript(currentScript);
         if (encoded.isEmpty()) {
             return null;
         }
 
-        StringBuilder shareUrl = new StringBuilder(base).append("?code=").append(encoded);
+        StringBuilder shareUrl = new StringBuilder(base).append('?');
+        if (language != PlaygroundLanguage.JAVA) {
+            shareUrl.append("lang=").append(language.id).append('&');
+        }
+        shareUrl.append("code=").append(encoded);
         if (currentCss != null && !currentCss.isEmpty()) {
             String encodedCss = encodeSharedScript(currentCss);
             shareUrl.append("&css=").append(encodedCss);
@@ -1271,7 +1420,7 @@ public class CN1Playground extends Lifecycle {
     private void layerIosTheme() {
         if (iosTheme == null) {
             try {
-                iosTheme = Resources.openLayered("/iOSModernTheme");
+                iosTheme = Resources.openLayered("/iOSModern27Theme");
             } catch (java.io.IOException ex) {
                 Log.p("iOS Modern theme unavailable: " + ex);
                 return;
@@ -1358,7 +1507,7 @@ public class CN1Playground extends Lifecycle {
         if (inlineMode) {
             return;
         }
-        PlaygroundStateStore.saveCurrentState(currentScript, currentCss, joinMessages(currentMessages, currentCssMessages));
+        PlaygroundStateStore.saveCurrentState(language, currentScript, currentCss, joinMessages(currentMessages, currentCssMessages));
     }
 
     private String joinMessages(List<PlaygroundRunner.InlineMessage> scriptMessages, List<PlaygroundRunner.InlineMessage> cssMessages) {
@@ -1390,7 +1539,7 @@ public class CN1Playground extends Lifecycle {
         final int snapshot = ++historySequence;
         UITimer.timer(2000, false, appForm, () -> {
             if (snapshot == historySequence) {
-                List<PlaygroundStateStore.HistoryEntry> updated = PlaygroundStateStore.pushHistory(currentScript);
+                List<PlaygroundStateStore.HistoryEntry> updated = PlaygroundStateStore.pushHistory(currentScript, language);
                 if (historyPanel != null) {
                     historyPanel.setEntries(updated);
                 }
@@ -1469,8 +1618,8 @@ public class CN1Playground extends Lifecycle {
                         + "var parentBody = parentDoc && parentDoc.body ? parentDoc.body : null;"
                         + "var classes = parentBody && parentBody.classList ? parentBody.classList : null;"
                         + "if (classes) {"
-                        + "if (classes.contains('dark') || classes.contains('cn1-initializr-dark')) { return 'true'; }"
-                        + "if (classes.contains('light') || classes.contains('cn1-initializr-light')) { return 'false'; }"
+                        + "if (classes.contains('dark') || classes.contains('cn1-playground-dark')) { return 'true'; }"
+                        + "if (classes.contains('light') || classes.contains('cn1-playground-light')) { return 'false'; }"
                         + "}"
                         + "if (parentWindow && parentWindow.localStorage) {"
                         + "var pref = parentWindow.localStorage.getItem('pref-theme');"
@@ -1490,6 +1639,8 @@ public class CN1Playground extends Lifecycle {
     private void applyDarkMode(Form form, boolean dark) {
         Display.getInstance().setDarkMode(dark);
         if (!websiteThemeInitialized || dark != websiteDarkMode) {
+            // The previewed components took their colours when they were created.
+            boolean rerun = websiteThemeInitialized;
             websiteDarkMode = dark;
             websiteThemeInitialized = true;
 
@@ -1537,6 +1688,9 @@ public class CN1Playground extends Lifecycle {
             }
             refreshBottomNav();
             form.refreshTheme();
+            if (rerun) {
+                runScript(form);
+            }
         }
     }
 
@@ -1632,6 +1786,11 @@ public class CN1Playground extends Lifecycle {
             case "PlaygroundTopTab":
             case "PlaygroundTopTabSelected":
             case "PlaygroundBottomNav":
+            case "PlaygroundConsole":
+            case "PlaygroundConsoleIcon":
+            case "PlaygroundConsoleIconError":
+            case "PlaygroundConsoleText":
+            case "PlaygroundConsoleTextError":
             case "PlaygroundBottomNavItem":
             case "PlaygroundBottomNavItemActive":
             case "PlaygroundPanel":

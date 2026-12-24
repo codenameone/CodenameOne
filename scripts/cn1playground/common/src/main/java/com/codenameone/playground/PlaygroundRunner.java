@@ -33,10 +33,13 @@ import com.codename1.ui.Component;
 import com.codename1.ui.Display;
 import com.codename1.ui.Form;
 
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Runs Playground code: real Java, compiled in-process by the Codename One Java
@@ -131,10 +134,20 @@ final class PlaygroundRunner {
     static final class Compiled {
         final Map<String, byte[]> classes;
         final String mainClass;
+        /** Generated classes, or class#method, that hardly run: translated without optimizing them. */
+        final Set<String> cold;
+        /** Classes the running VM still has from an earlier run, unchanged. */
+        final Set<String> loaded;
 
         Compiled(Map<String, byte[]> classes, String mainClass) {
+            this(classes, mainClass, Collections.<String>emptySet(), Collections.<String>emptySet());
+        }
+
+        Compiled(Map<String, byte[]> classes, String mainClass, Set<String> cold, Set<String> loaded) {
             this.classes = classes;
             this.mainClass = mainClass;
+            this.cold = cold;
+            this.loaded = loaded;
         }
     }
 
@@ -154,7 +167,12 @@ final class PlaygroundRunner {
     private static boolean definerLookedUp;
 
     RunResult run(String script, PlaygroundContext context) {
-        RunResult r = runImpl(script, context);
+        return run(script, PlaygroundLanguage.JAVA, context);
+    }
+
+    /** Python needs {@link PlaygroundPython#load} to have finished. */
+    RunResult run(String script, PlaygroundLanguage language, PlaygroundContext context) {
+        RunResult r = runImpl(script, language, context);
         // One console line per run (the browser console on the web): what happened and where the time went.
         StringBuilder line = new StringBuilder("[playground] ");
         if (r.getComponent() != null) {
@@ -173,7 +191,7 @@ final class PlaygroundRunner {
     private long lastLoadMillis;
     private long lastRunMillis;
 
-    private RunResult runImpl(String script, PlaygroundContext context) {
+    private RunResult runImpl(String script, PlaygroundLanguage language, PlaygroundContext context) {
         List<InlineMessage> messages = new ArrayList<InlineMessage>();
         lastCompileMillis = 0;
         lastLoadMillis = 0;
@@ -181,7 +199,7 @@ final class PlaygroundRunner {
         Compiled compiled;
         long t0 = System.currentTimeMillis();
         try {
-            compiled = compile(script);
+            compiled = language == PlaygroundLanguage.PYTHON ? PlaygroundPython.compile(script) : compile(script);
         } catch (CompileFailure f) {
             lastCompileMillis = System.currentTimeMillis() - t0;
             for (Diagnostic d : f.diagnostics) {
@@ -199,17 +217,26 @@ final class PlaygroundRunner {
         Object value;
         long t1 = System.currentTimeMillis();
         try {
+            if (language == PlaygroundLanguage.PYTHON) {
+                PlaygroundPython.beginRun(context);
+            }
             PlaygroundEntry entry = (PlaygroundEntry) instantiate(compiled);
             lastLoadMillis = System.currentTimeMillis() - t1;
             long t2 = System.currentTimeMillis();
             try {
+                if (language == PlaygroundLanguage.PYTHON) {
+                    PlaygroundPython.started(compiled);
+                }
                 value = entry.run(context);
             } finally {
                 lastRunMillis = System.currentTimeMillis() - t2;
+                if (language == PlaygroundLanguage.PYTHON) {
+                    PlaygroundPython.endRun();
+                }
             }
         } catch (Throwable t) {
             context.markRunFinished();
-            return failure("Runtime error: " + describe(t), messages);
+            return failure(PlaygroundPythonLine.of(t), "Runtime error: " + describe(t), messages);
         }
         context.markRunFinished();
         Object result = value;
@@ -228,6 +255,10 @@ final class PlaygroundRunner {
             if (result != null && !(result instanceof Component)) {
                 return failure("Script produced " + result.getClass().getName()
                         + " instead of a previewable Component.", messages);
+            }
+            if (language == PlaygroundLanguage.PYTHON) {
+                return failure("Nothing to preview: show a Form, assign a component to a variable, or define start().",
+                        messages);
             }
             return failure("Script must return a com.codename1.ui.Component, define build(ctx), or define lifecycle "
                     + "methods such as init(Object) and start().", messages);
@@ -256,13 +287,23 @@ final class PlaygroundRunner {
     }
 
     private static RunResult failure(String message, List<InlineMessage> messages) {
+        return failure(0, message, messages);
+    }
+
+    /** {@code line} is 0 when it is not known. */
+    private static RunResult failure(int line, String message, List<InlineMessage> messages) {
         List<Diagnostic> diagnostics = new ArrayList<Diagnostic>();
-        diagnostics.add(new Diagnostic(1, 1, 1, 2, message, "error"));
-        messages.add(new InlineMessage(0, message, "error"));
+        int at = Math.max(1, line);
+        diagnostics.add(new Diagnostic(at, 1, at, 2, message, "error"));
+        messages.add(new InlineMessage(line, message, "error"));
         return new RunResult(null, diagnostics, messages);
     }
 
-    private static String describe(Throwable t) {
+    static String describe(Throwable t) {
+        String python = PlaygroundPython.describe(t);
+        if (python != null) {
+            return python;
+        }
         String m = t.getMessage();
         String name = t.getClass().getName();
         return m == null || m.length() == 0 ? name : name + ": " + m;
@@ -438,6 +479,10 @@ final class PlaygroundRunner {
         for (String d : DEFAULT_IMPORTS) {
             jc.addDefaultImport(d);
         }
+        return redirectShow(jc);
+    }
+
+    static JavaCompiler redirectShow(JavaCompiler jc) {
         // form.show() / showBack() become the preview rather than replacing the Playground.
         jc.redirectCall("com/codename1/ui/Form", "show", "()V", "com/codenameone/playground/PlaygroundContext", "showForm");
         jc.redirectCall("com/codename1/ui/Form", "showBack", "()V", "com/codenameone/playground/PlaygroundContext", "showForm");
@@ -611,15 +656,26 @@ final class PlaygroundRunner {
     /** Loads the compiled classes into this VM and instantiates the entry class. */
     static Object instantiate(final Compiled compiled) throws Exception {
         if ("HTML5".equals(Display.getInstance().getPlatformName())) {
-            final StubLibrary api = PlaygroundApi.library();
-            String js = JavascriptIncremental.translate(compiled.classes, new JavascriptIncremental.ClassSource() {
+            Map<String, byte[]> fresh = new LinkedHashMap<String, byte[]>(compiled.classes);
+            for (String name : compiled.loaded) {
+                fresh.remove(name);
+            }
+            String js = JavascriptIncremental.translate(fresh, new JavascriptIncremental.ClassSource() {
                 @Override
                 public byte[] classBytes(String internalName) {
-                    return api.classBytes(internalName);
+                    byte[] own = compiled.classes.get(internalName);
+                    if (own != null) {
+                        return own;
+                    }
+                    try {
+                        return PlaygroundPython.classBytes(internalName);
+                    } catch (IOException e) {
+                        throw new IllegalStateException(e.toString());
+                    }
                 }
-            });
+            }, compiled.cold);
             StringBuilder names = new StringBuilder();
-            for (String internal : compiled.classes.keySet()) {
+            for (String internal : fresh.keySet()) {
                 if (names.length() > 0) {
                     names.append(',');
                 }

@@ -70,6 +70,9 @@ public final class PlaygroundSamplesHarness {
         HarnessSupport.install();
         for (int i = 0; i < PlaygroundExamples.SAMPLES.length; i++) {
             PlaygroundExamples.Sample sample = PlaygroundExamples.SAMPLES[i];
+            if (sample.script == null) {
+                continue;
+            }
             try {
                 PlaygroundRunner.compile(sample.script);
             } catch (PlaygroundRunner.CompileFailure f) {

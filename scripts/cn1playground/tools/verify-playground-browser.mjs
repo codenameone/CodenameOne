@@ -37,15 +37,18 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 if (artifactDir) fs.mkdirSync(artifactDir, {recursive: true});
 
 // The sample list is read from the sources so a new sample is covered without editing this
-// file; the slug rule mirrors PlaygroundExamples.slugify.
-function sampleSlugs() {
+// file; the slug rule mirrors PlaygroundExamples.slugify. A sample's last argument is its
+// Python edition, and the one before it the Java one.
+function samples() {
   const source = fs.readFileSync(path.join(here, '..', 'common', 'src', 'main', 'java', 'com', 'codenameone',
       'playground', 'PlaygroundExamples.java'), 'utf8');
-  const slugs = [];
-  for (const m of source.matchAll(/new Sample\("([^"]+)"/g)) {
-    slugs.push(m[1].toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''));
+  const found = [];
+  for (const m of source.matchAll(/new Sample\("([^"]+)",\s*(\w+)(,\s*PlaygroundPythonExamples\.\w+)?/g)) {
+    const slug = m[1].toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    if (m[2] !== 'null') found.push({ slug, lang: 'java' });
+    if (m[3]) found.push({ slug, lang: 'python' });
   }
-  return slugs;
+  return found;
 }
 
 function encodeCode(code) {
@@ -67,9 +70,10 @@ async function shot(page, name) {
 const browser = await chromium.launch({ headless: true });
 try {
   // 1. Every bundled sample compiles, loads and runs.
-  const slugs = sampleSlugs();
-  check('found the bundled samples', slugs.length > 10, slugs.length + ' samples');
-  for (const slug of slugs) {
+  const found = samples();
+  check('found the bundled samples', found.filter(s => s.lang === 'java').length > 10
+      && found.filter(s => s.lang === 'python').length > 5, found.length + ' samples');
+  for (const { slug, lang } of found) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
     let outcome = null;
     const errors = [];
@@ -81,15 +85,15 @@ try {
       }
     });
     page.on('pageerror', e => errors.push(e.message));
-    await page.goto(url + '?sample=' + slug, { waitUntil: 'domcontentloaded', timeout: 90000 });
+    await page.goto(url + '?sample=' + slug + '&lang=' + lang, { waitUntil: 'domcontentloaded', timeout: 90000 });
     for (let i = 0; i < 600 && outcome === null; i++) {
       await page.waitForTimeout(150);
     }
     // Initialization can succeed before a worker animation/listener callback fails.
     await page.waitForTimeout(1000);
-    check('sample ' + slug, outcome && outcome.includes('preview updated') && errors.length === 0,
+    check(lang + ' sample ' + slug, outcome && outcome.includes('preview updated') && errors.length === 0,
         (outcome || 'no outcome') + (errors.length ? ' pageerrors=' + errors.slice(0, 2).join(' | ') : ''));
-    await shot(page, 'sample-' + slug);
+    await shot(page, 'sample-' + slug + (lang === 'java' ? '' : '-' + lang));
     await page.close();
   }
 
@@ -192,6 +196,35 @@ try {
   await page.waitForTimeout(1500);
   await shot(page, 'flow-second-form');
   check('a listener can show a second form', r, r);
+
+  // 3. Python: the tool chain is a download of its own, and the lines a user is told about
+  // are those of the Python source, not of the Java it became.
+  async function openPython(code) {
+    log.length = 0;
+    await page.goto(url + '?lang=python&code=' + encodeCode(code), { waitUntil: 'domcontentloaded', timeout: 90000 });
+    return waitFor(l => l.startsWith('[playground]'), 90000);
+  }
+  r = await openPython('x = 1\nif x\n    print(x)\n');
+  check('a Python syntax error is reported with its line', r && r.includes('failed: 2:'), r);
+  r = await openPython('def pick(items, n):\n    # out of range\n    return items[n]\n\npick([1, 2], 7)\n');
+  check('a Python exception is reported with the line that raised it',
+      r && r.includes('failed: 3:') && r.includes('IndexError'), r);
+  await shot(page, 'flow-python-exception');
+  log.length = 0;
+  await setCode('from java.com.codename1.ui import Button\nb = Button("Boom")\n'
+      + 'b.addActionListener(lambda e: [][1])\n');
+  r = await waitFor(l => l.startsWith('[playground]'), 60000);
+  check('typed Python runs', r && r.includes('preview updated'), r);
+  await clickPreviewButton('Boom');
+  r = await waitFor(l => l.includes('IndexError'), 10000);
+  check('an exception thrown by a Python listener is reported', r, r);
+  // The next program in the same page uses other Java classes, numbered from 0 again.
+  log.length = 0;
+  await setCode('from java.com.codename1.ui import Container, Label\nfrom java.com.codename1.ui.layouts import BoxLayout\n'
+      + 'root = Container(BoxLayout.y())\nroot.add(Label("second"))\nprint("PG-PY", root.getComponentCount())\n');
+  r = await waitFor(l => l.startsWith('[playground]'), 60000);
+  check('a second Python program gets its own Java classes', r?.includes('preview updated')
+      && log.includes('PG-PY 1'), [r, ...log].join(' | '));
   await page.close();
 } finally {
   await browser.close();

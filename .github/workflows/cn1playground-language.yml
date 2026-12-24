@@ -59,6 +59,14 @@ jobs:
         # and makes the next occurrence print the stack trace that does.
         run: SKIP_CN1_ARCHETYPES=1 ./scripts/setup-workspace.sh -q -e -DskipTests
 
+      # Compiles at release 17, so the JDK 8 bootstrap leaves it out.
+      - name: Install the Python runtime
+        run: |
+          set -euo pipefail
+          cd maven
+          bash "$GITHUB_WORKSPACE/scripts/ci/retry.sh" mvn -q -B install -pl python-runtime \
+            -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true
+
       - name: Run playground language smoke tests
         run: |
           set -euo pipefail
@@ -100,6 +108,14 @@ jobs:
 
       - name: Bootstrap local Codename One snapshots
         run: SKIP_CN1_ARCHETYPES=1 ./scripts/setup-workspace.sh -q -DskipTests
+
+      # Compiles at release 17, so the JDK 8 bootstrap leaves it out.
+      - name: Install the Python runtime
+        run: |
+          set -euo pipefail
+          cd maven
+          bash "$GITHUB_WORKSPACE/scripts/ci/retry.sh" mvn -q -B install -pl python-runtime \
+            -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true
 
       - name: Install Playwright Chromium and Firefox
         run: |

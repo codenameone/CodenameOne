@@ -63,6 +63,12 @@ final class PlaygroundCompletionModel {
             "boolean", "final", "static", "public", "private"
     };
 
+    private static final String[] PYTHON_KEYWORDS = {
+        "False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue", "def",
+        "del", "elif", "else", "except", "finally", "for", "from", "global", "if", "import", "in", "is", "lambda",
+        "nonlocal", "not", "or", "pass", "raise", "return", "try", "while", "with", "yield", "enumerate", "len",
+        "print", "range", "self", "sorted", "sum", "zip"
+    };
     private static PlaygroundCompletionModel instance;
 
     private final Map<String, String> globals = new HashMap<String, String>();
@@ -110,6 +116,16 @@ final class PlaygroundCompletionModel {
     /// `b.getAllStyles().` offers [com.codename1.ui.plaf.Style]'s members. A method's
     /// overloads are told apart by argument count only.
     String receiverType(String code, int cursor) {
+        return receiverType(code, cursor, false, 0);
+    }
+
+    /// As [#receiverType(String, int)] for Python source: a constructor is called by the
+    /// class's name alone, and a variable has the type of what was last assigned to it.
+    String pythonReceiverType(String code, int cursor) {
+        return receiverType(code, cursor, true, 0);
+    }
+
+    private String receiverType(String code, int cursor, boolean python, int depth) {
         int end = Math.max(0, Math.min(cursor, code.length()));
         int p = end;
         while (p > 0 && isIdentPart(code.charAt(p - 1))) {
@@ -191,7 +207,10 @@ final class PlaygroundCompletionModel {
                 } else if ("n".equals(step[0])) {
                     type = qualify(step[1], visible);
                 } else if ("f".equals(step[0])) {
-                    type = inferType(step[1], code, visible);
+                    type = python ? inferPythonType(step[1], code, end, visible, depth)
+                            : inferType(step[1], code, visible);
+                } else if (python) {
+                    type = qualify(step[1], visible);
                 } else {
                     type = ""; // a script method; its return type is not looked up
                 }
@@ -205,6 +224,29 @@ final class PlaygroundCompletionModel {
             }
         }
         return type;
+    }
+
+    private String inferPythonType(String name, String code, int before, Map<String, String> visible, int depth) {
+        String type = qualify(name, visible);
+        if (type.length() > 0 || depth > 6) {
+            return type;
+        }
+        String assigned = null;
+        for (String line : splitLines(code.substring(0, before))) {
+            String t = line.trim();
+            if (t.startsWith(name)) {
+                String rest = t.substring(name.length()).trim();
+                if (rest.startsWith("=") && !rest.startsWith("==")) {
+                    assigned = rest.substring(1).trim();
+                }
+            }
+        }
+        if (assigned == null || assigned.length() == 0) {
+            return "";
+        }
+        // The value is typed as the receiver of a member access on it.
+        String probe = code + "\n" + assigned + ".";
+        return receiverType(probe, probe.length(), true, depth + 1);
     }
 
     private String qualify(String simple, Map<String, String> visible) {
@@ -488,6 +530,10 @@ final class PlaygroundCompletionModel {
 
     String[] keywords() {
         return KEYWORDS;
+    }
+
+    String[] pythonKeywords() {
+        return PYTHON_KEYWORDS;
     }
 
     /// True when a capitalized token names a type that is in scope (imported / default-imported /

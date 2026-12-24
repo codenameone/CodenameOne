@@ -12,10 +12,12 @@ import java.util.Vector;
 final class PlaygroundStateStore {
     static final class HistoryEntry {
         final String script;
+        final PlaygroundLanguage language;
         final long timestamp;
 
-        HistoryEntry(String script, long timestamp) {
+        HistoryEntry(String script, PlaygroundLanguage language, long timestamp) {
             this.script = script;
+            this.language = language;
             this.timestamp = timestamp;
         }
 
@@ -33,6 +35,8 @@ final class PlaygroundStateStore {
     }
 
     private static final String CURRENT_SCRIPT_KEY = "cn1playground.currentScript";
+    private static final String PYTHON_SCRIPT_KEY = "cn1playground.currentScript.python";
+    private static final String LANGUAGE_KEY = "cn1playground.language";
     private static final String CURRENT_CSS_KEY = "cn1playground.currentCss";
     private static final String CURRENT_OUTPUT_KEY = "cn1playground.currentOutput";
     private static final String HISTORY_KEY = "cn1playground.history";
@@ -45,11 +49,25 @@ final class PlaygroundStateStore {
     private PlaygroundStateStore() {
     }
 
-    static String loadCurrentScript() {
-        Object value = Storage.getInstance().readObject(CURRENT_SCRIPT_KEY);
+    /** Each language keeps a script of its own, so trying the other one loses nothing. */
+    static String loadCurrentScript(PlaygroundLanguage language) {
+        Object value = Storage.getInstance().readObject(scriptKey(language));
         return value instanceof String && ((String) value).length() > 0
                 ? (String) value
-                : PlaygroundExamples.DEFAULT_SCRIPT;
+                : PlaygroundExamples.defaultScript(language);
+    }
+
+    private static String scriptKey(PlaygroundLanguage language) {
+        return language == PlaygroundLanguage.PYTHON ? PYTHON_SCRIPT_KEY : CURRENT_SCRIPT_KEY;
+    }
+
+    static PlaygroundLanguage loadLanguage() {
+        Object value = Storage.getInstance().readObject(LANGUAGE_KEY);
+        return PlaygroundLanguage.of(value instanceof String ? (String) value : null);
+    }
+
+    static void saveLanguage(PlaygroundLanguage language) {
+        Storage.getInstance().writeObject(LANGUAGE_KEY, language.id);
     }
 
     static String loadCurrentOutput() {
@@ -62,8 +80,8 @@ final class PlaygroundStateStore {
         return value instanceof String ? (String) value : "";
     }
 
-    static void saveCurrentState(String script, String css, String output) {
-        Storage.getInstance().writeObject(CURRENT_SCRIPT_KEY, script == null ? "" : script);
+    static void saveCurrentState(PlaygroundLanguage language, String script, String css, String output) {
+        Storage.getInstance().writeObject(scriptKey(language), script == null ? "" : script);
         Storage.getInstance().writeObject(CURRENT_CSS_KEY, css == null ? "" : css);
         Storage.getInstance().writeObject(CURRENT_OUTPUT_KEY, output == null ? "" : output);
     }
@@ -130,7 +148,7 @@ final class PlaygroundStateStore {
         return out;
     }
 
-    static List<HistoryEntry> pushHistory(String script) {
+    static List<HistoryEntry> pushHistory(String script, PlaygroundLanguage language) {
         String normalized = script == null ? "" : script.trim();
         if (normalized.length() == 0) {
             return loadHistory();
@@ -142,7 +160,7 @@ final class PlaygroundStateStore {
                 return history;
             }
         }
-        history.add(0, new HistoryEntry(script, System.currentTimeMillis()));
+        history.add(0, new HistoryEntry(script, language, System.currentTimeMillis()));
         while (history.size() > MAX_HISTORY) {
             history.remove(history.size() - 1);
         }
@@ -156,6 +174,7 @@ final class PlaygroundStateStore {
             HistoryEntry entry = history.get(i);
             Hashtable data = new Hashtable();
             data.put("script", entry.script);
+            data.put("language", entry.language.id);
             data.put("timestamp", Long.valueOf(entry.timestamp));
             out.addElement(data);
         }
@@ -171,10 +190,12 @@ final class PlaygroundStateStore {
             }
             Object timestamp = data.get("timestamp");
             long time = timestamp instanceof Long ? ((Long) timestamp).longValue() : 0L;
-            return new HistoryEntry((String) script, time);
+            Object language = data.get("language");
+            return new HistoryEntry((String) script,
+                    PlaygroundLanguage.of(language instanceof String ? (String) language : null), time);
         }
         if (value instanceof String && ((String) value).length() > 0) {
-            return new HistoryEntry((String) value, 0L);
+            return new HistoryEntry((String) value, PlaygroundLanguage.JAVA, 0L);
         }
         return null;
     }
@@ -235,7 +256,9 @@ final class PlaygroundStateStore {
         }
         return !line.startsWith("import ")
                 && !line.startsWith("package ")
+                && !line.startsWith("from ")
                 && !line.startsWith("//")
+                && !line.startsWith("#")
                 && !line.startsWith("*")
                 && !line.startsWith("/*")
                 && !"{".equals(line)

@@ -1,0 +1,131 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.playground;
+
+import com.codename1.ui.Display;
+import java.util.ArrayList;
+import java.util.List;
+
+/// Python in the Playground, on the JVM: every bundled Python sample runs, a program's
+/// output arrives by line, and an error names the line of the Python source.
+public final class PlaygroundPythonHarness {
+    private static final List<String> FAILURES = new ArrayList<String>();
+
+    private static final String STATEMENTS = "import contextlib\n"
+            + "out = []\n"
+            + "def gen(n):\n    i = 0\n    while True:\n        if i == n:\n            return\n"
+            + "        yield i\n        i += 1\n"
+            + "for v in gen(3):\n    out.append(v)\nelse:\n    pass\n"
+            + "def kind(x):\n    match x:\n        case 1:\n            return 'one'\n        case _:\n            return 'many'\n"
+            + "out.append(kind(1))\n"
+            + "def guarded():\n    try:\n        raise ValueError('x')\n    except ValueError:\n        out.append('caught')\n"
+            + "    finally:\n        out.append('final')\n"
+            + "guarded()\n"
+            + "class Point:\n    size = 2\n    def __init__(self, x):\n        self.x = x\n"
+            + "    @property\n    def double(self):\n        return self.x * self.size\n"
+            + "out.append(Point(3).double)\n"
+            + "def outer():\n    n = 0\n    def inner():\n        nonlocal n\n        n += 3\n    inner()\n    return n\n"
+            + "out.append(outer())\n"
+            + "out.append([v * 2 for v in gen(3)])\n"
+            + "@contextlib.contextmanager\ndef cm():\n    out.append('cm')\n    yield 5\n"
+            + "with cm() as five:\n    out.append(five)\n"
+            + "assert five == 5\n"
+            + "def early(items):\n    for i in items:\n        while True:\n            if i > 0:\n                return 'ok'\n            break\n"
+            + "    raise KeyError(items)\n"
+            + "out.append(early([0, 1]))\n"
+            + "total = 0\ndel five\nadd = lambda a, b=4: a + b\nout.append(add(5))\n"
+            + "print('done', *out)\n";
+
+    private PlaygroundPythonHarness() {
+    }
+
+    public static void main(String[] args) throws Exception {
+        Display.init(null);
+        HarnessSupport.install();
+        PlaygroundPython.loadNow();
+
+        int samples = 0;
+        for (PlaygroundExamples.Sample sample : PlaygroundExamples.SAMPLES) {
+            if (sample.python != null) {
+                samples++;
+                PlaygroundRunner.RunResult result = run(sample.python, new ArrayList<String>());
+                check(sample.title, result.getComponent() != null && errorLine(result) == 0,
+                        HarnessSupport.summarize(result));
+            }
+        }
+        check("there are Python samples", samples > 5, String.valueOf(samples));
+
+        List<String> log = new ArrayList<String>();
+        run("print('a', 1)\nprint('b', end='')\nprint('c')\nprint('d', end='')\n", log);
+        check("print arrives by line", log.contains("a 1") && log.contains("bc") && log.contains("d"), log.toString());
+
+        // Line tracking rewrites the generated Java; every kind of statement has to survive it.
+        log.clear();
+        run(STATEMENTS, log);
+        check("every kind of statement runs", log.contains("done 0 1 2 one caught final 6 3 [0, 2, 4] cm 5 ok 9"),
+                log.toString());
+
+        expectError("a syntax error", "x = 1\nif x\n    print(x)\n", 2);
+        expectError("an exception in a function", "def pick(items, n):\n    return items[n]\n\n\npick([1], 3)\n", 2);
+        expectError("an exception after a call returned", "def f():\n    return 1\n\nf()\nx = [1]\nx[4]\n", 6);
+        expectError("a method that does not exist",
+                "from java.com.codename1.ui import Label\nl = Label('x')\nl.noSuchMethod()\n", 3);
+        // A handled exception is not where a later one was raised.
+        expectError("an exception after a handled one",
+                "def f():\n    raise ValueError('a')\ntry:\n    f()\nexcept ValueError:\n    pass\nraise KeyError('b')\n", 7);
+
+        System.out.println(FAILURES.isEmpty() ? "All Python checks passed." : "FAILURES: " + FAILURES);
+        System.out.flush();
+        // The EDT is not a daemon thread.
+        System.exit(FAILURES.isEmpty() ? 0 : 1);
+    }
+
+    private static void expectError(String name, String script, int line) {
+        PlaygroundRunner.RunResult result = run(script, new ArrayList<String>());
+        check(name + " is reported at line " + line, errorLine(result) == line, HarnessSupport.summarize(result));
+    }
+
+    private static PlaygroundRunner.RunResult run(String script, List<String> log) {
+        PlaygroundContext context = HarnessSupport.context(log);
+        PlaygroundRunner.RunResult[] result = new PlaygroundRunner.RunResult[1];
+        Display.getInstance().callSeriallyAndWait(
+                () -> result[0] = new PlaygroundRunner().run(script, PlaygroundLanguage.PYTHON, context));
+        return result[0];
+    }
+
+    private static int errorLine(PlaygroundRunner.RunResult result) {
+        for (PlaygroundRunner.Diagnostic d : result.getDiagnostics()) {
+            if ("error".equals(d.severity)) {
+                return d.line;
+            }
+        }
+        return 0;
+    }
+
+    private static void check(String name, boolean ok, String detail) {
+        System.out.println((ok ? "PASS: " : "FAIL: ") + name + (ok ? "" : " -- " + detail));
+        if (!ok) {
+            FAILURES.add(name);
+        }
+    }
+}

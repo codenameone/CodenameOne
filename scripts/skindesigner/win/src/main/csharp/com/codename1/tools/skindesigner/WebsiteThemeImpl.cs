@@ -6,6 +6,9 @@ public class WebsiteThemeImpl : IWebsiteThemeImpl {
         return "";
     }
 
+    public void notifyUiReady() {
+    }
+
     public bool isSupported() {
         return false;
     }

@@ -124,7 +124,10 @@ public final class PlaygroundLayoutHarness {
             }
         }
         failures += expectPresent(label, form, "PlaygroundTopBar", "PlaygroundTopBarDark");
-        failures += expectPresent(label, form, "PlaygroundAppIcon", "PlaygroundAppIconDark");
+        if (!mobile) {
+            // A phone gives the logo's width to the language switch.
+            failures += expectPresent(label, form, "PlaygroundAppIcon", "PlaygroundAppIconDark");
+        }
         if (mobile) {
             failures += expectPresent(label, form, "PlaygroundSegment", "PlaygroundSegmentDark");
             Component nav = expectFound(label, form, "PlaygroundBottomNav", "PlaygroundBottomNavDark");

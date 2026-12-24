@@ -17,4 +17,6 @@
     {{- if index $set $c }}{{ $out = merge $out (dict "java" $c) }}{{ end -}}
   {{- end -}}
 {{- end -}}
+{{- /* The Playground is one page for both languages. */ -}}
+{{- if eq $p "/playground/" }}{{ $out = dict "java" "/playground/?lang=java" "python" "/playground/?lang=python" }}{{ end -}}
 {{- return $out -}}

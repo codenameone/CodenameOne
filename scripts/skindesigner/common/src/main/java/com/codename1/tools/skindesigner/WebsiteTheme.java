@@ -3,9 +3,9 @@ package com.codename1.tools.skindesigner;
 import com.codename1.system.NativeInterface;
 
 /**
- * Reads the host-page theme that the website passes to the embedded Skin
- * Designer (the {@code ?theme=dark} / {@code ?theme=light} query on the iframe
- * URL), falling back to the OS {@code prefers-color-scheme}.
+ * What the embedded Skin Designer shares with the website page around it: the
+ * theme that page is in, and the moment the app is ready to be seen. The theme
+ * falls back to the OS {@code prefers-color-scheme}.
  *
  * <p>On the JavaScript port the translated application runs inside a Web Worker
  * with no access to {@code window.location} or {@code window.matchMedia}, so the
@@ -19,4 +19,7 @@ public interface WebsiteTheme extends NativeInterface {
      * @return {@code "dark"}, {@code "light"}, or {@code ""} when unknown.
      */
     String currentTheme();
+
+    /** Tells the page around the app that the first form is painted. */
+    void notifyUiReady();
 }

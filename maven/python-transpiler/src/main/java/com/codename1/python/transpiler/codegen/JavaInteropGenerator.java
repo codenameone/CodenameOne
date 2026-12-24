@@ -75,6 +75,12 @@ public final class JavaInteropGenerator {
     /// Python module (`java.com.codename1.ui`) to its imported names.
     private final Map<String, Map<String, String>> modules = new TreeMap<String, Map<String, String>>();
     private final Set<String> names = new HashSet<String>();
+    /// Functions that take an attribute's name as a value.
+    private static final Set<String> LOOKUPS = new HashSet<String>(java.util.Arrays.asList("getattr", "hasattr",
+            "attrgetter", "__getattribute__", "eval", "exec"));
+    /// Whether the program may read an attribute whose name it does not
+    /// spell: `getattr(FontImage, "MATERIAL_" + icon)`.
+    private boolean looksUpNames;
     /// Every public class whose instances the bridge dispatches on.
     private final Set<String> universe = new LinkedHashSet<String>();
     private final Map<String, Integer> adapters = new LinkedHashMap<String, Integer>();
@@ -285,11 +291,14 @@ public final class JavaInteropGenerator {
                 if (n instanceof Node.Attribute) {
                     String attr = ((Node.Attribute) n).attr;
                     names.add(attr);
+                    looksUpNames |= LOOKUPS.contains(attr);
                     // p.except_(f) reaches Java's Promise.except (PyJavaObject.keywordMember).
                     String bare = keywordMember(attr);
                     if (bare != null) {
                         names.add(bare);
                     }
+                } else if (n instanceof Node.Name) {
+                    looksUpNames |= LOOKUPS.contains(((Node.Name) n).id);
                 } else if (n instanceof Node.Import) {
                     for (Node.Alias a : ((Node.Import) n).names) {
                         if (isJava(a.name, 0)) {
@@ -300,6 +309,9 @@ public final class JavaInteropGenerator {
                 } else if (n instanceof Node.ImportFrom) {
                     Node.ImportFrom f = (Node.ImportFrom) n;
                     if (!isJava(f.module, f.level)) {
+                        for (Node.Alias a : f.names) {
+                            looksUpNames |= LOOKUPS.contains(a.name);
+                        }
                         continue;
                     }
                     String pkg = f.module.substring(5).replace('.', '/');
@@ -1716,7 +1728,7 @@ public final class JavaInteropGenerator {
                     }
                 }
                 for (Member f : visibleFields(cur)) {
-                    if (f.is(ClassPathReader.STATIC)) {
+                    if (f.is(ClassPathReader.STATIC) && (looksUpNames || names.contains(f.name))) {
                         if (!cur.equals(c)) {
                             declaredIn.putIfAbsent(f, cur);
                         }

@@ -24,11 +24,13 @@ final class PlaygroundSamplesPanel {
     private final Listener listener;
     private String selectedSlug;
     private boolean darkMode;
+    private PlaygroundLanguage language;
 
-    PlaygroundSamplesPanel(boolean darkMode, Runnable onClose, Listener listener) {
+    PlaygroundSamplesPanel(PlaygroundLanguage language, boolean darkMode, Runnable onClose, Listener listener) {
+        this.language = language;
         this.darkMode = darkMode;
         this.listener = listener;
-        panel = new PlaygroundSidePanel("SAMPLES", darkMode, onClose);
+        panel = new PlaygroundSidePanel("Samples", darkMode, onClose);
 
         search = new TextField();
         search.setHint("Search");
@@ -53,6 +55,12 @@ final class PlaygroundSamplesPanel {
 
     Component getComponent() {
         return panel;
+    }
+
+    /// Lists the samples written in a language.
+    void setLanguage(PlaygroundLanguage language) {
+        this.language = language;
+        rebuildList();
     }
 
     void setSelected(String slug) {
@@ -88,6 +96,9 @@ final class PlaygroundSamplesPanel {
         String needle = filter == null ? "" : filter.trim().toLowerCase();
         for (int i = 0; i < PlaygroundExamples.SAMPLES.length; i++) {
             PlaygroundExamples.Sample sample = PlaygroundExamples.SAMPLES[i];
+            if (sample.in(language) == null) {
+                continue;
+            }
             if (!needle.isEmpty() && sample.title.toLowerCase().indexOf(needle) < 0) {
                 continue;
             }

@@ -2,28 +2,92 @@
 
 var o = {};
 
-    // Runs on the JavaScript main-thread front end (not the Web Worker), where
-    // window.location and matchMedia are available. The website sets the iframe
-    // src to "?theme=dark" / "?theme=light"; resolve that, otherwise fall back
-    // to the OS prefers-color-scheme. Returns "dark" / "light" / "".
-    o.currentTheme_ = function(callback) {
-        var theme = "";
+    function readWebsiteThemePreference() {
         try {
-            var loc = (typeof window !== "undefined" && window.location) ? window.location
-                    : ((typeof self !== "undefined" && self.location) ? self.location : null);
-            var search = (loc && loc.search) ? String(loc.search) : "";
-            var m = /[?&]theme=([^&#]*)/.exec(search);
-            if (m && m[1]) {
-                theme = decodeURIComponent(m[1].replace(/\+/g, " ")).toLowerCase();
+            var parentWindow = (window.parent && window.parent !== window) ? window.parent : null;
+            var parentDoc = parentWindow && parentWindow.document ? parentWindow.document : null;
+            var parentBody = parentDoc && parentDoc.body ? parentDoc.body : null;
+            var classes = parentBody && parentBody.classList ? parentBody.classList : null;
+            if (classes) {
+                if (classes.contains("dark") || classes.contains("cn1-skindesigner-dark")) {
+                    return true;
+                }
+                if (classes.contains("light") || classes.contains("cn1-skindesigner-light")) {
+                    return false;
+                }
             }
-            if (theme !== "dark" && theme !== "light"
-                    && typeof window !== "undefined" && window.matchMedia) {
-                theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+
+            if (parentWindow && parentWindow.localStorage) {
+                var pref = parentWindow.localStorage.getItem("pref-theme");
+                if (pref === "dark") {
+                    return true;
+                }
+                if (pref === "light") {
+                    return false;
+                }
             }
-        } catch (e) {
-            theme = "";
+
+            var mediaWindow = parentWindow || window;
+            if (mediaWindow.matchMedia) {
+                return mediaWindow.matchMedia("(prefers-color-scheme: dark)").matches;
+            }
+        } catch (ignored) {
+            // Ignore parent access failures and fallback below.
         }
-        callback.complete(theme);
+
+        if (window.matchMedia) {
+            return window.matchMedia("(prefers-color-scheme: dark)").matches;
+        }
+
+        return false;
+    }
+
+    // Runs on the main thread, where the page around the app is reachable.
+    o.currentTheme_ = function(callback) {
+        callback.complete(readWebsiteThemePreference() ? "dark" : "light");
+    };
+
+    function disablePageScroll() {
+        // The Codename One app owns scrolling (it has its own styled scrollbar),
+        // so suppress scrolling on the host page/iframe to avoid a double scroll.
+        try {
+            var styles = "html,body{margin:0;padding:0;height:100%;overflow:hidden;overscroll-behavior:none;}";
+            var doc = window.document;
+            if (doc) {
+                if (doc.documentElement) { doc.documentElement.style.overflow = "hidden"; }
+                if (doc.body) { doc.body.style.overflow = "hidden"; doc.body.style.margin = "0"; }
+                if (!doc.getElementById("cn1-skindesigner-noscroll")) {
+                    var s = doc.createElement("style");
+                    s.id = "cn1-skindesigner-noscroll";
+                    s.appendChild(doc.createTextNode(styles));
+                    (doc.head || doc.documentElement).appendChild(s);
+                }
+            }
+        } catch (ignored) {
+            // Ignore DOM access failures (e.g. sandboxed contexts).
+        }
+    }
+
+    o.notifyUiReady_ = function(callback) {
+        disablePageScroll();
+        var sendReady = function() {
+            try {
+                if (window.parent && window.parent !== window && window.parent.postMessage) {
+                    window.parent.postMessage({ type: "cn1-skindesigner-ui-ready" }, "*");
+                }
+            } catch (ignored) {
+                // Ignore cross-origin or sandbox restrictions.
+            }
+            callback.complete();
+        };
+
+        if (window.requestAnimationFrame) {
+            window.requestAnimationFrame(function() {
+                window.requestAnimationFrame(sendReady);
+            });
+        } else {
+            window.setTimeout(sendReady, 48);
+        }
     };
 
     o.isSupported_ = function(callback) {

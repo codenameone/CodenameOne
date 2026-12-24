@@ -5,6 +5,9 @@ public class WebsiteThemeImpl implements com.codename1.tools.skindesigner.Websit
         return "";
     }
 
+    public void notifyUiReady() {
+    }
+
     public boolean isSupported() {
         return false;
     }

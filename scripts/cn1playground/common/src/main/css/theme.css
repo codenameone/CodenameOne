@@ -24,6 +24,7 @@
 /** Define Theme Constants here */
 #Constants {
     defaultSourceDPIInt: "0";
+    fadeScrollBarBool: false;
     sideMenuSizeLandscapeInt: "75";
     sideMenuSizeTabLandscapeInt: "75";
 }
@@ -51,48 +52,33 @@
 
 /* ----- Standard component defaults ----- */
 
-Button {
-    font-family: "native:MainLight";
-    font-size: 3mm;
-}
-
-Title {
-    font-family: "native:MainLight";
-    font-size: 6mm;
-}
-
-TitleArea {
-    background: #F3F4F7;
-}
-
-DialogBody {
-    font-family: "native:MainLight";
-    font-size: 2.8mm;
-}
-
-DialogTitle {
-    font-family: "native:MainLight";
-    font-size: 4.5mm;
-}
-
 /* ----- Shell: form + body chrome ----- */
 
+@font-face { font-family: "Inter"; src: url("fonts/Inter-Regular.ttf"); }
+@font-face { font-family: "Inter Medium"; src: url("fonts/Inter-Medium.ttf"); }
+@font-face { font-family: "Inter SemiBold"; src: url("fonts/Inter-SemiBold.ttf"); }
+@font-face { font-family: "Inter Bold"; src: url("fonts/Inter-Bold.ttf"); }
+
 PlaygroundForm, PlaygroundContent {
-    background: #F7F8FB;
+    background: #F3F4F7;
+    padding: 0;
+    margin: 0;
 }
 
 PlaygroundFormDark, PlaygroundContentDark {
-    background: #0A0F1E;
+    background: #071B4D;
+    padding: 0;
+    margin: 0;
 }
 
 PlaygroundBody {
-    background: #F7F8FB;
+    background: #F3F4F7;
     padding: 0;
     margin: 0;
 }
 
 PlaygroundBodyDark {
-    background: #0A0F1E;
+    background: #071B4D;
     padding: 0;
     margin: 0;
 }
@@ -103,36 +89,38 @@ PlaygroundToolbar {
 }
 
 PlaygroundToolbarDark {
-    background: #0A0F1E;
+    background: #071B4D;
     padding: 0;
 }
 
 PlaygroundTitle {
     color: #112247;
     background: transparent;
-    font-family: "native:MainLight";
+    font-family: "Inter";
     font-size: 6mm;
 }
 
 PlaygroundTitleDark {
     color: #F5F8FF;
     background: transparent;
-    font-family: "native:MainLight";
+    font-family: "Inter";
     font-size: 6mm;
 }
 
 /* ----- Top bar ----- */
 
 PlaygroundTopBar {
+    margin: 0;
     background: #FFFFFF;
-    border-bottom: 1px solid #E1E4EA;
-    padding: 1.5mm 3mm 1.5mm 0;
+    border-bottom: 2px solid #D2D9E6;
+    padding: 2mm 3mm 2mm 0;
 }
 
 PlaygroundTopBarDark {
+    margin: 0;
     background: #102B66;
-    border-bottom: 1px solid #253B73;
-    padding: 1.5mm 3mm 1.5mm 0;
+    border-bottom: 2px solid #2F508F;
+    padding: 2mm 3mm 2mm 0;
 }
 
 PlaygroundAppIcon {
@@ -154,44 +142,46 @@ PlaygroundAppIconDark {
 PlaygroundWordmark {
     color: #112247;
     background: transparent;
-    font-family: "native:MainRegular";
-    font-size: 3.5mm;
-    padding: 0 2mm 0 2mm;
+    font-family: "Inter Bold";
+    font-size: 4.2mm;
+    padding: 0 3mm 0 1mm;
+    margin: 0;
 }
 
 PlaygroundWordmarkDark {
     color: #F5F8FF;
     background: transparent;
-    font-family: "native:MainRegular";
-    font-size: 3.5mm;
-    padding: 0 2mm 0 2mm;
+    font-family: "Inter Bold";
+    font-size: 4.2mm;
+    padding: 0 3mm 0 1mm;
+    margin: 0;
 }
 
 /* ----- Segmented control ----- */
 
 PlaygroundSegment {
-    background: #F0F2F7;
-    border: 1px solid #E1E4EA;
-    border-radius: 1.8mm;
-    padding: 0.5mm;
+    background: #F1F3F8;
+    border: 2px solid #D2D9E6;
+    border-radius: 0.8mm;
+    padding: 0.4mm;
     margin: 0 1mm 0 1mm;
 }
 
 PlaygroundSegmentDark {
-    background: #0B2055;
-    border: 1px solid #253B73;
-    border-radius: 1.8mm;
-    padding: 0.5mm;
+    background: #0B2459;
+    border: 2px solid #2F508F;
+    border-radius: 0.8mm;
+    padding: 0.4mm;
     margin: 0 1mm 0 1mm;
 }
 
 PlaygroundSegmentOption {
     background: transparent;
-    color: #7F8AA3;
+    color: #5B6680;
     border: none;
-    font-family: "native:MainLight";
-    font-size: 2.8mm;
-    padding: 1mm 2.5mm 1mm 2.5mm;
+    font-family: "Inter Medium";
+    font-size: 2.7mm;
+    padding: 1.2mm 2.4mm;
     margin: 0;
     text-decoration: none;
 }
@@ -200,33 +190,33 @@ PlaygroundSegmentOptionDark {
     background: transparent;
     color: #A8B8DA;
     border: none;
-    font-family: "native:MainLight";
-    font-size: 2.8mm;
-    padding: 1mm 2.5mm 1mm 2.5mm;
+    font-family: "Inter Medium";
+    font-size: 2.7mm;
+    padding: 1.2mm 2.4mm;
     margin: 0;
     text-decoration: none;
 }
 
 PlaygroundSegmentOptionSelected {
     background: #FFFFFF;
-    color: #112247;
+    color: #2F6BFF;
     border: none;
-    border-radius: 1.2mm;
-    font-family: "native:MainBold";
-    font-size: 2.8mm;
-    padding: 1mm 2.5mm 1mm 2.5mm;
+    border-radius: 0.6mm;
+    font-family: "Inter SemiBold";
+    font-size: 2.7mm;
+    padding: 1.2mm 2.4mm;
     margin: 0;
     text-decoration: none;
 }
 
 PlaygroundSegmentOptionSelectedDark {
-    background: #163575;
-    color: #F5F8FF;
+    background: #4D86FF;
+    color: #FFFFFF;
     border: none;
-    border-radius: 1.2mm;
-    font-family: "native:MainBold";
-    font-size: 2.8mm;
-    padding: 1mm 2.5mm 1mm 2.5mm;
+    border-radius: 0.6mm;
+    font-family: "Inter SemiBold";
+    font-size: 2.7mm;
+    padding: 1.2mm 2.4mm;
     margin: 0;
     text-decoration: none;
 }
@@ -236,9 +226,9 @@ PlaygroundSegmentOptionSelectedDark {
 PlaygroundStatusPill {
     background-color: rgba(240, 242, 247, 0.75);
     color: #112247;
-    border: 1px solid #E1E4EA;
+    border: 2px solid #D2D9E6;
     border-radius: 3mm;
-    font-family: "native:MainLight";
+    font-family: "Inter";
     font-size: 2.6mm;
     padding: 0.8mm 2.5mm 0.8mm 2mm;
     margin: 0 1mm 0 1mm;
@@ -248,9 +238,9 @@ PlaygroundStatusPill {
 PlaygroundStatusPillDark {
     background-color: rgba(11, 32, 85, 0.75);
     color: #F5F8FF;
-    border: 1px solid #253B73;
+    border: 2px solid #2F508F;
     border-radius: 3mm;
-    font-family: "native:MainLight";
+    font-family: "Inter";
     font-size: 2.6mm;
     padding: 0.8mm 2.5mm 0.8mm 2mm;
     margin: 0 1mm 0 1mm;
@@ -260,9 +250,9 @@ PlaygroundStatusPillDark {
 PlaygroundStatusPillError {
     background-color: rgba(251, 230, 230, 0.75);
     color: #D93636;
-    border: 1px solid #F0C2C2;
+    border: 2px solid #F0C2C2;
     border-radius: 3mm;
-    font-family: "native:MainBold";
+    font-family: "Inter SemiBold";
     font-size: 2.6mm;
     padding: 0.8mm 2.5mm 0.8mm 2mm;
     margin: 0 1mm 0 1mm;
@@ -272,9 +262,9 @@ PlaygroundStatusPillError {
 PlaygroundStatusPillErrorDark {
     background-color: rgba(58, 21, 21, 0.75);
     color: #FF6B6B;
-    border: 1px solid #5A2525;
+    border: 2px solid #5A2525;
     border-radius: 3mm;
-    font-family: "native:MainBold";
+    font-family: "Inter SemiBold";
     font-size: 2.6mm;
     padding: 0.8mm 2.5mm 0.8mm 2mm;
     margin: 0 1mm 0 1mm;
@@ -285,7 +275,7 @@ PlaygroundStatusLabel {
     background: transparent;
     color: #112247;
     border: none;
-    font-family: "native:MainLight";
+    font-family: "Inter";
     font-size: 2.6mm;
     padding: 0;
     margin: 0;
@@ -296,7 +286,7 @@ PlaygroundStatusLabelDark {
     background: transparent;
     color: #F5F8FF;
     border: none;
-    font-family: "native:MainLight";
+    font-family: "Inter";
     font-size: 2.6mm;
     padding: 0;
     margin: 0;
@@ -307,7 +297,7 @@ PlaygroundStatusLabelError {
     background: transparent;
     color: #D93636;
     border: none;
-    font-family: "native:MainBold";
+    font-family: "Inter SemiBold";
     font-size: 2.6mm;
     padding: 0;
     margin: 0;
@@ -318,7 +308,7 @@ PlaygroundStatusLabelErrorDark {
     background: transparent;
     color: #FF6B6B;
     border: none;
-    font-family: "native:MainBold";
+    font-family: "Inter SemiBold";
     font-size: 2.6mm;
     padding: 0;
     margin: 0;
@@ -354,11 +344,11 @@ PlaygroundStatusDotErrorDark {
 PlaygroundShareButton {
     background: transparent;
     color: #112247;
-    border: 1px solid #8692A8;
-    border-radius: 1.5mm;
-    font-family: "native:MainLight";
-    font-size: 2.8mm;
-    padding: 1mm 2.5mm 1mm 2.5mm;
+    border: 2px solid #D2D9E6;
+    border-radius: 0.8mm;
+    font-family: "Inter SemiBold";
+    font-size: 2.7mm;
+    padding: 1.5mm 2.8mm;
     margin: 0 1mm 0 1mm;
     text-decoration: none;
 }
@@ -366,35 +356,35 @@ PlaygroundShareButton {
 PlaygroundShareButtonDark {
     background: transparent;
     color: #F5F8FF;
-    border: 1px solid #4D6DA8;
-    border-radius: 1.5mm;
-    font-family: "native:MainLight";
-    font-size: 2.8mm;
-    padding: 1mm 2.5mm 1mm 2.5mm;
+    border: 2px solid #2F508F;
+    border-radius: 0.8mm;
+    font-family: "Inter SemiBold";
+    font-size: 2.7mm;
+    padding: 1.5mm 2.8mm;
     margin: 0 1mm 0 1mm;
     text-decoration: none;
 }
 
 PlaygroundDownloadButton {
-    background: #2F6BFF;
-    color: #FFFFFF;
-    border: 1px solid #2F6BFF;
-    border-radius: 1.5mm;
-    font-family: "native:MainBold";
-    font-size: 2.8mm;
-    padding: 1mm 2.5mm 1mm 2.5mm;
+    background: #B8D532;
+    color: #1A2614;
+    border: 2px solid #B8D532;
+    border-radius: 0.8mm;
+    font-family: "Inter SemiBold";
+    font-size: 2.7mm;
+    padding: 1.5mm 2.8mm;
     margin: 0 0 0 1mm;
     text-decoration: none;
 }
 
 PlaygroundDownloadButtonDark {
-    background: #4D86FF;
-    color: #FFFFFF;
-    border: 1px solid #4D86FF;
-    border-radius: 1.5mm;
-    font-family: "native:MainBold";
-    font-size: 2.8mm;
-    padding: 1mm 2.5mm 1mm 2.5mm;
+    background: #B8D532;
+    color: #1A2614;
+    border: 2px solid #B8D532;
+    border-radius: 0.8mm;
+    font-family: "Inter SemiBold";
+    font-size: 2.7mm;
+    padding: 1.5mm 2.8mm;
     margin: 0 0 0 1mm;
     text-decoration: none;
 }
@@ -402,90 +392,102 @@ PlaygroundDownloadButtonDark {
 /* ----- Activity bar (stays navy in both themes) ----- */
 
 PlaygroundActivityBar {
-    background: #0E1A34;
-    padding: 2mm 0 2mm 0;
-    border-right: 1px solid #1A2645;
+    margin: 0;
+    background: #FFFFFF;
+    padding: 1.5mm 0 1.5mm 0;
+    border-right: 2px solid #D2D9E6;
 }
 
 PlaygroundActivityBarDark {
-    background: #0E1A34;
-    padding: 2mm 0 2mm 0;
-    border-right: 1px solid #1A2645;
+    margin: 0;
+    background: #102B66;
+    padding: 1.5mm 0 1.5mm 0;
+    border-right: 2px solid #2F508F;
 }
 
 PlaygroundActivityButton {
     background: transparent;
-    color: #A2ADC9;
-    border-left: 0.8mm solid transparent;
-    font-family: "native:MainLight";
+    color: #7F8AA3;
+    border: none;
+    border-radius: 0.8mm;
+    font-family: "Inter";
     font-size: 2.6mm;
-    padding: 2mm 1.5mm 2mm 2.7mm;
-    margin: 0.5mm 0 0.5mm 0;
+    padding: 1.8mm;
+    margin: 0.5mm 1.2mm;
+    text-align: center;
     text-decoration: none;
 }
 
 PlaygroundActivityButtonDark {
     background: transparent;
-    color: #A2ADC9;
-    border-left: 0.8mm solid transparent;
-    font-family: "native:MainLight";
+    color: #A8B8DA;
+    border: none;
+    border-radius: 0.8mm;
+    font-family: "Inter";
     font-size: 2.6mm;
-    padding: 2mm 1.5mm 2mm 2.7mm;
-    margin: 0.5mm 0 0.5mm 0;
+    padding: 1.8mm;
+    margin: 0.5mm 1.2mm;
+    text-align: center;
     text-decoration: none;
 }
 
 PlaygroundActivityButtonActive {
-    background: #1F2E52;
-    color: #FFFFFF;
-    border-left: 0.8mm solid #4D86FF;
-    font-family: "native:MainBold";
+    background: #E8F0FF;
+    color: #2F6BFF;
+    border: none;
+    border-radius: 0.8mm;
+    font-family: "Inter SemiBold";
     font-size: 2.6mm;
-    padding: 2mm 1.5mm 2mm 2.7mm;
-    margin: 0.5mm 0 0.5mm 0;
+    padding: 1.8mm;
+    margin: 0.5mm 1.2mm;
+    text-align: center;
     text-decoration: none;
 }
 
 PlaygroundActivityButtonActiveDark {
-    background: #1F2E52;
+    background: #4D86FF;
     color: #FFFFFF;
-    border-left: 0.8mm solid #4D86FF;
-    font-family: "native:MainBold";
+    border: none;
+    border-radius: 0.8mm;
+    font-family: "Inter SemiBold";
     font-size: 2.6mm;
-    padding: 2mm 1.5mm 2mm 2.7mm;
-    margin: 0.5mm 0 0.5mm 0;
+    padding: 1.8mm;
+    margin: 0.5mm 1.2mm;
+    text-align: center;
     text-decoration: none;
 }
 
 /* ----- Side panel (Samples / History / Inspector dock) ----- */
 
 PlaygroundSidePanel {
+    margin: 0;
     background: #FFFFFF;
-    border-right: 1px solid #E1E4EA;
+    border-right: 2px solid #D2D9E6;
     padding: 0;
 }
 
 PlaygroundSidePanelDark {
+    margin: 0;
     background: #102B66;
-    border-right: 1px solid #253B73;
+    border-right: 2px solid #2F508F;
     padding: 0;
 }
 
 PlaygroundSidePanelHeader {
     background: transparent;
-    color: #7F8AA3;
-    font-family: "native:MainBold";
-    font-size: 2.6mm;
-    padding: 2mm 3mm 1.5mm 3mm;
+    color: #112247;
+    font-family: "Inter SemiBold";
+    font-size: 3.3mm;
+    padding: 2.4mm 3mm 1.8mm 3mm;
     margin: 0;
 }
 
 PlaygroundSidePanelHeaderDark {
     background: transparent;
-    color: #A8B8DA;
-    font-family: "native:MainBold";
-    font-size: 2.6mm;
-    padding: 2mm 3mm 1.5mm 3mm;
+    color: #F5F8FF;
+    font-family: "Inter SemiBold";
+    font-size: 3.3mm;
+    padding: 2.4mm 3mm 1.8mm 3mm;
     margin: 0;
 }
 
@@ -508,22 +510,24 @@ PlaygroundSidePanelCloseDark {
 PlaygroundSearchField {
     background: #FFFFFF;
     color: #112247;
-    border: 1px solid #E1E4EA;
-    font-family: "native:MainLight";
+    border: 2px solid #D2D9E6;
+    border-radius: 0.8mm;
+    font-family: "Inter";
     font-size: 2.8mm;
-    padding: 1mm 2mm 1mm 2mm;
-    margin: 0 2mm 1.5mm 2mm;
+    padding: 1.5mm;
+    margin: 0 2.4mm 1.6mm 2.4mm;
     text-decoration: none;
 }
 
 PlaygroundSearchFieldDark {
     background: #0E2A61;
     color: #F5F8FF;
-    border: 1px solid #253B73;
-    font-family: "native:MainLight";
+    border: 2px solid #3A5694;
+    border-radius: 0.8mm;
+    font-family: "Inter";
     font-size: 2.8mm;
-    padding: 1mm 2mm 1mm 2mm;
-    margin: 0 2mm 1.5mm 2mm;
+    padding: 1.5mm;
+    margin: 0 2.4mm 1.6mm 2.4mm;
     text-decoration: none;
 }
 
@@ -531,10 +535,11 @@ PlaygroundSampleItem {
     background: transparent;
     color: #112247;
     border: none;
-    font-family: "native:MainLight";
-    font-size: 3mm;
-    padding: 1.5mm 2.5mm 1.5mm 2.5mm;
-    margin: 0 1.5mm 0 1.5mm;
+    border-radius: 0.8mm;
+    font-family: "Inter Medium";
+    font-size: 2.8mm;
+    padding: 1.7mm 2.4mm;
+    margin: 0.2mm 1.6mm;
     text-decoration: none;
 }
 
@@ -542,32 +547,35 @@ PlaygroundSampleItemDark {
     background: transparent;
     color: #F5F8FF;
     border: none;
-    font-family: "native:MainLight";
-    font-size: 3mm;
-    padding: 1.5mm 2.5mm 1.5mm 2.5mm;
-    margin: 0 1.5mm 0 1.5mm;
+    border-radius: 0.8mm;
+    font-family: "Inter Medium";
+    font-size: 2.8mm;
+    padding: 1.7mm 2.4mm;
+    margin: 0.2mm 1.6mm;
     text-decoration: none;
 }
 
 PlaygroundSampleItemSelected {
-    background: #E6EDFF;
+    background: #E8F0FF;
     color: #2F6BFF;
     border: none;
-    font-family: "native:MainBold";
-    font-size: 3mm;
-    padding: 1.5mm 2.5mm 1.5mm 2.5mm;
-    margin: 0 1.5mm 0 1.5mm;
+    border-radius: 0.8mm;
+    font-family: "Inter SemiBold";
+    font-size: 2.8mm;
+    padding: 1.7mm 2.4mm;
+    margin: 0.2mm 1.6mm;
     text-decoration: none;
 }
 
 PlaygroundSampleItemSelectedDark {
-    background: #1F3A7A;
-    color: #4D86FF;
+    background: #4D86FF;
+    color: #FFFFFF;
     border: none;
-    font-family: "native:MainBold";
-    font-size: 3mm;
-    padding: 1.5mm 2.5mm 1.5mm 2.5mm;
-    margin: 0 1.5mm 0 1.5mm;
+    border-radius: 0.8mm;
+    font-family: "Inter SemiBold";
+    font-size: 2.8mm;
+    padding: 1.7mm 2.4mm;
+    margin: 0.2mm 1.6mm;
     text-decoration: none;
 }
 
@@ -588,7 +596,7 @@ PlaygroundHistoryItemDark {
 PlaygroundHistoryLine1 {
     background: transparent;
     color: #112247;
-    font-family: "native:MainLight";
+    font-family: "Inter";
     font-size: 3mm;
     margin: 0;
     padding: 0;
@@ -598,7 +606,7 @@ PlaygroundHistoryLine1 {
 PlaygroundHistoryLine1Dark {
     background: transparent;
     color: #F5F8FF;
-    font-family: "native:MainLight";
+    font-family: "Inter";
     font-size: 3mm;
     margin: 0;
     padding: 0;
@@ -608,7 +616,7 @@ PlaygroundHistoryLine1Dark {
 PlaygroundHistoryLine2 {
     background: transparent;
     color: #7F8AA3;
-    font-family: "native:MainLight";
+    font-family: "Inter";
     font-size: 2.4mm;
     margin: 0;
     padding: 0;
@@ -618,7 +626,7 @@ PlaygroundHistoryLine2 {
 PlaygroundHistoryLine2Dark {
     background: transparent;
     color: #A8B8DA;
-    font-family: "native:MainLight";
+    font-family: "Inter";
     font-size: 2.4mm;
     margin: 0;
     padding: 0;
@@ -669,14 +677,14 @@ PlaygroundSourceEditorDark {
 /* ----- Split pane divider ----- */
 
 PlaygroundSplitDivider {
-    background: #E1E4EA;
+    background: #D2D9E6;
     padding: 0;
     margin: 0;
     border: none;
 }
 
 PlaygroundSplitDividerDark {
-    background: #253B73;
+    background: #2F508F;
     padding: 0;
     margin: 0;
     border: none;
@@ -685,41 +693,43 @@ PlaygroundSplitDividerDark {
 /* ----- Preview column ----- */
 
 PlaygroundPreviewToolbar {
+    margin: 0;
     background: #FFFFFF;
-    border-bottom: 1px solid #E1E4EA;
+    border-bottom: 2px solid #D2D9E6;
     padding: 1mm 2mm 1mm 2mm;
 }
 
 PlaygroundPreviewToolbarDark {
+    margin: 0;
     background: #102B66;
-    border-bottom: 1px solid #253B73;
+    border-bottom: 2px solid #2F508F;
     padding: 1mm 2mm 1mm 2mm;
 }
 
 PlaygroundDimensions {
     background: transparent;
-    color: #AAB2C5;
-    font-family: "native:MainLight";
+    color: #7F8AA3;
+    font-family: "Inter";
     font-size: 2.6mm;
     padding: 0 2mm 0 2mm;
 }
 
 PlaygroundDimensionsDark {
     background: transparent;
-    color: #6E80A6;
-    font-family: "native:MainLight";
+    color: #7E93BC;
+    font-family: "Inter";
     font-size: 2.6mm;
     padding: 0 2mm 0 2mm;
 }
 
 PlaygroundDeviceStage {
-    background: #F0F2F7;
+    background: #F1F3F8;
     padding: 3mm;
     margin: 0;
 }
 
 PlaygroundDeviceStageDark {
-    background: #0B2055;
+    background: #0B2459;
     padding: 3mm;
     margin: 0;
 }
@@ -763,7 +773,7 @@ PlaygroundDeviceScreenDark {
 PlaygroundStaleChip {
     background: #FBE6E6;
     color: #D93636;
-    font-family: "native:MainBold";
+    font-family: "Inter SemiBold";
     font-size: 2.6mm;
     padding: 1mm 2.5mm 1mm 2.5mm;
     margin: 2mm;
@@ -773,7 +783,7 @@ PlaygroundStaleChip {
 PlaygroundStaleChipDark {
     background: #3A1515;
     color: #FF6B6B;
-    font-family: "native:MainBold";
+    font-family: "Inter SemiBold";
     font-size: 2.6mm;
     padding: 1mm 2.5mm 1mm 2.5mm;
     margin: 2mm;
@@ -783,15 +793,18 @@ PlaygroundStaleChipDark {
 /* ----- Embedded forms rendered inside the preview ----- */
 
 PlaygroundPreview {
+    margin: 0;
     background: #FFFFFF;
 }
 
 PlaygroundPreviewDark {
+    margin: 0;
     background: #112F70;
 }
 
 PlaygroundEmbeddedForm {
-    background: #F7F8FB;
+    margin: 0;
+    background: #F3F4F7;
 }
 
 /* Embedded form / title area dark backgrounds aligned with the modern
@@ -801,6 +814,7 @@ PlaygroundEmbeddedForm {
    the preview Form now uses, leaving a wide blue band around the
    actual app surface. */
 PlaygroundEmbeddedFormDark {
+    margin: 0;
     background: #1c1c1e;
 }
 
@@ -822,12 +836,14 @@ PlaygroundEmbeddedTitleAreaDark {
 /* ----- Inspector ----- */
 
 PlaygroundInspectorRoot {
+    margin: 0;
     background: #FFFFFF;
     padding: 0;
 }
 
 PlaygroundInspectorRootDark {
-    background: #0A1D3A;
+    margin: 0;
+    background: #102B66;
     padding: 0;
 }
 
@@ -848,14 +864,14 @@ PlaygroundTreeRowDark {
 }
 
 PlaygroundTreeRowActive {
-    background: #E6EDFF;
+    background: #E8F0FF;
     padding: 0;
     margin: 0;
     border: none;
 }
 
 PlaygroundTreeRowActiveDark {
-    background: #1F4C8F;
+    background: #1F4691;
     padding: 0;
     margin: 0;
     border: none;
@@ -872,7 +888,7 @@ PlaygroundTreeChevron {
 
 PlaygroundTreeChevronDark {
     background: transparent;
-    color: #A8B5CC;
+    color: #A8B8DA;
     border: none;
     padding: 0;
     margin: 0 0.5mm 0 0;
@@ -889,7 +905,7 @@ PlaygroundTreeTypeIcon {
 
 PlaygroundTreeTypeIconDark {
     background: transparent;
-    color: #A8B5CC;
+    color: #A8B8DA;
     padding: 0;
     margin: 0 0.8mm 0 0;
     border: none;
@@ -898,7 +914,7 @@ PlaygroundTreeTypeIconDark {
 PlaygroundTreeType {
     background: transparent;
     color: #112247;
-    font-family: "native:MainBold";
+    font-family: "Inter SemiBold";
     font-size: 2.5mm;
     padding: 0;
     margin: 0;
@@ -908,7 +924,7 @@ PlaygroundTreeType {
 PlaygroundTreeTypeDark {
     background: transparent;
     color: #F5F8FF;
-    font-family: "native:MainBold";
+    font-family: "Inter SemiBold";
     font-size: 2.5mm;
     padding: 0;
     margin: 0;
@@ -918,7 +934,7 @@ PlaygroundTreeTypeDark {
 PlaygroundTreeTypeActive {
     background: transparent;
     color: #2F6BFF;
-    font-family: "native:MainBold";
+    font-family: "Inter SemiBold";
     font-size: 2.5mm;
     padding: 0;
     margin: 0;
@@ -927,8 +943,8 @@ PlaygroundTreeTypeActive {
 
 PlaygroundTreeTypeActiveDark {
     background: transparent;
-    color: #6AA6FF;
-    font-family: "native:MainBold";
+    color: #8FB4FF;
+    font-family: "Inter SemiBold";
     font-size: 2.5mm;
     padding: 0;
     margin: 0;
@@ -938,7 +954,7 @@ PlaygroundTreeTypeActiveDark {
 PlaygroundTreeBracket {
     background: transparent;
     color: #7F8AA3;
-    font-family: "native:MainLight";
+    font-family: "Inter";
     font-size: 2.5mm;
     padding: 0;
     margin: 0 0 0 0.8mm;
@@ -947,8 +963,8 @@ PlaygroundTreeBracket {
 
 PlaygroundTreeBracketDark {
     background: transparent;
-    color: #A8B5CC;
-    font-family: "native:MainLight";
+    color: #A8B8DA;
+    font-family: "Inter";
     font-size: 2.5mm;
     padding: 0;
     margin: 0 0 0 0.8mm;
@@ -958,7 +974,7 @@ PlaygroundTreeBracketDark {
 PlaygroundTreeBracketActive {
     background: transparent;
     color: #112247;
-    font-family: "native:MainLight";
+    font-family: "Inter";
     font-size: 2.5mm;
     padding: 0;
     margin: 0 0 0 0.8mm;
@@ -968,7 +984,7 @@ PlaygroundTreeBracketActive {
 PlaygroundTreeBracketActiveDark {
     background: transparent;
     color: #FFFFFF;
-    font-family: "native:MainLight";
+    font-family: "Inter";
     font-size: 2.5mm;
     padding: 0;
     margin: 0 0 0 0.8mm;
@@ -980,7 +996,7 @@ PlaygroundTreeBracketActiveDark {
 PlaygroundInspectorSection {
     background: transparent;
     color: #7F8AA3;
-    font-family: "native:MainRegular";
+    font-family: "Inter Medium";
     font-size: 2mm;
     padding: 2mm 0 1.2mm 0;
     margin: 0;
@@ -989,8 +1005,8 @@ PlaygroundInspectorSection {
 
 PlaygroundInspectorSectionDark {
     background: transparent;
-    color: #6B7FA3;
-    font-family: "native:MainRegular";
+    color: #7E93BC;
+    font-family: "Inter Medium";
     font-size: 2mm;
     padding: 2mm 0 1.2mm 0;
     margin: 0;
@@ -1005,7 +1021,7 @@ PlaygroundInspectorDivider {
 }
 
 PlaygroundInspectorDividerDark {
-    background: #1F3A5F;
+    background: #3A5694;
     padding: 0;
     margin: 0;
     border: none;
@@ -1021,7 +1037,7 @@ PlaygroundInspectorTreeDivider {
 }
 
 PlaygroundInspectorTreeDividerDark {
-    background: #3A5A8A;
+    background: #2F508F;
     padding: 0;
     margin: 1.5mm 0 1.5mm 0;
     border: none;
@@ -1046,7 +1062,7 @@ PlaygroundFieldRowDark {
 PlaygroundFieldLabel {
     background: transparent;
     color: #7F8AA3;
-    font-family: "native:MainRegular";
+    font-family: "Inter Medium";
     font-size: 2.3mm;
     padding: 0 1.5mm 0 0;
     margin: 0;
@@ -1055,8 +1071,8 @@ PlaygroundFieldLabel {
 
 PlaygroundFieldLabelDark {
     background: transparent;
-    color: #A8B5CC;
-    font-family: "native:MainRegular";
+    color: #A8B8DA;
+    font-family: "Inter Medium";
     font-size: 2.3mm;
     padding: 0 1.5mm 0 0;
     margin: 0;
@@ -1066,9 +1082,9 @@ PlaygroundFieldLabelDark {
 PlaygroundFieldInput {
     background: #FFFFFF;
     color: #112247;
-    border: 1px solid #D9DEE8;
+    border: 2px solid #D2D9E6;
     border-radius: 1mm;
-    font-family: "native:MainRegular";
+    font-family: "Inter Medium";
     font-size: 2.3mm;
     padding: 1mm 1.6mm 1mm 1.6mm;
     margin: 0;
@@ -1076,11 +1092,11 @@ PlaygroundFieldInput {
 }
 
 PlaygroundFieldInputDark {
-    background: #0F2A4D;
+    background: #0E2A61;
     color: #FFFFFF;
-    border: 1px solid #1F3A5F;
+    border: 2px solid #3A5694;
     border-radius: 1mm;
-    font-family: "native:MainRegular";
+    font-family: "Inter Medium";
     font-size: 2.3mm;
     padding: 1mm 1.6mm 1mm 1.6mm;
     margin: 0;
@@ -1091,7 +1107,7 @@ PlaygroundFieldReadOnly {
     background: transparent;
     color: #112247;
     border: none;
-    font-family: "native:MainRegular";
+    font-family: "Inter Medium";
     font-size: 2.3mm;
     padding: 1mm 1.6mm 1mm 1.6mm;
     margin: 0;
@@ -1102,7 +1118,7 @@ PlaygroundFieldReadOnlyDark {
     background: transparent;
     color: #F5F8FF;
     border: none;
-    font-family: "native:MainRegular";
+    font-family: "Inter Medium";
     font-size: 2.3mm;
     padding: 1mm 1.6mm 1mm 1.6mm;
     margin: 0;
@@ -1112,7 +1128,7 @@ PlaygroundFieldReadOnlyDark {
 PlaygroundFieldMicro {
     background: transparent;
     color: #7F8AA3;
-    font-family: "native:MainRegular";
+    font-family: "Inter Medium";
     font-size: 1.4mm;
     padding: 0;
     margin: 0;
@@ -1122,8 +1138,8 @@ PlaygroundFieldMicro {
 
 PlaygroundFieldMicroDark {
     background: transparent;
-    color: #6B7FA3;
-    font-family: "native:MainRegular";
+    color: #7E93BC;
+    font-family: "Inter Medium";
     font-size: 1.4mm;
     padding: 0;
     margin: 0;
@@ -1133,7 +1149,7 @@ PlaygroundFieldMicroDark {
 
 PlaygroundInspectorSwatch {
     background: #FFFFFF;
-    border: 1px solid #D9DEE8;
+    border: 2px solid #D2D9E6;
     border-radius: 1mm;
     margin: 0 0 0 1.5mm;
     padding: 0;
@@ -1141,7 +1157,7 @@ PlaygroundInspectorSwatch {
 
 PlaygroundInspectorSwatchDark {
     background: #FFFFFF;
-    border: 1px solid #1F3A5F;
+    border: 2px solid #3A5694;
     border-radius: 1mm;
     margin: 0 0 0 1.5mm;
     padding: 0;
@@ -1150,16 +1166,16 @@ PlaygroundInspectorSwatchDark {
 /* ----- Unit segmented controls inside the inspector ----- */
 
 PlaygroundInspectorSegment {
-    background: #F0F2F7;
-    border: 1px solid #D9DEE8;
+    background: #F1F3F8;
+    border: 2px solid #D2D9E6;
     border-radius: 1mm;
     padding: 0.4mm;
     margin: 0;
 }
 
 PlaygroundInspectorSegmentDark {
-    background: #0F2A4D;
-    border: 1px solid #1F3A5F;
+    background: #0E2A61;
+    border: 2px solid #3A5694;
     border-radius: 1mm;
     padding: 0.4mm;
     margin: 0;
@@ -1170,7 +1186,7 @@ PlaygroundInspectorSegmentActive {
     color: #112247;
     border: none;
     border-radius: 0.8mm;
-    font-family: "native:MainBold";
+    font-family: "Inter SemiBold";
     font-size: 2.1mm;
     padding: 0.8mm 1.6mm 0.8mm 1.6mm;
     margin: 0;
@@ -1178,11 +1194,11 @@ PlaygroundInspectorSegmentActive {
 }
 
 PlaygroundInspectorSegmentActiveDark {
-    background: #1F4C8F;
+    background: #1F4691;
     color: #FFFFFF;
     border: none;
     border-radius: 0.8mm;
-    font-family: "native:MainBold";
+    font-family: "Inter SemiBold";
     font-size: 2.1mm;
     padding: 0.8mm 1.6mm 0.8mm 1.6mm;
     margin: 0;
@@ -1193,7 +1209,7 @@ PlaygroundInspectorSegmentInactive {
     background: transparent;
     color: #7F8AA3;
     border: none;
-    font-family: "native:MainRegular";
+    font-family: "Inter Medium";
     font-size: 2.1mm;
     padding: 0.8mm 1.6mm 0.8mm 1.6mm;
     margin: 0;
@@ -1202,9 +1218,9 @@ PlaygroundInspectorSegmentInactive {
 
 PlaygroundInspectorSegmentInactiveDark {
     background: transparent;
-    color: #A8B5CC;
+    color: #A8B8DA;
     border: none;
-    font-family: "native:MainRegular";
+    font-family: "Inter Medium";
     font-size: 2.1mm;
     padding: 0.8mm 1.6mm 0.8mm 1.6mm;
     margin: 0;
@@ -1214,16 +1230,16 @@ PlaygroundInspectorSegmentInactiveDark {
 PlaygroundInspectorCheckbox {
     background: #FFFFFF;
     color: #2F6BFF;
-    border: 1px solid #D9DEE8;
+    border: 2px solid #D2D9E6;
     border-radius: 1mm;
     padding: 0.4mm;
     margin: 0;
 }
 
 PlaygroundInspectorCheckboxDark {
-    background: #0F2A4D;
-    color: #3B82F6;
-    border: 1px solid #1F3A5F;
+    background: #0E2A61;
+    color: #4D86FF;
+    border: 2px solid #3A5694;
     border-radius: 1mm;
     padding: 0.4mm;
     margin: 0;
@@ -1263,7 +1279,7 @@ PlaygroundPropRow {
 
 PlaygroundPropName {
     color: #7F8AA3;
-    font-family: "native:MainBold";
+    font-family: "Inter SemiBold";
     font-size: 2.6mm;
     padding: 0.5mm 0mm 0.5mm 1.5mm;
     margin: 0;
@@ -1271,7 +1287,7 @@ PlaygroundPropName {
 
 PlaygroundPropNameDark {
     color: #A8B8DA;
-    font-family: "native:MainBold";
+    font-family: "Inter SemiBold";
     font-size: 2.6mm;
     padding: 0.5mm 0mm 0.5mm 1.5mm;
     margin: 0;
@@ -1280,8 +1296,8 @@ PlaygroundPropNameDark {
 PlaygroundPropValue {
     color: #112247;
     background: #FFFFFF;
-    border: 1px solid #E1E4EA;
-    font-family: "native:MainLight";
+    border: 2px solid #D2D9E6;
+    font-family: "Inter";
     font-size: 2.8mm;
     padding: 0.5mm 1mm 0.5mm 1mm;
     margin: 0.5mm 0.5mm 0.5mm 0;
@@ -1290,8 +1306,8 @@ PlaygroundPropValue {
 PlaygroundPropValueDark {
     color: #F5F8FF;
     background: #0E2A61;
-    border: 1px solid #253B73;
-    font-family: "native:MainLight";
+    border: 2px solid #2F508F;
+    font-family: "Inter";
     font-size: 2.8mm;
     padding: 0.5mm 1mm 0.5mm 1mm;
     margin: 0.5mm 0.5mm 0.5mm 0;
@@ -1300,8 +1316,8 @@ PlaygroundPropValueDark {
 PlaygroundPropSmall {
     color: #112247;
     background: #FFFFFF;
-    border: 1px solid #E1E4EA;
-    font-family: "native:MainLight";
+    border: 2px solid #D2D9E6;
+    font-family: "Inter";
     font-size: 2.6mm;
     padding: 0.5mm;
     margin: 0 0.5mm 0 0;
@@ -1310,8 +1326,8 @@ PlaygroundPropSmall {
 PlaygroundPropSmallDark {
     color: #F5F8FF;
     background: #0E2A61;
-    border: 1px solid #253B73;
-    font-family: "native:MainLight";
+    border: 2px solid #2F508F;
+    font-family: "Inter";
     font-size: 2.6mm;
     padding: 0.5mm;
     margin: 0 0.5mm 0 0;
@@ -1320,19 +1336,19 @@ PlaygroundPropSmallDark {
 PlaygroundPropUnit {
     color: #112247;
     background: #FFFFFF;
-    border: 1px solid #E1E4EA;
+    border: 2px solid #D2D9E6;
 }
 
 PlaygroundPropUnitDark {
     color: #F5F8FF;
     background: #0E2A61;
-    border: 1px solid #253B73;
+    border: 2px solid #2F508F;
 }
 
 PlaygroundPropEmpty {
     color: #7F8AA3;
     background: transparent;
-    font-family: "native:MainLight";
+    font-family: "Inter";
     font-size: 3mm;
     padding: 1mm;
 }
@@ -1340,7 +1356,7 @@ PlaygroundPropEmpty {
 PlaygroundPropEmptyDark {
     color: #A8B8DA;
     background: transparent;
-    font-family: "native:MainLight";
+    font-family: "Inter";
     font-size: 3mm;
     padding: 1mm;
 }
@@ -1353,13 +1369,13 @@ PlaygroundPropGroup {
 
 PlaygroundColorPreview {
     background: #FFFFFF;
-    border: 1px solid #E1E4EA;
+    border: 2px solid #D2D9E6;
     padding: 0.5mm 1mm 0.5mm 1mm;
 }
 
 PlaygroundColorPreviewDark {
     background: #0E2A61;
-    border: 1px solid #253B73;
+    border: 2px solid #2F508F;
     padding: 0.5mm 1mm 0.5mm 1mm;
 }
 
@@ -1368,7 +1384,7 @@ PlaygroundInspectorTreeNode {
     background: #FFFFFF;
     border: none;
     text-decoration: none;
-    font-family: "native:MainLight";
+    font-family: "Inter";
     font-size: 2.8mm;
     margin: 0;
     padding: 0;
@@ -1379,7 +1395,7 @@ PlaygroundInspectorTreeNodeDark {
     background: #102B66;
     border: none;
     text-decoration: none;
-    font-family: "native:MainLight";
+    font-family: "Inter";
     font-size: 2.8mm;
     margin: 0;
     padding: 0;
@@ -1388,22 +1404,24 @@ PlaygroundInspectorTreeNodeDark {
 /* ----- Mobile top tabs + bottom nav ----- */
 
 PlaygroundTopTabs {
+    margin: 0;
     background: #FFFFFF;
-    border-bottom: 1px solid #E1E4EA;
+    border-bottom: 2px solid #D2D9E6;
 }
 
 PlaygroundTopTabsDark {
+    margin: 0;
     background: #102B66;
-    border-bottom: 1px solid #253B73;
+    border-bottom: 2px solid #2F508F;
 }
 
 PlaygroundTopTab {
     background: transparent;
-    color: #7F8AA3;
+    color: #5B6680;
     border: none;
-    font-family: "native:MainLight";
-    font-size: 2.4mm;
-    padding: 1.2mm 1.5mm 1.2mm 1.5mm;
+    font-family: "Inter Medium";
+    font-size: 2.7mm;
+    padding: 1.5mm 2mm;
     text-decoration: none;
 }
 
@@ -1411,9 +1429,9 @@ PlaygroundTopTabDark {
     background: transparent;
     color: #A8B8DA;
     border: none;
-    font-family: "native:MainLight";
-    font-size: 2.8mm;
-    padding: 1.5mm 2mm 1.5mm 2mm;
+    font-family: "Inter Medium";
+    font-size: 2.7mm;
+    padding: 1.5mm 2mm;
     text-decoration: none;
 }
 
@@ -1421,7 +1439,7 @@ PlaygroundTopTabSelected {
     background: transparent;
     color: #2F6BFF;
     border-bottom: 0.6mm solid #2F6BFF;
-    font-family: "native:MainBold";
+    font-family: "Inter SemiBold";
     font-size: 2.4mm;
     padding: 1.2mm 1.5mm 1.2mm 1.5mm;
     text-decoration: none;
@@ -1431,23 +1449,25 @@ PlaygroundTopTabSelectedDark {
     background: transparent;
     color: #4D86FF;
     border-bottom: 0.6mm solid #4D86FF;
-    font-family: "native:MainBold";
+    font-family: "Inter SemiBold";
     font-size: 2.4mm;
     padding: 1.2mm 1.5mm 1.2mm 1.5mm;
     text-decoration: none;
 }
 
 PlaygroundBottomNav {
+    margin: 0;
     background: #FFFFFF;
     border: none;
-    border-bottom: 1px solid #E1E4EA;
+    border-bottom: 2px solid #D2D9E6;
     padding: 1mm 0 1mm 0;
 }
 
 PlaygroundBottomNavDark {
+    margin: 0;
     background: #102B66;
     border: none;
-    border-bottom: 1px solid #253B73;
+    border-bottom: 2px solid #2F508F;
     padding: 1mm 0 1mm 0;
 }
 
@@ -1455,7 +1475,7 @@ PlaygroundBottomNavItem {
     background: transparent;
     color: #7F8AA3;
     border: none;
-    font-family: "native:MainLight";
+    font-family: "Inter";
     font-size: 2mm;
     padding: 0.8mm;
     text-align: center;
@@ -1466,7 +1486,7 @@ PlaygroundBottomNavItemDark {
     background: transparent;
     color: #A8B8DA;
     border: none;
-    font-family: "native:MainLight";
+    font-family: "Inter";
     font-size: 2mm;
     padding: 0.8mm;
     text-align: center;
@@ -1477,7 +1497,7 @@ PlaygroundBottomNavItemActive {
     background: transparent;
     color: #2F6BFF;
     border: none;
-    font-family: "native:MainBold";
+    font-family: "Inter SemiBold";
     font-size: 2mm;
     padding: 0.8mm;
     text-align: center;
@@ -1488,7 +1508,7 @@ PlaygroundBottomNavItemActiveDark {
     background: transparent;
     color: #4D86FF;
     border: none;
-    font-family: "native:MainBold";
+    font-family: "Inter SemiBold";
     font-size: 2mm;
     padding: 0.8mm;
     text-align: center;
@@ -1503,7 +1523,7 @@ SideNavigationPanel {
 }
 
 SideNavigationPanelDark {
-    background: #0A0F1E;
+    background: #071B4D;
     padding: 2mm 1mm 1mm 1mm;
 }
 
@@ -1522,9 +1542,9 @@ SideCommand {
     text-decoration: none;
     color: black;
     background: #FFFFFF;
-    font-family: "native:MainLight";
+    font-family: "Inter";
     font-size: 4mm;
-    border-bottom: 2px solid #E1E4EA;
+    border-bottom: 2px solid #D2D9E6;
 }
 
 StatusBarSideMenu {
@@ -1533,7 +1553,7 @@ StatusBarSideMenu {
 }
 
 StatusBarSideMenuDark {
-    background: #0A0F1E;
+    background: #071B4D;
     padding: 0mm;
 }
 
@@ -1543,33 +1563,36 @@ PlaygroundSideCommand {
     text-decoration: none;
     color: #112247;
     background: #FFFFFF;
-    font-family: "native:MainLight";
+    font-family: "Inter";
     font-size: 4mm;
-    border-bottom: 2px solid #E1E4EA;
+    border-bottom: 2px solid #D2D9E6;
 }
 
 PlaygroundSideCommandDark {
     color: #F5F8FF;
-    background: #0A0F1E;
+    background: #071B4D;
     border-bottom: 2px solid #102B66;
+    padding: 1mm;
 }
 
 PlaygroundMenuSection {
     padding: 2mm 1mm 0.5mm 1mm;
     margin: 1mm 0 0 0;
     border: none;
-    border-bottom: 1px solid #E1E4EA;
+    border-bottom: 2px solid #D2D9E6;
     background: #FFFFFF;
 }
 
 PlaygroundMenuSectionDark {
-    border-bottom: 1px solid #253B73;
-    background: #0A0F1E;
+    border-bottom: 2px solid #2F508F;
+    background: #071B4D;
+    padding: 2mm 1mm 0.5mm 1mm;
+    margin: 1mm 0 0 0;
 }
 
 PlaygroundMenuSectionTitle {
     color: #7F8AA3;
-    font-family: "native:MainBold";
+    font-family: "Inter SemiBold";
     font-size: 2.6mm;
     text-decoration: none;
     padding: 0 0 1mm 0;
@@ -1577,63 +1600,58 @@ PlaygroundMenuSectionTitle {
 
 PlaygroundMenuSectionTitleDark {
     color: #A8B8DA;
+    padding: 0 0 1mm 0;
 }
 
 PlaygroundMenuEmpty {
     color: #7F8AA3;
-    font-family: "native:MainLight";
+    font-family: "Inter";
     font-size: 3mm;
     padding: 1mm;
 }
 
 PlaygroundMenuEmptyDark {
     color: #A8B8DA;
-    background: #0A0F1E;
+    background: #071B4D;
+    padding: 1mm;
 }
 
 PlaygroundMenuContainer {
+    margin: 0;
     background: #FFFFFF;
 }
 
 PlaygroundMenuContainerDark {
-    background: #0A0F1E;
+    margin: 0;
+    background: #071B4D;
 }
 
 PlaygroundSideCommandLine1 {
     color: #112247;
     background: transparent;
-    font-family: "native:MainLight";
+    font-family: "Inter";
     font-size: 4mm;
 }
 
 PlaygroundSideCommandLine1Dark {
     color: #F5F8FF;
     background: transparent;
-    font-family: "native:MainLight";
+    font-family: "Inter";
     font-size: 4mm;
 }
 
 PlaygroundSideCommandLine2 {
     color: #7F8AA3;
     background: transparent;
-    font-family: "native:MainLight";
+    font-family: "Inter";
     font-size: 2.6mm;
 }
 
 PlaygroundSideCommandLine2Dark {
     color: #A8B8DA;
     background: transparent;
-    font-family: "native:MainLight";
+    font-family: "Inter";
     font-size: 2.6mm;
-}
-
-Tab {
-    background: #F3F4F7;
-    color: #112247;
-    border: 1px solid #E1E4EA;
-    font-family: "native:MainLight";
-    font-size: 3mm;
-    text-align: center;
 }
 
 PlaygroundEditorTabs {
@@ -1644,31 +1662,166 @@ PlaygroundEditorTabsDark {
     background: #112247;
 }
 
-TabDark {
-    background: #102B66;
-    color: #F5F8FF;
-    border: 1px solid #253B73;
-    font-family: "native:MainLight";
-    font-size: 3mm;
-    text-align: center;
-}
-
-TabSelected {
-    background: #FFFFFF;
+PlaygroundShareButton.pressed {
     color: #112247;
+    background: #E8F0FF;
     border: 2px solid #2F6BFF;
+    border-radius: 0.8mm;
 }
-
-TabSelectedDark {
-    background: #163575;
+PlaygroundShareButtonDark.pressed {
     color: #F5F8FF;
+    background: #15336B;
     border: 2px solid #4D86FF;
+    border-radius: 0.8mm;
+}
+PlaygroundDownloadButton.pressed {
+    color: #1A2614;
+    background: #A2BF2C;
+    border: 2px solid #A2BF2C;
+    border-radius: 0.8mm;
+}
+PlaygroundDownloadButtonDark.pressed {
+    color: #1A2614;
+    background: #A2BF2C;
+    border: 2px solid #A2BF2C;
+    border-radius: 0.8mm;
+}
+PlaygroundSampleItem.pressed {
+    color: #112247;
+    background: #F1F3F8;
+    border: none;
+    border-radius: 0.8mm;
+}
+PlaygroundSampleItemDark.pressed {
+    color: #F5F8FF;
+    background: #15336B;
+    border: none;
+    border-radius: 0.8mm;
 }
 
-TabsContainer {
-    background: #F3F4F7;
+/* What a run said, under the editor. */
+PlaygroundConsole {
+    background: #FFFFFF;
+    border-top: 2px solid #D2D9E6;
+    padding: 1.2mm 2mm;
+    margin: 0;
+}
+PlaygroundConsoleDark {
+    background: #102B66;
+    border-top: 2px solid #2F508F;
+    padding: 1.2mm 2mm;
+    margin: 0;
+}
+PlaygroundConsoleIcon {
+    color: #A0A8BA;
+    background: transparent;
+    padding: 0.7mm 1mm 0.7mm 0;
+    margin: 0;
+}
+PlaygroundConsoleIconDark {
+    color: #7E93BC;
+    background: transparent;
+    padding: 0.7mm 1mm 0.7mm 0;
+    margin: 0;
+}
+PlaygroundConsoleIconError {
+    color: #B42318;
+    background: transparent;
+    padding: 0.7mm 1mm 0.7mm 0;
+    margin: 0;
+}
+PlaygroundConsoleIconErrorDark {
+    color: #F87171;
+    background: transparent;
+    padding: 0.7mm 1mm 0.7mm 0;
+    margin: 0;
+}
+PlaygroundConsoleText {
+    color: #112247;
+    background: transparent;
+    font-family: "Inter";
+    font-size: 2.6mm;
+    padding: 0.6mm 0;
+    margin: 0;
+}
+PlaygroundConsoleTextDark {
+    color: #DCE6FB;
+    background: transparent;
+    font-family: "Inter";
+    font-size: 2.6mm;
+    padding: 0.6mm 0;
+    margin: 0;
+}
+PlaygroundConsoleTextError {
+    color: #B42318;
+    background: transparent;
+    font-family: "Inter Medium";
+    font-size: 2.6mm;
+    padding: 0.6mm 0;
+    margin: 0;
+}
+PlaygroundConsoleTextErrorDark {
+    color: #F87171;
+    background: transparent;
+    font-family: "Inter Medium";
+    font-size: 2.6mm;
+    padding: 0.6mm 0;
+    margin: 0;
 }
 
-TabsContainerDark {
+/* The previewed form's status bar strip. No theme gives it a look of its own, and the
+   default one is a white box with margins across the top of the device. */
+StatusBar {
+    background: transparent;
+    padding: 1mm;
+    margin: 0;
+}
+
+CodeEditor {
+    background: transparent;
+    border: none;
+    padding: 0;
+    margin: 0;
+}
+
+Scroll {
+    background-color: transparent;
+    padding: 0 0.4mm 0 0.4mm;
+    margin: 0;
+}
+
+ScrollThumb {
+    background-color: #9AA7C0;
+    border-radius: 1mm;
+    padding: 0 0.6mm 0 0.6mm;
+    margin: 0;
+}
+
+DesktopScroll {
+    background-color: transparent;
+    padding: 0 0.4mm 0 0.4mm;
+    margin: 0;
+}
+
+DesktopScrollThumb {
+    background-color: #9AA7C0;
+    border-radius: 1mm;
+    padding: 0 0.6mm 0 0.6mm;
+    margin: 0;
+}
+
+ToastBar {
     background: #112247;
+    border: 2px solid #2F508F;
+    border-radius: 0.8mm;
+    padding: 1.2mm 2mm;
+    margin: 2mm;
+}
+
+ToastBarMessage {
+    color: #F5F8FF;
+    background: transparent;
+    font-family: "Inter Medium";
+    font-size: 2.8mm;
+    text-align: left;
 }

@@ -46,17 +46,24 @@ import static com.codename1.ui.CN.openFileOutputStream;
 final class PlaygroundProjectExporter {
     private static final String PACKAGE_NAME = "com.cn1.playground.snippet";
     private static final String FALLBACK_APP_NAME = "PlaygroundSnippet";
+    private static final String FALLBACK_PROJECT_NAME = "playgroundsnippet";
     private static final String TEMPLATE_PACKAGE = "com.example.myapp";
     private static final String TEMPLATE_APP_NAME = "MyAppName";
     private static final String TEMPLATE_APP_NAME_LOWER = "myappname";
     private static final String TEMPLATE_PACKAGE_PATH = TEMPLATE_PACKAGE.replace('.', '/');
-    private static final String CN1_PLUGIN_VERSION = "7.0.230";
+    private static final String CN1_PLUGIN_VERSION = "7.0.291";
 
-    void export(String script, String css) {
-        ExportModel model = ExportModel.fromScript(script, css);
+    void export(String script, PlaygroundLanguage language, String css) {
+        ExportModel model = language == PlaygroundLanguage.PYTHON
+                ? new ExportModel(FALLBACK_APP_NAME, FALLBACK_APP_NAME, script, css)
+                : ExportModel.fromScript(script, css);
         String filePath = model.appName.toLowerCase() + ".zip";
         try (OutputStream output = openFileOutputStream(filePath)) {
-            writeZip(output, model);
+            if (language == PlaygroundLanguage.PYTHON) {
+                writeEntries(output, pythonProject(model));
+            } else {
+                writeZip(output, model);
+            }
             execute(filePath);
             ToastBar.showInfoMessage("Downloaded " + model.appName + ".zip");
         } catch (IOException ex) {
@@ -78,16 +85,59 @@ final class PlaygroundProjectExporter {
         putText(entries, "common/src/main/css/theme.css", themeCss(model.css));
         putText(entries, "common/src/main/java/" + TEMPLATE_PACKAGE_PATH + "/" + TEMPLATE_APP_NAME + ".java", model.javaSource);
 
+        Map<String, byte[]> files = new LinkedHashMap<String, byte[]>();
+        for (Map.Entry<String, byte[]> fileEntry : entries.entrySet()) {
+            String path = applyPathReplacements(fileEntry.getKey(), model);
+            files.put(path, applyDataReplacements(path, fileEntry.getValue(), model));
+        }
+        writeEntries(out, files);
+    }
+
+    private static void writeEntries(OutputStream out, Map<String, byte[]> files) throws IOException {
         try (ZipOutputStream zos = new ZipOutputStream(out)) {
-            for (Map.Entry<String, byte[]> fileEntry : entries.entrySet()) {
-                String path = applyPathReplacements(fileEntry.getKey(), model);
-                byte[] data = applyDataReplacements(path, fileEntry.getValue(), model);
-                ZipEntry zipEntry = new ZipEntry(path);
-                zos.putNextEntry(zipEntry);
-                zos.write(data);
+            for (Map.Entry<String, byte[]> file : files.entrySet()) {
+                zos.putNextEntry(new ZipEntry(file.getKey()));
+                zos.write(file.getValue());
                 zos.closeEntry();
             }
         }
+    }
+
+    /// The project `cn1 new` creates (pyproject.toml, src/main.py, css/theme.css), with
+    /// the program as its main module. The template's rules are the Initializr's: a
+    /// `.txt` entry loses the suffix and has its placeholders filled.
+    private Map<String, byte[]> pythonProject(ExportModel model) throws IOException {
+        Map<String, byte[]> template = new LinkedHashMap<String, byte[]>();
+        copyZipResource("/python-project.zip", template);
+        Map<String, byte[]> files = new LinkedHashMap<String, byte[]>();
+        for (Map.Entry<String, byte[]> e : template.entrySet()) {
+            String name = e.getKey();
+            byte[] data = e.getValue();
+            if (name.endsWith(".txt")) {
+                name = name.substring(0, name.length() - ".txt".length());
+                String text = StringUtil.newString(data);
+                text = StringUtil.replaceAll(text, "__NAME__", FALLBACK_PROJECT_NAME);
+                text = StringUtil.replaceAll(text, "__PACKAGE__", PACKAGE_NAME);
+                text = StringUtil.replaceAll(text, "__DISPLAY_NAME__", model.appName);
+                data = text.getBytes("UTF-8");
+            }
+            if ("gitignore".equals(name)) {
+                name = ".gitignore";
+            }
+            files.put(name, data);
+        }
+        putText(files, "src/main.py", model.javaSource);
+        if (model.css.trim().length() > 0) {
+            putText(files, "css/theme.css", StringUtil.newString(files.get("css/theme.css"))
+                    + "\n/* Playground CSS */\n" + model.css + "\n");
+        }
+        putText(files, "README.md", "# " + model.appName + "\n\n"
+                + "A Codename One app written in Python. You need Python 3.9 or newer.\n\n"
+                + "    pip install codenameone\n"
+                + "    cn1 run\n\n"
+                + "`cn1 build ios`, `cn1 build android` and the other targets build it for devices.\n"
+                + "The guide is at https://www.codenameone.com/developer-guide/\n");
+        return files;
     }
 
     private void copyZipResource(String resourcePath, Map<String, byte[]> entries) throws IOException {

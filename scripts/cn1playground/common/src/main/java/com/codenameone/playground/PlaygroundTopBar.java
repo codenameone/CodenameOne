@@ -37,6 +37,7 @@ import com.codename1.ui.util.Resources;
 
 final class PlaygroundTopBar extends Container {
     interface Actions {
+        void onLanguageChanged(PlaygroundLanguage language);
         void onModeChanged(String key);
         void onShare();
         void onDownload();
@@ -49,6 +50,7 @@ final class PlaygroundTopBar extends Container {
     private final Label appIcon;
     private final Container iconColumn;
     private final Label wordmark;
+    private final PlaygroundSegmented languageToggle;
     private final PlaygroundSegmented modeToggle;
     private final PlaygroundStatusPill statusPill;
     private final Button shareButton;
@@ -59,7 +61,7 @@ final class PlaygroundTopBar extends Container {
     private boolean compact;
     private boolean mobile;
 
-    PlaygroundTopBar(String initialMode, boolean darkMode, Actions actions) {
+    PlaygroundTopBar(PlaygroundLanguage language, String initialMode, boolean darkMode, Actions actions) {
         super(new BorderLayout());
         this.actions = actions;
         this.darkMode = darkMode;
@@ -72,6 +74,15 @@ final class PlaygroundTopBar extends Container {
 
         wordmark = new Label("Playground");
         wordmark.setUIID(darkMode ? "PlaygroundWordmarkDark" : "PlaygroundWordmark");
+
+        languageToggle = new PlaygroundSegmented(new PlaygroundSegmented.Option[]{
+                new PlaygroundSegmented.Option(PlaygroundLanguage.JAVA.id, PlaygroundLanguage.JAVA.label, (char) 0),
+                new PlaygroundSegmented.Option(PlaygroundLanguage.PYTHON.id, PlaygroundLanguage.PYTHON.label, (char) 0)
+        }, language.id, darkMode, key -> {
+            if (actions != null) {
+                actions.onLanguageChanged(PlaygroundLanguage.of(key));
+            }
+        });
 
         PlaygroundSegmented.Option[] modeOptions = new PlaygroundSegmented.Option[]{
                 new PlaygroundSegmented.Option(MODE_CODE, "Code", FontImage.MATERIAL_CODE),
@@ -116,13 +127,14 @@ final class PlaygroundTopBar extends Container {
         // and the wordmark lines up with whatever panel title is open.
         iconColumn = new Container(new FlowLayout(Component.CENTER, Component.CENTER));
         iconColumn.getAllStyles().setBgTransparency(0);
-        iconColumn.setPreferredW(Display.getInstance().convertToPixels(11f));
+        iconColumn.setPreferredW(iconColumnWidth());
         iconColumn.add(appIcon);
 
         Container left = new Container(BoxLayout.x());
         left.getAllStyles().setBgTransparency(0);
         left.add(iconColumn);
         left.add(wordmark);
+        left.add(languageToggle);
         left.add(modeToggle);
         left.add(statusPill);
 
@@ -135,6 +147,10 @@ final class PlaygroundTopBar extends Container {
         add(BorderLayout.EAST, rightActions);
     }
 
+    private static int iconColumnWidth() {
+        return Display.getInstance().convertToPixels(11f);
+    }
+
     /// Inline mode: the Playground embedded under a code snippet in the developer
     /// guide or the API reference. Share and Download give way to Reset (back to
     /// the snippet as the page shows it), and the wordmark is dropped to leave the
@@ -143,6 +159,9 @@ final class PlaygroundTopBar extends Container {
     void setInline(Runnable onReset) {
         wordmark.setVisible(false);
         wordmark.setHidden(true);
+        // The page the frame is in decides the snippet's language.
+        languageToggle.setVisible(false);
+        languageToggle.setHidden(true);
         rightActions.removeAll();
         resetButton = createActionButton("Reset", FontImage.MATERIAL_RESTORE, onReset);
         rightActions.add(resetButton);
@@ -161,12 +180,20 @@ final class PlaygroundTopBar extends Container {
         return b;
     }
 
+    void setLanguage(PlaygroundLanguage language) {
+        languageToggle.setSelected(language.id);
+    }
+
     void setMode(String mode) {
         modeToggle.setSelected(mode);
     }
 
     String getMode() {
         return modeToggle.getSelectedKey();
+    }
+
+    void showBusy(String label) {
+        statusPill.showBusy(label);
     }
 
     void showLive() {
@@ -211,8 +238,7 @@ final class PlaygroundTopBar extends Container {
 
     /// Mobile strips further than compact: the Code/CSS mode toggle is hidden
     /// (the tab strip under the top bar takes its role), the status pill
-    /// collapses to its dot-only compact form, the icon column shrinks to 8mm
-    /// so the remaining siblings have room, and the Share/Download icon sizes
+    /// collapses to its dot-only compact form, the logo goes, and the Share/Download icon sizes
     /// drop from 3mm to 2.2mm.
     void setMobile(boolean mobile) {
         if (this.mobile == mobile) {
@@ -222,9 +248,10 @@ final class PlaygroundTopBar extends Container {
         modeToggle.setVisible(!mobile);
         modeToggle.setHidden(mobile);
         statusPill.setCompactDot(mobile);
-        if (iconColumn != null) {
-            iconColumn.setPreferredW(Display.getInstance().convertToPixels(mobile ? 8f : 11f));
-        }
+        // The language switch is worth more of a phone's width than a logo.
+        // Its width is set explicitly, which setHidden() leaves alone.
+        iconColumn.setVisible(!mobile);
+        iconColumn.setPreferredW(mobile ? 0 : iconColumnWidth());
         float iconMm = mobile ? 2.2f : 3f;
         FontImage.setMaterialIcon(shareButton, FontImage.MATERIAL_IOS_SHARE, iconMm);
         FontImage.setMaterialIcon(downloadButton, FontImage.MATERIAL_DOWNLOAD, iconMm);
@@ -238,6 +265,7 @@ final class PlaygroundTopBar extends Container {
         setUIID(dark ? "PlaygroundTopBarDark" : "PlaygroundTopBar");
         wordmark.setUIID(dark ? "PlaygroundWordmarkDark" : "PlaygroundWordmark");
         applyAppIconStyle(appIcon, dark);
+        languageToggle.applyTheme(dark);
         modeToggle.applyTheme(dark);
         statusPill.setDarkMode(dark);
         shareButton.setUIID(dark ? "PlaygroundShareButtonDark" : "PlaygroundShareButton");

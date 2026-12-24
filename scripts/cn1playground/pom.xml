@@ -64,6 +64,19 @@
         <artifactId>codenameone-javac</artifactId>
         <version>${cn1.version}</version>
       </dependency>
+      <!-- Python programs: the transpiler (its device build, which names only
+           classes the browser has) and the runtime its output calls. -->
+      <dependency>
+        <groupId>com.codenameone</groupId>
+        <artifactId>codenameone-python-transpiler</artifactId>
+        <version>${cn1.version}</version>
+        <classifier>device</classifier>
+      </dependency>
+      <dependency>
+        <groupId>com.codenameone</groupId>
+        <artifactId>codenameone-python-runtime</artifactId>
+        <version>${cn1.version}</version>
+      </dependency>
       <dependency>
         <groupId>com.codenameone</groupId>
         <artifactId>codenameone-parparvm</artifactId>

@@ -4,5 +4,6 @@
 }
 
 -(NSString*)currentTheme;
+-(void)notifyUiReady;
 -(BOOL)isSupported;
 @end

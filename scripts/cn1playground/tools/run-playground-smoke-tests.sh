@@ -127,3 +127,6 @@ run_harness mvn -nsu -f common/pom.xml -DskipTests org.codehaus.mojo:exec-maven-
 run_harness mvn -nsu -f common/pom.xml -DskipTests org.codehaus.mojo:exec-maven-plugin:3.0.0:java \
   -Dexec.classpathScope=test \
   -Dexec.mainClass=com.codenameone.playground.PlaygroundSamplesHarness
+run_harness mvn -nsu -f common/pom.xml -DskipTests org.codehaus.mojo:exec-maven-plugin:3.0.0:java \
+  -Dexec.classpathScope=test \
+  -Dexec.mainClass=com.codenameone.playground.PlaygroundPythonHarness

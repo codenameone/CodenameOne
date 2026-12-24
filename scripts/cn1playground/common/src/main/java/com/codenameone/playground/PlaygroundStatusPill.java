@@ -12,8 +12,10 @@ final class PlaygroundStatusPill extends Container {
     private final Label dot;
     private final Label text;
     private final Container textWrap;
+    private final Container dotWrap;
     private boolean darkMode;
     private boolean failed;
+    private boolean busy;
 
     PlaygroundStatusPill(boolean darkMode) {
         super(BoxLayout.x());
@@ -38,7 +40,7 @@ final class PlaygroundStatusPill extends Container {
         // their own top edge, so wrapping in FlowLayout(CENTER, CENTER) gives us
         // a cross-axis-centered dot. Right margin matches the 1.3 mm gap used
         // between icons and labels in the top-bar buttons.
-        Container dotWrap = new Container(new com.codename1.ui.layouts.FlowLayout(Component.CENTER, Component.CENTER));
+        dotWrap = new Container(new com.codename1.ui.layouts.FlowLayout(Component.CENTER, Component.CENTER));
         dotWrap.getAllStyles().setBgTransparency(0);
         dotWrap.getAllStyles().setPadding(0, 0, 0, 0);
         dotWrap.getAllStyles().setPaddingUnit(Style.UNIT_TYPE_DIPS);
@@ -72,17 +74,28 @@ final class PlaygroundStatusPill extends Container {
         text.setHidden(compact);
         textWrap.setVisible(!compact);
         textWrap.setHidden(compact);
+        // The gap to the text goes with the text.
+        dotWrap.getAllStyles().setPadding(0f, 0f, 0f, compact ? 0f : 2f);
         if (getComponentForm() != null) {
             revalidate();
         }
     }
 
+    /** Neither live nor failed: something has to finish first. */
+    void showBusy(String label) {
+        failed = false;
+        busy = true;
+        applyState(false, darkMode, label);
+    }
+
     void showLive() {
+        busy = false;
         failed = false;
         applyState(false, darkMode, "Live");
     }
 
     void showFailed() {
+        busy = false;
         failed = true;
         applyState(true, darkMode, "Build failed");
     }
@@ -103,7 +116,7 @@ final class PlaygroundStatusPill extends Container {
         } else {
             pillUiid = dark ? "PlaygroundStatusPillDark" : "PlaygroundStatusPill";
             labelUiid = dark ? "PlaygroundStatusLabelDark" : "PlaygroundStatusLabel";
-            dotColor = dark ? 0x5FCF7C : 0x36A853;
+            dotColor = busy ? (dark ? 0x4D86FF : 0x2F6BFF) : (dark ? 0xB8D532 : 0x8FB81E);
         }
         // Only the outer container carries the pill border/background. The inner
         // label uses its own UIID (transparent background, no border) so the pill

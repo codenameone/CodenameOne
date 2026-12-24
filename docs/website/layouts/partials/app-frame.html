@@ -1,0 +1,48 @@
+{{- /* An app that fills the page, behind the loading screen it shares with the others.
+       id: names the elements (cn1-<id>-frame) and the app's own ready message
+       (cn1-<id>-ui-ready); src: the app's directory; label: what is loading; title: the
+       frame's accessible name; facts: lines to read while it downloads.
+       The page's own script calls cn1AppFrame({id: ...}) (assets/js/cn1-app-frame.js). */ -}}
+<section class="cn1-appframe-page">
+  <div class="cn1-appframe-shell">
+    <div class="cn1-appframe-loader" id="cn1-{{ .id }}-loader" role="status" data-facts="{{ .facts | jsonify }}">
+      <svg class="cn1-loader-mark" viewBox="0 0 100 100" aria-hidden="true">
+        <defs>
+          <linearGradient id="cn1-loader-mark-fill" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0" stop-color="#1f5fff"/>
+            <stop offset="1" stop-color="#4aa8ff"/>
+          </linearGradient>
+        </defs>
+        <g class="cn1-loader-mark-turn">
+          <g transform="rotate(-30 50 50)" fill="none" stroke="url(#cn1-loader-mark-fill)" stroke-width="16">
+            <path class="cn1-loader-mark-body" pathLength="100" stroke-linejoin="round" d="M43 22 H38 Q22 22 22 38 V62 Q22 78 38 78 H62 Q78 78 78 62"/>
+            <path class="cn1-loader-mark-corner" stroke-linejoin="miter" d="M49 22 H78 V56"/>
+          </g>
+        </g>
+      </svg>
+
+      <p class="cn1-loader-label">{{ .label }}</p>
+      <div class="cn1-loader-progress" aria-hidden="true">
+        <div class="cn1-loader-progress-bar"></div>
+      </div>
+      <p class="cn1-loader-fact" id="cn1-{{ .id }}-fact" aria-live="off">{{ index .facts 0 }}</p>
+    </div>
+    <!-- The script sets src once it has told the app's loading screen which theme the site
+         is in. The directory, not index.html: Cloudflare Pages answers index.html with two
+         redirects before it serves anything. -->
+    <iframe
+      id="cn1-{{ .id }}-frame"
+      class="cn1-appframe-frame"
+      data-src="{{ .src }}"
+      title="{{ .title }}"
+      loading="eager">
+    </iframe>
+  </div>
+</section>
+
+<style>
+{{ (resources.Get "css/cn1-app-frame.css" | minify).Content | safeCSS }}
+</style>
+<script>
+{{ (resources.Get "js/cn1-app-frame.js" | minify).Content | safeJS }}
+</script>
