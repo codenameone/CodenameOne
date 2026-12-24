@@ -22,9 +22,6 @@
  */
 package com.codenameone.office.server.quota;
 
-import java.net.ConnectException;
-import java.net.NoRouteToHostException;
-import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 
 /// A connect step that failed, as the person is told: a stable `code`, what went
@@ -54,8 +51,10 @@ final class ConnectFailure extends Exception {
     static ConnectFailure classify(String step, Throwable failed, String provider, boolean pastedAccount) {
         StringBuilder all = new StringBuilder();
         for (Throwable t = failed; t != null; t = t.getCause()) {
-            if (t instanceof UnknownHostException || t instanceof ConnectException
-                    || t instanceof NoRouteToHostException || t instanceof SocketTimeoutException) {
+            // The native server's class library has UnknownHostException and no other
+            // java.net failure type: a refused, unroutable or timed-out connection is a
+            // plain IOException there, told apart by its message.
+            if (t instanceof UnknownHostException || unreachable(t.getMessage())) {
                 return new ConnectFailure(step, "unreachable", "The storage service could not be reached.",
                         "Check the endpoint and region, and that this server can reach the internet, then try again.");
             }
@@ -100,6 +99,13 @@ final class ConnectFailure extends Exception {
         }
         return new ConnectFailure(step, "failed", "The storage service refused: " + shorten(m.trim()),
                 "Check the details and try again.");
+    }
+
+    /// Whether `message` is a connection that never reached the service: refused,
+    /// unroutable or timed out, as the JVM and the native runtime word it.
+    private static boolean unreachable(String message) {
+        return message != null && has(message, "Connection refused", "connection refused", "No route to host",
+                "timed out", "Timed out", "Network is unreachable", "Connection reset");
     }
 
     private static boolean has(String text, String... any) {
