@@ -176,9 +176,14 @@ public class DocCommandSweepTest {
         }
     }
 
+    // the sweep runs File > AutoSave once, which turns the person's setting off; left
+    // off, every later class that waits for an autosave waited for nothing
+    private final boolean autosave = com.codename1.io.Preferences.get(DocFileExtras.AUTOSAVE, true);
+
     @AfterEach
     public void reset() {
         Ask.setAnswers(null);
+        com.codename1.io.Preferences.set(DocFileExtras.AUTOSAVE, autosave);
     }
 
     /// A heading, a table of contents, a header and footer, paragraphs with a footnote, a

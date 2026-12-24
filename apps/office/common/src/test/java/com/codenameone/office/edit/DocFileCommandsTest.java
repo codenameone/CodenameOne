@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.edit;
 
+import com.codename1.testing.junit.CodenameOneTest;
 import com.codename1.wordprocessing.Document;
 import com.codename1.wordprocessing.DocumentModel;
 import com.codename1.wordprocessing.PageSpec;
@@ -35,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Properties, marking final, page setup, vertical alignment and page images run from their
 /// commands.
+@CodenameOneTest
 public class DocFileCommandsTest {
     @Test
     public void fileAndPageCommands() throws Throwable {

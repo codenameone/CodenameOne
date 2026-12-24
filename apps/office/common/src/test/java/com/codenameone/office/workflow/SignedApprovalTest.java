@@ -25,6 +25,7 @@ package com.codenameone.office.workflow;
 import com.codenameone.office.e2ee.DeviceIdentity;
 import com.codenameone.office.model.OfficeFile;
 import com.codenameone.office.model.PartKind;
+import com.codename1.testing.junit.CodenameOneTest;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
@@ -36,6 +37,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+// keys come from the platform's secure random, so Codename One has to be running;
+// without the extension this passed only after a class that started it
+@CodenameOneTest
 class SignedApprovalTest {
     @Test
     void signatureVerifiesAndDetectsModificationAfterApproval() throws Exception {

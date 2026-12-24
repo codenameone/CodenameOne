@@ -58,6 +58,10 @@ public class LeaveWhileSavingTest {
 
     @BeforeAll
     public static void start() throws Exception {
+        // the autosave tests wait for one, so autosave is on here whatever an earlier
+        // class left behind
+        autosaveWas = com.codename1.io.Preferences.get("office.autosave", true);
+        com.codename1.io.Preferences.set("office.autosave", true);
         com.codenameone.office.ui.OfficeScreensTest.installTheme();
         UserInput.onEdt(() -> {
             app = new OfficeApp();
@@ -86,7 +90,10 @@ public class LeaveWhileSavingTest {
     @AfterAll
     public static void stopAnswering() {
         Ask.setAnswers(null);
+        com.codename1.io.Preferences.set("office.autosave", autosaveWas);
     }
+
+    private static boolean autosaveWas;
 
     @AfterEach
     public void backToTheDevice() throws Exception {
@@ -124,7 +131,17 @@ public class LeaveWhileSavingTest {
         return CN.getCurrentForm();
     }
 
-    private interface Check {
+    // what a wait for the guide saw instead: the form, whether a save went out at all,
+    // and the settings and screen an earlier test class could have left behind
+    private static String onShow(OfficeTestServer server) {
+        Form f = CN.getCurrentForm();
+        return f.getTitle() + " (" + f.getClass().getName() + "), saves refused: " + server.refusedSaves()
+                + ", autosave: " + com.codename1.io.Preferences.get("office.autosave", true)
+                + ", screen " + CN.getDisplayWidth() + "x" + CN.getDisplayHeight()
+                + ", focus: " + (f.getFocused() == null ? "none" : f.getFocused().getClass().getName());
+    }
+
+        private interface Check {
         boolean holds();
     }
 
@@ -256,7 +273,7 @@ public class LeaveWhileSavingTest {
         UserInput.onEdt(OfficeTestServer::resetStorageGuide);
         final Form doc = newSheetWithAnEdit("Autosaved");
         assertTrue(within(6000, () -> StoragePage.FULL_TITLE.equals(CN.getCurrentForm().getTitle())),
-                "the autosave's refusal brings the guide: " + CN.getCurrentForm().getTitle());
+                "the autosave's refusal brings the guide: " + onShow(server));
         assertNotNull(UserInput.byName("full.kept"), "the guide says the edit is kept");
         final Form guide = CN.getCurrentForm();
         UserInput.onEdt(() -> guide.getBackCommand().actionPerformed(null));
@@ -361,7 +378,7 @@ public class LeaveWhileSavingTest {
         UserInput.onEdt(OfficeTestServer::resetStorageGuide);
         final Form doc = newSheetWithAnEdit("Retried");
         assertTrue(within(6000, () -> StoragePage.FULL_TITLE.equals(CN.getCurrentForm().getTitle())),
-                "the guide: " + CN.getCurrentForm().getTitle());
+                "the guide: " + onShow(server));
         final Form guide = CN.getCurrentForm();
         int[] retry = UserInput.centre(UserInput.byName("full.retry"));
         UserInput.click(retry[0], retry[1]);

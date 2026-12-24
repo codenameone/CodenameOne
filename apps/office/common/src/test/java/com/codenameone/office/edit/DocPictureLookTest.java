@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.edit;
 
+import com.codename1.testing.junit.CodenameOneTest;
 import com.codename1.wordprocessing.DocumentModel;
 import com.codename1.wordprocessing.Paragraph;
 import com.codename1.wordprocessing.Picture;
@@ -34,6 +35,7 @@ import org.junit.jupiter.api.Test;
 
 /// Crop, border, transparency, corrections, color, effects and picture styles change the
 /// picture's format.
+@CodenameOneTest
 public class DocPictureLookTest {
     @AfterEach
     public void reset() {

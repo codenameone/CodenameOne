@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.edit;
 
+import com.codename1.testing.junit.CodenameOneTest;
 import com.codename1.wordprocessing.ContentControl;
 import com.codename1.wordprocessing.TextPosition;
 import org.junit.jupiter.api.Test;
@@ -33,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Content controls insert from their commands; a picked value, design mode and the properties
 /// change the control at the caret.
+@CodenameOneTest
 public class DocContentControlsTest {
     @Test
     public void insertsPicksAndEdits() throws Throwable {

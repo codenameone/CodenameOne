@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.edit;
 
+import com.codename1.testing.junit.CodenameOneTest;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -36,6 +37,7 @@ import com.codename1.wordprocessing.TextPosition;
 import org.junit.jupiter.api.Test;
 
 /// The Mailings tab and the field commands, driven through their arguments.
+@CodenameOneTest
 public class DocMailingsTest {
     @org.junit.jupiter.api.BeforeEach
     public void answerer() {

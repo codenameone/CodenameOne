@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.edit;
 
+import com.codename1.testing.junit.CodenameOneTest;
 import com.codename1.io.FileSystemStorage;
 import com.codename1.ui.Image;
 import com.codename1.ui.util.ImageIO;
@@ -37,6 +38,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 /// Change picture, compress, remove background and the alt text pane change the picture.
+@CodenameOneTest
 public class DocPictureToolsTest {
     @AfterEach
     public void reset() {

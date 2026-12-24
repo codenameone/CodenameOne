@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.server;
 
+import com.codename1.testing.junit.CodenameOneTest;
 import com.codename1.collab.CollabDocument;
 import org.junit.jupiter.api.Test;
 
@@ -33,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The owner's write-back of an end-to-end encrypted session: it writes when the
 /// session moved, never twice for the same state, and a failed write is tried again.
+@CodenameOneTest
 public class SnapshotWriteBackTest {
     @Test
     public void writesOnlyWhatChangedAndRetriesAFailure() {

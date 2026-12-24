@@ -48,6 +48,12 @@ public final class OfficeTestServer {
     private final List<Runnable> heldLists = new ArrayList<Runnable>();
     private boolean holdingLists;
     private boolean full;
+    private int refusedSaves;
+
+    /// How many saves the full account has refused so far.
+    public int refusedSaves() {
+        return refusedSaves;
+    }
 
     /// A provider whose device identity is read from secure storage as a signed-in app's
     /// is: until the storage the test installed answers, its keys are still being made.
@@ -208,6 +214,7 @@ public final class OfficeTestServer {
                         // as the real server: the empty document an end-to-end client creates
                         // costs nothing and is made; the content saved into it is refused
                         if (full && "save".equals(m.getName())) {
+                            refusedSaves++;
                             @SuppressWarnings("unchecked")
                             com.codename1.util.OnComplete<Response<Object>> done =
                                     (com.codename1.util.OnComplete<Response<Object>>) args[args.length - 1];
