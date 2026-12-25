@@ -24,6 +24,7 @@
     {{- with $members }}
   <section class="cn1-compare-detail" id="{{ $cat }}">
     <h2>{{ $label }}</h2>
+    {{- if eq $cat "lowcode" }}<p>Not a developer? <a href="/vibe/">Vibe</a> is our own: a finished app, website and booking desk for your kind of business.</p>{{ end }}
     <dl class="cn1-vs-list">
       {{- range sort . "name" }}
       <dt><a href="/vs/codename-one-vs-{{ .slug }}/">Codename One vs {{ .name }}</a>{{ if index $measured .slug }} <span class="cn1-vs-measured" title="We built the same app or service in both and measured them">Benchmarked</span>{{ end }}</dt>
