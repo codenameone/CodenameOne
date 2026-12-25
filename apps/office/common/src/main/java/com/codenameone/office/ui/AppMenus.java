@@ -505,7 +505,7 @@ public final class AppMenus {
     /// #### Returns
     ///
     /// false in a desktop browser that has no menu bar
-    static boolean hasMenuBar() {
+    public static boolean hasMenuBar() {
         return !"HTML5".equals(CN.getPlatformName()) || com.codename1.ui.Display.getInstance().isNativeTitle();
     }
 

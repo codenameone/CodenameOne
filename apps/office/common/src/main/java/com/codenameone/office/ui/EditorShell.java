@@ -376,7 +376,9 @@ public final class EditorShell {
             case DRAWING:
                 return "Pick a tool above to draw";
             default:
-                return "Select text to format it";
+                // a standing tip, true with or without a selection: "Select text to format
+                // it" read as an instruction still to follow while text was selected
+                return "The tools above format the selected text";
         }
     }
 

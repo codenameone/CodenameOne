@@ -290,7 +290,16 @@ public final class OfficePreferences {
         return d;
     }
 
-    static boolean isMac() {
+    /// Whether the app runs on a Mac, in a browser on one too: a browser has no `os.name`, so
+    /// the Docs placeholder told a Mac user to press Ctrl+O.
+    ///
+    /// #### Returns
+    ///
+    /// true on a Mac
+    public static boolean isMac() {
+        if ("HTML5".equals(CN.getPlatformName())) {
+            return "mac".equals(CN.getProperty("HTML5.platformName", ""));
+        }
         return CN.getProperty("os.name", "").regionMatches(true, 0, "mac", 0, 3);
     }
 

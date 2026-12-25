@@ -163,7 +163,7 @@ public final class ToolStrips {
         OfficeCommand redoCmd = set.add(new OfficeCommand("edit.redo", "Home", "Undo", "Redo",
                 FontImage.MATERIAL_REDO, a -> redo.run()).hide()
                 .enabledWhen(() -> view.getModel().canRedo(), "There is nothing to redo"));
-        if (com.codenameone.office.ui.HomeScreen.isNarrow()) {
+        if (undoOnBar()) {
             lead.add(undoCmd);
             lead.add(redoCmd);
         }
@@ -375,10 +375,15 @@ public final class ToolStrips {
     // Pages and Numbers start their bars with View and Zoom too
     private static final String[] VIEW_ENTRIES = {"menu:View", "pick:Zoom:view.zoomIn|view.zoomOut"};
 
-    // undo and redo are tools on a phone, which has no menu bar; elsewhere the Edit menu,
-    // the keyboard and the command search have them
+    // undo and redo are tools on a phone, and in a desktop browser, neither of which has a
+    // menu bar: in a browser they were two menus deep in the side menu. Where a menu bar
+    // shows, its Edit menu, the keyboard and the command search have them.
     private static List<OfficeCommand> phoneOnly(List<OfficeCommand> lead) {
-        return com.codenameone.office.ui.HomeScreen.isNarrow() ? lead : new ArrayList<OfficeCommand>();
+        return undoOnBar() ? lead : new ArrayList<OfficeCommand>();
+    }
+
+    private static boolean undoOnBar() {
+        return com.codenameone.office.ui.HomeScreen.isNarrow() || !com.codenameone.office.ui.AppMenus.hasMenuBar();
     }
 
     private Component deckBar(final PartEditors.DeckEditor deck, Runnable undo, Runnable redo, InsertHandler insert) {

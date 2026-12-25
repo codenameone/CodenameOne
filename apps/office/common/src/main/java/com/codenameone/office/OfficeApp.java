@@ -2747,8 +2747,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             com.codenameone.office.ui.OfficePreferences.applySpelling(view);
             // a phone has no keyboard shortcut to offer, and no room for a printed page: its
             // text reflows to the screen, as a phone's word processor shows it
-            view.setHint(CN.isDesktop() ? "Start writing, or press " + (isMac() ? "Cmd" : "Ctrl")
-                    + "+O to open a file" : "Start writing");
+            String openKey = com.codenameone.office.ui.OfficePreferences.isMac() ? "Cmd" : "Ctrl";
+            view.setHint(CN.isDesktop() ? "Start writing, or press " + openKey + "+O to open a file" : "Start writing");
             view.setReflow(HomeScreen.isNarrow());
             final DocumentView page = view;
             view.setEmbedListener((at, embedded) -> editEmbed(doc, page, embedded.state));
@@ -3045,10 +3045,6 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
     private static void fmt(DocumentView v, int attr, ToolStrips tools) {
         DocFormat.toggle(v, attr);
         tools.refresh();
-    }
-
-    private static boolean isMac() {
-        return CN.getProperty("os.name", "").regionMatches(true, 0, "mac", 0, 3);
     }
 
     /// Opens a part embedded in the open document in a full editor of its own: the page
