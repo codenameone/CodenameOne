@@ -489,6 +489,39 @@ public class SlideView extends Container {
         return id;
     }
 
+    // A new element went exactly where the last one of its kind went, so a second text box
+    // hid the first and looked like nothing had been added: each one steps down and right
+    // past any element already at its place, starting over at the top left of the slide
+    // when the next step would leave it.
+    static SlideElement clearOfOthers(Slide s, SlideElement e, Presentation p) {
+        if (s == null) {
+            return e;
+        }
+        float step = Math.max(8, Math.min(p.width, p.height) / 24);
+        float x = e.x;
+        float y = e.y;
+        boolean moved = false;
+        for (int tries = 0; tries < 64 && occupied(s, x, y); tries++) {
+            moved = true;
+            x += step;
+            y += step;
+            if (x + e.width > p.width || y + e.height > p.height) {
+                x = step * (tries % 8 + 1) / 2;
+                y = x;
+            }
+        }
+        return moved ? e.withBounds(x, y, e.width, e.height) : e;
+    }
+
+    private static boolean occupied(Slide s, float x, float y) {
+        for (SlideElement o : s.elements) {
+            if (Math.abs(o.x - x) < 1 && Math.abs(o.y - y) < 1) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// Adds a picture, fitted inside half the slide, and selects it.
     ///
     /// #### Parameters
@@ -514,6 +547,7 @@ public class SlideView extends Container {
             model.addSlide(-1);
             slide = 0;
         }
+        e = clearOfOthers(currentSlide(), e, model.getPresentation());
         model.addElement(slide, e);
         setSelection(e.id);
         return e.id;

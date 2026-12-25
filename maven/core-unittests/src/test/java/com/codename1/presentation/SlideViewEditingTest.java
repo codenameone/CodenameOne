@@ -215,6 +215,73 @@ class SlideViewEditingTest extends UITestBase {
         }
     }
 
+    // QA saw text put in a new box in one insert, as a paste delivers it, come out much smaller
+    // than typed text. One commit and a paste over the selected placeholder both keep the
+    // box's 24 points.
+    @FormTest
+    void textPutInANewBoxInOneInsertKeepsItsSize() {
+        implementation.setTextInputSessions(true);
+        try {
+            PresentationModel m = new PresentationModel(Decks.everything());
+            SlideView v = shown(m);
+            String a = v.addTextBox();
+            for (int i = 0; i < 4; i++) {
+                flushSerialCalls();
+            }
+            com.codename1.ui.TextInputClient session = implementation.getTextInputClient();
+            assertNotNull(session);
+            session.commitText("Pasted words");
+            v.endTextEdit();
+            flushSerialCalls();
+            assertSize24(m, a, "Pasted words");
+            String b = v.addTextBox();
+            for (int i = 0; i < 4; i++) {
+                flushSerialCalls();
+            }
+            com.codename1.ui.Display.getInstance().copyToClipboard("Pasted again");
+            session = implementation.getTextInputClient();
+            assertNotNull(session);
+            session.onKeyCommand(com.codename1.ui.TextInputClient.KEY_PASTE, 0);
+            v.endTextEdit();
+            flushSerialCalls();
+            assertSize24(m, b, "Pasted again");
+        } finally {
+            implementation.setTextInputSessions(false);
+        }
+    }
+
+    private static void assertSize24(PresentationModel m, String id, String text) {
+        ShapeElement e = (ShapeElement) m.getSlide(0).find(id);
+        assertEquals(text, e.text.plainText());
+        com.codename1.wordprocessing.Paragraph para = (com.codename1.wordprocessing.Paragraph) e.text.blocks.get(0);
+        for (int i = 0; i < text.length(); i++) {
+            assertEquals(24f, para.text.styleAt(i).size, 0.01f, "character " + i + " of " + text);
+        }
+    }
+
+    // A second text box went exactly over the first, so it looked as if nothing was added.
+    @FormTest
+    void aSecondTextBoxIsNotPutOverTheFirst() {
+        PresentationModel m = new PresentationModel(Decks.everything());
+        SlideView v = shown(m);
+        String a = v.addTextBox();
+        v.endTextEdit();
+        String b = v.addTextBox();
+        v.endTextEdit();
+        String c = v.addTextBox();
+        v.endTextEdit();
+        SlideElement ea = m.getSlide(0).find(a);
+        SlideElement eb = m.getSlide(0).find(b);
+        SlideElement ec = m.getSlide(0).find(c);
+        assertTrue(ea.x != eb.x || ea.y != eb.y, "the second box is not over the first");
+        assertTrue((ec.x != eb.x || ec.y != eb.y) && (ec.x != ea.x || ec.y != ea.y), "nor the third over either");
+        com.codename1.presentation.Presentation p = m.getPresentation();
+        for (SlideElement e : new SlideElement[]{ea, eb, ec}) {
+            assertTrue(e.x >= 0 && e.y >= 0 && e.x + e.width <= p.width && e.y + e.height <= p.height,
+                    "on the slide: " + e.x + "," + e.y);
+        }
+    }
+
     // Escape did nothing while a box's text was being edited: the edit stayed open, so Delete
     // went into the text instead of removing the box, and every key after it was typed.
     // Escape ends the edit and leaves the box selected.
