@@ -184,15 +184,13 @@ async function waitFor(what, seconds, probe) {
 const button = label => async () =>
     (await components()).find(c => c.role === 'button' && c.label === label);
 
-/// Whether the bottom of the page cuts the component off, or it is all below it.
-/// The tree gives what is left of it, so its height says nothing.
-const cutOff = c => c.y + c.height >= page.viewportSize().height;
-
-/// The single-line fields of the form, top to bottom.
+/// The single-line fields of the form, top to bottom. One that is scrolled out,
+/// or cut off at an edge, is there with only the height that shows: it is still
+/// counted, or the fields after it would change their index.
 async function fields() {
   // A wrapping heading (a SpanLabel) is a read-only text area: not a field.
   return (await components()).filter(c => c.role === 'textbox' && !c.readonly
-      && c.height < 66 && (c.height > 44 || cutOff(c)))
+      && c.height < 66)
       .sort((a, b) => a.y - b.y);
 }
 
@@ -240,13 +238,15 @@ async function typeInto(index, text, type) {
     if (all.length <= index) {
       return false;
     }
-    if (cutOff(all[index])) {
-      const size = page.viewportSize();
+    const field = all[index];
+    const size = page.viewportSize();
+    const below = field.y + field.height >= size.height;
+    if (below || field.height <= 44) {
       await page.mouse.move(size.width * 0.6, size.height / 2);
-      await page.mouse.wheel(0, all[index].y + 80 - size.height);
+      await page.mouse.wheel(0, below ? field.y + 80 - size.height : Math.min(-80, field.y - 120));
       return false;
     }
-    await click(all[index]);
+    await click(field);
     await page.waitForTimeout(500);
     return editing();
   });

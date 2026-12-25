@@ -7,6 +7,9 @@ name: Cancel obsolete PR checks
 # repositories unless an Actions policy allows it, and a refused run is only a
 # "startup failure" nobody is told about. While it was refused, the runs of
 # merged PRs and superseded pushes stayed queued ahead of master.
+#
+# The price: GitHub starts no pull_request workflow while a PR conflicts with its
+# base, so closing a conflicted PR leaves its last runs to finish.
 on:
   pull_request:
     branches: [master]
@@ -23,8 +26,8 @@ concurrency:
 
 jobs:
   cancel:
-    # A fork's pull_request token is read-only, so it could cancel nothing. Its
-    # superseded runs still end through each workflow's own concurrency group.
+    # A fork's pull_request token is read-only, so it could cancel nothing. Only
+    # the concurrency group of a workflow that has one ends a fork's old runs.
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 5
