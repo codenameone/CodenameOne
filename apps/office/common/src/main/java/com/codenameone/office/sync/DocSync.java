@@ -68,6 +68,40 @@ public final class DocSync implements PartSync {
     private boolean issuing;
     // the review comments, beside the content
     private final CommentSync comments;
+    // this person's caret and selection, moved along by what others insert and delete
+    private Caret caret;
+    // text a collaborator's Enter took out of the caret's paragraph, with the caret inside
+    // it, until it arrives at the start of the paragraph after: the caret goes with it
+    private String movedFrom;
+    private String movedText;
+    private int movedWithin;
+
+    /// This person's caret and selection, which an edit someone else makes before them has to
+    /// move: left where they were, the next key typed lands inside the collaborator's text.
+    public interface Caret {
+        /// The selection's anchor, the caret when nothing is selected, or null.
+        ///
+        /// #### Returns
+        ///
+        /// the anchor
+        TextPosition anchor();
+
+        /// The caret, or null when there is none.
+        ///
+        /// #### Returns
+        ///
+        /// the caret
+        TextPosition caret();
+
+        /// Moves the selection, without scrolling to it.
+        ///
+        /// #### Parameters
+        ///
+        /// - `anchor`: the new anchor
+        ///
+        /// - `caret`: the new caret
+        void select(TextPosition anchor, TextPosition caret);
+    }
 
     /// A sync for a document.
     ///
@@ -86,6 +120,76 @@ public final class DocSync implements PartSync {
         model.addDocumentListener(mirror);
         doc.addListener(listener);
         comments = new CommentSync(doc, prefix, CommentSides.docs(model));
+    }
+
+    /// Tells the sync where this person's caret is, so remote edits move it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the caret, or null
+    public void setCaret(Caret value) {
+        caret = value;
+    }
+
+    // where a position goes when `length` characters are inserted (positive) or deleted
+    // (negative) at `index` of `id`; a position at the very place of an insert stays before it
+    private static TextPosition shifted(TextPosition at, String id, int index, int length) {
+        if (at == null || !at.paragraphId.equals(id) || at.offset <= index) {
+            return at;
+        }
+        if (length >= 0) {
+            return new TextPosition(id, at.offset + length);
+        }
+        return new TextPosition(id, Math.max(index, at.offset + length));
+    }
+
+    // `a` and `c` are the selection from before the edit: the view has already clamped its
+    // own into the changed paragraph, which loses where it was
+    private void moveCaret(TextPosition a, TextPosition c, String id, int index, int length, String tail) {
+        if (caret == null || c == null) {
+            return;
+        }
+        if (tail != null && c.paragraphId.equals(id) && c.offset > index) {
+            // the tail of the caret's paragraph, the caret in it: an Enter elsewhere, its text on
+            // its way to a new paragraph
+            movedFrom = id;
+            movedText = tail;
+            movedWithin = c.offset - index;
+        }
+        TextPosition na = shifted(a, id, index, length);
+        TextPosition nc = shifted(c, id, index, length);
+        if (!samePosition(na, caret.anchor()) || !samePosition(nc, caret.caret())) {
+            caret.select(na, nc);
+        }
+    }
+
+    private static boolean samePosition(TextPosition x, TextPosition y) {
+        return x == null ? y == null : x.equals(y);
+    }
+
+    private int paragraphLength(String id) {
+        Paragraph p = model.findParagraph(id);
+        return p == null ? 0 : p.plainText().length();
+    }
+
+    // the text an Enter took out of the caret's paragraph reached the paragraph after it
+    private void followMovedText(String id) {
+        if (movedText == null || caret == null || id.equals(movedFrom)) {
+            return;
+        }
+        int at = indexOfBlock(id);
+        Paragraph p = model.findParagraph(id);
+        if (at <= 0 || p == null || !model.getDocument().blocks.get(at - 1).id().equals(movedFrom)
+                || !p.plainText().startsWith(movedText)) {
+            return;
+        }
+        TextPosition c = caret.caret();
+        if (c != null && c.paragraphId.equals(movedFrom)) {
+            TextPosition to = new TextPosition(id, movedWithin);
+            caret.select(to, to);
+        }
+        movedText = null;
+        movedFrom = null;
     }
 
     private SharedList order() {
@@ -272,6 +376,8 @@ public final class DocSync implements PartSync {
             if (applying) {
                 return;
             }
+            movedText = null;
+            movedFrom = null;
             issuing = true;
             doc.beginGroup();
             try {
@@ -391,12 +497,19 @@ public final class DocSync implements PartSync {
                     Block b = sharedBlock(value);
                     if (b != null && indexOfBlock(value) < 0) {
                         insertInOrder(value, b);
+                        followMovedText(value);
                     }
                 } else if (name.startsWith(prefix + "t/")) {
                     String id = name.substring(prefix.length() + 2);
                     Paragraph p = model.findParagraph(id);
                     if (p != null) {
+                        TextPosition a = caret == null ? null : caret.anchor();
+                        TextPosition c = caret == null ? null : caret.caret();
                         model.insertText(new TextPosition(id, index), value, DocumentModel.typingStyle(p, index));
+                        moveCaret(a, c, id, index, value.length(), null);
+                        if (index == 0) {
+                            followMovedText(id);
+                        }
                     }
                 }
             } finally {
@@ -420,7 +533,13 @@ public final class DocSync implements PartSync {
                 } else if (name.startsWith(prefix + "t/")) {
                     String id = name.substring(prefix.length() + 2);
                     if (model.findParagraph(id) != null) {
+                        TextPosition a = caret == null ? null : caret.anchor();
+                        TextPosition c = caret == null ? null : caret.caret();
+                        // whether the deletion takes the paragraph's tail is a question about
+                        // the text before it, so it is asked first
+                        boolean tail = index + value.length() >= paragraphLength(id);
                         model.delete(new TextPosition(id, index), new TextPosition(id, index + value.length()));
+                        moveCaret(a, c, id, index, -value.length(), tail ? value : null);
                     }
                 }
             } finally {
@@ -445,6 +564,7 @@ public final class DocSync implements PartSync {
                 } else {
                     // the block's place in the order arrived before its snapshot
                     insertInOrder(key, b);
+                    followMovedText(key);
                 }
             } finally {
                 applying = false;

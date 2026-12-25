@@ -347,14 +347,14 @@ public final class PartEditors {
         // a plain view, not a DocumentEditor: an embedded part is shown as its picture and
         // edited in a window of its own. Live components laid over the page took every
         // click meant for the page and could not be used as editors in a box that size.
-        private final DocumentView view;
+        private final HistoryDocumentView view;
         private final Document.Format markup;
         private final MarkupPane pane;
         private String bib;
 
         DocEditor(Document doc, Document.Format markup) {
             model = new DocumentModel(doc);
-            view = new DocumentView(model);
+            view = new HistoryDocumentView(model);
             this.markup = markup;
             if (markup != null) {
                 // formatting the format cannot write is refused as it is made, so what
@@ -410,7 +410,33 @@ public final class PartEditors {
 
         @Override
         public PartSync collaborate(CollabDocument doc, String prefix) {
-            return new DocSync(model, doc, prefix);
+            DocSync sync = new DocSync(model, doc, prefix);
+            sync.setCaret(new DocSync.Caret() {
+                @Override
+                public TextPosition anchor() {
+                    TextPosition[] sel = view.getSelection();
+                    TextPosition c = view.getCaret();
+                    if (sel == null) {
+                        return c;
+                    }
+                    return sel[0].equals(c) ? sel[1] : sel[0];
+                }
+
+                @Override
+                public TextPosition caret() {
+                    return view.getCaret();
+                }
+
+                @Override
+                public void select(TextPosition anchor, TextPosition caret) {
+                    // a collaborator's edit moves the caret, never the page under the reader
+                    int x = view.getOffsetX();
+                    int y = view.getOffsetY();
+                    view.setSelection(anchor, caret);
+                    view.scrollTo(x, y);
+                }
+            });
+            return sync;
         }
 
         @Override
@@ -460,6 +486,11 @@ public final class PartEditors {
         @Override
         public boolean redo() {
             return model.redo();
+        }
+
+        @Override
+        public void setHistoryActions(Runnable undo, Runnable redo) {
+            view.setHistoryActions(undo, redo);
         }
 
         @Override

@@ -151,7 +151,7 @@ final class DocViewModes {
         String title = from == null || from.getTitle() == null || from.getTitle().length() == 0 ? "Document"
                 : from.getTitle();
         com.codename1.ui.Form f = new com.codename1.ui.Form(title + ":2", new BorderLayout());
-        DocumentView other = new DocumentView(view.getModel());
+        DocumentView other = HistoryDocumentView.of(view);
         other.setReflow(view.isReflow());
         other.setZoom(view.getZoom());
         other.setFitWidth(view.isFitWidth());
@@ -169,7 +169,7 @@ final class DocViewModes {
     private void split(boolean on) {
         Container h = holder();
         if (on) {
-            second = new DocumentView(view.getModel());
+            second = HistoryDocumentView.of(view);
             second.setReflow(view.isReflow());
             second.setZoom(view.getZoom());
             second.setFitWidth(view.isFitWidth());
