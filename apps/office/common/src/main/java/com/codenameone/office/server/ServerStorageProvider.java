@@ -117,6 +117,7 @@ public final class ServerStorageProvider implements StorageProvider {
     /// The documents the signed-in user owns, as the server's list and saves said.
     private final Set<String> owned = new HashSet<String>();
     private final Map<String, DocumentCrypto> cryptos = new HashMap<String, DocumentCrypto>();
+    private final Map<String, List<Runnable>> membersListeners = new HashMap<String, List<Runnable>>();
     /// Key state used only to open titles, so listing never consumes the replay
     /// counters content and live editing rely on.
     private final Map<String, DocumentCrypto> titleCryptos = new HashMap<String, DocumentCrypto>();
@@ -1269,6 +1270,7 @@ public final class ServerStorageProvider implements StorageProvider {
         // visits would read as a first sighting again
         savePins();
         if (sent) {
+            membersChanged(id);
             return SHARED;
         }
         return e2ee().getChangedMembers().contains(user) ? KEY_CHANGED : NO_KEYS;
@@ -1454,6 +1456,52 @@ public final class ServerStorageProvider implements StorageProvider {
             final String sealedTitle = plain == null ? null : sealTitle(id, plain);
             final String body = sealContent(id, content);
             this.<DocumentDto>await((a, d) -> a.save(id, new ContentDto(sealedTitle, body), d));
+            membersChanged(id);
+        }
+    }
+
+    /// Asks to be told when an end-to-end encrypted document's members change from this
+    /// device: a share sends someone the key, an unshare moves the document to a new one.
+    /// An open live session takes the new key state, or it cannot open what the new member
+    /// sends, and keeps sealing for the one removed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the document
+    ///
+    /// - `r`: what to run, on the thread that changed the members
+    public void addMembersListener(String id, Runnable r) {
+        List<Runnable> l = membersListeners.get(id);
+        if (l == null) {
+            l = new ArrayList<Runnable>();
+            membersListeners.put(id, l);
+        }
+        l.add(r);
+    }
+
+    /// Stops telling `r` about `id`'s members.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the document
+    ///
+    /// - `r`: the listener added
+    public void removeMembersListener(String id, Runnable r) {
+        List<Runnable> l = membersListeners.get(id);
+        if (l != null) {
+            l.remove(r);
+            if (l.isEmpty()) {
+                membersListeners.remove(id);
+            }
+        }
+    }
+
+    private void membersChanged(String id) {
+        List<Runnable> l = membersListeners.get(id);
+        if (l != null) {
+            for (Runnable r : new ArrayList<Runnable>(l)) {
+                r.run();
+            }
         }
     }
 

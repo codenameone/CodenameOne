@@ -235,6 +235,78 @@ public class RelayTransportTest {
         }
     }
 
+    /// New key state for an open document reconnects it: the server sends its log again,
+    /// and what the old state could not open arrives once more, while edits keep crossing.
+    @Test
+    public void rekeyReconnectsAndHearsTheLogAgain() throws Exception {
+        byte[] stored = freshDocument();
+        Hub hub = new Hub();
+        Client owner = new Client(hub, stored, "o", "owner");
+        owner.relay.start();
+        hub.pump();
+        Client editor = new Client(hub, stored, "e", "editor");
+        editor.relay.start();
+        hub.pump();
+        int before = owner.peer.gen;
+        int hellos = 0;
+        for (String t : owner.peer.sent) {
+            hellos += t.indexOf("hello") > 0 ? 1 : 0;
+        }
+        owner.relay.rekey(null);
+        hub.pump();
+        assertTrue(owner.peer.gen > before, "a new connection");
+        int after = 0;
+        for (String t : owner.peer.sent) {
+            after += t.indexOf("hello") > 0 ? 1 : 0;
+        }
+        assertEquals(hellos + 1, after, "which asked for the log again");
+        assertEquals(1, hub.peers.stream().filter(x -> x == owner.peer).count(), "the old one closed");
+        Paragraph p = (Paragraph) editor.model().getDocument().blocks.get(0);
+        editor.model().insertText(new TextPosition(p.id, 5), "!", null);
+        hub.pump();
+        assertEquals("Hello!", owner.model().getDocument().plainText().trim());
+        assertEquals("live", owner.relay.getState());
+        owner.relay.stop();
+        editor.relay.stop();
+    }
+
+    /// A sealed frame this replica cannot open -- a member added from another device, whom
+    /// its key state does not know -- asks for fresh keys, once until a frame opens again:
+    /// a frame from someone who is no member at all must not reconnect forever.
+    @Test
+    public void anUnreadableFrameAsksForFreshKeysOnce() throws Exception {
+        Hub hub = new Hub();
+        Client owner = new Client(hub, freshDocument(), "o", "owner");
+        owner.relay.start();
+        hub.pump();
+        Paragraph p = (Paragraph) owner.model().getDocument().blocks.get(0);
+        owner.model().insertText(new TextPosition(p.id, 5), "!", null);
+        hub.pump();
+        String mine = owner.peer.sent.get(owner.peer.sent.size() - 1);
+        assertFalse(mine.startsWith("{"), mine);
+
+        com.codenameone.office.e2ee.DocumentCrypto crypto = new com.codenameone.office.e2ee.DocumentCrypto(
+                "doc-stale", com.codenameone.office.e2ee.DeviceIdentity.generate("o"));
+        crypto.createFirstEpoch();
+        owner.relay.setCrypto(crypto, "o");
+        final int[] asked = new int[1];
+        owner.relay.setOnStaleKeys(() -> asked[0]++);
+        com.codenameone.office.e2ee.DocumentCrypto theirs = new com.codenameone.office.e2ee.DocumentCrypto(
+                "doc-stale", com.codenameone.office.e2ee.DeviceIdentity.generate("mallory"));
+        theirs.createFirstEpoch();
+        String stranger = theirs.sealOps(OpCodec.decodeAll(mine));
+        owner.relay.frame(owner.peer.gen, stranger);
+        assertEquals(1, asked[0], "fresh keys were asked for");
+        owner.relay.frame(owner.peer.gen, stranger);
+        assertEquals(1, asked[0], "and not again while nothing opens");
+
+        owner.relay.frame(owner.peer.gen, crypto.sealOps(OpCodec.decodeAll(mine)));
+        owner.relay.frame(owner.peer.gen, stranger);
+        assertEquals(2, asked[0], "a frame that opened lets the next stale one ask");
+        assertEquals("Hello!", owner.model().getDocument().plainText().trim());
+        owner.relay.stop();
+    }
+
     static String json(String s) {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < s.length(); i++) {

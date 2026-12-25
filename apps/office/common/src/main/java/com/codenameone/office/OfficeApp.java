@@ -1620,6 +1620,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         CommandSet commands = new CommandSet();
         LiveEditing live;
         RelayTransport relay;
+        // the provider tells an open encrypted document its members changed from this device
+        Runnable membersChanged;
+        ServerStorageProvider membersServer;
+        String membersId;
         // content changed since it was last written, and the timer that writes it
         boolean edited;
         // the file this one saves back to in its own format, or null for a native file
@@ -2340,6 +2344,9 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 if (relay != null) {
                     relay.stop();
                 }
+                if (membersServer != null) {
+                    membersServer.removeMembersListener(membersId, membersChanged);
+                }
                 if (session[0] != null) {
                     session[0].close();
                 }
@@ -2689,6 +2696,25 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             }));
         }
         doc.relay = doc.live == null ? null : startRelay(id, file, editor, doc.live, crypto);
+        if (doc.relay != null && crypto != null) {
+            // somebody shared in or out while this is open: the session's key state still
+            // knows only the old members, so it refused the newcomer's edits as a stranger's
+            // and kept sealing for the one removed. It takes a fresh state and reconnects,
+            // and what it refused arrives again
+            final ServerStorageProvider server = (ServerStorageProvider) storage;
+            final RelayTransport relay = doc.relay;
+            doc.membersChanged = () -> {
+                try {
+                    relay.rekey(server.liveCrypto(id));
+                } catch (IOException ex) {
+                    Trouble.show("Live editing is off", ex);
+                }
+            };
+            server.addMembersListener(id, doc.membersChanged);
+            relay.setOnStaleKeys(doc.membersChanged);
+            doc.membersServer = server;
+            doc.membersId = id;
+        }
         if (doc.relay == null && file.isCollaborative()) {
             doc.session[0] = startSession(id, file, editor);
         }

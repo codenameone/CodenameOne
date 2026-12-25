@@ -169,6 +169,12 @@ public final class RelayTransport implements CollabSession.Transport {
     private String state = "";
     private DocumentCrypto crypto;
     private String cryptoReplica;
+    // asked for when a sealed frame does not open: the members changed somewhere else (a
+    // share from another device or by another member) and the key state is out of date
+    private Runnable staleKeys;
+    // a fresh key state was asked for and no sealed frame has opened since: a frame that
+    // still does not open is not from a member, and asking again would reconnect forever
+    private boolean staleAsked;
 
     /// A channel for a document on the server [OfficeServer] is connected to.
     ///
@@ -371,6 +377,15 @@ public final class RelayTransport implements CollabSession.Transport {
             return;
         }
         List<Op> ops = crypto == null ? OpCodec.decodeAll(text) : crypto.openOps(text);
+        if (crypto != null) {
+            if (!ops.isEmpty()) {
+                staleAsked = false;
+            } else if (text.trim().length() > 0 && staleKeys != null && !staleAsked) {
+                staleAsked = true;
+                staleKeys.run();
+                return;
+            }
+        }
         if (session != null) {
             session.receive(ops);
             if (!synced) {
@@ -566,6 +581,31 @@ public final class RelayTransport implements CollabSession.Transport {
     public void setCrypto(DocumentCrypto c, String replica) {
         crypto = c;
         cryptoReplica = replica;
+    }
+
+    /// Takes a new key state for an encrypted document whose members changed while it was
+    /// open, and connects again: what the server holds that the old state could not open --
+    /// a new member's edits, refused as from a stranger -- arrives once more and opens now.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the document's crypto state, opened afresh
+    public void rekey(DocumentCrypto c) {
+        crypto = c;
+        if (wanted && spaceRetry == null) {
+            drop();
+            connect();
+        }
+    }
+
+    /// What to run when a sealed frame does not open, once until one does: it should find
+    /// the document's current members and call [#rekey].
+    ///
+    /// #### Parameters
+    ///
+    /// - `r`: the refresh, or null
+    public void setOnStaleKeys(Runnable r) {
+        staleKeys = r;
     }
 
     private Map<String, Object> openPresence(Map<String, Object> outer) {

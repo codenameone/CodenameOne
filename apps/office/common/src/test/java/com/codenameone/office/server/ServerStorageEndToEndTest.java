@@ -407,6 +407,39 @@ public class ServerStorageEndToEndTest {
         assertEquals("Renamed", s.docs.get(id).title);
     }
 
+    /// A document open while its owner shares it: the live session's key state was opened
+    /// before the new member existed and refuses what they seal as a stranger's. The share
+    /// tells the open document, which opens a fresh state that knows them -- and so does
+    /// taking the document back, so nothing more is sealed for the one removed.
+    @Test
+    public void anOpenDocumentHearsItsMembersChange() throws Exception {
+        Server s = new Server();
+        ServerStorageProvider alice = client(s, DeviceIdentity.generate("alice"), new KeyPins());
+        String id = alice.save(null, "Live", utf8("x"));
+        // bob has an account with keys, from a document of his own
+        ServerStorageProvider bob = client(s, DeviceIdentity.generate("bob"), new KeyPins());
+        bob.save(null, "Bob's", utf8("b"));
+        // alice opens hers while it is hers alone
+        DocumentCrypto open = alice.liveCrypto(id);
+        final int[] told = new int[1];
+        Runnable listener = () -> told[0]++;
+        alice.addMembersListener(id, listener);
+
+        assertEquals(ServerStorageProvider.SHARED, alice.shareWith(id, "bob", "editor"));
+        assertEquals(1, told[0], "the open document heard the share");
+        bob.list();
+        String fromBob = bob.liveCrypto(id).seal(DocumentCrypto.PRESENCE, "bobreplica", utf8("{}"));
+        assertNull(open.open(fromBob, DocumentCrypto.PRESENCE), "the state opened before refuses bob");
+        assertNotNull(alice.liveCrypto(id).open(fromBob, DocumentCrypto.PRESENCE),
+                "a fresh one, as the listener opens, takes him");
+
+        alice.unshareWith(id, "bob");
+        assertEquals(2, told[0], "and heard him removed");
+        alice.removeMembersListener(id, listener);
+        alice.shareWith(id, "bob", "editor");
+        assertEquals(2, told[0], "a removed listener hears nothing");
+    }
+
     /// Sharing asks the server whether the document is encrypted: a provider that never
     /// listed it still sends the key, and one with no keys to send refuses to share.
     @Test
