@@ -4938,6 +4938,219 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         setSelection(extend ? anchor : next, next);
     }
 
+    // The keys that move the caret, with the modifiers each platform gives them: on a Mac
+    // Command goes to the edge of the line (left and right) or the document (up and down) and
+    // Option moves by word or paragraph; elsewhere Control moves by word or paragraph. Home and
+    // End go to the edge of the line, and with Command or Control of the document. Word
+    // deletion takes the word modifier, and Command+Backspace on a Mac deletes to the line's
+    // start. Only the arrows were handled, so every one of these moved a single character or
+    // did nothing. The ports report Command and Control alike as `MOD_CTRL`.
+    private boolean navigate(int command, int modifiers, boolean shift) {
+        boolean apple = appleKeys();
+        boolean primary = (modifiers & TextInputClient.MOD_CTRL) != 0;
+        boolean alt = (modifiers & TextInputClient.MOD_ALT) != 0;
+        boolean word = apple ? alt : primary;
+        boolean line = apple && primary;
+        switch (command) {
+            case TextInputClient.KEY_LEFT:
+            case TextInputClient.KEY_RIGHT: {
+                boolean forward = command == TextInputClient.KEY_RIGHT;
+                if (line) {
+                    place(lineEdge(forward), shift);
+                } else if (word) {
+                    place(wordEdge(forward, apple), shift);
+                } else {
+                    moveCaret(forward, shift);
+                }
+                return true;
+            }
+            case TextInputClient.KEY_WORD_LEFT:
+            case TextInputClient.KEY_WORD_RIGHT:
+                place(wordEdge(command == TextInputClient.KEY_WORD_RIGHT, apple), shift);
+                return true;
+            case TextInputClient.KEY_UP:
+            case TextInputClient.KEY_DOWN: {
+                boolean down = command == TextInputClient.KEY_DOWN;
+                if (line) {
+                    place(documentEdge(down), shift);
+                } else if (word) {
+                    place(paragraphEdge(down), shift);
+                } else {
+                    moveCaretLine(down, shift);
+                }
+                return true;
+            }
+            case TextInputClient.KEY_HOME:
+            case TextInputClient.KEY_END: {
+                boolean end = command == TextInputClient.KEY_END;
+                place(primary ? documentEdge(end) : lineEdge(end), shift);
+                return true;
+            }
+            case TextInputClient.KEY_PAGE_UP:
+            case TextInputClient.KEY_PAGE_DOWN:
+                movePage(command == TextInputClient.KEY_PAGE_DOWN, shift);
+                return true;
+            case TextInputClient.KEY_BACKSPACE:
+            case TextInputClient.KEY_DELETE: {
+                boolean forward = command == TextInputClient.KEY_DELETE;
+                TextPosition[] sel = getSelection();
+                if (caret == null || (sel != null && !sel[0].equals(sel[1])) || !(word || line)) {
+                    return false;
+                }
+                TextPosition to = line ? lineEdge(forward) : wordEdge(forward, apple);
+                if (to == null || to.equals(caret)) {
+                    return false;
+                }
+                setSelection(caret, to);
+                deleteBackward();
+                return true;
+            }
+            default:
+                return false;
+        }
+    }
+
+    // whether the keyboard follows Apple's conventions: a Mac or an iPad, or a browser on one
+    private static boolean appleKeys() {
+        Display d = Display.getInstance();
+        String platform = d.getPlatformName();
+        if ("HTML5".equals(platform)) {
+            platform = d.getProperty("HTML5.platformName", platform);
+        }
+        return "mac".equals(platform) || "ios".equals(platform);
+    }
+
+    private void place(TextPosition next, boolean extend) {
+        if (next != null && caret != null) {
+            setSelection(extend ? anchor : next, next);
+        }
+    }
+
+    private List<String> paragraphIds() {
+        List<String> ids = new ArrayList<String>();
+        DocumentModel.collectIds(model.getDocument().blocks, ids);
+        return ids;
+    }
+
+    // the start or end of the line the caret is on, as laid out
+    private TextPosition lineEdge(boolean end) {
+        if (caret == null) {
+            return null;
+        }
+        float[] r = getLayout().caretRect(caret);
+        if (r == null) {
+            return null;
+        }
+        TextPosition at = getLayout().positionAt((int) r[0], end ? 1000000 : -1000000, r[2] + r[3] / 2);
+        if (at == null || !at.paragraphId.equals(caret.paragraphId)) {
+            Paragraph p = model.findParagraph(caret.paragraphId);
+            return p == null ? null : new TextPosition(p.id, end ? p.text.length() : 0);
+        }
+        return at;
+    }
+
+    private TextPosition documentEdge(boolean end) {
+        List<String> ids = paragraphIds();
+        if (ids.isEmpty()) {
+            return null;
+        }
+        Paragraph p = model.findParagraph(ids.get(end ? ids.size() - 1 : 0));
+        return p == null ? null : new TextPosition(p.id, end ? p.text.length() : 0);
+    }
+
+    // the start of this paragraph or, already there, of the one before; down, the start of
+    // the next paragraph, or the end of the last
+    private TextPosition paragraphEdge(boolean down) {
+        if (caret == null) {
+            return null;
+        }
+        List<String> ids = paragraphIds();
+        int i = ids.indexOf(caret.paragraphId);
+        if (i < 0) {
+            return null;
+        }
+        if (down) {
+            if (i + 1 < ids.size()) {
+                return new TextPosition(ids.get(i + 1), 0);
+            }
+            Paragraph last = model.findParagraph(ids.get(i));
+            return last == null ? null : new TextPosition(last.id, last.text.length());
+        }
+        if (caret.offset > 0 || i == 0) {
+            return new TextPosition(caret.paragraphId, 0);
+        }
+        return new TextPosition(ids.get(i - 1), 0);
+    }
+
+    // a word along: on a Mac to the end of the word ahead (Option+Right) or the start of the
+    // one behind; elsewhere to the start of the next word (Control+Right) or of the one behind.
+    // At a paragraph's edge the move crosses into the next or previous paragraph.
+    private TextPosition wordEdge(boolean forward, boolean apple) {
+        if (caret == null) {
+            return null;
+        }
+        Paragraph p = model.findParagraph(caret.paragraphId);
+        if (p == null) {
+            return null;
+        }
+        String t = p.text.plainText();
+        int at = Math.max(0, Math.min(caret.offset, t.length()));
+        if (forward ? at >= t.length() : at <= 0) {
+            List<String> ids = paragraphIds();
+            int i = ids.indexOf(p.id) + (forward ? 1 : -1);
+            if (i < 0 || i >= ids.size()) {
+                return caret;
+            }
+            Paragraph q = model.findParagraph(ids.get(i));
+            return q == null ? caret : new TextPosition(q.id, forward ? 0 : q.text.length());
+        }
+        if (forward) {
+            if (apple) {
+                while (at < t.length() && !WordCharacters.isWordCharacter(t.charAt(at))) {
+                    at++;
+                }
+                while (at < t.length() && WordCharacters.isWordCharacter(t.charAt(at))) {
+                    at++;
+                }
+            } else {
+                while (at < t.length() && WordCharacters.isWordCharacter(t.charAt(at))) {
+                    at++;
+                }
+                while (at < t.length() && !WordCharacters.isWordCharacter(t.charAt(at))) {
+                    at++;
+                }
+            }
+        } else {
+            while (at > 0 && !WordCharacters.isWordCharacter(t.charAt(at - 1))) {
+                at--;
+            }
+            while (at > 0 && WordCharacters.isWordCharacter(t.charAt(at - 1))) {
+                at--;
+            }
+        }
+        return new TextPosition(p.id, at);
+    }
+
+    // a screen of lines up or down
+    private void movePage(boolean down, boolean extend) {
+        if (caret == null) {
+            return;
+        }
+        float[] r = getLayout().caretRect(caret);
+        if (r == null) {
+            return;
+        }
+        float lineH = Math.max(1, r[3] * getScale());
+        int lines = Math.max(1, (int) (getHeight() / lineH) - 1);
+        for (int i = 0; i < lines; i++) {
+            TextPosition before = caret;
+            moveCaretLine(down, extend);
+            if (caret == null || caret.equals(before)) {
+                break;
+            }
+        }
+    }
+
     /// Moves the caret a line up or down, or extends the selection.
     ///
     /// #### Parameters
@@ -5194,19 +5407,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             hfKey(command, shift);
             return;
         }
+        if (navigate(command, modifiers, shift)) {
+            return;
+        }
         switch (command) {
-            case TextInputClient.KEY_LEFT:
-                moveCaret(false, shift);
-                break;
-            case TextInputClient.KEY_RIGHT:
-                moveCaret(true, shift);
-                break;
-            case TextInputClient.KEY_UP:
-                moveCaretLine(false, shift);
-                break;
-            case TextInputClient.KEY_DOWN:
-                moveCaretLine(true, shift);
-                break;
             case TextInputClient.KEY_BACKSPACE:
                 deleteBackward();
                 break;
