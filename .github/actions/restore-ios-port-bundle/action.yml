@@ -59,6 +59,8 @@ runs:
         # Always run: with a warm cache it finds the JDKs and Maven in place and
         # only rewrites env.sh; a cache restored from an older key gets whatever
         # it lacks downloaded. Under runner.temp, where every build script looks.
+        # A cold cache means two JDK archives and Maven per job, a few minutes,
+        # not the 27-40 minute cold setup-workspace that built the reactor too.
         TMPDIR="$RUNNER_TEMP" CN1_SETUP_TOOLS_ONLY=1 ./scripts/setup-workspace.sh -q
         test -f "$RUNNER_TEMP/codenameone-tools/tools/env.sh"
         echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
