@@ -485,7 +485,7 @@ public class Initializr extends Lifecycle {
         }
         if (template.isPythonEdition() && pipEditions) {
             return "A Python project, the app and its server, built and run with the cn1 command: "
-                    + "pip install codenameone, then cn1 run in server/ for the server and cn1 run in the "
+                    + GeneratorModel.PIP_EDITION_INSTALL + ", then cn1 run in server/ for the server and cn1 run in the "
                     + "folder for the app. shared/ holds the Java REST contract both of them build.";
         }
         if (template.isPythonEdition()) {

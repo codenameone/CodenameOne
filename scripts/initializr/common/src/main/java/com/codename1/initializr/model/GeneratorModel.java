@@ -158,6 +158,11 @@ public class GeneratorModel {
     /// Maven edition, which that CLI's `cn1 create` also asks for by name.
     static final String PIP_EDITIONS_SINCE = "7.0.292";
 
+    /// How a pip edition says to install the `cn1` command. The floor is named because
+    /// a plain `pip install codenameone` keeps an older CLI that is already there, and
+    /// that CLI cannot build the project. Quoted, or a shell reads `>` as a redirect.
+    public static final String PIP_EDITION_INSTALL = "pip install \"codenameone>=" + PIP_EDITIONS_SINCE + "\"";
+
     /// The layout a model was asked for outright, by [#withLayout(String)]: the build
     /// tool's own (Maven or Gradle, as the options say), or a pip project.
     public static final String LAYOUT_MAVEN = "maven";
@@ -884,8 +889,8 @@ public class GeneratorModel {
                     "Install the cn1 command (Python 3.9 or newer; the first run downloads a JDK), start the server "
                             + "from a terminal in server/, then the app from a second terminal in the folder:"},
                     // The server in a subshell, so the app's cn1 run is in the project folder.
-                    "pip install codenameone\n(cd server && cn1 run)\ncn1 run",
-                    "pip install codenameone\ncd server\ncn1 run\ncd ..\ncn1 run", false);
+                    PIP_EDITION_INSTALL + "\n(cd server && cn1 run)\ncn1 run",
+                    PIP_EDITION_INSTALL + "\ncd server\ncn1 run\ncd ..\ncn1 run", false);
         }
         String open = openInIdeStep(gradle);
         if (template.isFullStack() && !gradle && !backendOnly) {
@@ -1626,7 +1631,7 @@ public class GeneratorModel {
                 .append("Both are built and run by the `cn1` command.\n\n");
         t.append("## Run it\n\n");
         t.append("Install the command (Python 3.9 or newer; the first run downloads a JDK):\n\n");
-        t.append("    pip install codenameone\n\n");
+        t.append("    ").append(PIP_EDITION_INSTALL).append("\n\n");
         t.append("Start the server from a terminal in `server/`:\n\n");
         t.append("    cd server\n    cn1 run\n\n");
         t.append("Then start the app in the simulator from a second terminal, in this folder:\n\n");
