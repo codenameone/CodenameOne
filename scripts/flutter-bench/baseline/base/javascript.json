@@ -2,15 +2,15 @@
  "gallery": {
   "code_bytes": {
    "runs": 1,
-   "value": 19147476
+   "value": 19255350
   },
   "install_bytes": {
    "runs": 1,
-   "value": 115228667
+   "value": 115341649
   },
   "wire_bytes": {
    "runs": 1,
-   "value": 80983368
+   "value": 81007532
   }
  }
 }
