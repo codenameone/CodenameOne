@@ -47,6 +47,33 @@
 # Usage: cn1_select_xcode [log_function]
 # Exports DEVELOPER_DIR, XCODEBUILD, PATH and CN1_XCODE_VERSION on success.
 # Returns non-zero on failure so the caller keeps its own exit code.
+# Prints the version `xcodebuild -version` reports for the xcodebuild at $1,
+# and succeeds only when that xcodebuild also exited 0. Tries three times.
+#
+# A good xcodebuild can abort (exit 134) on one call and answer on the next:
+# on a macos-15 runner the step that selects Xcode 26 died that way once in
+# fourteen jobs, after the same binary had already answered twice in the
+# search. That last call had no `|| true`, so under `set -eo pipefail` the
+# abort ended the step with no output at all. Retrying keeps a passing hiccup
+# from failing a job; an xcodebuild that aborts three times running is still
+# refused, and what it printed goes to stderr (a variable would not survive
+# the command substitution callers run this in).
+cn1_xcodebuild_version() {
+    local xcodebuild="$1" attempt out="" status=0
+    for attempt in 1 2 3; do
+        status=0
+        out="$("$xcodebuild" -version 2>&1)" || status=$?
+        if [ "$status" -eq 0 ]; then
+            printf '%s\n' "$out" | awk '/^Xcode /{print $2; exit}'
+            return 0
+        fi
+        sleep 2
+    done
+    echo "$xcodebuild -version exited $status three times; it printed:" >&2
+    printf '%s\n' "$out" | tail -n 5 >&2
+    return 1
+}
+
 cn1_select_xcode() {
     local log="${1:-echo}"
     local explicit="no"
@@ -72,21 +99,18 @@ cn1_select_xcode() {
             #   Xcode_27_Release_Candidate.app -> prints "Xcode 27.0", exit 134
             #   Xcode_27.0.0.app / Xcode_27.0.app / Xcode.app -> 27.0, exit 0
             #
-            # Two separate traps in that one line. The crashing app is FIRST in
-            # glob order, and without the `|| true` the failing status propagates
-            # out of the assignment and `set -e` -- which every CI step here runs
-            # with -- kills selection on candidate one, before any working Xcode
-            # is tried, with no output at all because the crash text went to
-            # /dev/null. And it prints a perfectly good version BEFORE aborting,
+            # Two separate traps there. The crashing app is FIRST in glob order,
+            # and a failing status out of a bare assignment lets `set -e` --
+            # which every CI step here runs with -- kill selection on candidate
+            # one, before any working Xcode is tried, with no output at all. So
+            # the call sits in an `if`. And it prints a perfectly good version BEFORE aborting,
             # so checking the string alone accepts an Xcode whose xcodebuild dies;
             # here that was survivable only because all four report 27.0 and the
             # tie-break happens to keep the last, which is luck rather than logic.
             #
             # An xcodebuild that cannot exit cleanly is not one to build with.
-            version="$("$app/Contents/Developer/usr/bin/xcodebuild" -version 2>/dev/null \
-                        | awk '/^Xcode /{print $2; exit}' || true)"
-            if ! "$app/Contents/Developer/usr/bin/xcodebuild" -version >/dev/null 2>&1; then
-                seen="$seen ${version:-?}($app, unusable)"
+            if ! version="$(cn1_xcodebuild_version "$app/Contents/Developer/usr/bin/xcodebuild")"; then
+                seen="$seen ?($app, unusable)"
                 continue
             fi
             [ -n "$version" ] || continue
@@ -118,7 +142,10 @@ cn1_select_xcode() {
     export XCODEBUILD="$DEVELOPER_DIR/usr/bin/xcodebuild"
     export PATH="$DEVELOPER_DIR/usr/bin:$PATH"
 
-    CN1_XCODE_VERSION="$("$XCODEBUILD" -version 2>/dev/null | awk '/^Xcode /{print $2; exit}')"
+    if ! CN1_XCODE_VERSION="$(cn1_xcodebuild_version "$XCODEBUILD")"; then
+        "$log" "$XCODEBUILD stopped answering -version after it was selected." >&2
+        return 1
+    fi
     export CN1_XCODE_VERSION
     if [ -z "$CN1_XCODE_VERSION" ]; then
         "$log" "$XCODEBUILD did not report a version; the install looks incomplete." >&2
