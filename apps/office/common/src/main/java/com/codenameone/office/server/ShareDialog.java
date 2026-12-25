@@ -35,6 +35,7 @@ import com.codename1.ui.Dialog;
 import com.codename1.ui.Label;
 import com.codename1.ui.TextField;
 import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codenameone.office.api.LinkDto;
 import com.codenameone.office.api.ShareDto;
@@ -67,6 +68,15 @@ public final class ShareDialog {
     private final Content content;
     private final Container rows = BoxLayout.encloseY();
     private final Container linkRows = BoxLayout.encloseY();
+    // why the last share did not go through, under the address it was for: an invalid
+    // address, an unknown person and your own address all said "Something stopped this"
+    private final SpanLabel problem = new SpanLabel();
+    // a public link needs the server to read the document: an end-to-end encrypted one
+    // says so here, in place of the link's options, instead of failing when Create link
+    // was pressed
+    private final SpanLabel linkNote = new SpanLabel(LINK_NEEDS_PROCESSING);
+    // the link's options, shown only when a link can be made
+    private Container linkOptions;
     // the dialog while it shows: a person or a link added changes its height, and a dialog
     // keeps the size it opened with -- the new row was squeezed to nothing and its Remove
     // button lay over the Share button, so the next Share click removed that person
@@ -100,28 +110,53 @@ public final class ShareDialog {
         Button add = new Button("Share");
         add.setName("share.add");
         add.addActionListener(e -> {
-            share(who.getText());
-            who.setText("");
+            if (share(who.getText())) {
+                who.setText("");
+            }
         });
-        Container body = BoxLayout.encloseY(processing, rows, who, add);
+        who.setDoneListener(e -> {
+            if (share(who.getText())) {
+                who.setText("");
+            }
+        });
+        problem.setName("share.problem");
+        problem.setHidden(true);
+        // as wide as a dialog of this kind, wrapping its notes: a long note asked for the
+        // whole window, and the dialog stretched from edge to edge when one appeared
+        Container body = new Container(BoxLayout.y()) {
+            @Override
+            protected Dimension calcPreferredSize() {
+                Dimension d = super.calcPreferredSize();
+                d.setWidth(Math.min(d.getWidth(), Display.getInstance().convertToPixels(110)));
+                return d;
+            }
+        };
+        body.addAll(processing, rows, who, problem, add);
         // the server answers 403 to a public link the policy or the label forbids,
         // so the option is not offered at all then
         if (OrgPolicy.publicLinkOffered(OrgPolicy.labelOf(id))) {
             final ComboBox<String> expiry = new ComboBox<String>(EXPIRY_NAMES);
             final CheckBox editing = new CheckBox("Let link holders edit");
             Button create = new Button(CREATE_LINK);
+            create.setName("share.createLink");
+            linkNote.setName("share.linkNote");
             create.addActionListener(e -> createLink(editing.isSelected() ? "editor" : "reader",
                     EXPIRY_SECONDS[Math.max(0, expiry.getSelectedIndex())]));
             body.add(new Label(ANYONE_WITH_LINK));
-            body.add(expiry);
-            body.add(editing);
-            body.add(create);
+            body.add(linkNote);
+            linkOptions = BoxLayout.encloseY(expiry, editing, create);
+            body.add(linkOptions);
             body.add(linkRows);
         }
         body.setScrollableY(true);
         dialog = new Dialog("Share " + title, new BorderLayout());
         dialog.add(BorderLayout.CENTER, body);
-        dialog.addCommand(new Command("Done"));
+        // a button of its own: a dialog's command row was not drawn on the web, which
+        // left a click outside the dialog as the only way out
+        Button done = new Button("Done");
+        done.setName("share.done");
+        done.addActionListener(e -> dialog.dispose());
+        dialog.add(BorderLayout.SOUTH, done);
         refresh();
         dialog.showDialog();
         dialog = null;
@@ -159,6 +194,11 @@ public final class ShareDialog {
     /// The button that makes a new public link.
     static final String CREATE_LINK = "Create link";
 
+    /// Why an end-to-end encrypted document offers no public link, and how to get one.
+    static final String LINK_NEEDS_PROCESSING = "This document is end-to-end encrypted, so only the "
+            + "people you share it with can open it. To make a link anyone can open, turn on "
+            + "Allow server processing above.";
+
     /// How long a new link works, as offered, and the same in seconds (0 is never).
     static final String[] EXPIRY_NAMES = {"Never expires", "Expires in 1 day", "Expires in 7 days",
         "Expires in 30 days"};
@@ -168,6 +208,15 @@ public final class ShareDialog {
         String url;
         try {
             url = storage.createLink(id, role, seconds);
+        } catch (ServerStorageProvider.Refused ex) {
+            if (ex.getStatus() == 409) {
+                // encrypted after all: turned on elsewhere since this dialog opened
+                refresh();
+                Dialog.show("No link made", LINK_NEEDS_PROCESSING, "OK", null);
+            } else {
+                Trouble.show("Cannot create link", ex);
+            }
+            return;
         } catch (IOException ex) {
             Trouble.show("Cannot create link", ex);
             return;
@@ -194,6 +243,11 @@ public final class ShareDialog {
     }
 
     private void refreshLinks() {
+        boolean sealed = storage.isEndToEnd(id);
+        linkNote.setHidden(!sealed);
+        if (linkOptions != null) {
+            linkOptions.setHidden(sealed);
+        }
         linkRows.removeAll();
         try {
             for (final LinkDto l : storage.links(id)) {
@@ -209,10 +263,22 @@ public final class ShareDialog {
         relayout(linkRows);
     }
 
-    private void share(String user) {
-        if (user == null || user.length() == 0) {
-            return;
+    // Shares with `user`, or says under the address why it did not: true when the address
+    // can be cleared.
+    private boolean share(String typed) {
+        final String user = typed == null ? "" : typed.trim();
+        if (user.length() == 0) {
+            return false;
         }
+        if (!looksLikeAddress(user)) {
+            say("Enter the e-mail address of the person to share with, like name@example.com.");
+            return false;
+        }
+        if (user.equalsIgnoreCase(OfficeServer.user()) || user.equalsIgnoreCase(OfficeServer.accountName())) {
+            say("That is your own address. Enter the address of the person to share with.");
+            return false;
+        }
+        say(null);
         try {
             // the strict level: nobody is given the key on keys the server merely claims
             // are theirs
@@ -221,14 +287,52 @@ public final class ShareDialog {
                         "Verify " + who, "You have not compared safety numbers with " + who + " yet. Compare "
                         + "this one with them in person or on a call; it is the same on their device when "
                         + "nobody is in between:\n\n" + number, "They match", "Cancel")));
-                refresh();
-                return;
+            } else {
+                report(user, storage.shareWith(id, user, "editor"));
             }
-            report(user, storage.shareWith(id, user, "editor"));
+        } catch (ServerStorageProvider.Refused ex) {
+            String why = refusal(user, ex.getStatus());
+            if (why == null) {
+                Trouble.show("Cannot share", ex);
+            } else {
+                say(why);
+                refresh();
+                return false;
+            }
         } catch (IOException ex) {
             Trouble.show("Cannot share", ex);
         }
         refresh();
+        return true;
+    }
+
+    // What the server's refusal of a share with `user` means, or null when it is not about
+    // the person (signed out, unreachable) and the usual explanation fits.
+    static String refusal(String user, int status) {
+        if (status == 404) {
+            return "Nobody with the address " + user + " has an account on " + OfficeServer.name()
+                    + ". Ask them to create one, then share again.";
+        }
+        if (status == 403) {
+            return "Your organization's rules do not allow sharing this document with " + user + ".";
+        }
+        if (status == 400) {
+            return "That is your own address. Enter the address of the person to share with.";
+        }
+        return null;
+    }
+
+    // an address with one @, something before it and a dot somewhere after it
+    static boolean looksLikeAddress(String s) {
+        int at = s.indexOf('@');
+        return at > 0 && at == s.lastIndexOf('@') && s.indexOf(' ') < 0
+                && s.indexOf('.', at + 2) > at + 1 && !s.endsWith(".");
+    }
+
+    private void say(String text) {
+        problem.setText(text == null ? "" : text);
+        problem.setHidden(text == null);
+        relayout(problem.getParent() == null ? rows : problem.getParent());
     }
 
     private void report(String user, int result) throws IOException {

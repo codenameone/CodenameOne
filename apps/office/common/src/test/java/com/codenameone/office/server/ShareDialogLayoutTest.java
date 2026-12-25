@@ -53,6 +53,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @CodenameOneTest
 public class ShareDialogLayoutTest {
     private final List<ShareDto> members = new ArrayList<ShareDto>();
+    // whether the fake lists the document as end-to-end encrypted
+    private boolean sealed;
 
     @org.junit.jupiter.api.BeforeAll
     public static void theme() throws Exception {
@@ -76,10 +78,20 @@ public class ShareDialogLayoutTest {
                     Object body = null;
                     if ("list".equals(m.getName())) {
                         body = Collections.singletonList(new DocumentDto(id, "Plan", "alice@example.com", "owner",
-                                0L, 0L, false));
+                                0L, 0L, sealed));
                     } else if ("shares".equals(m.getName())) {
                         body = new ArrayList<ShareDto>(members);
                     } else if ("share".equals(m.getName())) {
+                        // as the server answers: no such account, and your own document
+                        String to = ((ShareDto) args[1]).username();
+                        if (to.startsWith("nobody@")) {
+                            done.completed(TestResponses.of(404, null));
+                            return null;
+                        }
+                        if (to.equals("alice@example.com")) {
+                            done.completed(TestResponses.of(400, null));
+                            return null;
+                        }
                         members.add((ShareDto) args[1]);
                     } else if ("unshare".equals(m.getName())) {
                         String gone = ((ShareDto) args[1]).username();
@@ -100,6 +112,101 @@ public class ShareDialogLayoutTest {
         int[] at = UserInput.centre(UserInput.byName("share.add"));
         UserInput.click(at[0], at[1]);
         UserInput.settle();
+    }
+
+    private static String problem() {
+        final String[] t = new String[1];
+        final com.codename1.components.SpanLabel l = (com.codename1.components.SpanLabel) UserInput.byName("share.problem");
+        UserInput.onEdt(() -> t[0] = l == null || l.isHidden() || l.getHeight() == 0 ? null : l.getText());
+        return t[0];
+    }
+
+    private void open(final ServerStorageProvider p, final String id) {
+        UserInput.onEdt(() -> CN.callSerially(() -> ShareDialog.show(p, id, "Plan", () -> new byte[0])));
+        UserInput.settle();
+    }
+
+    private static void close() {
+        UserInput.onEdt(() -> {
+            if (CN.getCurrentForm() instanceof Dialog) {
+                ((Dialog) CN.getCurrentForm()).dispose();
+            }
+        });
+        UserInput.settle();
+    }
+
+    // An invalid address, an unknown person and your own address each said "Something stopped
+    // this from finishing"; each now says what is wrong, under the address, which is kept to be
+    // corrected. Done closes the dialog: its command row was not drawn on the web.
+    @Test
+    public void eachSharingMistakeSaysWhatIsWrong() throws Exception {
+        final String id = "share-mistakes-" + System.nanoTime();
+        final ServerStorageProvider p = server(id);
+        open(p, id);
+        try {
+            share("bob at example");
+            assertTrue(String.valueOf(problem()).startsWith("Enter the e-mail address"), "invalid: " + problem());
+            final TextField who = (TextField) UserInput.byName("share.email");
+            UserInput.onEdt(() -> assertEquals("bob at example", who.getText(), "the address stays to be corrected"));
+            share("nobody@example.com");
+            assertTrue(String.valueOf(problem()).startsWith("Nobody with the address nobody@example.com"),
+                    "unknown: " + problem());
+            share("alice@example.com");
+            assertTrue(String.valueOf(problem()).startsWith("That is your own address"), "own: " + problem());
+            assertEquals(1, members.size(), "nobody was added: " + members);
+            share("bob@example.com");
+            assertEquals(null, problem(), "a share that worked clears the problem");
+            assertEquals(2, members.size());
+            // the document is not end-to-end encrypted: a link can be made, with no note
+            final Component create = UserInput.byName("share.createLink");
+            final Component plainNote = UserInput.byName("share.linkNote");
+            assertNotNull(create, "a link can be made");
+            UserInput.onEdt(() -> {
+                assertTrue(create.isEnabled());
+                // only what is shown is found: a hidden note is not there to find
+                assertTrue(plainNote == null || plainNote.isHidden(), "no note on a plain document");
+            });
+            Component done = UserInput.byName("share.done");
+            assertNotNull(done, "Done is drawn");
+            int[] at = UserInput.centre(done);
+            UserInput.click(at[0], at[1]);
+            UserInput.settle();
+            UserInput.onEdt(() -> assertFalse(CN.getCurrentForm() instanceof Dialog, "Done closed it"));
+        } finally {
+            close();
+        }
+    }
+
+    // Create link failed on an end-to-end encrypted document with "Something stopped this from
+    // finishing", and nothing said that a link needs server processing. The dialog says so
+    // in place of the link's options, which come back with the switch.
+    @Test
+    public void anEncryptedDocumentSaysWhyItHasNoLink() throws Exception {
+        final String id = "share-sealed-" + System.nanoTime();
+        sealed = true;
+        final ServerStorageProvider p = server(id);
+        UserInput.onEdt(() -> {
+            try {
+                p.refreshEncryption(id);
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        open(p, id);
+        try {
+            final Component note = UserInput.byName("share.linkNote");
+            final Component create = UserInput.byName("share.createLink");
+            assertNotNull(note);
+            UserInput.onEdt(() -> {
+                assertFalse(note.isHidden(), "the note shows");
+                assertTrue(note.getHeight() > 0, "and is laid out");
+                assertEquals(ShareDialog.LINK_NEEDS_PROCESSING, ((com.codename1.components.SpanLabel) note).getText());
+                assertTrue(create == null || !create.isVisible() || create.getParent().isHidden(),
+                        "no Create link to try for");
+            });
+        } finally {
+            close();
+        }
     }
 
     private static boolean overlaps(Component a, Component b) {

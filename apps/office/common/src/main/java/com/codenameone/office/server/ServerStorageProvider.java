@@ -519,6 +519,28 @@ public final class ServerStorageProvider implements StorageProvider {
     }
 
     /// The server refused a write with 413 (the account full, or the write too large).
+    /// The server answered a request with a failure status. What the person is told is
+    /// still [Trouble]'s to word; a caller that can say more about its own request, such as
+    /// whom a document could not be shared with, reads the status.
+    public static final class Refused extends IOException {
+        private static final long serialVersionUID = 1L;
+        private final int status;
+
+        Refused(int status, String message) {
+            super(message);
+            this.status = status;
+        }
+
+        /// The HTTP status the server answered, 0 when nothing answered.
+        ///
+        /// #### Returns
+        ///
+        /// the status
+        public int getStatus() {
+            return status;
+        }
+    }
+
     static final class TooLarge extends CloudException {
         private static final long serialVersionUID = 1L;
 
@@ -1668,7 +1690,7 @@ public final class ServerStorageProvider implements StorageProvider {
             throw new TooLarge(raw instanceof String ? (String) raw : resp.getResponseErrorMessage());
         }
         if (code < 200 || code >= 300) {
-            throw new IOException(code == 0 ? "Could not reach the server"
+            throw new Refused(code, code == 0 ? "Could not reach the server"
                     : code == 401 ? "Sign in to the server again"
                     : code == 403 ? "You do not have access to that document"
                     : code == 409 ? "The server cannot process an end-to-end encrypted document"
