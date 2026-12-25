@@ -22,10 +22,13 @@
  */
 package com.codenameone.playground;
 
+import com.codename1.system.Lifecycle;
 import com.codename1.ui.CN;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Form;
+import com.codename1.ui.Label;
+import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.util.Resources;
 
 import java.util.ArrayList;
@@ -140,6 +143,22 @@ public class PlaygroundContext {
         if (context.runFinished && context.formShownListener != null) {
             context.formShownListener.formShown(form);
         }
+    }
+
+    /** What {@code Lifecycle.init()} is in Playground code: the Playground is initialized already. */
+    public static void initLifecycle(Lifecycle app, Object context) {
+    }
+
+    /** What {@code Lifecycle.getTheme()} is in Playground code. */
+    public static Resources lifecycleTheme(Lifecycle app) {
+        return active == null || active.getTheme() == null ? Resources.getGlobalResources() : active.getTheme();
+    }
+
+    /** What {@code Lifecycle.runApp()} shows when Playground code does not override it. */
+    public static void runLifecycle(Lifecycle app) {
+        Form hello = new Form("Hello", BoxLayout.y());
+        hello.add(new Label("You should override runApp() with your code"));
+        showForm(hello);
     }
 
     public void log(String message) {

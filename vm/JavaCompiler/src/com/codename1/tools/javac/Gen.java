@@ -2786,7 +2786,7 @@ final class Gen {
         }
         genArgs(m, c.args, c.varargsCall, c.varargsElem);
         String d = jvmDescriptor(m);
-        if (!m.isStatic() && !c.superCall) {
+        if (!m.isStatic()) {
             for (String[] r : compiler.redirects) {
                 if (r[0].equals(m.owner.internalName) && r[1].equals(m.name) && r[2].equals(d)) {
                     // The receiver is already on the stack: it becomes the first argument.

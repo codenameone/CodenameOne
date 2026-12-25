@@ -536,6 +536,13 @@ final class PlaygroundRunner {
         for (String d : DEFAULT_IMPORTS) {
             jc.addDefaultImport(d);
         }
+        // Lifecycle.init() installs the application's theme and network handlers, and its
+        // runApp() a form: here they would be the Playground's own.
+        String lifecycle = "com/codename1/system/Lifecycle";
+        String context = "com/codenameone/playground/PlaygroundContext";
+        jc.redirectCall(lifecycle, "init", "(Ljava/lang/Object;)V", context, "initLifecycle");
+        jc.redirectCall(lifecycle, "getTheme", "()Lcom/codename1/ui/util/Resources;", context, "lifecycleTheme");
+        jc.redirectCall(lifecycle, "runApp", "()V", context, "runLifecycle");
         return redirectShow(jc);
     }
 
@@ -644,12 +651,27 @@ final class PlaygroundRunner {
             }
         }
         if (call == null) {
+            // A Lifecycle is the application, whatever the classes beside it have.
+            JavaCompiler.ClassInfo app = null;
+            boolean lifecycle = false;
             for (JavaCompiler.ClassInfo ci : infos) {
-                if (isCandidate(ci) && (declaresStart(ci) || isLifecycle(ci, infos))) {
-                    String target = sourceName(ci.getName());
-                    b.append("        ").append(target).append(" app = new ").append(target).append("();\n");
-                    call = lifecycleCall(ci, "app");
-                    break;
+                if (!lifecycle && isCandidate(ci)) {
+                    lifecycle = isLifecycle(ci, infos);
+                    app = lifecycle || app == null && declaresStart(ci) ? ci : app;
+                }
+            }
+            if (app != null) {
+                String target = sourceName(app.getName());
+                b.append("        ").append(target).append(" app = new ").append(target).append("();\n");
+                if (!lifecycle) {
+                    call = lifecycleCall(app, "app");
+                } else {
+                    String start = inherited(app, infos, "start");
+                    b.append("        app.init((Object) ctx);\n        ");
+                    // The start() of Lifecycle calls runApp() out of the Playground's sight.
+                    call = (start == null || "V".equals(start) ? "" : "return ")
+                            + (start == null && inherited(app, infos, "runApp") == null ? "app.runApp();\n" : "app.start();\n")
+                            + (start == null || "V".equals(start) ? "        return null;\n" : "");
                 }
             }
         }
@@ -685,6 +707,17 @@ final class PlaygroundRunner {
         return "com/codename1/system/Lifecycle".equals(parent);
     }
 
+    /** What a method without parameters returns, of a class or a parent of it in the script; null without one. */
+    private static String inherited(JavaCompiler.ClassInfo ci, List<JavaCompiler.ClassInfo> infos, String method) {
+        String ret = ci.returnDescriptor(method, "()", false);
+        for (JavaCompiler.ClassInfo other : infos) {
+            if (ret == null && other.getName().equals(ci.getSuperclass())) {
+                return inherited(other, infos, method);
+            }
+        }
+        return ret;
+    }
+
     private static boolean isCandidate(JavaCompiler.ClassInfo ci) {
         return ci.isTopLevel() && !ci.isAbstract() && !isScriptClass(ci)
                 && !isLauncherClass(ci) && ci.declares("<init>", "()V", false);
@@ -718,9 +751,7 @@ final class PlaygroundRunner {
         } else if (ci.declares("init", "()V", false)) {
             b.append("        ").append(target).append(".init();\n");
         }
-        // A Lifecycle inherits start(), which calls its runApp().
-        String start = ci.returnDescriptor("start", "()", false);
-        if (start == null || "V".equals(start)) {
+        if ("V".equals(ci.returnDescriptor("start", "()", false))) {
             b.append("        ").append(target).append(".start();\n");
             b.append("        return null;\n");
         } else {

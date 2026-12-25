@@ -218,7 +218,7 @@ final class PlaygroundJavaProgram {
         for (ScriptPart part : parts) {
             onlyTypes &= part.getKind() == ScriptPart.Kind.IMPORT || part.getKind() == ScriptPart.Kind.TYPE;
             if (part.getKind() == ScriptPart.Kind.TYPE) {
-                if (lifecycle == null && "Lifecycle".equals(part.getSuperclass())) {
+                if (lifecycle == null && isLifecycle(part, parts)) {
                     lifecycle = part.getName();
                 }
                 typeNames.add(part.getName());
@@ -429,6 +429,26 @@ final class PlaygroundJavaProgram {
             out.append(out.length() == 0 ? "" : ", ").append(name);
         }
         return out.toString();
+    }
+
+    /// Whether a class is an application: one that can be made and is a `Lifecycle`,
+    /// directly or through a class beside it.
+    private static boolean isLifecycle(ScriptPart type, List<ScriptPart> parts) {
+        String code = code(type.getText());
+        int isAbstract = indexOfWord(code, "abstract", 0);
+        if (isAbstract >= 0 && isAbstract < indexOfWord(code, type.getName(), 0)) {
+            return false;
+        }
+        String parent = type.getSuperclass();
+        for (int i = 0; i < parts.size() && parent != null; i++) {
+            for (ScriptPart other : parts) {
+                if (other.getKind() == ScriptPart.Kind.TYPE && parent.equals(other.getName())) {
+                    parent = other.getSuperclass();
+                    break;
+                }
+            }
+        }
+        return "Lifecycle".equals(parent);
     }
 
     private String log(String source) {

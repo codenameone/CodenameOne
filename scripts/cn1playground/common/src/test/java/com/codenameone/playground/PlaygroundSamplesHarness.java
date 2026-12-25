@@ -29,6 +29,7 @@ import com.codename1.ui.Container;
 import com.codename1.ui.Display;
 import com.codename1.ui.Form;
 import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.plaf.UIManager;
 import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
 import java.util.List;
@@ -127,6 +128,20 @@ public final class PlaygroundSamplesHarness {
         checkPreview("a Lifecycle", "import com.codename1.system.Lifecycle;\npublic class MyApp extends Lifecycle {\n"
                 + "    public void runApp() {\n        new Form(\"App\").show();\n    }\n"
                 + "    Object build() {\n        return new Label(\"No\");\n    }\n}\n", "App", failures);
+        String app = "import com.codename1.system.Lifecycle;\npublic class MyApp extends Lifecycle {\n";
+        checkPreview("a Lifecycle without runApp()", app + "}\n", "Hello", failures);
+        checkPreview("a Lifecycle that calls its parent", app + "    public void init(Object context) {\n        super.init(context);\n"
+                + "    }\n    public void start() {\n        super.start();\n    }\n"
+                + "    public void runApp() {\n        super.runApp();\n        getTheme();\n        new Form(\"Own\").show();\n    }\n}\n",
+                "Own", failures);
+        checkPreview("a Lifecycle after a class with start()", "class Game {\n    void start() {\n    }\n}\n"
+                + app.replace("import com.codename1.system.Lifecycle;\n", "").replace("Lifecycle", "com.codename1.system.Lifecycle")
+                + "    public void runApp() {\n        new Form(\"Game\").show();\n    }\n}\n", "Game", failures);
+        checkPreview("a form that overrides show()", "class Mine extends Form {\n    Mine() {\n        super(\"Over\");\n    }\n"
+                + "    public void show() {\n        super.show();\n    }\n}\nnew Mine().show();\n", "Over", failures);
+        checkDownload("a Lifecycle through its parent", "import com.codename1.system.Lifecycle;\nabstract class Base extends Lifecycle {\n}\n"
+                + "public class MyApp extends Base {\n    public void runApp() {\n        new Form(\"Child\").show();\n    }\n}\n",
+                "Child", failures);
         checkPreview("a Lifecycle through its parent", "import com.codename1.system.Lifecycle;\nabstract class Base extends Lifecycle {\n}\n"
                 + "public class MyApp extends Base {\n    public void runApp() {\n        new Form(\"Child\").show();\n    }\n}\n",
                 "Child", failures);
@@ -245,10 +260,19 @@ public final class PlaygroundSamplesHarness {
     }
 
     private static void checkPreview(String title, String script, String shows, List<String> failures) {
+        java.util.Hashtable<String, Object> mark = new java.util.Hashtable<>();
+        mark.put("@harnessMark", "here");
+        UIManager.getInstance().addThemeProps(mark);
         PlaygroundContext context = HarnessSupport.context(new ArrayList<String>());
         PlaygroundRunner.RunResult[] result = new PlaygroundRunner.RunResult[1];
         Display.getInstance().callSeriallyAndWait(() -> result[0] = new PlaygroundRunner().run(script, context));
         Component shown = result[0].getComponent();
+        if (Display.getInstance().getCurrent() != context.getHostForm()) {
+            failures.add(title + " takes the Playground's place");
+        }
+        if (UIManager.getInstance().getThemeConstant("harnessMark", null) == null) {
+            failures.add(title + " replaces the Playground's theme");
+        }
         if (!(shown instanceof Form) || !shows.equals(((Form) shown).getTitle())) {
             failures.add(title + " is not previewed: " + HarnessSupport.summarize(result[0]));
         }
@@ -280,8 +304,8 @@ public final class PlaygroundSamplesHarness {
                 return;
             }
             // An application starts with nothing showing; this harness has a form up already.
-            String name = main.substring(main.indexOf("public class ") + "public class ".length(),
-                    main.indexOf(" extends Lifecycle"));
+            int at = main.indexOf("public class ") + "public class ".length();
+            String name = main.substring(at, main.indexOf(' ', at));
             String run = main.replace("com.codename1.ui.Display.getInstance().getCurrent() != null",
                             "com.codenameone.playground.PlaygroundGlobals.ctx.getShownForm() != null")
                     .replace("import static com.codenameone.playground.PlaygroundContext.ctx",

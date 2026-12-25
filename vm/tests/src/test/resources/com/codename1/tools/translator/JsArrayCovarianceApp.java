@@ -83,6 +83,17 @@ public class JsArrayCovarianceApp {
         if (out.length == 1 && out[0][0] == 7) {
             score |= 2048;
         }
+        // A Class object is a Class and not an instance of the class it stands for, and
+        // asking what it is says nothing about that class's instances.
+        Object type = Dog.class;
+        if (!(type instanceof Animal) && !Animal.class.isInstance(type)) {
+            score |= 4096;
+        }
+        if (type instanceof Class && type instanceof java.io.Serializable
+                && !((Object) new Dog() instanceof java.io.Serializable)) {
+            score |= 8192;
+        }
+
         result = score;
     }
 }
