@@ -188,6 +188,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
 
     @Override
     public void start() {
+        com.codenameone.office.server.SupportChat.signInWith(() -> useStorage(SERVER));
         // coming back from the background: the administrator may have changed the
         // policy meanwhile, so fetch it again (a first start fetches it on restore)
         boolean resuming = CN.getCurrentForm() != null;
@@ -1064,6 +1065,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         });
         homeForm = f;
         f.show();
+        // a reply from support waiting since the last visit is said here, once
+        com.codenameone.office.server.SupportChat.checkForReplies();
     }
 
     // the open file's macros and signatures, where a sheet app finds its submit macro
@@ -1511,8 +1514,9 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 .separator()
                 .item("Developer Guide", () -> Display.getInstance()
                         .execute("https://www.codenameone.com/developer-guide/"))
-                .item("Report a Problem", () -> Display.getInstance()
-                        .execute("https://github.com/codenameone/CodenameOne/issues"));
+                // a question or a problem goes to the people who run the server, in the app: the
+                // framework's issue tracker was no place for an Office user's report
+                .item("Contact Us...", com.codenameone.office.server.SupportChat::show);
     }
 
     // a help guide's "Show me": its step of the tour, in the open editor when it is of the

@@ -60,6 +60,45 @@ public final class StorageText {
         return AdminDashboard.bytes(used) + " of " + AdminDashboard.bytes(quota) + " used";
     }
 
+    /// What the refused write needed, against what is left: "This file is 1.5 KB, more than
+    /// the 1000 bytes your plan holds in all." or "Saving this needs 2 MB more; 512 KB is
+    /// left."
+    ///
+    /// #### Parameters
+    ///
+    /// - `used`: bytes held
+    /// - `quota`: bytes allowed, -1 for no limit
+    /// - `requested`: what the write would have added, 0 when not known
+    ///
+    /// #### Returns
+    ///
+    /// the line, or null when there is nothing to say
+    public static String need(long used, long quota, long requested) {
+        if (requested <= 0 || quota < 0) {
+            return null;
+        }
+        if (requested > quota) {
+            return "This file is " + AdminDashboard.bytes(requested) + ", more than the "
+                    + AdminDashboard.bytes(quota) + " your plan holds in all.";
+        }
+        return "Saving this needs " + AdminDashboard.bytes(requested) + " more; "
+                + AdminDashboard.bytes(Math.max(0, quota - used)) + " is left.";
+    }
+
+    /// Whether the refused write is larger than the whole plan, so freeing space cannot help.
+    ///
+    /// #### Parameters
+    ///
+    /// - `quota`: bytes allowed, -1 for no limit
+    /// - `requested`: what the write would have added, 0 when not known
+    ///
+    /// #### Returns
+    ///
+    /// true when only more storage makes it fit
+    public static boolean largerThanPlan(long quota, long requested) {
+        return quota >= 0 && requested > quota;
+    }
+
     /// Who pays: "Your free storage", "Your own plan", "Paid by Design team".
     ///
     /// #### Parameters

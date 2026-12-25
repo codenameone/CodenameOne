@@ -461,9 +461,10 @@ public final class ServerStorageProvider implements StorageProvider {
     }
 
     // A 413 from the server: the account is full, or the write was too large. The body
-    // says which, but a mapped response does not carry it to the client (only the status
-    // line does), so the status line is read first and the plan second: full when the
-    // write would take the account past its quota.
+    // says which, and names the account that pays (the document's, which need not be
+    // this person's). Only a body that is not the quota refusal -- a proxy's page, an
+    // older server -- falls back to this person's plan: full when the write would take
+    // it past its quota.
     private StorageFull classify(TooLarge ex, long requested) {
         StorageFull full = StorageFull.parse(ex.getBody());
         if (full != null) {
@@ -520,8 +521,8 @@ public final class ServerStorageProvider implements StorageProvider {
     static final class TooLarge extends CloudException {
         private static final long serialVersionUID = 1L;
 
-        TooLarge(String statusLine) {
-            super(413, "The document is larger than the server accepts", statusLine);
+        TooLarge(String body) {
+            super(413, "The document is larger than the server accepts", body);
         }
     }
 
@@ -1575,7 +1576,10 @@ public final class ServerStorageProvider implements StorageProvider {
             OfficeServer.refused();
         }
         if (code == 413) {
-            throw new TooLarge(resp.getResponseErrorMessage());
+            // the generated client reads an error's body as text and hands it over as the
+            // response data: the quota refusal's JSON, which says who pays and how full it is
+            Object raw = resp.getResponseData();
+            throw new TooLarge(raw instanceof String ? (String) raw : resp.getResponseErrorMessage());
         }
         if (code < 200 || code >= 300) {
             throw new IOException(code == 0 ? "Could not reach the server"

@@ -87,7 +87,7 @@ public final class ApiKeyFilter implements SecurityFilter {
         }
         String need = scopeFor(request.getMethod(), path);
         if (need == null || !hasScope(key.getScopes(), need)) {
-            return error(403, need == null ? "API keys cannot manage API keys"
+            return error(403, need == null ? "API keys cannot do this: sign in instead"
                     : "This API key lacks the " + need + " scope");
         }
         String only = key.getDocumentId();
@@ -105,6 +105,10 @@ public final class ApiKeyFilter implements SecurityFilter {
     static String scopeFor(String method, String path) {
         // nor delete the account they belong to: that takes the person, signed in
         if (under(path, "/api/apikeys") || under(path, "/api/account")) {
+            return null;
+        }
+        // support chat is a person talking to people; a script has nothing to say there
+        if (under(path, "/api/support")) {
             return null;
         }
         if ("/api/graphql".equals(path)) {

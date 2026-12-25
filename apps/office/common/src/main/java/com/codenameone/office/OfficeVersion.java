@@ -39,6 +39,11 @@ public final class OfficeVersion {
     /// The build number: it rises with every published build, whatever the version.
     public static final int BUILD = 1;
 
+    /// Whether this is a public beta. While it is, the app says so wherever it names
+    /// itself: a badge beside the name on the home screen and in the side menu, and the
+    /// version line in About and Settings. Clearing it removes every mark.
+    public static final boolean BETA = true;
+
     /// The license the app is distributed under.
     public static final String LICENSE = "GNU General Public License, version 2, with the Classpath "
             + "Exception (GPL+CPE).";
@@ -60,8 +65,8 @@ public final class OfficeVersion {
     ///
     /// #### Returns
     ///
-    /// for example `Version 1.0 (build 1)`
+    /// for example `Version 1.0 Beta (build 1)`
     public static String describe() {
-        return "Version " + VERSION + " (build " + BUILD + ")";
+        return "Version " + VERSION + (BETA ? " Beta" : "") + " (build " + BUILD + ")";
     }
 }

@@ -193,6 +193,13 @@ public final class HomeScreen {
             // toolbar's menu button, the way a phone app keeps its navigation
             side.setUIID("SidebarInMenu");
             f.getToolbar().addComponentToSideMenu(side);
+            if (com.codenameone.office.OfficeVersion.BETA) {
+                // the title is the only place a phone names the app, so the badge rides on it
+                Container title = new Container(new FlowLayout(Component.CENTER, Component.CENTER, true));
+                title.add(Shell.label(f.getTitle() == null ? "Quantum Office" : f.getTitle(), "Title"));
+                title.add(betaBadge());
+                f.getToolbar().setTitleComponent(title);
+            }
         } else {
             f.add(BorderLayout.WEST, side);
         }
@@ -328,6 +335,14 @@ public final class HomeScreen {
         return l;
     }
 
+    /// The "Beta" mark shown beside the app's name while OfficeVersion.BETA is set.
+    static Label betaBadge() {
+        Label beta = new Label("Beta", "BetaBadge");
+        beta.setName("BetaBadge");
+        beta.setTooltip("Quantum Office is in public beta: tell us what breaks from Help > Contact Us");
+        return beta;
+    }
+
     /// Whether the screen is phone width: too narrow for a sidebar beside the content.
     ///
     /// #### Returns
@@ -361,6 +376,9 @@ public final class HomeScreen {
         Container brand = new Container(new FlowLayout(Component.LEFT, Component.CENTER, true), "BrandRow");
         brand.add(mark);
         brand.add(Shell.label("Quantum Office", "Brand"));
+        if (com.codenameone.office.OfficeVersion.BETA) {
+            brand.add(betaBadge());
+        }
         topPart.add(brand);
         topPart.add(accountRow(host));
         Button openFile = Shell.button("Open a file", FontImage.MATERIAL_FOLDER_OPEN, "NewButton",

@@ -109,6 +109,19 @@ there. Keep the settings file free of keystore entries: a build that finds an
 empty keystore path generates a throwaway key into `common/androidCerts` and
 writes its password into the tracked file.
 
+The app reaches its servers over HTTPS only. An emulator build that talks to a
+development server on the host (`http://localhost:8080`, which the app maps to
+the emulator's `10.0.2.2`) needs plain HTTP allowed for that one build:
+
+[source,bash]
+----
+mvn -f apps/office/pom.xml -pl common package -Dcodename1.platform=android \
+  '-Dcodename1.arg.android.xapplication_attr=android:usesCleartextTraffic="true"'
+----
+
+Never commit that line to the settings file: a published app would then send a
+password over any `http://` address a person types.
+
 == License
 
 GPL version 2 with the Classpath Exception, as the framework; see `LICENSE`.

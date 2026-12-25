@@ -157,6 +157,83 @@ public class StorageQuotaTest {
         assertFalse(p.isPendingForSpace(id));
     }
 
+    // The refusal's body names the account that pays, which for a shared document is not
+    // this person's: here a team, while this person's own plan has room. Read from the body
+    // it is a full team; read from the person's plan it was "not full" and a bare error.
+    @Test
+    public void theRefusalsBodyNamesTheAccountThatPays() throws Exception {
+        final String body = "{\"error\":\"quota\",\"message\":\"Your organization's storage is full\","
+                + "\"accountKind\":\"group\",\"accountId\":\"g1\",\"accountName\":\"Design team\","
+                + "\"plan\":\"Team\",\"usedBytes\":900,\"quotaBytes\":1000,\"requestedBytes\":400,"
+                + "\"canUpgrade\":false}";
+        DocumentApi api = (DocumentApi) Proxy.newProxyInstance(DocumentApi.class.getClassLoader(),
+                new Class<?>[]{DocumentApi.class}, (proxy, m, args) -> {
+                    if (args != null && args.length > 0 && args[args.length - 1] instanceof OnComplete) {
+                        // the generated client hands an error's body over as the response data
+                        @SuppressWarnings("unchecked")
+                        OnComplete<Response<Object>> done = (OnComplete<Response<Object>>) args[args.length - 1];
+                        done.completed("save".equals(m.getName()) ? TestResponses.of(413, (Object) body)
+                                : TestResponses.of(200, (Object) null));
+                    }
+                    return null;
+                });
+        final ServerStorageProvider p = new ServerStorageProvider(api);
+        p.storageApi((StorageApi) Proxy.newProxyInstance(StorageApi.class.getClassLoader(),
+                new Class<?>[]{StorageApi.class}, (proxy, m, args) -> {
+                    if ("storage".equals(m.getName())) {
+                        @SuppressWarnings("unchecked")
+                        OnComplete<Response<StoragePlanDto>> done = (OnComplete<Response<StoragePlanDto>>) args[0];
+                        done.completed(TestResponses.of(200, new StoragePlanDto("user", "free:ann", "ann@x.test",
+                                "free", 0, 100 * MB, 0, true)));
+                    }
+                    return null;
+                }));
+        final String id = "team-doc-" + System.nanoTime();
+        final Throwable[] thrown = new Throwable[1];
+        UserInput.onEdt(() -> {
+            try {
+                p.save(id, "Shared", "an edit".getBytes("UTF-8"));
+            } catch (Throwable t) {
+                thrown[0] = t;
+            }
+        });
+        assertTrue(thrown[0] instanceof StorageFullException, "refused as full: " + thrown[0]);
+        StorageFull full = ((StorageFullException) thrown[0]).getFull();
+        assertEquals("Design team", full.getAccountName());
+        assertEquals(StorageText.GROUP, full.getAccountKind());
+        assertEquals(900, full.getUsedBytes());
+        assertEquals(400, full.getRequestedBytes());
+        assertFalse(full.canUpgrade());
+        UserInput.onEdt(() -> {
+            try {
+                p.delete(id);
+            } catch (java.io.IOException ex) {
+                throw new IllegalStateException(ex);
+            }
+        });
+    }
+
+    // found on the phone: "Your storage is full" and "0 bytes of 1000 bytes used" for one file
+    // larger than the whole plan, and a "Free up space" that could not help
+    @Test
+    public void aFileLargerThanThePlanIsSaidToBeAndFreeingSpaceIsNotOffered() {
+        UserInput.onEdt(() -> {
+            Form f = StoragePage.full(new StorageFull("user", "ann@x.test", "free", 0, 1000, 1500, true), true);
+            assertEquals("This file is too large for your storage", ((Label) find(f, "full.title")).getText());
+            assertEquals("This file is " + AdminDashboard.bytes(1500) + ", more than the "
+                    + AdminDashboard.bytes(1000) + " your plan holds in all.",
+                    ((SpanLabel) find(f, "full.need")).getText());
+            assertNotNull(find(f, "full.getMore"));
+            assertNull(find(f, "full.freeUp"), "no amount of freed space fits it");
+
+            Form g = StoragePage.full(new StorageFull("user", "ann@x.test", "free", 900, 1000, 300, true), true);
+            assertEquals("Your storage is full", ((Label) find(g, "full.title")).getText());
+            assertEquals("Saving this needs " + AdminDashboard.bytes(300) + " more; "
+                    + AdminDashboard.bytes(100) + " is left.", ((SpanLabel) find(g, "full.need")).getText());
+            assertNotNull(find(g, "full.freeUp"));
+        });
+    }
+
     // found on the phone: "0 bytes of 1000 bytes u" -- the usage, in large type, ran off the
     // screen mid-word
     @Test

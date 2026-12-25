@@ -43,7 +43,6 @@ public final class StoragePage {
     public static final String TITLE = "Storage";
     /// The page title of the guide shown when the account is full.
     public static final String FULL_TITLE = "Storage full";
-    private static final String CONTACT_URL = "https://www.codenameone.com/";
 
     private static Runnable connectFlow;
     private static Runnable files;
@@ -234,7 +233,7 @@ public final class StoragePage {
         paid.add(text("Need more space for you or your team? Contact us and we will help you pick a plan.",
                 "upgrade.paidText"));
         Button contact = secondary("Contact us", "upgrade.contact");
-        contact.addActionListener(e -> CN.execute(CONTACT_URL));
+        contact.addActionListener(e -> SupportChat.show());
         paid.add(contact);
 
         Container free = card(column);
@@ -360,18 +359,31 @@ public final class StoragePage {
         Container column = new Container(BoxLayout.y());
         Form f = page(FULL_TITLE, column);
         Container card = card(column);
-        Label head = title("Your storage is full", FontImage.MATERIAL_CLOUD_OFF, "full.title");
+        // a file larger than the whole plan does not fit an empty account either: "full" would
+        // send the person to delete files that are not the problem
+        boolean tooLarge = info != null
+                && StorageText.largerThanPlan(info.getQuotaBytes(), info.getRequestedBytes());
+        String headline = tooLarge ? "This file is too large for your storage" : "Your storage is full";
+        Label head = title(headline, FontImage.MATERIAL_CLOUD_OFF, "full.title");
         card.add(head);
-        StringBuilder spoken = new StringBuilder("Your storage is full.");
+        StringBuilder spoken = new StringBuilder(headline).append('.');
         if (info != null) {
             SpanLabel used = figure(StorageText.usage(info.getUsedBytes(), info.getQuotaBytes()), "full.used");
             card.add(used);
             if (info.getQuotaBytes() > 0) {
                 card.add(new AdminDashboard.Bar((float) info.getUsedBytes() / info.getQuotaBytes()));
             }
+            String need = StorageText.need(info.getUsedBytes(), info.getQuotaBytes(), info.getRequestedBytes());
+            if (need != null) {
+                card.add(text(need, "full.need"));
+            }
             String payer = StorageText.payer(info.getAccountKind(), info.getAccountName(), info.getPlan());
             card.add(text(payer, "full.payer"));
-            spoken.append(' ').append(used.getText()).append(". ").append(payer).append('.');
+            spoken.append(' ').append(used.getText()).append(". ");
+            if (need != null) {
+                spoken.append(need).append(' ');
+            }
+            spoken.append(payer).append('.');
         }
         if (kept) {
             card.add(text(StorageText.KEPT, "full.kept"));
@@ -385,9 +397,11 @@ public final class StoragePage {
             get.addActionListener(e -> upgrade(kind).show());
             next.add(get);
         }
-        Button free = secondary("Free up space", "full.freeUp");
-        free.addActionListener(e -> freeUp().show());
-        next.add(free);
+        if (!tooLarge) {
+            Button free = secondary("Free up space", "full.freeUp");
+            free.addActionListener(e -> freeUp().show());
+            next.add(free);
+        }
         if (info != null && !info.canUpgrade()) {
             next.add(text(StorageText.askWho(kind), "full.ask"));
         }

@@ -372,6 +372,16 @@ Brand {
     margin: 0;
 }
 
+BetaBadge {
+    color: #4f5bd5;
+    background-color: #eceefd;
+    font-family: "native:MainBold";
+    font-size: 6.4pt;
+    border-radius: 1mm;
+    padding: 0.3mm 1.2mm;
+    margin: 0 0 0 1.5mm;
+}
+
 BrandMark {
     color: #ffffff;
     background-color: #4f5bd5;
@@ -3290,6 +3300,11 @@ SearchResultTitle.pressed {
     BrandMark {
         color: #0e1014;
         background-color: #8b93ff;
+    }
+
+    BetaBadge {
+        color: #c5c9ff;
+        background-color: #262a4a;
     }
 
     NewButton {

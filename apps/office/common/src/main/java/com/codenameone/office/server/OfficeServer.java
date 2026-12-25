@@ -195,6 +195,7 @@ public final class OfficeServer {
     private static ServerSettingsApi serverSettings;
     private static com.codenameone.office.api.AdminApi adminApi;
     private static com.codenameone.office.api.StorageApi storageApi;
+    private static com.codenameone.office.api.SupportApi supportApi;
     private static KeyApi keys;
     private static PolicyApi policy;
     private static PrivacyApi privacyApi;
@@ -241,6 +242,11 @@ public final class OfficeServer {
     /// - `failed`: called on the EDT when the host is not an Office server
     public static void connect(String host, final Runnable done, final Failed failed) {
         final String origin = origin(host);
+        String refused = plainHttpRefused(origin, com.codename1.ui.Display.getInstance().getPlatformName());
+        if (refused != null) {
+            failed.failed(0, refused);
+            return;
+        }
         final Step d = new Step("GET", origin + DISCOVERY);
         d.send(() -> {
             Map<String, Object> json = d.status == 200 ? d.json() : null;
@@ -260,6 +266,28 @@ public final class OfficeServer {
             start(apiUrl);
             done.run();
         });
+    }
+
+    // A phone sends a password to its server, and Android and iOS refuse unencrypted http to
+    // anything but the device itself, so such an address would fail as "could not reach" with
+    // nothing to say why. A computer on the same desk (localhost, the emulator's 10.0.2.2) is
+    // the development case and is let through; the browser and the desktop decide for
+    // themselves. Null when the address may be tried.
+    static String plainHttpRefused(String origin, String platform) {
+        if (!origin.regionMatches(true, 0, "http://", 0, 7) || !("and".equals(platform) || "ios".equals(platform))) {
+            return null;
+        }
+        String rest = origin.substring(7);
+        String[] local = {"localhost", "127.0.0.1", "10.0.2.2"};
+        for (String l : local) {
+            if (rest.regionMatches(true, 0, l, 0, l.length())
+                    && (rest.length() == l.length() || rest.charAt(l.length()) == ':'
+                    || rest.charAt(l.length()) == '/')) {
+                return null;
+            }
+        }
+        return origin + " is not encrypted (http://), so this app does not send your password to it. "
+                + "Use the server's https:// address; whoever runs the server can tell you what it is.";
     }
 
     static String origin(String host) {
@@ -343,6 +371,7 @@ public final class OfficeServer {
         serverSettings = RestClients.create(ServerSettingsApi.class, base);
         adminApi = RestClients.create(com.codenameone.office.api.AdminApi.class, base);
         storageApi = RestClients.create(com.codenameone.office.api.StorageApi.class, base);
+        supportApi = RestClients.create(com.codenameone.office.api.SupportApi.class, base);
         keys = RestClients.create(KeyApi.class, base);
         policy = RestClients.create(PolicyApi.class, base);
         privacyApi = RestClients.create(PrivacyApi.class, base);
@@ -650,6 +679,16 @@ public final class OfficeServer {
     /// the client, or `null` before [#connect]
     public static com.codenameone.office.api.StorageApi storageApi() {
         return storageApi;
+    }
+
+    /// The support chat: a person's conversation with the server's administrators, and their
+    /// side of every conversation.
+    ///
+    /// #### Returns
+    ///
+    /// the client, or `null` before [#connect]
+    public static com.codenameone.office.api.SupportApi supportApi() {
+        return supportApi;
     }
 
     /// The privacy, label, DLP and audit API.

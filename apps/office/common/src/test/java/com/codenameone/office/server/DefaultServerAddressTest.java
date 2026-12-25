@@ -26,6 +26,8 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The address the app connects to by itself, as an Android emulator has to reach it.
@@ -53,5 +55,20 @@ public class DefaultServerAddressTest {
         assertFalse(OfficeServer.servedFrom(null, "http://localhost:8090"), "no server connected");
         assertFalse(OfficeServer.servedFrom("http://localhost:8090", null), "not a page");
         assertFalse(OfficeServer.servedFrom("http://localhost:8090", "file://"), "a page from no server");
+    }
+
+    // the app no longer allows plain http on Android: a typed http:// address said only "could
+    // not reach", with nothing about why
+    @Test
+    public void aPhoneExplainsWhyItWillNotUsePlainHttp() {
+        String why = OfficeServer.plainHttpRefused("http://office.example.org", "and");
+        assertTrue(why != null && why.contains("https://"), String.valueOf(why));
+        assertNotNull(OfficeServer.plainHttpRefused("http://office.example.org:8080", "ios"));
+        assertNotNull(OfficeServer.plainHttpRefused("http://localhost.example.org", "and"), "not the device");
+        assertNull(OfficeServer.plainHttpRefused("https://office.example.org", "and"));
+        assertNull(OfficeServer.plainHttpRefused("http://localhost:8080", "ios"), "development");
+        assertNull(OfficeServer.plainHttpRefused("http://10.0.2.2:8080", "and"), "the emulator's host");
+        assertNull(OfficeServer.plainHttpRefused("http://office.example.org", "mac"), "a desktop decides");
+        assertNull(OfficeServer.plainHttpRefused("http://office.example.org", "HTML5"), "a browser decides");
     }
 }
