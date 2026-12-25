@@ -34,6 +34,7 @@ import com.codename1.ui.Container;
 import com.codename1.ui.Dialog;
 import com.codename1.ui.Label;
 import com.codename1.ui.TextField;
+import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codenameone.office.api.LinkDto;
 import com.codenameone.office.api.ShareDto;
@@ -66,6 +67,10 @@ public final class ShareDialog {
     private final Content content;
     private final Container rows = BoxLayout.encloseY();
     private final Container linkRows = BoxLayout.encloseY();
+    // the dialog while it shows: a person or a link added changes its height, and a dialog
+    // keeps the size it opened with -- the new row was squeezed to nothing and its Remove
+    // button lay over the Share button, so the next Share click removed that person
+    private Dialog dialog;
 
     private ShareDialog(ServerStorageProvider storage, String id, String title, Content content) {
         this.storage = storage;
@@ -91,7 +96,9 @@ public final class ShareDialog {
         processing.setSelected(!storage.isEndToEnd(id));
         processing.addActionListener(e -> toggleProcessing(processing));
         final TextField who = new TextField("", "E-mail");
+        who.setName("share.email");
         Button add = new Button("Share");
+        add.setName("share.add");
         add.addActionListener(e -> {
             share(who.getText());
             who.setText("");
@@ -111,8 +118,22 @@ public final class ShareDialog {
             body.add(create);
             body.add(linkRows);
         }
+        body.setScrollableY(true);
+        dialog = new Dialog("Share " + title, new BorderLayout());
+        dialog.add(BorderLayout.CENTER, body);
+        dialog.addCommand(new Command("Done"));
         refresh();
-        Dialog.show("Share " + title, body, new Command("Done"));
+        dialog.showDialog();
+        dialog = null;
+    }
+
+    // the rows changed under a showing dialog: it takes the size they need now
+    private void relayout(Container changed) {
+        if (dialog != null && dialog.isVisible()) {
+            dialog.growOrShrink();
+        } else {
+            changed.revalidateLater();
+        }
     }
 
     private void toggleProcessing(CheckBox box) {
@@ -185,7 +206,7 @@ public final class ShareDialog {
         } catch (IOException ex) {
             linkRows.add(new SpanLabel(Trouble.explain(ex)));
         }
-        linkRows.revalidateLater();
+        relayout(linkRows);
     }
 
     private void share(String user) {
@@ -246,7 +267,7 @@ public final class ShareDialog {
         } catch (IOException ex) {
             rows.add(new SpanLabel(Trouble.explain(ex)));
         }
-        rows.revalidateLater();
+        relayout(rows);
     }
 
     private Container row(ShareDto s) throws IOException {
@@ -271,7 +292,12 @@ public final class ShareDialog {
         }
         if (!"owner".equals(s.role())) {
             Button remove = new Button("Remove");
+            remove.setName("share.remove." + user);
             remove.addActionListener(e -> {
+                if (!Dialog.show("Remove " + user, user + " will no longer be able to open this document.",
+                        "Remove", "Cancel")) {
+                    return;
+                }
                 try {
                     storage.unshareWith(id, user);
                 } catch (IOException ex) {
