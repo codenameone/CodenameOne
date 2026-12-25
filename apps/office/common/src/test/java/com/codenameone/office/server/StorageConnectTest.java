@@ -337,7 +337,11 @@ public class StorageConnectTest {
         assertNull(find(f[1], "storage.disconnect"));
 
         FakeStorage s = new FakeStorage();
-        s.answer("disconnect", 413, null);
+        // the refusal's body, as the generated client hands an error body over
+        s.answer("disconnect", 413, "{\"error\":\"quota\",\"message\":\"Your storage is full\","
+                + "\"accountKind\":\"user\",\"accountId\":\"free:ann\",\"accountName\":\"ann@x.test\","
+                + "\"plan\":\"free\",\"usedBytes\":2048,\"quotaBytes\":1024,\"requestedBytes\":0,"
+                + "\"canUpgrade\":true}");
         StorageConnect.use(s.api());
         UserInput.onEdt(() -> f[0].show());
         click("storage.disconnect");
@@ -347,6 +351,9 @@ public class StorageConnectTest {
         click("disconnect.confirm");
         Form guide = CN.getCurrentForm();
         assertNotNull(find(guide, "disconnect.tooBig"), "the 413 leads to guidance");
+        Component numbers = find(guide, "disconnect.tooBigNumbers");
+        assertNotNull(numbers, "the guidance says what the documents hold and what the plan allows");
+        assertEquals("They hold 2.0 KB; the plan they go back to holds 1.0 KB.", ((SpanLabel) numbers).getText());
         assertNotNull(find(guide, "disconnect.freeUp"));
         assertNotNull(find(guide, "disconnect.getMore"));
     }

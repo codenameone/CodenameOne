@@ -106,11 +106,12 @@ jobs:
         working-directory: apps/office
         run: |
           # The server ships as a native binary, so every test runs compiled as well.
-          # A test the native runtime cannot compile fails the goal; one it skips is
-          # judged with the JVM's by the skip check below, against the same reviewed
-          # list (only FoldRaceStorageTest, which needs a database server: the
-          # databases job runs it). The plugin's strict mode would refuse that one
-          # skip too, and it has no list.
+          # Without strict mode the goal leaves out, with a warning, a class the native
+          # runtime cannot compile: the report diff below is what fails the job on it.
+          # A test the binary skips is judged with the JVM's by the skip check, against
+          # the same reviewed list (only FoldRaceStorageTest, which needs a database
+          # server: the databases job runs it compiled). Strict mode would refuse that
+          # one skip too, and it has no list.
           mvn -B -Dcodename1.platform=backend -pl shared,backend test \
             -Dcn1.backend.compiledTests=true \
             -Doffice.minio.url=http://127.0.0.1:9000 -Doffice.minio.user=office-it \

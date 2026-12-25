@@ -702,8 +702,10 @@ public final class StorageConnect {
                 int code = r == null ? 0 : r.getResponseCode();
                 StorageConnectResultDto res = body(r);
                 if (code == 413) {
-                    // a mapped client does not read the 413's body; the guidance does not need it
-                    tooBig(kind).show();
+                    // on an error the generated client hands the body over as the response
+                    // data: the refusal says what the documents hold and what the plan allows
+                    Object raw = r.getResponseData();
+                    tooBig(kind, StorageFull.parse(raw instanceof String ? (String) raw : null)).show();
                 } else if (res != null && res.ok()) {
                     showSuccess(HOSTED_NAME, res.backend());
                 } else {
@@ -725,11 +727,12 @@ public final class StorageConnect {
     /// #### Parameters
     ///
     /// - `kind`: the paying account's kind
+    /// - `full`: the server's refusal, null when its body could not be read
     ///
     /// #### Returns
     ///
     /// the page, not yet shown
-    static Form tooBig(final String kind) {
+    static Form tooBig(final String kind, StorageFull full) {
         Container column = new Container(BoxLayout.y());
         Form f = StoragePage.page("Not enough space", column);
         Container card = StoragePage.card(column);
@@ -738,6 +741,12 @@ public final class StorageConnect {
         String text = "Your files take more space than your " + HOSTED_NAME + " plan has. They stay where they "
                 + "are. Free up space or get a bigger plan, then try again.";
         card.add(StoragePage.text(text, "disconnect.tooBigText"));
+        if (full != null && full.getQuotaBytes() >= 0) {
+            String numbers = "They hold " + AdminDashboard.bytes(full.getUsedBytes()) + "; the plan they go back to holds "
+                    + AdminDashboard.bytes(full.getQuotaBytes()) + ".";
+            card.add(StoragePage.text(numbers, "disconnect.tooBigNumbers"));
+            text = text + " " + numbers;
+        }
         Button free = StoragePage.primary("Free up space", "disconnect.freeUp");
         free.addActionListener(e -> StoragePage.freeUp().show());
         card.add(free);
