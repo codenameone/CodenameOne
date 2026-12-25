@@ -4088,6 +4088,26 @@
         "url": "https://dev.to/codenameone/build-a-static-linux-server-binary-on-your-mac-49jd",
         "syndicated_at": "2026-12-24T14:16:15+00:00"
       }
+    },
+    "and-now-for-something-completely-different": {
+      "hashnode": {
+        "url": "https://debugagent.com/and-now-for-something-completely-different",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b2dc01eaf42ba62e5cf895b",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-25T01:01:09+00:00"
+      },
+      "foojay": {
+        "id": 604,
+        "url": "https://github.com/foojayio/website/pull/604",
+        "pull_request_url": "https://github.com/foojayio/website/pull/604",
+        "status": "submitted",
+        "published": false,
+        "syndicated_at": "2026-12-25T01:01:40+00:00"
+      }
     }
   }
 }
