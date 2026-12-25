@@ -19,10 +19,9 @@
 """The JDK the build runs on.
 
 A Python developer should not have to know what a JDK is. ``cn1`` downloads
-the current Eclipse Temurin build of one LTS release into its own cache,
-verifies it against Adoptium's SHA-256, and uses it for every build. The
-Adoptium API names the build; while that is down, Adoptium's GitHub releases
-do. It never touches ``JAVA_HOME`` or a system JDK.
+the current Eclipse Temurin build of one LTS release from the Adoptium API
+into its own cache, verifies it against Adoptium's SHA-256, and uses it for
+every build. It never touches ``JAVA_HOME`` or a system JDK.
 
 ``CN1_JAVA_HOME`` points ``cn1`` at a JDK of your own instead (17 or newer:
 the Python transpiler and Gradle both need it).
@@ -33,7 +32,6 @@ import platform
 import re
 import subprocess
 import sys
-import urllib.parse
 
 from . import download, home
 
@@ -43,7 +41,6 @@ FEATURE_RELEASE = 25
 MINIMUM_RELEASE = 17
 
 API = "https://api.adoptium.net/v3/assets/latest/%d/hotspot?image_type=jdk&vendor=eclipse&os=%s&architecture=%s"
-RELEASES = "https://github.com/adoptium/temurin%d-binaries/releases"
 
 
 def host_os():
@@ -121,52 +118,14 @@ def _installed():
 
 def latest_release():
     """``(release_name, url, sha256)`` of the current build for this host."""
-    try:
-        return _release_from_api()
-    except download.DownloadError as api_error:
-        try:
-            return _release_from_github()
-        except download.DownloadError as e:
-            raise download.DownloadError("%s; %s" % (api_error, e))
-
-
-def _release_from_github():
-    """The same build from the place the API links to.
-
-    The API is one service in front of files that live on GitHub: when it is
-    down, the latest release's tag gives the names of the archive and of the
-    checksum Adoptium publishes beside it. Nothing new is trusted here: the
-    API's own checksum is read from that same release (its digest, metadata
-    or checksum file), so either way the archive and its SHA-256 come from it.
-    """
-    releases = RELEASES % FEATURE_RELEASE
-    tag = urllib.parse.unquote(download.redirect_target(releases + "/latest").rstrip("/").rsplit("/", 1)[-1])
-    m = re.match(r"jdk-(%d[0-9.]*\+[0-9]+)$" % FEATURE_RELEASE, tag)
-    if not m:
-        raise download.DownloadError("%s/latest names no JDK %d release: %s" % (releases, FEATURE_RELEASE, tag))
-    url = "%s/download/%s/OpenJDK%dU-jdk_%s_%s_hotspot_%s.%s" % (
-        releases, urllib.parse.quote(tag), FEATURE_RELEASE, host_arch(), host_os(),
-        m.group(1).replace("+", "_"), "zip" if host_os() == "windows" else "tar.gz")
-    checksum = re.match(r"[0-9a-fA-F]{64}\b", download.read_text(url + ".sha256.txt"))
-    if not checksum:
-        raise download.DownloadError("%s.sha256.txt has no SHA-256" % url)
-    return tag, url, checksum.group(0)
-
-
-def _release_from_api():
     url = API % (FEATURE_RELEASE, host_os(), host_arch())
-    try:
-        assets = json.loads(download.read_text(url))
-    except ValueError as e:
-        raise download.DownloadError("Could not read %s: %s" % (url, e))
+    assets = json.loads(download.read_text(url))
     if not assets:
         raise download.DownloadError("Adoptium lists no JDK %d for %s/%s"
                                      % (FEATURE_RELEASE, host_os(), host_arch()))
-    try:
-        package = assets[0]["binary"]["package"]
-        return assets[0]["release_name"], package["link"], package["checksum"]
-    except (KeyError, TypeError, IndexError) as e:
-        raise download.DownloadError("Unexpected answer from %s: %r" % (url, e))
+    asset = assets[0]
+    package = asset["binary"]["package"]
+    return asset["release_name"], package["link"], package["checksum"]
 
 
 def install(update=False, quiet=False):

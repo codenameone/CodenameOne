@@ -18,16 +18,13 @@
 
 import ast
 import contextlib
-import http.server
 import io
 import os
 import sys
 import tarfile
 import tempfile
-import threading
 import unittest
 import zipfile
-from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
@@ -367,74 +364,6 @@ class ExtractTest(unittest.TestCase):
             home = jdk.find_java_home(out)
             self.assertTrue(home.endswith(os.path.join("Contents", "Home")))
             self.assertEqual(21, jdk.java_release(home))
-
-
-class JdkReleaseTest(unittest.TestCase):
-    """Where the JDK comes from; nothing here leaves this machine."""
-
-    TAG = "https://github.com/adoptium/temurin25-binaries/releases/tag/"
-    SHA = "ab" * 32
-
-    def release(self, api, tag="jdk-25.0.5.1%2B2", system="linux", checksum=None):
-        def read(url):
-            if url.startswith("https://api.adoptium.net/"):
-                if api is None:
-                    raise download.DownloadError("Could not read the API: 403")
-                return api
-            self.assertTrue(url.endswith(".sha256.txt"), url)
-            return self.SHA + "  the-archive\n" if checksum is None else checksum
-
-        with mock.patch.object(download, "read_text", read), \
-                mock.patch.object(download, "redirect_target", lambda url: self.TAG + tag), \
-                mock.patch.object(jdk, "host_os", lambda: system), \
-                mock.patch.object(jdk, "host_arch", lambda: "x64"):
-            return jdk.latest_release()
-
-    def test_the_api_answers_first(self):
-        api = ('[{"release_name": "jdk-25.0.9+1", "binary": {"package": '
-               '{"link": "https://example.com/jdk.tar.gz", "checksum": "c"}}}]')
-        self.assertEqual(("jdk-25.0.9+1", "https://example.com/jdk.tar.gz", "c"), self.release(api))
-
-    def test_github_answers_while_the_api_is_down(self):
-        base = "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/"
-        for api in (None, "<html>blocked</html>", "[]", "[{}]", '{"error": 1}'):
-            self.assertEqual(("jdk-25.0.5.1+2", base + "OpenJDK25U-jdk_x64_linux_hotspot_25.0.5.1_2.tar.gz",
-                              self.SHA), self.release(api))
-        self.assertEqual(base + "OpenJDK25U-jdk_x64_windows_hotspot_25.0.5.1_2.zip",
-                         self.release(None, system="windows")[1])
-
-    def test_a_redirect_is_followed_to_its_target(self):
-        class Handler(http.server.BaseHTTPRequestHandler):
-            def do_GET(self):
-                known = self.path in ("/latest", "/tag/jdk-25%2B36")
-                self.send_response(302 if self.path == "/latest" else 200 if known else 404)
-                if self.path == "/latest":
-                    self.send_header("Location", "/tag/jdk-25%2B36")
-                self.send_header("Content-Length", "0")
-                self.end_headers()
-
-            def log_message(self, *args):
-                pass
-
-        with http.server.HTTPServer(("127.0.0.1", 0), Handler) as server:
-            threading.Thread(target=server.serve_forever, daemon=True).start()
-            try:
-                base = "http://127.0.0.1:%d" % server.server_address[1]
-                self.assertEqual(base + "/tag/jdk-25%2B36", download.redirect_target(base + "/latest"))
-                with self.assertRaises(download.DownloadError):
-                    download.redirect_target(base + "/missing")
-            finally:
-                server.shutdown()
-
-    def test_an_unverifiable_download_is_refused(self):
-        with self.assertRaises(download.DownloadError):
-            self.release(None, checksum="<html>not found</html>")
-
-    def test_both_failures_are_named(self):
-        with self.assertRaises(download.DownloadError) as raised:
-            self.release(None, tag="nightly")
-        self.assertIn("403", str(raised.exception))
-        self.assertIn("nightly", str(raised.exception))
 
 
 if __name__ == "__main__":
