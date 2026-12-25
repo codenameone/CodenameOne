@@ -131,6 +131,10 @@ public final class RelayTransport implements CollabSession.Transport {
     private static final int BAD_REQUEST = 4400;
     private static final int NOT_SIGNED_IN = 4401;
     private static final int NO_ACCESS = 4403;
+    /// The close code of a document that changed under the connection -- server
+    /// processing turned on or off, or this person's role changed -- which this person
+    /// may still open: the channel reconnects, through [#setOnChanged] when it is set.
+    public static final int CHANGED = 4409;
     /// The close code the relay sends when the document's paying account is full.
     public static final int STORAGE_FULL = 4413;
     /// The state of a channel paused because the account is full.
@@ -175,6 +179,8 @@ public final class RelayTransport implements CollabSession.Transport {
     // a fresh key state was asked for and no sealed frame has opened since: a frame that
     // still does not open is not from a member, and asking again would reconnect forever
     private boolean staleAsked;
+    // asked for on CHANGED: finds the document's form again and calls rekey
+    private Runnable changed;
 
     /// A channel for a document on the server [OfficeServer] is connected to.
     ///
@@ -250,6 +256,13 @@ public final class RelayTransport implements CollabSession.Transport {
         wanted = false;
         generation++;
         drop();
+    }
+
+    /// Closes the channel and says it is offline: the document stays open, its edits wait
+    /// in the local log for the next time it is opened.
+    public void goOffline() {
+        stop();
+        state("offline");
     }
 
     /// The role the server gave, once it has.
@@ -512,6 +525,19 @@ public final class RelayTransport implements CollabSession.Transport {
             failed(gen);
             return;
         }
+        if (code == CHANGED) {
+            // nothing was taken from this person: reconnect, under the document's new
+            // form when someone can find it. The edits wait in the log meanwhile
+            attempts = 0;
+            generation++;
+            drop();
+            if (changed != null) {
+                changed.run();
+            } else {
+                connect();
+            }
+            return;
+        }
         if (code == STORAGE_FULL) {
             // the account is full: reconnecting every few seconds would only be refused
             // again. The edits stay in the local log; the channel waits for room.
@@ -593,9 +619,19 @@ public final class RelayTransport implements CollabSession.Transport {
     public void rekey(DocumentCrypto c) {
         crypto = c;
         if (wanted && spaceRetry == null) {
+            generation++;
             drop();
             connect();
         }
+    }
+
+    /// Whether operations and presence are sealed now.
+    ///
+    /// #### Returns
+    ///
+    /// true while the transport holds a key state
+    public boolean isSealed() {
+        return crypto != null;
     }
 
     /// What to run when a sealed frame does not open, once until one does: it should find
@@ -606,6 +642,17 @@ public final class RelayTransport implements CollabSession.Transport {
     /// - `r`: the refresh, or null
     public void setOnStaleKeys(Runnable r) {
         staleKeys = r;
+    }
+
+    /// What to run when the server says the document changed form ([#CHANGED]): it
+    /// should find whether the document is encrypted now and call [#rekey], which
+    /// connects again. Unset, the channel just reconnects.
+    ///
+    /// #### Parameters
+    ///
+    /// - `r`: the refresh, or null
+    public void setOnChanged(Runnable r) {
+        changed = r;
     }
 
     private Map<String, Object> openPresence(Map<String, Object> outer) {

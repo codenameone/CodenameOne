@@ -117,7 +117,9 @@ public final class LiveEditing implements RelayTransport.Listener {
         r.start();
     }
 
-    /// What runs when the server refuses the channel for good (no access, signed out).
+    /// What runs after the server took this person's access away (or the document was
+    /// deleted) and the copy was offered. Signing out does not run it: the edits wait on
+    /// the device for the next sign-in.
     ///
     /// #### Parameters
     ///
@@ -273,7 +275,24 @@ public final class LiveEditing implements RelayTransport.Listener {
     @Override
     public void ended(int code) {
         unblock();
-        status.setText(code == 4403 ? "No longer shared with you" : "Signed out");
+        if (code == 4403) {
+            status.setText("No longer shared with you");
+            // the page would stay editable, and whatever was typed into it reached nobody:
+            // say so plainly, offer the copy, and close it
+            String lost = unsaved > 0 ? " " + unsaved + " edit(s) did not reach the server." : "";
+            boolean copy = Dialog.show("No longer shared", "You can no longer open this document: it was "
+                    + "deleted, or it is no longer shared with you." + lost + " Save a copy on this device to "
+                    + "keep it as it is here.", saveCopy == null ? "Close" : "Save a copy",
+                    saveCopy == null ? null : "Close");
+            if (copy && saveCopy != null) {
+                saveCopy.run();
+            }
+            if (onEnded != null) {
+                onEnded.run();
+            }
+            return;
+        }
+        status.setText("Signed out");
         if (unsaved > 0) {
             boolean copy = Dialog.show("Edits kept on this device", unsaved + " edit(s) could not reach the "
                     + "server. They are kept on this device and sent when you open this document with access "
@@ -282,9 +301,6 @@ public final class LiveEditing implements RelayTransport.Listener {
             if (copy && saveCopy != null) {
                 saveCopy.run();
             }
-        }
-        if (onEnded != null) {
-            onEnded.run();
         }
     }
 

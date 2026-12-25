@@ -1250,6 +1250,25 @@ public final class ServerStorageProvider implements StorageProvider {
 
     /// Whether the server holds the document end-to-end encrypted, asked of the server
     /// itself; also brings this provider's record of it up to date.
+    /// Asks the server again whether the document is end-to-end encrypted, after it
+    /// said the document changed form under an open session, and remembers the answer
+    /// for [#liveCrypto].
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the document
+    ///
+    /// #### Returns
+    ///
+    /// true when it is
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the server cannot be asked, or no longer lists it
+    public boolean refreshEncryption(String id) throws IOException {
+        return endToEndOnServer(id);
+    }
+
     private boolean endToEndOnServer(String id) throws IOException {
         List<DocumentDto> docs = await((a, d) -> a.list(d));
         if (docs != null) {

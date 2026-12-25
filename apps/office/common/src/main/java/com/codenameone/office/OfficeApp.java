@@ -2696,13 +2696,16 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             }));
         }
         doc.relay = doc.live == null ? null : startRelay(id, file, editor, doc.live, crypto);
-        if (doc.relay != null && crypto != null) {
+        if (doc.relay != null) {
+            final ServerStorageProvider server = (ServerStorageProvider) storage;
+            final RelayTransport relay = doc.relay;
+            // access taken away: after the copy is offered, the document closes rather than
+            // taking edits that can reach nobody
+            doc.live.setOnEnded(doc::close);
             // somebody shared in or out while this is open: the session's key state still
             // knows only the old members, so it refused the newcomer's edits as a stranger's
             // and kept sealing for the one removed. It takes a fresh state and reconnects,
             // and what it refused arrives again
-            final ServerStorageProvider server = (ServerStorageProvider) storage;
-            final RelayTransport relay = doc.relay;
             doc.membersChanged = () -> {
                 try {
                     relay.rekey(server.liveCrypto(id));
@@ -2714,6 +2717,9 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             relay.setOnStaleKeys(doc.membersChanged);
             doc.membersServer = server;
             doc.membersId = id;
+            // the owner turned server processing on or off: the session reconnects under
+            // the document's new form, and the edits made meanwhile go out once it has
+            relay.setOnChanged(() -> CN.callSerially(() -> rekeyAfterChange(server, id, relay)));
         }
         if (doc.relay == null && file.isCollaborative()) {
             doc.session[0] = startSession(id, file, editor);
@@ -3130,6 +3136,27 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
     private static CollabSession startSession(String id, OfficeFile file, PartEditor editor) {
         OpLog log = id == null ? null : new OpLog("office-pending-" + id);
         return CollabSession.start(file, editor, newReplica(), log);
+    }
+
+    // the server says the document changed form under an open session: find out whether it
+    // is still encrypted and reconnect with the matching key state
+    static void rekeyAfterChange(ServerStorageProvider server, String id, RelayTransport relay) {
+        try {
+            boolean wasSealed = relay.isSealed();
+            boolean sealedNow = server.refreshEncryption(id);
+            if (wasSealed && !sealedNow && !server.isOwner(id)
+                    && !Dialog.show("Server processing is on", "The owner let the server read this document, "
+                    + "so what you type from now on is no longer end-to-end encrypted. Your edits wait on this "
+                    + "device until you continue.", "Continue", "Not now")) {
+                // the edits stay in the local log and go out the next time it is opened
+                relay.goOffline();
+                return;
+            }
+            relay.rekey(sealedNow ? server.liveCrypto(id) : null);
+        } catch (IOException ex) {
+            relay.goOffline();
+            Trouble.show("Live editing is off", ex);
+        }
     }
 
     // a server document is always live: the relay starts the session once the server has

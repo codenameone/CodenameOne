@@ -121,6 +121,12 @@ public class RelayHub {
     /// across an object-store round trip.
     public static final int QUOTA_CLOSE = 4413;
 
+    /// The close code of a connection whose document changed under it -- the owner
+    /// turned server processing on or off, or the person's role changed -- but which may
+    /// still open it: the app reconnects and is told what it may do now. 4403 is only
+    /// for access that is gone, which the app takes as the end of the session.
+    public static final int CHANGED_CLOSE = 4409;
+
     /// How long a recipient's role is trusted before it is read again.
     private static final long ROLE_FRESH_MILLIS = 15000L;
 
@@ -139,9 +145,11 @@ public class RelayHub {
             throws IOException {
         List<WebSocketSession> revoked = new ArrayList<WebSocketSession>();
         boolean refused;
+        boolean stale;
         boolean overQuota = false;
         synchronized (this) {
-            refused = !holds(peer, 0L) || !Documents.canWrite(peer.role);
+            stale = !holds(peer, 0L);
+            refused = stale || !Documents.canWrite(peer.role);
             if (!refused) {
                 List<WebSocketSession> to = new ArrayList<WebSocketSession>();
                 for (WebSocketSession other : others(peer.documentId, from)) {
@@ -175,14 +183,16 @@ public class RelayHub {
             }
         }
         // closed outside the lock, as dropUser does: a close comes back into the hub
-        if (refused) {
+        if (stale) {
+            closeStale(from);
+        } else if (refused) {
             from.close(4403, "access");
         }
         if (overQuota) {
             from.close(QUOTA_CLOSE, "quota");
         }
         for (WebSocketSession session : revoked) {
-            session.close(4403, "access");
+            closeStale(session);
         }
     }
 
@@ -197,11 +207,24 @@ public class RelayHub {
         try {
             String role = documents.role(peer.username, peer.documentId);
             peer.checkedAt = now;
+            peer.gone = false;
             return role.equals(peer.role);
         } catch (ResponseStatusException gone) {
+            peer.gone = true;
             return false;
         } catch (IOException failed) {
+            peer.gone = false;
             return false;
+        }
+    }
+
+    // a connection whose role check failed: gone ends the session, anything else reconnects
+    private static void closeStale(WebSocketSession session) {
+        Object o = session.getAttachment();
+        if (o instanceof Peer && !((Peer) o).gone) {
+            session.close(CHANGED_CLOSE, "changed");
+        } else {
+            session.close(4403, "access");
         }
     }
 
@@ -283,7 +306,7 @@ public class RelayHub {
         // presence says who is reading and where: a connection whose access went behind
         // it neither sends that nor is sent it
         if (!holds(peer, ROLE_FRESH_MILLIS)) {
-            from.close(4403, "access");
+            closeStale(from);
             return;
         }
         List<WebSocketSession> to;
@@ -301,7 +324,7 @@ public class RelayHub {
         }
         send(to, frame);
         for (WebSocketSession session : stale) {
-            session.close(4403, "access");
+            closeStale(session);
         }
     }
 
@@ -344,17 +367,37 @@ public class RelayHub {
 
     /// Closes every connection to a document that was deleted.
     public void dropDocument(String documentId) {
+        closeDocument(documentId, 4403, "deleted");
+    }
+
+    /// Closes every connection to a document that changed form (server processing turned
+    /// on or off), with [#CHANGED_CLOSE]: the apps reconnect, under the new form.
+    public void reconnectDocument(String documentId) {
+        closeDocument(documentId, CHANGED_CLOSE, "changed");
+    }
+
+    private void closeDocument(String documentId, int code, String reason) {
         List<WebSocketSession> open;
         synchronized (this) {
             open = byDocument.remove(documentId);
         }
         for (int iter = 0; open != null && iter < open.size(); iter++) {
-            open.get(iter).close(4403, "deleted");
+            open.get(iter).close(code, reason);
         }
     }
 
-    /// Closes the user's connections to the document, whose access changed.
+    /// Closes the user's connections to the document, whose access was taken away.
     public void dropUser(String documentId, String username) {
+        closeUser(documentId, username, 4403, "access");
+    }
+
+    /// Closes the user's connections to the document, whose role changed, with
+    /// [#CHANGED_CLOSE]: the app reconnects and is told the new role.
+    public void reconnectUser(String documentId, String username) {
+        closeUser(documentId, username, CHANGED_CLOSE, "changed");
+    }
+
+    private void closeUser(String documentId, String username, int code, String reason) {
         String user = Accounts.email(username);
         List<WebSocketSession> closing = new ArrayList<WebSocketSession>();
         synchronized (this) {
@@ -373,7 +416,7 @@ public class RelayHub {
             }
         }
         for (WebSocketSession session : closing) {
-            session.close(4403, "access");
+            session.close(code, reason);
         }
     }
 

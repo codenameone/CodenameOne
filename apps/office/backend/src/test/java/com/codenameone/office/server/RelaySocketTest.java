@@ -66,6 +66,13 @@ class RelaySocketTest {
         return "1\t" + id + "\t" + id.substring(0, id.indexOf('@')) + "\troot\t~\ttext\t" + value + "\n";
     }
 
+    // reads past the log to synced: the hub holds the connection from then on
+    private void untilSynced(Tcp t) throws IOException {
+        do {
+            readFrame(t);
+        } while (!SYNCED.equals(text()));
+    }
+
     private Tcp join(String username, String documentId, String role) throws IOException {
         Tcp connection = open("/ws/doc?ticket=" + tickets.issue(username, documentId).ticket());
         readFrame(connection);
@@ -235,15 +242,71 @@ class RelaySocketTest {
             readFrame(b);
             assertEquals("{\"type\":\"ack\",\"version\":{\"bob-desk\":1}}", text());
 
-            // straight to the store, so nothing closes the connection for us
+            // straight to the store, so nothing closes the connection for us. Bob may
+            // still read it: the app is told to reconnect and learn its new role, never
+            // that the document was taken from it
             documents.share(alice, id, bob, Documents.READER);
             writeText(b, op("2@bob-desk", "written after the downgrade"));
             readFrame(b);
             assertEquals(CLOSE, opcode);
-            assertEquals(4403, closeCode());
+            assertEquals(RelayHub.CHANGED_CLOSE, closeCode());
             assertEquals(before, documents.log(id));
         } finally {
             b.close();
+        }
+        // and with the access gone altogether, the session ends
+        documents.share(alice, id, bob, Documents.EDITOR);
+        Tcp again = join(bob, id, "editor");
+        try {
+            untilSynced(again);
+            documents.unshare(alice, id, bob);
+            writeText(again, op("3@bob-desk", "written after the unshare"));
+            do {
+                readFrame(again); // past the peers frame
+                if (opcode != CLOSE) {
+                    assertTrue(text().startsWith("{\"type\":\"peers\""), text());
+                }
+            } while (opcode != CLOSE);
+            assertEquals(4403, closeCode());
+        } finally {
+            again.close();
+        }
+    }
+
+    /// Turning server processing on or off changes the document's form under everyone
+    /// who has it open: they reconnect, and nobody is told it was taken from them.
+    @Test
+    void aDocumentThatChangesFormReconnectsEveryone() throws Exception {
+        String alice = Http.account(accounts, "alice-convert");
+        String bob = Http.account(accounts, "bob-convert");
+        String id = documents.create(alice, "Minutes", "").id();
+        documents.share(alice, id, bob, Documents.EDITOR);
+        Tcp a = join(alice, id, "owner");
+        Tcp b = join(bob, id, "editor");
+        try {
+            untilSynced(a);
+            untilSynced(b);
+            hub.reconnectDocument(id);
+            for (Tcp t : new Tcp[] {a, b}) {
+                do {
+                    readFrame(t);
+                } while (opcode != CLOSE);
+                assertEquals(RelayHub.CHANGED_CLOSE, closeCode());
+            }
+        } finally {
+            a.close();
+            b.close();
+        }
+        Tcp c = join(bob, id, "editor");
+        try {
+            untilSynced(c);
+            hub.dropDocument(id);
+            do {
+                readFrame(c);
+            } while (opcode != CLOSE);
+            assertEquals(4403, closeCode(), "a deleted document still ends the session");
+        } finally {
+            c.close();
         }
     }
 

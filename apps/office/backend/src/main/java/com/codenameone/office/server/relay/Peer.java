@@ -33,6 +33,10 @@ final class Peer {
     /// Whether the peer has said hello and been sent the log. Read and written
     /// only under the hub's lock.
     boolean joined;
+    /// Whether the last role check found no access at all, rather than a different role
+    /// or a store that could not answer: the first ends the app's session, the others
+    /// make it reconnect. Read and written only under the hub's lock.
+    boolean gone;
 
     Peer(String username, String documentId, String role) {
         this.username = username;

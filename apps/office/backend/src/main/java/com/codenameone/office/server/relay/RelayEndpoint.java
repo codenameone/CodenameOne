@@ -50,8 +50,10 @@ import java.util.Map;
 ///
 /// Close codes: 4401 for a ticket that is missing, used or expired; 4403 for
 /// access that is gone (or taken away while connected) and for a reader that
-/// sends operations; 4400 for operations sent before hello; 1003 for a binary
-/// frame.
+/// sends operations; 4409 ([RelayHub#CHANGED_CLOSE]) for a document that changed
+/// form or a role that changed while connected, after which the app reconnects;
+/// 4413 for a full storage account; 4400 for operations sent before hello; 1003
+/// for a binary frame.
 @WebSocketMapping("/ws/doc")
 public class RelayEndpoint implements WebSocket {
     private final DocTickets tickets;

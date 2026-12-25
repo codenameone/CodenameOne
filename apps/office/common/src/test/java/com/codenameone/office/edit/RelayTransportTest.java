@@ -307,6 +307,55 @@ public class RelayTransportTest {
         owner.relay.stop();
     }
 
+    /// The server says the document changed form (4409): nothing was taken from anyone,
+    /// so the channel reconnects -- through the refresh when one is set, which finds the
+    /// new form and rekeys -- and edits keep crossing. 4403 alone ends the session.
+    @Test
+    public void aChangedDocumentReconnectsAndOnlyRevocationEnds() throws Exception {
+        byte[] stored = freshDocument();
+        Hub hub = new Hub();
+        Client owner = new Client(hub, stored, "o", "owner");
+        owner.relay.start();
+        hub.pump();
+        Client editor = new Client(hub, stored, "e", "editor");
+        editor.relay.start();
+        hub.pump();
+
+        // no refresh set: it simply reconnects
+        int before = editor.peer.gen;
+        editor.relay.closed(editor.peer.gen, RelayTransport.CHANGED);
+        hub.pump();
+        assertTrue(editor.peer.gen > before, "reconnected");
+        assertEquals(-1, editor.ended, "and was not ended");
+
+        // with one, the refresh decides, and its rekey reconnects
+        final int[] refreshed = new int[1];
+        owner.relay.setOnChanged(() -> {
+            refreshed[0]++;
+            owner.relay.rekey(null);
+        });
+        before = owner.peer.gen;
+        owner.relay.closed(owner.peer.gen, RelayTransport.CHANGED);
+        hub.pump();
+        assertEquals(1, refreshed[0]);
+        assertTrue(owner.peer.gen > before, "the rekey reconnected");
+        assertEquals(-1, owner.ended);
+        Paragraph p = (Paragraph) editor.model().getDocument().blocks.get(0);
+        editor.model().insertText(new TextPosition(p.id, 5), "!", null);
+        hub.pump();
+        assertEquals("Hello!", owner.model().getDocument().plainText().trim());
+        assertEquals("live", owner.relay.getState());
+        assertEquals("live", editor.relay.getState());
+
+        // revocation ends it, and nothing reconnects
+        before = editor.peer.gen;
+        editor.relay.closed(editor.peer.gen, 4403);
+        hub.pump();
+        assertEquals(4403, editor.ended);
+        assertEquals(before, editor.peer.gen, "no reconnect after a revocation");
+        owner.relay.stop();
+    }
+
     static String json(String s) {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < s.length(); i++) {

@@ -127,7 +127,7 @@ public class DocumentEndpoint implements DocumentApiServer {
         policies.record(Caller.name(), Policies.SHARED, id, Accounts.email(with) + " " + (share == null ? "" : share.role()));
         // A role changed from editor to reader must not keep an editor's
         // connection; the app reconnects and is told its new role.
-        hub.dropUser(id, with);
+        hub.reconnectUser(id, with);
         return out;
     }
 
@@ -171,7 +171,7 @@ public class DocumentEndpoint implements DocumentApiServer {
         // keys of the old form open nothing of the new one, and peers holding the old
         // form reconnect and load the new content
         keys.forgetAll(id);
-        hub.dropDocument(id);
+        hub.reconnectDocument(id);
         return out;
     }
 

@@ -440,6 +440,32 @@ public class ServerStorageEndToEndTest {
         assertEquals(2, told[0], "a removed listener hears nothing");
     }
 
+    /// The owner turns server processing on while a member has the document open: the
+    /// member's provider still takes it for encrypted until it asks again, which is what an
+    /// open session does when the server says the document changed form.
+    @Test
+    public void aMemberLearnsTheDocumentChangedFormWhenItAsks() throws Exception {
+        Server s = new Server();
+        ServerStorageProvider alice = client(s, DeviceIdentity.generate("alice"), new KeyPins());
+        String id = alice.save(null, "Form", utf8("x"));
+        ServerStorageProvider bob = client(s, DeviceIdentity.generate("bob"), new KeyPins());
+        assertEquals(ServerStorageProvider.NO_KEYS, alice.shareWith(id, "bob", "editor"));
+        refused(bob, id); // publishes bob's device keys
+        assertEquals(ServerStorageProvider.SHARED, alice.shareWith(id, "bob", "editor"));
+        bob.list();
+        assertNotNull(bob.liveCrypto(id), "encrypted, as bob opened it");
+
+        alice.setServerProcessing(id, "Form", true, utf8("x"));
+        try {
+            bob.liveCrypto(id);
+            fail("bob's provider has not heard, and asks for keys the server dropped");
+        } catch (IOException stale) {
+            assertTrue(stale.getMessage() != null);
+        }
+        assertFalse(bob.refreshEncryption(id), "asked, the server says it is not encrypted now");
+        assertNull(bob.liveCrypto(id), "and the session reconnects without a key state");
+    }
+
     /// Sharing asks the server whether the document is encrypted: a provider that never
     /// listed it still sends the key, and one with no keys to send refuses to share.
     @Test
