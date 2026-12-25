@@ -49,7 +49,7 @@ final class PlaygroundProjectExporter {
     private static final String TEMPLATE_APP_NAME = "MyAppName";
     private static final String TEMPLATE_APP_NAME_LOWER = "myappname";
     private static final String TEMPLATE_PACKAGE_PATH = TEMPLATE_PACKAGE.replace('.', '/');
-    private static final String CN1_PLUGIN_VERSION = "7.0.291";
+    private static final String CN1_PLUGIN_VERSION = "7.0.293";
 
     private static final String[] HELPERS = {"GameScripting", "GpuScripting"};
 
@@ -161,7 +161,7 @@ final class PlaygroundProjectExporter {
         }
         putText(files, "README.md", "# " + model.appName + "\n\n"
                 + "A Codename One app written in Python. You need Python 3.9 or newer.\n\n"
-                + "    pip install codenameone\n"
+                + "    pip install -U codenameone\n"
                 + "    cn1 run\n\n"
                 + "`cn1 build ios`, `cn1 build android` and the other targets build it for devices.\n"
                 + "The guide is at https://www.codenameone.com/developer-guide/\n");
