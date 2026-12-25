@@ -113,7 +113,8 @@ public final class DocInserts {
         m.insertBlock(index, new Table(m.newId('t'), cells, null, 1));
         Paragraph after = new Paragraph(m.newId('p'), RichText.of(""));
         m.insertBlock(index + 1, after);
-        view.setCaret(new TextPosition(after.id, 0));
+        // the caret goes into the first cell, ready to type in it, not below the table
+        view.setCaret(new TextPosition(((Paragraph) cells.get(0).get(0).get(0)).id, 0));
     }
 
     /// Asks for the table's size and inserts it.

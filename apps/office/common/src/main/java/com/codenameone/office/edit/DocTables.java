@@ -598,7 +598,8 @@ final class DocTables {
             m.insertBlock(index, t);
             Paragraph after = new Paragraph(m.newId('p'), RichText.of(""));
             m.insertBlock(index + 1, after);
-            view.setCaret(new TextPosition(after.id, 0));
+            // the caret goes into the first cell, ready to type in it, not below the table
+            view.setCaret(new TextPosition(((Paragraph) t.cell(0, 0).get(0)).id, 0));
         } finally {
             m.endGroup();
         }

@@ -160,6 +160,25 @@ public class DocCommandsTest {
         });
     }
 
+    /// Inserting a table puts the caret in its first cell, ready to type; it went below the
+    /// table, so the first thing typed missed it.
+    @Test
+    public void anInsertedTableTakesTheCaret() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            Doc d = new Doc();
+            DocInserts.table(d.view, 2, 2);
+            d.view.typeText("x");
+            com.codename1.wordprocessing.Table t = null;
+            for (com.codename1.wordprocessing.Block b : d.view.getModel().getDocument().blocks) {
+                if (b instanceof com.codename1.wordprocessing.Table) {
+                    t = (com.codename1.wordprocessing.Table) b;
+                }
+            }
+            assertTrue(t != null, "a table was inserted");
+            assertEquals("x", t.cellText(0, 0), "typing went into the first cell");
+        });
+    }
+
     /// Versions, recovery, templates, advanced find, AutoSave and the dialogs over existing
     /// commands all change the document or the setting they name.
     @Test

@@ -4529,6 +4529,9 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         if (!editable || caret == null || text == null || text.length() == 0) {
             return;
         }
+        if ("\n".equals(text) && endsList()) {
+            return;
+        }
         // what replaces a selection takes the style of the text it replaces, as in Word: with
         // the whole of a paragraph selected the deletion left it empty, and the text came in
         // at the default size (a new slide text box's 24 point placeholder, replaced in one
@@ -4550,6 +4553,125 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             at = corrected(at);
         }
         setCaret(at);
+    }
+
+    // Enter on an empty list item ends the list there, as in Word and Pages: it added another
+    // empty item, so a list could only be left with the toolbar
+    private boolean endsList() {
+        TextPosition[] sel = getSelection();
+        if (sel != null && !sel[0].equals(sel[1])) {
+            return false;
+        }
+        Paragraph p = model.findParagraph(caret.paragraphId);
+        if (p == null || Paragraph.NO_LIST.equals(p.list) || p.text.length() > 0) {
+            return false;
+        }
+        final int level = p.listLevel;
+        formatParagraphs(new ParagraphMapper() {
+            @Override
+            public Paragraph map(Paragraph q) {
+                // a nested item steps out a level first, as Word's does
+                return level > 0 ? q.withList(q.list, level - 1) : q.withList(Paragraph.NO_LIST, 0);
+            }
+        });
+        return true;
+    }
+
+    // Tab in a table goes to the next cell and Shift+Tab to the one before, selecting what is
+    // in it, and Tab in the last cell adds a row; in a list item Tab nests it a level deeper
+    // and Shift+Tab brings it back. Tab typed a tab character in both, so all the text went
+    // into the first cell and a list could not be nested from the keyboard.
+    private boolean tabKey(final boolean back) {
+        if (!editable || caret == null || hfMode != 0 || shapeEditId != null || block != null) {
+            return false;
+        }
+        if (tableTab(back)) {
+            return true;
+        }
+        Paragraph p = model.findParagraph(caret.paragraphId);
+        if (p == null || Paragraph.NO_LIST.equals(p.list)) {
+            return false;
+        }
+        formatParagraphs(new ParagraphMapper() {
+            @Override
+            public Paragraph map(Paragraph q) {
+                if (Paragraph.NO_LIST.equals(q.list)) {
+                    return q;
+                }
+                return q.withList(q.list, Math.max(0, Math.min(8, q.listLevel + (back ? -1 : 1))));
+            }
+        });
+        return true;
+    }
+
+    private boolean tableTab(boolean back) {
+        List<Block> blocks = model.getDocument().blocks;
+        for (int i = 0; i < blocks.size(); i++) {
+            if (!(blocks.get(i) instanceof Table)) {
+                continue;
+            }
+            Table t = (Table) blocks.get(i);
+            int rows = t.rows();
+            int cols = t.columns();
+            for (int at = 0; at < rows * cols; at++) {
+                if (!holds(t.cell(at / cols, at % cols), caret.paragraphId)) {
+                    continue;
+                }
+                int step = back ? -1 : 1;
+                for (int next = at + step; next >= 0 && next < rows * cols; next += step) {
+                    if (selectCell(t.cell(next / cols, next % cols))) {
+                        return true;
+                    }
+                }
+                if (!back) {
+                    // the last cell: a new row, as in Word, with the caret in its first cell
+                    Table grown = t.insertRow(rows);
+                    String first = null;
+                    for (int c = 0; c < cols; c++) {
+                        List<Block> cell = new ArrayList<Block>();
+                        String id = model.newId('p');
+                        cell.add(new Paragraph(id, RichText.of("")));
+                        grown = grown.withCell(rows, c, cell);
+                        if (first == null) {
+                            first = id;
+                        }
+                    }
+                    model.setBlock(i, grown);
+                    setCaret(new TextPosition(first, 0));
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean holds(List<Block> cell, String paragraphId) {
+        for (Block b : cell) {
+            if (b instanceof Paragraph && ((Paragraph) b).id.equals(paragraphId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // selects what a cell holds, or answers false for a cell with no paragraph (one a merge
+    // covers)
+    private boolean selectCell(List<Block> cell) {
+        Paragraph first = null;
+        Paragraph last = null;
+        for (Block b : cell) {
+            if (b instanceof Paragraph) {
+                if (first == null) {
+                    first = (Paragraph) b;
+                }
+                last = (Paragraph) b;
+            }
+        }
+        if (first == null) {
+            return false;
+        }
+        setSelection(new TextPosition(first.id, 0), new TextPosition(last.id, last.text.length()));
+        return true;
     }
 
     // the style of the first selected character, or null with nothing selected
@@ -5424,7 +5546,9 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
                 model.redo();
                 break;
             case TextInputClient.KEY_TAB:
-                typeText("\t");
+                if (!tabKey(shift)) {
+                    typeText("\t");
+                }
                 break;
             case TextInputClient.KEY_COPY:
                 copySelection();
