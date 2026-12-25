@@ -27,6 +27,8 @@ import com.codename1.ui.Display;
 import com.codename1.ui.Form;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
+import java.io.File;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -63,7 +65,20 @@ public final class PlaygroundPythonHarness {
     private PlaygroundPythonHarness() {
     }
 
-    public static void main(String[] args) throws Exception {
+    public static void main(String[] args) {
+        try {
+            runChecks();
+        } catch (Throwable t) {
+            t.printStackTrace(System.out);
+            FAILURES.add(t.toString());
+        }
+        System.out.println(FAILURES.isEmpty() ? "All Python checks passed." : "FAILURES: " + FAILURES);
+        System.out.flush();
+        // The EDT is not a daemon thread.
+        System.exit(FAILURES.isEmpty() ? 0 : 1);
+    }
+
+    private static void runChecks() throws Exception {
         Display.init(null);
         HarnessSupport.install();
         PlaygroundPython.loadNow();
@@ -113,6 +128,9 @@ public final class PlaygroundPythonHarness {
             "    class K:\n        def __call__(self, e):\n            return items[e]\n    go = K()\n",
             "    def go(e):\n        def deeper():\n            return items[e]\n        return deeper()\n",
             "    def go(e):\n        for i in each(e):\n            pass\n    def each(e):\n        yield items[e]\n",
+            "    def go(e):\n        return items[e] if any(i > e for i in [9]) else 0\n",
+            "    order = sorted([3, 1], key=lambda x: x * 2)\n    twice = (lambda x: x * 2, lambda x, y: x + y)\n"
+                    + "    def go(e):\n        return items[e]\n",
             "    count = 0\n    def go(e):\n        nonlocal count\n        count += 1\n        return items[e]\n",
         };
         for (String function : nested) {
@@ -130,13 +148,52 @@ public final class PlaygroundPythonHarness {
             expectError(function.trim(), program + "go = make([1])\ngo(7)\n", line);
         }
 
+        // What cleans up behind an exception does not take its place.
+        expectError("an exception that a finally block sees",
+                "def f(items):\n    try:\n        return items[3]\n    finally:\n        print('x')\nf([1])\n", 3);
+        expectError("an exception that a finally block of the program sees",
+                "items = [1]\ntry:\n    items[3]\nfinally:\n    print('x')\n", 3);
+        expectError("an exception in a finally block",
+                "items = [1]\ntry:\n    print('x')\nfinally:\n    items[3]\n", 5);
+        expectError("an exception that a context manager sees",
+                "from contextlib import contextmanager\n@contextmanager\ndef cm():\n    try:\n        yield 1\n"
+                + "    finally:\n        print('done')\nitems = [1]\nwith cm() as c:\n    items[c + 5]\n", 10);
+        log.clear();
+        run("def add(a, b): return a + b\nsquare = lambda x: x * x\nclass C:\n    def m(self, x): return x * 2\n"
+                + "print('sum', add(1, 2), square(3), C().m(2))\n", log);
+        check("functions of one line run", log.contains("sum 3 9 4"), log.toString());
+        expectError("what an application cannot have",
+                "x = 1\nclass A:\n    def __getattribute__(self, name):\n        return name\nprint(A().b)\n", 2);
+        expectError("a module an application cannot have", "import weakref\nprint(weakref)\n", 1);
+        checkConformancePrograms();
+
         checkLanguageSwitch();
         checkDownloads();
+    }
 
-        System.out.println(FAILURES.isEmpty() ? "All Python checks passed." : "FAILURES: " + FAILURES);
-        System.out.flush();
-        // The EDT is not a daemon thread.
-        System.exit(FAILURES.isEmpty() ? 0 : 1);
+    /// Line tracking rewrites the Java the transpiler writes, which has many shapes: each of
+    /// the transpiler's own test programs still compiles. They are not run here.
+    private static void checkConformancePrograms() throws Exception {
+        File root = new File("").getAbsoluteFile();
+        while (root != null && !new File(root, "maven/python-transpiler").isDirectory()) {
+            root = root.getParentFile();
+        }
+        File[] programs = new File(root, "maven/python-transpiler/src/test/resources/conformance").listFiles();
+        int compiled = 0;
+        for (File program : programs) {
+            if (program.getName().endsWith(".py")) {
+                try {
+                    PlaygroundPython.compile(new String(Files.readAllBytes(program.toPath()), "UTF-8"));
+                    compiled++;
+                } catch (PlaygroundRunner.CompileFailure e) {
+                    // Some hold what no application build takes, and are there for that.
+                    String message = e.diagnostics.get(0).message;
+                    boolean refused = message.startsWith("Not supported in an application: ");
+                    check(program.getName() + (refused ? " is refused" : " compiles"), refused, message);
+                }
+            }
+        }
+        check("the transpiler's test programs compile", compiled > 250, compiled + " programs");
     }
 
     /// A listener runs after the program has, so nothing but its own code can say where it failed.

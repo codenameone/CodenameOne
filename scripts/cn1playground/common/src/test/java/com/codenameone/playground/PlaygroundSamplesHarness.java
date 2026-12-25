@@ -127,6 +127,11 @@ public final class PlaygroundSamplesHarness {
                 + "    public void runApp() {\n        new Form(\"Public\").show();\n    }\n}\n", "Public", failures);
         checkDownload("an escaped line break", "int a = 1; // comment\\u000aint b = 2;\nnew Form(\"Break\" + (a + b)).show();\n",
                 "Break3", failures);
+        checkDownload("a component subclass inside nested boxes", "Form f = new Form(\"Boxes\", BoxLayout.y());\n"
+                + "f.add(BoxLayout.encloseY(BoxLayout.encloseX(new Button(\"Go\") {\n"
+                + "    protected Dimension calcPreferredSize() {\n        Dimension d = super.calcPreferredSize();\n"
+                + "        Runnable r = () -> d.setWidth(200);\n        r.run();\n        return d;\n    }\n})));\n"
+                + "f.show();\n", "Boxes", failures);
         checkDownload("no final semicolon", "Form f = new Form(\"Hi\");\nf.show() // now", "Hi", failures);
         checkDownload("a method after the return", "Form f = new Form(\"Early\");\nf.add(row(\"x\"));\nreturn f;\n"
                 + "Label row(String s) {\n    return new Label(s);\n}\n", "Early", failures);

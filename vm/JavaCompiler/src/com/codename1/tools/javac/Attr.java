@@ -1371,13 +1371,36 @@ final class Attr {
         attribClass(c);
     }
 
+    /** Drops a class declared by an attribution that was repeated, with the classes inside it. */
+    private void forget(ClassSymbol abandoned) {
+        List<ClassSymbol> classes = compiler.enter.sourceClasses;
+        for (int i = classes.size() - 1; i >= 0; i--) {
+            for (ClassSymbol c = classes.get(i); c != null; c = c.outer) {
+                if (c == abandoned) {
+                    classes.remove(i);
+                    break;
+                }
+            }
+        }
+    }
+
     private ClassSymbol declareAnonymous(Tree.ClassDecl body, Env env, Type supertype, boolean enumConstant) {
         ClassSymbol encl = env.enclClass;
-        // Anonymous classes are numbered per top-level-nested class, as javac does.
-        encl.anonCount++;
+        String name;
+        if (body.declared == null) {
+            // Anonymous classes are numbered per top-level-nested class, as javac does.
+            encl.anonCount++;
+            name = encl.internalName + "$" + encl.anonCount;
+        } else {
+            // An argument of a nested call is attributed on its own and again once the
+            // outer method is chosen; the class of the first time has no code to stand for.
+            name = body.declared.internalName;
+            forget(body.declared);
+        }
         int before = compiler.enter.sourceClasses.size();
         body.anonymous = true;
-        ClassSymbol c = enterLocalClass(body, env, encl.internalName + "$" + encl.anonCount);
+        ClassSymbol c = enterLocalClass(body, env, name);
+        body.declared = c;
         if (enumConstant) {
             c.hasOuterInstance = false;
         }
@@ -5528,6 +5551,9 @@ final class Attr {
             error(env, l.pos, "invalid functional descriptor for lambda expression\n    method " + sam + " is generic");
             return Type.ERROR;
         }
+        // What an earlier attribution of the code around it captured was declared by that one.
+        l.captured = null;
+        l.capturesThis = false;
         java.util.Map<Type.TypeVar, Type> map = types.memberMapping(target, sam.owner);
         List<Type> samParams = new ArrayList<Type>();
         for (Type p : sam.params) {

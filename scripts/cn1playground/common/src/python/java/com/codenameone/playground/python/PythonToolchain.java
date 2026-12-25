@@ -98,6 +98,8 @@ public final class PythonToolchain implements PlaygroundPythonToolchain {
             out = new LinkedHashMap<String, String>(PythonTranspiler.transpile(py, MAIN_MODULE, new Api(api)));
         } catch (PythonSyntaxError e) {
             throw new PlaygroundPythonError(Math.max(1, e.line), Math.max(1, e.col), e.reason);
+        } catch (IllegalStateException e) {
+            throw refusal(e);
         }
         String main = out.get(MAIN_PATH);
         if (main != null) {
@@ -108,18 +110,48 @@ public final class PythonToolchain implements PlaygroundPythonToolchain {
     }
 
     /**
+     * What an application's build refuses as well: the message has a line such as
+     * {@code main:6 class A has no layout: ...} for each construct, and names the module
+     * when it is one the program imports.
+     */
+    private static Exception refusal(IllegalStateException e) {
+        String message = String.valueOf(e.getMessage());
+        int first = message.indexOf("\n  ");
+        int at = message.indexOf("\n  " + MAIN_MODULE + ":");
+        int colon = message.indexOf(':', Math.max(at, first));
+        if (first < 0 || colon < 0) {
+            return e;
+        }
+        if (at < 0) {
+            return new PlaygroundPythonError(1, 1, "Not supported in an application: the module "
+                    + message.substring(first, colon).trim());
+        }
+        int end = colon + 1;
+        int line = 0;
+        while (end < message.length() && message.charAt(end) >= '0' && message.charAt(end) <= '9') {
+            line = line * 10 + message.charAt(end++) - '0';
+        }
+        int eol = message.indexOf('\n', end);
+        return new PlaygroundPythonError(Math.max(1, line), 1, "Not supported in an application: "
+                + message.substring(end, eol < 0 ? message.length() : eol).trim());
+    }
+
+    /**
      * Makes the program say which Python line it is on, without moving any Java line. The
      * transpiler names it in a comment on a line of its own before each statement; those
      * become assignments. A function puts its caller's line back when it returns, and one
-     * that an exception leaves reports it first.
+     * that an exception leaves reports it first. A finally block does the same, or an
+     * exception on its way through would be reported in the clean-up. The condition of a loop
+     * has no comment of its own after the first round, so it counts as the end of the body.
      */
     static String trackLines(String java) {
         StringBuilder out = new StringBuilder(java.length() + java.length() / 4);
-        // The functions around the current line, outermost first: where the body begins, whether
-        // a statement of it was marked, and how far in the brace that ends it is. A nested one
-        // is a class of its own, written where it is made or, when its instances are reused,
-        // beside the methods.
-        List<int[]> functions = new ArrayList<int[]>();
+        // The braces open here, outermost first: where the body of a function or a finally
+        // block begins in out, or -1 for any other brace, and whether a statement of it was
+        // marked. A line may end one function and begin another, so the indentation says
+        // nothing.
+        List<int[]> braces = new ArrayList<int[]>();
+        int wrapped = 0;
         int start = 0;
         while (start < java.length()) {
             int end = java.indexOf('\n', start);
@@ -129,31 +161,53 @@ public final class PythonToolchain implements PlaygroundPythonToolchain {
             String line = java.substring(start, end);
             start = end + 1;
             String code = line.trim();
-            int indent = code.length() == 0 ? -1 : line.indexOf(code.charAt(0));
-            int[] function = functions.isEmpty() ? null : functions.get(functions.size() - 1);
-            if (function != null && function[2] < 0 && indent >= 4) {
-                function[2] = indent - 4;
-            }
-            boolean inline = line.indexOf("{ public Object run(") >= 0;
-            if (code.endsWith(") {") && (indent == 4 || inline || line.startsWith("        public Object run("))) {
-                if (indent == 4) {
-                    functions.clear();
+            if (code.startsWith(MARK) && code.endsWith(" */")) {
+                for (int i = braces.size() - 1; i >= 0; i--) {
+                    if (braces.get(i)[0] >= 0) {
+                        braces.get(i)[1] = 1;
+                        line = LINE + ".current = " + code.substring(MARK.length(), code.length() - 3) + ";";
+                        break;
+                    }
                 }
-                functions.add(new int[] {out.length() + line.length(), 0, inline ? -1 : indent});
-            } else if (function != null && indent == function[2] && code.charAt(0) == '}') {
-                functions.remove(functions.size() - 1);
-                if (function[1] != 0) {
-                    out.insert(function[0], " final int cn1Line = " + LINE + ".current; try {");
-                    line = "    } catch (RuntimeException cn1Ex) { " + LINE + ".raised(cn1Ex); throw cn1Ex; } finally { "
-                            + LINE + ".current = cn1Line; } " + code;
-                }
-            } else if (function != null && code.startsWith(MARK) && code.endsWith(" */")) {
-                line = LINE + ".current = " + code.substring(MARK.length(), code.length() - 3) + ";";
-                function[1] = 1;
+                out.append(line).append('\n');
+                continue;
             }
-            out.append(line).append('\n');
+            boolean body = code.endsWith("} finally {") || code.endsWith(") {") && (isMember(line)
+                    || line.indexOf("public Object run(") >= 0 || code.endsWith("Object step() {"));
+            char quote = 0;
+            for (int i = 0; i < line.length(); i++) {
+                char ch = line.charAt(i);
+                if (quote != 0) {
+                    if (ch == '\\') {
+                        out.append(ch);
+                        ch = line.charAt(++i);
+                    } else if (ch == quote) {
+                        quote = 0;
+                    }
+                } else if (ch == '"' || ch == '\'') {
+                    quote = ch;
+                } else if (ch == '{') {
+                    braces.add(new int[] {body && i == line.length() - 1 ? out.length() + 1 : -1, 0});
+                } else if (ch == '}') {
+                    int[] brace = braces.remove(braces.size() - 1);
+                    if (brace[1] != 0) {
+                        // Numbered, as a finally block may be inside another.
+                        String saved = "cn1Line" + wrapped++;
+                        out.insert(brace[0], " final int " + saved + " = " + LINE + ".current; try {");
+                        out.append("} catch (RuntimeException cn1Ex) { " + LINE + ".raised(cn1Ex); throw cn1Ex; } finally { "
+                                + LINE + ".current = " + saved + "; } ");
+                    }
+                }
+                out.append(ch);
+            }
+            out.append('\n');
         }
         return out.toString();
+    }
+
+    /** Whether the line is at the indentation of the program's own members. */
+    private static boolean isMember(String line) {
+        return line.startsWith("    ") && line.length() > 4 && line.charAt(4) != ' ' && line.charAt(4) != '}';
     }
 
     /**
