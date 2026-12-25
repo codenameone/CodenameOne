@@ -149,6 +149,41 @@ class SlideViewEditingTest extends UITestBase {
         }
     }
 
+    // Escape did nothing while a box's text was being edited: the edit stayed open, so Delete
+    // went into the text instead of removing the box, and every key after it was typed.
+    // Escape ends the edit and leaves the box selected.
+    @FormTest
+    void escapeEndsTheTextEditAndKeepsTheBoxSelected() {
+        implementation.setTextInputSessions(true);
+        try {
+            PresentationModel m = new PresentationModel(Decks.everything());
+            SlideView v = shown(m);
+            int before = m.getSlide(0).elements.size();
+            String id = v.addTextBox();
+            for (int i = 0; i < 4; i++) {
+                flushSerialCalls();
+            }
+            com.codename1.ui.TextInputClient session = implementation.getTextInputClient();
+            assertNotNull(session, "the box bound a session");
+            session.commitText("Gone");
+            session.onKeyCommand(com.codename1.ui.TextInputClient.KEY_ESCAPE, 0);
+            for (int i = 0; i < 4; i++) {
+                flushSerialCalls();
+            }
+            assertNull(v.getTextEditor(), "Escape ended the edit");
+            assertTrue(v.getSelectedIds().contains(id), "and the box stays selected");
+            assertEquals("Gone", ((ShapeElement) m.getSlide(0).find(id)).text.plainText(), "with its text");
+            // so Delete now removes the box
+            com.codename1.ui.Display.getInstance().getCurrent().keyPressed(127);
+            com.codename1.ui.Display.getInstance().getCurrent().keyReleased(127);
+            flushSerialCalls();
+            assertNull(m.getSlide(0).find(id), "Delete removed it");
+            assertEquals(before, m.getSlide(0).elements.size());
+        } finally {
+            implementation.setTextInputSessions(false);
+        }
+    }
+
     // Typed a key at a time, as a person types, into a new box: the placeholder has to go with
     // the first key, or it is kept after the words ("Alpha BetaText").
     @FormTest

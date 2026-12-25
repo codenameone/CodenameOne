@@ -28,6 +28,7 @@ import com.codename1.ui.Display;
 import com.codename1.ui.Font;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.Stroke;
+import com.codename1.ui.TextInputClient;
 import com.codename1.ui.accessibility.AccessibilityAction;
 import com.codename1.ui.accessibility.AccessibilityChildProvider;
 import com.codename1.ui.accessibility.AccessibilityCollectionInfo;
@@ -622,7 +623,27 @@ public class SlideView extends Container {
             this.id = id;
             this.frame = frame;
             DocumentModel dm = new DocumentModel(new Document(frame.blocks, null, null, 1));
-            view = new DocumentView(dm);
+            // Escape ends the edit and leaves the box selected, so Delete and the arrows act
+            // on the box again: the view took Escape for typing, and kept every key after it.
+            view = new DocumentView(dm) {
+                @Override
+                public void onKeyCommand(int command, int modifiers) {
+                    if (command == TextInputClient.KEY_ESCAPE) {
+                        escape();
+                    } else {
+                        super.onKeyCommand(command, modifiers);
+                    }
+                }
+
+                @Override
+                public void keyPressed(int keyCode) {
+                    if (keyCode == 27) {
+                        escape();
+                    } else {
+                        super.keyPressed(keyCode);
+                    }
+                }
+            };
             Slide on = currentSlide();
             SlideElement edited = on == null ? null : on.find(id);
             view.setAccessibilityText(edited != null && isTitle(edited) ? say("Slide title") : say("Slide text"));
@@ -641,6 +662,20 @@ public class SlideView extends Container {
                 grouped = true;
             }
             model.setText(slide, id, after.blocks);
+        }
+
+        // After the key has been handled: the view is still delivering it, and removing it
+        // ends its text input session.
+        void escape() {
+            Display.getInstance().callSerially(new Runnable() {
+                @Override
+                public void run() {
+                    if (textEdit == TextEdit.this) { //NOPMD CompareObjectsWithEquals
+                        endTextEdit();
+                        canvas.requestFocus();
+                    }
+                }
+            });
         }
 
         void close() {
