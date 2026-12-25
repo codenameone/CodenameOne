@@ -62,6 +62,23 @@ public final class PlaygroundCompletionHarness {
                 + "button = TextField()\nalias.";
         String got = PlaygroundCompletionModel.get().receiverType(python, python.length(), true, 0);
         check("an alias keeps its type (got " + got + ")", "com.codename1.ui.Button".equals(got));
+        String button = "from java.com.codename1.ui import Button, Form, TextField\nbutton = Button('Run')\n";
+        expectPython(button + "def unused():\n    button = TextField()\nbutton.", "com.codename1.ui.Button");
+        expectPython(button + "def used():\n    button = TextField()\n    button.", "com.codename1.ui.TextField");
+        expectPython(button + "def used():\n    def inner():\n        button.", "com.codename1.ui.Button");
+        expectPython(button + "def used(a, button=None):\n    button.", "");
+        expectPython(button + "def used():\n    global button\n    button = TextField()\nbutton.", "com.codename1.ui.TextField");
+        expectPython(button + "class A:\n    button = TextField()\n    def go(self):\n        button.", "com.codename1.ui.Button");
+        expectPython(button + "for button in range(3):\n    button.", "");
+        expectPython(button + "alias = button  # note\nalias.", "com.codename1.ui.Button");
+        expectPython(button + "alias = Button(\"#1\")  # note\nalias.", "com.codename1.ui.Button");
+        expectPython(button + "text = \"\"\"\nbutton = TextField()\n\"\"\"\nbutton.", "com.codename1.ui.Button");
+        expectPython(button + "f = Form(\n    'Two lines')\nif f:\n    f.", "com.codename1.ui.Form");
+        expectPython(button + "field: TextField = TextField()\nfield.", "com.codename1.ui.TextField");
+        expectPython(button + "button = button.", "com.codename1.ui.Button");
+        expectPython("count = 1\ncount.", "");
+        expectPython("count = 1.", null);
+        expectPython("x = x\nx.", "");
 
         List<String> members = PlaygroundCompletionModel.get().memberSignatures("com.codename1.ui.plaf.Style");
         check("Style members include setBorder", members.contains("setBorder(Border)"));
@@ -73,6 +90,12 @@ public final class PlaygroundCompletionHarness {
         }
         System.out.println("Playground completion: all checks passed");
         System.exit(0);
+    }
+
+    private static void expectPython(String code, String type) {
+        String got = PlaygroundCompletionModel.get().pythonReceiverType(code, code.length());
+        check("Python: " + code.replace('\n', '|') + " is " + type + " (got " + got + ")",
+                type == null ? got == null : type.equals(got));
     }
 
     private static void expect(String code, String type) {

@@ -226,7 +226,7 @@ public final class PythonToolchain implements PlaygroundPythonToolchain {
             + "            PyModule m = py_main.exec(\"__main__\");\n"
             + "            Object result = null;\n"
             + "            Object start = m.getGlobal(\"start\");\n"
-            + "            if (start != null) {\n"
+            + "            if (start != null && Builtins.isCallable(start)) {\n"
             + "                result = JavaBridge.unwrap(Py.call(start));\n"
             + "            }\n"
             + "            Object[] values = new Object[m.slots.length + 2];\n"

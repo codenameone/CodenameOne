@@ -35,6 +35,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static com.codename1.ui.CN.execute;
@@ -172,31 +173,35 @@ final class PlaygroundProjectExporter {
     /// returned by `start()`. An application shows nothing by itself, so a program that
     /// does not call `show()` gets that rule as code of its own.
     private static String pythonMain(String script) {
-        boolean start = false;
-        for (String line : Util.split(script, "\n")) {
-            start |= definesStart(line);
+        List<PlaygroundPythonCode.Line> lines = PlaygroundPythonCode.lines(script);
+        // The start() of the module, and whether something else may be called that.
+        PlaygroundPythonCode.Line start = null;
+        boolean startAssigned = false;
+        for (PlaygroundPythonCode.Line line : lines) {
+            if (line.scope == null) {
+                if (line.indent == 0 && line.defines("start")) {
+                    start = line;
+                }
+                startAssigned |= line.defines("start") && line.indent > 0 || line.mayAssign("start");
+            }
         }
-        boolean inStart = false;
+        if (startAssigned) {
+            start = null;
+        }
         int bodyIndent = -1;
         String shown = null;
         boolean returnsAnother = false;
-        for (String line : Util.split(script, "\n")) {
-            String code = line.trim();
-            if (code.length() == 0 || code.charAt(0) == '#') {
-                continue;
+        for (PlaygroundPythonCode.Line line : lines) {
+            boolean inStart = start != null && line.scope == start;
+            if (inStart && bodyIndent < 0) {
+                bodyIndent = line.indent;
             }
-            int indent = line.indexOf(code.charAt(0));
-            if (indent == 0) {
-                inStart = definesStart(line);
-                bodyIndent = -1;
-            } else if (inStart && bodyIndent < 0) {
-                bodyIndent = indent;
-            }
-            // start() runs last, so where there is one it decides.
-            if (code.endsWith(".show()") && (start ? inStart && indent == bodyIndent : indent == 0)) {
-                shown = code.substring(0, code.length() - ".show()".length());
-            } else if (inStart && code.startsWith("return ")) {
-                String result = code.substring("return ".length()).trim();
+            // start() runs last, so where there is one it decides. `if a: f.show()` may not run.
+            if (line.code.endsWith(".show()") && line.code.indexOf(':') < 0 && !startAssigned
+                    && (start != null ? inStart && line.indent == bodyIndent : line.indent == 0)) {
+                shown = line.code.substring(0, line.code.length() - ".show()".length());
+            } else if (start != null && isInside(line, start) && line.code.startsWith("return ")) {
+                String result = line.code.substring("return ".length()).trim();
                 returnsAnother |= !result.equals(shown) && !"None".equals(result);
             }
         }
@@ -230,10 +235,12 @@ final class PlaygroundProjectExporter {
                 + "            form.add(BorderLayout.CENTER, value)\n"
                 + "            form.show()\n"
                 + "            return\n\n\n");
-        if (start) {
-            out.append(startProgram + " = start\n\n\n"
-                    + "def start():\n"
-                    + "    result = " + startProgram + "()\n"
+        if (start != null || startAssigned) {
+            out.append(start != null ? startProgram + " = start\n\n\n"
+                    : startProgram + " = globals().get(\"start\")\n\n\n");
+            out.append("def start():\n"
+                    + "    result = " + startProgram + "()"
+                    + (start != null ? "\n" : " if callable(" + startProgram + ") else None\n")
                     + "    " + showFirst + "(list(globals().values()), result)\n");
         } else {
             out.append(showFirst + "(list(globals().values()))\n");
@@ -241,12 +248,12 @@ final class PlaygroundProjectExporter {
         return out.toString();
     }
 
-    private static boolean definesStart(String line) {
-        if (!line.startsWith("def ")) {
-            return false;
+    private static boolean isInside(PlaygroundPythonCode.Line line, PlaygroundPythonCode.Line scope) {
+        PlaygroundPythonCode.Line at = line.scope;
+        while (at != null && at != scope) {
+            at = at.scope;
         }
-        String name = line.substring("def ".length()).trim();
-        return name.startsWith("start") && name.substring("start".length()).trim().startsWith("(");
+        return at != null;
     }
 
     /// The name, made longer until the program does not have it.

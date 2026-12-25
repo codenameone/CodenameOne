@@ -395,7 +395,14 @@ public final class StdModules {
             try {
                 Py.obj(c[0]).call(args, kw);
             } catch (PyException e) {
-                System.err.println("Exception ignored in atexit callback " + Py.obj(c[0]).repr() + ":");
+                String name;
+                try {
+                    name = String.valueOf(Py.obj(c[0]).repr());
+                } catch (PyException unprintable) {
+                    // The handlers after it still run.
+                    name = "<unprintable>";
+                }
+                System.err.println("Exception ignored in atexit callback " + name + ":");
                 System.err.println(e.getMessage());
             }
         }
@@ -2038,6 +2045,9 @@ public final class StdModules {
     static void forgetSys() {
         sysModule = null;
         originalStdout = null;
+        // Those of a program that was cut short are not the next one's.
+        EXIT_CALLS.clear();
+        EXIT_KW.clear();
     }
 
     /// `sys.stdout` when the program replaced it, else null (print writes

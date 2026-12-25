@@ -76,6 +76,16 @@ public final class JavaInteropGenerator {
     private final Map<String, Map<String, String>> modules = new TreeMap<String, Map<String, String>>();
     private final Set<String> names = new HashSet<String>();
 
+    /// An attribute the program reads: `p.except_(f)` reaches Java's `Promise.except`
+    /// (`PyJavaObject.keywordMember`).
+    private void addName(String attr) {
+        names.add(attr);
+        String bare = keywordMember(attr);
+        if (bare != null) {
+            names.add(bare);
+        }
+    }
+
     /// The attributes a format string reads: `"{0.CENTER}".format(Component)`.
     private void formatFields(String text) {
         for (int open = text.indexOf('{'); open >= 0; open = text.indexOf('{', open + 1)) {
@@ -87,7 +97,7 @@ public final class JavaInteropGenerator {
                     stop++;
                 }
                 if (stop > dot + 1) {
-                    names.add(text.substring(dot + 1, stop));
+                    addName(text.substring(dot + 1, stop));
                 }
                 // "{0.%s}" % name
                 formatPieces |= stop < end && text.charAt(stop) == '%';
@@ -312,13 +322,8 @@ public final class JavaInteropGenerator {
             for (Node n : all(e.getValue())) {
                 if (n instanceof Node.Attribute) {
                     String attr = ((Node.Attribute) n).attr;
-                    names.add(attr);
+                    addName(attr);
                     looksUpNames |= LOOKUPS.contains(attr);
-                    // p.except_(f) reaches Java's Promise.except (PyJavaObject.keywordMember).
-                    String bare = keywordMember(attr);
-                    if (bare != null) {
-                        names.add(bare);
-                    }
                 } else if (n instanceof Node.Constant && ((Node.Constant) n).kind == Node.Constant.Kind.STR) {
                     formatFields(((Node.Constant) n).text);
                 } else if (n instanceof Node.Name) {

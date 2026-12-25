@@ -64,6 +64,7 @@ class StaticFieldNamesTest {
         String out = generate("print('{{x}} {0.SECOND:>4}'.format(Constants))\n");
         assertTrue(out.contains("Constants.SECOND"), "the field in the format string");
         assertEquals(-1, out.indexOf("Constants.FIRST"), "the one it does not name");
+        assertTrue(generate("print('{0.in_}'.format(Constants))\n").contains("Constants.in"), "one named by a Python keyword");
     }
 
     @Test

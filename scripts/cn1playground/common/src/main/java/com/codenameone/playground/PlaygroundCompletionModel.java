@@ -231,27 +231,57 @@ final class PlaygroundCompletionModel {
         if (type.length() > 0 || depth > 6) {
             return type;
         }
-        String assigned = null;
-        int assignedAt = 0;
-        int next = 0;
-        for (int at = 0; at < before; at = next) {
-            int nl = code.indexOf('\n', at);
-            next = nl < 0 || nl >= before ? before : nl + 1;
-            String t = code.substring(at, next).trim();
-            if (t.startsWith(name)) {
-                String rest = t.substring(name.length()).trim();
-                if (rest.startsWith("=") && !rest.startsWith("==")) {
-                    assigned = rest.substring(1).trim();
-                    assignedAt = at;
+        List<PlaygroundPythonCode.Line> lines = PlaygroundPythonCode.lines(code.substring(0, before));
+        if (lines.isEmpty()) {
+            return "";
+        }
+        // The last one is being typed. A name is looked up in the function around it, then
+        // outwards; what a class assigns is not seen by its methods.
+        PlaygroundPythonCode.Line cursor = lines.remove(lines.size() - 1);
+        PlaygroundPythonCode.Line scope = cursor.scope;
+        while (true) {
+            if (scope == null || scope == cursor.scope || !scope.isClass()) {
+                for (int i = lines.size() - 1; i >= 0; i--) {
+                    PlaygroundPythonCode.Line line = lines.get(i);
+                    int value = line.valueOf(name);
+                    if (value < 0 || boundIn(name, line, lines) != scope) {
+                        continue;
+                    }
+                    String assigned = value == 0 ? "" : code.substring(value, line.end).trim();
+                    if (assigned.length() == 0) {
+                        return "";
+                    }
+                    // The value is typed as the receiver of a member access on it, where it is assigned.
+                    String probe = code.substring(0, line.start) + assigned + ".";
+                    type = receiverType(probe, probe.length(), true, depth + 1);
+                    return type == null ? "" : type;
+                }
+                if (scope != null && scope.takes(name)) {
+                    return "";
+                }
+            }
+            if (scope == null) {
+                return "";
+            }
+            scope = scope.scope;
+        }
+    }
+
+    /// The function or class whose variable a line assigns, or null for the module's.
+    private static PlaygroundPythonCode.Line boundIn(String name, PlaygroundPythonCode.Line line,
+            List<PlaygroundPythonCode.Line> lines) {
+        PlaygroundPythonCode.Line scope = line.scope;
+        for (PlaygroundPythonCode.Line other : lines) {
+            if (other.scope == line.scope && scope != null) {
+                if (other.declares("global", name)) {
+                    return null;
+                }
+                if (other.declares("nonlocal", name)) {
+                    scope = scope.scope;
                 }
             }
         }
-        if (assigned == null || assigned.length() == 0) {
-            return "";
-        }
-        // The value is typed as the receiver of a member access on it, where it is assigned.
-        String probe = code.substring(0, assignedAt) + "\n" + assigned + ".";
-        return receiverType(probe, probe.length(), true, depth + 1);
+        return scope;
     }
 
     private String qualify(String simple, Map<String, String> visible) {

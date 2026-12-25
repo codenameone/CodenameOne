@@ -161,6 +161,9 @@ public class SkinDesigner extends Lifecycle {
                 layoutNarrow = isNarrow();
                 rebuildHeader();
                 renderStep();
+            } else if (layoutNarrow && step == STEP_EDIT && editorSidebar != null) {
+                editorSidebar.setPreferredH(sidebarHeight());
+                form.revalidateLater();
             }
         });
         form.addShowListener(e -> notifyUiReady());
@@ -388,7 +391,7 @@ public class SkinDesigner extends Lifecycle {
             statusName.setText("No device picked yet");
             statusSpec.setText("");
         } else {
-            statusName.setText(skin.name + ".skin");
+            statusName.setText((skin.name == null || skin.name.isEmpty() ? "skin" : skin.name) + ".skin");
             statusSpec.setText(device.resolutionW + " \u00d7 " + device.resolutionH
                     + " \u00b7 " + device.ppi + " ppi" + (isNarrow() ? "" : " \u00b7 Saved locally"));
         }
@@ -405,7 +408,8 @@ public class SkinDesigner extends Lifecycle {
         if (skin == null) {
             skin = new SkinModel();
         }
-        if (device != null && (skin.name == null || skin.name.isEmpty())) {
+        // Not for a name that was cleared: this also runs when the window is resized.
+        if (device != null && skin.name == null) {
             skin.resetForDevice(device);
         }
         clearHoverState();
@@ -961,6 +965,13 @@ public class SkinDesigner extends Lifecycle {
     private Container cutoutListHolder;
     private int selectedCutout = -1;
 
+    private Container editorSidebar;
+
+    /** The height of the controls below the preview, where the window is narrow. */
+    private static int sidebarHeight() {
+        return Display.getInstance().getDisplayHeight() * 2 / 5;
+    }
+
     private Container buildEditorStep() {
         Container root = new Container(new BorderLayout());
         root.setUIID("SkinDesignerStepRoot");
@@ -989,6 +1000,7 @@ public class SkinDesigner extends Lifecycle {
         stage.add(chipsLayer);
 
         Container sidebar = buildSidebar();
+        editorSidebar = sidebar;
 
         // The controls on the left and what they make on the right, as in the other tools
         // on the site. On a phone the preview goes above them.
@@ -997,7 +1009,7 @@ public class SkinDesigner extends Lifecycle {
         if (isNarrow()) {
             sidebar.setUIID("SkinDesignerSidebarBelow");
             split.add(BorderLayout.SOUTH, sidebar);
-            sidebar.setPreferredH(Display.getInstance().getDisplayHeight() * 2 / 5);
+            sidebar.setPreferredH(sidebarHeight());
         } else {
             split.add(BorderLayout.WEST, sidebar);
             sidebar.setPreferredW(CN.convertToPixels(60));

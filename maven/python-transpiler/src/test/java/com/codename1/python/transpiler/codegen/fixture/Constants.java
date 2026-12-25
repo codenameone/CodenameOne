@@ -30,4 +30,6 @@ public final class Constants {
 
     private Constants() {
     }
+    /** Python spells it {@code in_}. */
+    public static final int in = 3;
 }

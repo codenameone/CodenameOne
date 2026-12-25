@@ -49,7 +49,7 @@ public final class PlaygroundLayoutHarness {
     }
 
     public static void main(String[] args) throws Exception {
-        Display.init(null);
+        HarnessSupport.initDisplay();
         HarnessSupport.install();
         int failures = 0;
         failures += runScenario("desktop", false);

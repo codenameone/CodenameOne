@@ -2201,7 +2201,7 @@ public final class PlaygroundSyntaxMatrixHarness {
     }
 
     private static PlaygroundRunner.RunResult runSnippet(String script) {
-        Display.init(null);
+        HarnessSupport.initDisplay();
         HarnessSupport.install();
         Form host = new Form("Host", new BorderLayout());
         Container preview = new Container(new BorderLayout());

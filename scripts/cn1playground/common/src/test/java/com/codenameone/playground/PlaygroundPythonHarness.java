@@ -79,7 +79,7 @@ public final class PlaygroundPythonHarness {
     }
 
     private static void runChecks() throws Exception {
-        Display.init(null);
+        HarnessSupport.initDisplay();
         HarnessSupport.install();
         PlaygroundPython.loadNow();
 
@@ -103,6 +103,15 @@ public final class PlaygroundPythonHarness {
         run(STATEMENTS, log);
         check("every kind of statement runs", log.contains("done 0 1 2 one caught final 6 3 [0, 2, 4] cm 5 ok 9"),
                 log.toString());
+
+        // An exit handler that cannot even be printed takes neither the others nor the next program with it.
+        log.clear();
+        run("import atexit\natexit.register(print, 'old')\nclass Bad:\n    def __call__(self):\n        raise ValueError('call')\n"
+                + "    def __repr__(self):\n        raise ValueError('repr')\natexit.register(Bad())\n", log);
+        check("the other exit handlers run", log.contains("old"), log.toString());
+        List<String> second = new ArrayList<String>();
+        run("print('new')\n", second);
+        check("a program runs only its own exit handlers", second.contains("new") && !second.contains("old"), second.toString());
 
         expectError("a syntax error", "x = 1\nif x\n    print(x)\n", 2);
         expectError("an exception in a function", "def pick(items, n):\n    return items[n]\n\n\npick([1], 3)\n", 2);
@@ -264,6 +273,14 @@ public final class PlaygroundPythonHarness {
                 imports + "unused = Form('Unused')\ndef start():\n    return Label('Result')\n", "PlaygroundSnippet");
         checkDownload("start() that shows one form and returns another", imports
                 + "def start():\n    first = Form('First')\n    first.show()\n    return Form('Result')\n", "Result");
+        checkDownload("show() in a text", imports + "f = Form('Wanted')\ntext = \"\"\"\nf.show()\ndef start():\n\"\"\"\n", "Wanted");
+        checkDownload("show() that may not run", imports + "f = Form('Maybe')\nif not f: f.show()\n", "Maybe");
+        checkDownload("start that is a lambda", imports + "start = lambda: Form('Lambda')\n", "Lambda");
+        checkDownload("start that is another function", imports + "def go():\n    return Form('Other')\nstart = go\n", "Other");
+        checkDownload("start() in a condition", imports + "if Form:\n    def start():\n        return Form('If')\n", "If");
+        checkDownload("a number called start", imports + "start = 5\nf = Form('Number')\n", "Number");
+        checkDownload("a method called start", imports + "class A:\n    def start(self):\n        return None\nf = Form('Method')\n",
+                "Method");
         String returnsShown = imports + "def start():\n    f = Form('Shown')\n    f.show()\n    return f\n";
         check("start() that returns what it shows is downloaded as written", returnsShown.equals(new String(
                 new PlaygroundProjectExporter().projectFiles(returnsShown, PlaygroundLanguage.PYTHON, "").get("src/main.py"),

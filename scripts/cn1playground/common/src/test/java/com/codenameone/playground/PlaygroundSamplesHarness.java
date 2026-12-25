@@ -71,7 +71,7 @@ public final class PlaygroundSamplesHarness {
     public static void main(String[] args) {
         List<String> failures = new ArrayList<String>();
         int passed = 0;
-        Display.init(null);
+        HarnessSupport.initDisplay();
         HarnessSupport.install();
         for (int i = 0; i < PlaygroundExamples.SAMPLES.length; i++) {
             PlaygroundExamples.Sample sample = PlaygroundExamples.SAMPLES[i];
@@ -101,6 +101,27 @@ public final class PlaygroundSamplesHarness {
                 + "b.addActionListener(e -> details.show());\nmain.add(b);\n", "Main", failures);
         checkDownload("a final expression", "Container root = new Container(BoxLayout.y());\nroot.add(new Label(\"x\"));\nroot",
                 "PlaygroundSnippet", failures);
+        checkDownload("names the download uses", "class PlaygroundProgram {}\nclass PlaygroundSnippet {}\nclass PlaygroundApp {}\n"
+                + "int runPlaygroundScript() {\n    return 1;\n}\nreturn new Form(\"Names\");\n", "Names", failures);
+        checkDownload("a last value that is no component", "Form f = new Form(\"Beside\");\n42", "Beside", failures);
+        checkDownload("a last value that is no component, and ctx", "ctx.log(ctx.toString());\nForm f = new Form(\"Ctx\");\n42",
+                "Ctx", failures);
+        checkDownload("a last value among others", "Form first = new Form(\"First\");\nForm last = new Form(\"Last\");\nlast",
+                "Last", failures);
+        checkDownload("a form that is null", "Form first = null;\nForm actual = new Form(\"Actual\");\n", "Actual", failures);
+        checkDownload("a form set to null", "Form first = new Form(\"Gone\");\nForm actual = new Form(\"Kept\");\nfirst = null;\n",
+                "Kept", failures);
+        checkDownload("a form declared as a component", "Component first = new Form(\"First\");\nForm second = new Form(\"Second\");\n",
+                "First", failures);
+        checkDownload("a form class of the script", "class Mine extends Form {\n    Mine() {\n        super(\"Mine\");\n    }\n}\n"
+                + "Mine first = new Mine();\nForm second = new Form(\"Second\");\n", "Mine", failures);
+        String sink = "class Sink {\n    void log(String s) {\n        new Form(s).show();\n    }\n}\n";
+        checkDownload("a field called ctx", sink + "class Holder {\n    Sink ctx = new Sink();\n}\nHolder h = new Holder();\n"
+                + "h.ctx.log(\"Field\");\n", "Field", failures);
+        checkDownload("a parameter called ctx", sink + "void go(Sink ctx) {\n    ctx.log(\"Parameter\");\n}\ngo(new Sink());\n",
+                "Parameter", failures);
+        checkDownload("a lambda's ctx", sink + "java.util.List<Sink> all = new java.util.ArrayList<>();\nall.add(new Sink());\n"
+                + "all.forEach(ctx -> ctx.log(\"Lambda\"));\n", "Lambda", failures);
         checkDownload("one button", "// a comment\nButton b = new Button(\"Hi\");\n", "PlaygroundSnippet", failures);
         checkDownload("var", "var f = new Form(\"Var\");\n", "Var", failures);
         checkDownload("build(ctx)", "Component build(PlaygroundContext ctx) {\n    ctx.log(\"x\");\n"
@@ -256,7 +277,7 @@ public final class PlaygroundSamplesHarness {
     }
 
     private static String evaluate(String script) {
-        Display.init(null);
+        HarnessSupport.initDisplay();
         HarnessSupport.install();
         Form host = new Form("Host", new BorderLayout());
         Container preview = new Container(new BorderLayout());

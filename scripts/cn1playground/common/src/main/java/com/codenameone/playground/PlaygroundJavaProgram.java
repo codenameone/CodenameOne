@@ -101,9 +101,15 @@ final class PlaygroundJavaProgram {
     private boolean endsInReturn;
     private boolean shows;
     private boolean apart;
+    /// `ctx` is, at least in places, the script's own.
+    private boolean ownContext;
+    /// What the launcher calls the script's class and its body: names the script has not.
+    private String scriptClass;
+    private String scriptMethod;
 
     private PlaygroundJavaProgram(List<ScriptPart> parts) {
         this(null, null);
+        boolean mayBeForm = false;
         for (ScriptPart part : parts) {
             switch (part.getKind()) {
                 case IMPORT:
@@ -122,8 +128,12 @@ final class PlaygroundJavaProgram {
                 default:
                     append(statements, part, part.getText(), "        ");
                     locals.addAll(part.getLocals());
-                    if (form == null && !part.getLocals().isEmpty() && "Form".equals(part.getLocalType())) {
-                        form = part.getLocals().get(0);
+                    if (form == null && !mayBeForm && !part.getLocals().isEmpty()) {
+                        if ("Form".equals(part.getLocalType()) && isNew(part)) {
+                            form = part.getLocals().get(0);
+                        } else {
+                            mayBeForm = mayBeForm(part, parts);
+                        }
                     }
                     endsInReturn = part.getKind() == ScriptPart.Kind.RETURN;
                     returns |= endsInReturn;
@@ -131,6 +141,48 @@ final class PlaygroundJavaProgram {
                     break;
             }
         }
+        if (form != null && assignments(code(statements.toString()), form) > 1) {
+            form = null;
+        }
+    }
+
+    /// Whether the first variable of a statement is given a new object of its declared type.
+    private static boolean isNew(ScriptPart part) {
+        String code = code(part.getText());
+        int at = skipSpace(code, indexOfWord(code, part.getLocals().get(0), 0) + part.getLocals().get(0).length());
+        if (at >= code.length() || code.charAt(at) != '=') {
+            return false;
+        }
+        at = skipSpace(code, at + 1);
+        return code.startsWith("new ", at) && part.getLocalType() != null
+                && indexOfWord(code, part.getLocalType(), at) == skipSpace(code, at + 4);
+    }
+
+    /// Whether a variable may hold a form although it is not declared as one that is there:
+    /// what it holds then decides, when the program runs.
+    private static boolean mayBeForm(ScriptPart part, List<ScriptPart> parts) {
+        String type = part.getLocalType();
+        if (type == null || type.endsWith("Form") || type.endsWith("Dialog")) {
+            return true;
+        }
+        for (ScriptPart other : parts) {
+            if (other.getKind() == ScriptPart.Kind.TYPE && type.equals(other.getName())) {
+                return true;
+            }
+        }
+        return ("Object".equals(type) || "Component".equals(type) || "Container".equals(type))
+                && (part.getLocals().size() > 1 || !isNew(part));
+    }
+
+    private static int assignments(String code, String name) {
+        int count = 0;
+        for (int at = indexOfWord(code, name, 0); at >= 0; at = indexOfWord(code, name, at + 1)) {
+            int next = skipSpace(code, at + name.length());
+            if (next < code.length() && code.charAt(next) == '=' && !code.startsWith("==", next)) {
+                count++;
+            }
+        }
+        return count;
     }
 
     static PlaygroundJavaProgram of(String script, String packageName, String name) throws IOException {
@@ -142,6 +194,8 @@ final class PlaygroundJavaProgram {
                     + "public class " + name + " extends Lifecycle {\n    @Override\n    public void runApp() {\n"
                     + indent(script, "        ") + "    }\n}\n");
         }
+        boolean own = declaresContext(script);
+        List<String> typeNames = new ArrayList<String>();
         boolean onlyTypes = true;
         String lifecycle = null;
         String mainClass = name;
@@ -151,10 +205,11 @@ final class PlaygroundJavaProgram {
                 if (lifecycle == null && "Lifecycle".equals(part.getSuperclass())) {
                     lifecycle = part.getName();
                 }
-                if (name.equals(part.getName())) {
-                    mainClass = "PlaygroundApp";
-                }
+                typeNames.add(part.getName());
             }
+        }
+        for (int i = 1; typeNames.contains(mainClass); i++) {
+            mainClass = "PlaygroundApp" + (i == 1 ? "" : String.valueOf(i));
         }
         if (onlyTypes && lifecycle != null) {
             StringBuilder out = new StringBuilder(pkg);
@@ -162,17 +217,20 @@ final class PlaygroundJavaProgram {
                 append(out, part, lifecycle.equals(part.getName()) || part.getKind() == ScriptPart.Kind.IMPORT
                         ? part.getText() : withoutPublic(part), "");
             }
-            String source = logToConsole(out.toString());
+            String source = own ? out.toString() : logToConsole(out.toString());
             if (usesContext(source)) {
                 source = pkg + CONTEXT_IMPORT + source.substring(pkg.length());
             }
             return new PlaygroundJavaProgram(lifecycle, PlaygroundRunner.addMissingImports(lifecycle, source));
         }
         PlaygroundJavaProgram program = new PlaygroundJavaProgram(parts);
+        program.ownContext = own;
+        program.scriptClass = unused("PlaygroundProgram", script);
+        program.scriptMethod = unused("runPlaygroundScript", script);
         String call = PlaygroundRunner.entryCall(script);
         String apart = null;
         if (call == null && !program.returns && !program.apart) {
-            String plain = PlaygroundRunner.addMissingImports(mainClass, logToConsole(pkg + program.mainClass(mainClass)));
+            String plain = PlaygroundRunner.addMissingImports(mainClass, pkg + program.log(program.mainClass(mainClass)));
             if (!usesContext(plain) && PlaygroundRunner.compiles(mainClass, plain)) {
                 return new PlaygroundJavaProgram(mainClass, plain);
             }
@@ -194,8 +252,14 @@ final class PlaygroundJavaProgram {
         }
         out.append("    @Override\n    public void runApp() {\n").append(statements);
         boolean showFirst = false;
-        if (value != null) {
+        List<String> others = new ArrayList<String>(locals);
+        others.remove(value);
+        if (value != null && others.isEmpty()) {
             out.append("        showResult(").append(value).append(");\n");
+        } else if (value != null) {
+            out.append("        if (!showResult(").append(value).append(")) {\n            showFirst(")
+                    .append(list(others)).append(");\n        }\n");
+            showFirst = true;
         } else if (!shows && form != null && !mentions(".show()")) {
             out.append("        ").append(form).append(".show();\n");
         } else if (!shows && !locals.isEmpty()) {
@@ -214,8 +278,8 @@ final class PlaygroundJavaProgram {
 
     /// The script in a class of its own, entered as the Playground does.
     private String launcher(String name, String call, boolean onlyTypes) {
-        String body = logToConsole(members + "\n" + statements + "\n" + (value == null ? "" : value));
-        boolean ctx = usesContext(body) || usesContext(logToConsole(types.toString())) || usesContext(imports.toString());
+        String body = log(members + "\n" + statements + "\n" + (value == null ? "" : value));
+        boolean ctx = usesContext(body) || usesContext(log(types.toString())) || usesContext(imports.toString());
         StringBuilder out = header(name);
         if (ctx) {
             // The Playground gives the name to all of a script, its methods and classes included.
@@ -224,10 +288,10 @@ final class PlaygroundJavaProgram {
         out.append("    @Override\n    public void runApp() {\n"
                 + "        try {\n"
                 + "            Object result = runProgram();\n"
-                + "            if (result instanceof Object[]) {\n"
-                + "                showFirst((Object[]) result);\n"
-                + "            } else {\n"
-                + "                showResult(result);\n"
+                + "            // The script's value, if it has one, and then its variables.\n"
+                + "            Object[] values = result instanceof Object[] ? (Object[]) result : new Object[] {result};\n"
+                + "            if (values.length > 0 && !showResult(values[0])) {\n"
+                + "                showFirst(values);\n"
                 + "            }\n"
                 + "        } catch (Throwable t) {\n"
                 + "            com.codename1.io.Log.e(t);\n"
@@ -235,26 +299,25 @@ final class PlaygroundJavaProgram {
                 + "    }\n\n"
                 + "    private static Object runProgram() throws Throwable {\n");
         if (!onlyTypes) {
-            out.append("        PlaygroundProgram script = new PlaygroundProgram();\n");
-            out.append("        Object values = script.runPlaygroundScript();\n");
+            out.append("        " + scriptClass + " script = new " + scriptClass + "();\n");
+            out.append("        Object values = script." + scriptMethod + "();\n");
         }
         out.append(call == null ? onlyTypes ? "        return null;\n" : "        return values;\n"
                 : ctx ? call : StringUtil.replaceAll(call, "(Object) ctx", "(Object) null"));
         out.append("    }\n").append(SHOW_FIRST).append(showResult(name)).append("}\n");
         if (!onlyTypes) {
-            out.append("\nclass PlaygroundProgram {\n").append(logToConsole(members.toString()));
+            out.append("\nclass " + scriptClass + " {\n").append(log(members.toString()));
             if (members.length() > 0) {
                 out.append('\n');
             }
-            out.append("    Object runPlaygroundScript() throws Throwable {\n")
-                    .append(logToConsole(statements.toString()));
+            out.append("    Object " + scriptMethod + "() throws Throwable {\n").append(log(statements.toString()));
             if (!endsInReturn) {
-                out.append(value != null ? "        return " + logToConsole(value) + ";\n"
-                        : "        return new Object[] {" + list(locals) + "};\n");
+                out.append("        return new Object[] {").append(value == null ? "null" : log(value))
+                        .append(locals.isEmpty() ? "" : ", ").append(list(locals)).append("};\n");
             }
             out.append("    }\n}\n");
         }
-        return out.append(logToConsole(types.toString())).toString();
+        return out.append(log(types.toString())).toString();
     }
 
     private StringBuilder header(String name) {
@@ -284,15 +347,15 @@ final class PlaygroundJavaProgram {
 
     /// What a script answers is shown whatever it showed before, as in the preview.
     private static String showResult(String title) {
-        return "\n    /** Shows a form, or a component in a form of its own. */\n"
-                + "    private static void showResult(Object value) {\n"
+        return "\n    /** Shows a form, or a component in a form of its own. False when it is neither. */\n"
+                + "    private static boolean showResult(Object value) {\n"
                 + "        if (!(value instanceof com.codename1.ui.Component)) {\n"
-                + "            return;\n"
+                + "            return false;\n"
                 + "        }\n"
                 + "        com.codename1.ui.Component component = (com.codename1.ui.Component) value;\n"
                 + "        com.codename1.ui.Form form = component.getComponentForm();\n"
                 + "        if (form != null && form == com.codename1.ui.Display.getInstance().getCurrent()) {\n"
-                + "            return;\n"
+                + "            return true;\n"
                 + "        }\n"
                 + "        if (component instanceof com.codename1.ui.Form) {\n"
                 + "            form = (com.codename1.ui.Form) component;\n"
@@ -302,6 +365,7 @@ final class PlaygroundJavaProgram {
                 + "            form.add(com.codename1.ui.layouts.BorderLayout.CENTER, component);\n"
                 + "        }\n"
                 + "        form.show();\n"
+                + "        return true;\n"
                 + "    }\n";
     }
 
@@ -357,18 +421,83 @@ final class PlaygroundJavaProgram {
         return out.toString();
     }
 
+    private String log(String source) {
+        return ownContext ? source : logToConsole(source);
+    }
+
+    /// Whether the script calls something of its own `ctx`: a variable or parameter of
+    /// another type, or a lambda's.
+    private static boolean declaresContext(String script) {
+        String code = code(script);
+        for (int at = indexOfWord(code, "ctx", 0); at >= 0; at = indexOfWord(code, "ctx", at + 3)) {
+            int end = at;
+            while (end > 0 && code.charAt(end - 1) <= ' ') {
+                end--;
+            }
+            int start = end;
+            while (start > 0 && isIdentifierPart(code.charAt(start - 1))) {
+                start--;
+            }
+            String before = code.substring(start, end);
+            if (end > 0 && (code.charAt(end - 1) == '>' && !code.startsWith("->", Math.max(0, end - 2))
+                    || code.charAt(end - 1) == ']')
+                    || before.length() > 0 && !CONTEXT.equals(before)
+                    && " return throw else do case yield assert instanceof new ".indexOf(" " + before + " ") < 0) {
+                return true;
+            }
+            int next = at + 3;
+            while (next < code.length() && (isIdentifierPart(code.charAt(next)) || code.charAt(next) <= ' '
+                    || code.charAt(next) == ',')) {
+                next++;
+            }
+            if (next < code.length() && code.charAt(next) == ')') {
+                next = skipSpace(code, next + 1);
+            }
+            if (code.startsWith("->", next)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// The name, numbered until the script does not have it.
+    private static String unused(String name, String script) {
+        String out = name;
+        for (int i = 2; script.indexOf(out) >= 0; i++) {
+            out = name + i;
+        }
+        return out;
+    }
+
+    private static int skipSpace(String text, int from) {
+        int at = from;
+        while (at < text.length() && text.charAt(at) <= ' ') {
+            at++;
+        }
+        return at;
+    }
+
     /// What a script logs through `ctx` goes to the application's log.
     private static String logToConsole(String source) {
         String code = code(source);
         StringBuilder out = new StringBuilder();
         int from = 0;
         for (int at = indexOfWord(code, "ctx", 0); at >= 0; at = indexOfWord(code, "ctx", at + 3)) {
-            if (code.startsWith(".log(", at + 3)) {
+            if (code.startsWith(".log(", at + 3) && !isMember(code, at)) {
                 out.append(source.substring(from, at)).append("com.codename1.io.Log.p");
                 from = at + "ctx.log".length();
             }
         }
         return out.append(source.substring(from)).toString();
+    }
+
+    /// Whether the name at `at` is a member of something: `a.ctx`.
+    private static boolean isMember(String code, int at) {
+        int before = at - 1;
+        while (before >= 0 && code.charAt(before) <= ' ') {
+            before--;
+        }
+        return before >= 0 && code.charAt(before) == '.';
     }
 
     private static boolean usesContext(String source) {
@@ -417,7 +546,7 @@ final class PlaygroundJavaProgram {
         return -1;
     }
 
-    private static int indexOfWord(String text, String word, int from) {
+    static int indexOfWord(String text, String word, int from) {
         int pos = text.indexOf(word, from);
         while (pos >= 0) {
             int after = pos + word.length();
