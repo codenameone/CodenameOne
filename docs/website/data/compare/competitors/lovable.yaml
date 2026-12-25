@@ -164,7 +164,7 @@ story:
   body: |-
     An AI rarely gets it right the first time. On Lovable each round costs credits: 5 build credits a day on the free plan, up to 30 a month, and 100 a month for $25 on Pro. Connecting your own Claude or ChatGPT doesn't change that, because the work can still use your Lovable credits.
 
-    Vibe takes no part in the bill. Your assistant works in it on the plan you have with Claude or OpenAI, or a free model runs inside your browser. By hand everything is free: headlines, prices, pages, colors. On Lovable the first 100 text edits a day are free, style changes take credits, and editing code needs Pro.
+    Vibe takes no part in the bill. Your assistant works in it on your Claude plan or on ChatGPT Business, Enterprise or Edu, or a free model runs inside your browser. By hand everything is free: headlines, prices, pages, colors. On Lovable the first 100 text edits a day are free, style changes take credits, and editing code needs Pro.
 - title: Two apps or one
   body: |-
     A Lovable mobile app is a second app: an Expo and React Native project beside the web code, which uses the website as its backend. A new screen on the web is not on the phone until it's built there as well.

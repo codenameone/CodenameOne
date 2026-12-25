@@ -59,8 +59,9 @@ cells:
     src: https://docs.replit.com/billing/plans/starter-plan
     at: 2026-12-25
   own.store_price:
-    v: Core, $20/month ($18 billed annually), is the lowest listed paid plan
-    r: par
+    v: 'None: no plan publishes to Google Play yet. Core, $20/month ($18 billed annually), is the lowest listed paid
+      plan, for the App Store only'
+    r: win
     src: https://replit.com/pricing
     at: 2026-12-25
   own.stores:
@@ -155,7 +156,7 @@ story:
     Replit's agent builds Expo apps and publishes them to the App Store. Publishing to Google Play isn't supported yet, its documentation says. Vibe publishes to both and to 25 other stores, along with a website and desktop apps, from one project.
 - title: Whose AI does the work
   body: |-
-    Replit's Core plan has a Free Mode for simple work and $20 of credits for stronger models. With Vibe you bring the strong model yourself, on the plan you already have with Claude or OpenAI, and we add nothing to its price. Without one, a model in your browser does small changes for free.
+    Replit's Core plan has a Free Mode for simple work and $20 of credits for stronger models. With Vibe you bring the strong model yourself, on your Claude plan or on ChatGPT Business, Enterprise or Edu, and we add nothing to its price. Without one, a model in your browser does small changes for free.
 - title: Hosting it yourself
   body: |-
     You can download the code of a Replit project. A ready-made bundle for hosting the app yourself is in early access for Enterprise. A Vibe download is a normal [Codename One](/introduction/) project with its server and database code. Build it, run it and host it wherever you like, on the free plan too.
