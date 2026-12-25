@@ -113,4 +113,56 @@ class SlideViewEditingTest extends UITestBase {
         ShapeElement box = (ShapeElement) m.getSlide(0).find(id);
         assertEquals("Agenda", box.text.plainText(), "the first keystroke replaces the box's placeholder text");
     }
+
+    // In the browser, the first key typed straight after Text box was lost: "one two three"
+    // became "ne two three". The key went down before the box was there, so the browser sent
+    // it to the key pipeline; by the time it was handled the box had bound its text input
+    // session, and the view took text from the session alone.
+    @FormTest
+    void aKeyTypedAsTheTextBoxOpensIsKept() {
+        implementation.setTextInputSessions(true);
+        implementation.setHardwareGameKeysSupported(false);
+        try {
+            PresentationModel m = new PresentationModel(Decks.everything());
+            SlideView v = shown(m);
+            String id = v.addTextBox();
+            for (int i = 0; i < 4; i++) {
+                flushSerialCalls();
+            }
+            com.codename1.ui.TextInputClient session = implementation.getTextInputClient();
+            assertNotNull(session, "the box bound a session");
+            Form form = com.codename1.ui.Display.getInstance().getCurrent();
+            form.keyPressed('o');
+            form.keyReleased('o');
+            assertEquals("o", v.getTextEditor().getModel().getDocument().plainText(),
+                    "the key queued before the session replaced the placeholder");
+            assertEquals("o", implementation.getTextInputState().getText(),
+                    "and the platform is told, so its copy agrees");
+            // what the session delivers from then on is typed once
+            session.commitText("n");
+            session.commitText("e");
+            v.endTextEdit();
+            assertEquals("one", ((ShapeElement) m.getSlide(0).find(id)).text.plainText());
+        } finally {
+            implementation.setTextInputSessions(false);
+            implementation.setHardwareGameKeysSupported(true);
+        }
+    }
+
+    // Typed a key at a time, as a person types, into a new box: the placeholder has to go with
+    // the first key, or it is kept after the words ("Alpha BetaText").
+    @FormTest
+    void theFirstWordTypedIntoANewTextBoxIsKept() {
+        PresentationModel m = new PresentationModel(Decks.everything());
+        SlideView v = shown(m);
+        String id = v.addTextBox();
+        String typed = "Alpha Beta";
+        for (int i = 0; i < typed.length(); i++) {
+            v.getTextEditor().typeText(typed.substring(i, i + 1));
+        }
+        assertEquals(typed, ((ShapeElement) m.getSlide(0).find(id)).text.plainText(), "while typing");
+        assertEquals(typed, v.getTextEditor().getModel().getDocument().plainText(), "in the editor");
+        v.endTextEdit();
+        assertEquals(typed, ((ShapeElement) m.getSlide(0).find(id)).text.plainText());
+    }
 }

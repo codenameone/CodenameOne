@@ -4966,6 +4966,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             }
             return;
         }
+        if (inputHandle != null && editable && caret != null && isLateKey(keyCode)) {
+            typeText(String.valueOf((char) keyCode));
+            return;
+        }
         if (inputHandle != null || !editable || caret == null) {
             super.keyPressed(keyCode);
             return;
@@ -4994,6 +4998,23 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         } else {
             super.keyPressed(keyCode);
         }
+    }
+
+    // A typed key that reaches the view through the key pipeline while a session is bound.
+    // Every port hands a key to the session once one is bound, and to the pipeline only before
+    // that, deciding as the key arrives; a key typed as the view opened (straight after a new
+    // slide text box) went down before the session and arrived after it, and was dropped:
+    // "one" became "ne". It cannot come through the session as well, so it is typed here, as
+    // EditorView types its own late keys.
+    private static boolean isLateKey(int keyCode) {
+        Display d = Display.getInstance();
+        if (keyCode < 32 || keyCode == 127 || keyCode >= 0xffff || d.isControlKeyDown() || d.isMetaKeyDown()
+                || d.isAltKeyDown()) {
+            return false;
+        }
+        int game = d.getGameAction(keyCode);
+        return game != Display.GAME_UP && game != Display.GAME_DOWN && game != Display.GAME_LEFT
+                && game != Display.GAME_RIGHT && game != Display.GAME_FIRE;
     }
 
     // Delete removes the selected objects and the arrows nudge them, a point at a
