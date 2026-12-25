@@ -62,18 +62,14 @@ product:
     title: You never outgrow it
     sub: "What a builder can do ends somewhere. Here the project goes on in a whole framework."
     body: |-
-      Press **Project** and the complete app is on your computer: screens, server, database and store listing, in Java. Open it in IntelliJ, VS Code, Eclipse or NetBeans. Debug it, test it, put it in Git, hand it to a developer, or let Claude Code carry on in it.
+      Press **Continue in code** and the whole project opens in our IDE, in your browser: every file, with the app running beside it. Change a line, press Run and see it. There's nothing to install.
+
+      Or download it: screens, server, database and store listing, in Java. Open it in IntelliJ, VS Code, Eclipse or NetBeans. Debug it, test it, put it in Git, hand it to a developer, or let Claude Code carry on in it. `./run.sh` starts it, and `./build.sh ios_cloud` makes the iPhone app without a Mac.
 
       From there you have all of [Codename One](/introduction/): Java and Kotlin, native code, maps, payments, on-device AI, [2D and 3D games](/skirmish/), watches and TV. It draws its own interface, so a screen looks and behaves the same everywhere. It's open source and free for commercial use, and your project builds without Vibe.
     visual:
-      code: |-
-        unzip small-steps.zip && cd small-steps
-        ./run.sh                       # the simulator
-        ./build.sh ios_cloud           # iPhone, no Mac needed
-        ./build.sh android_cloud
-        ./build.sh windows_native_cloud
-        ./build.sh linux_native_cloud
-      lang: bash
+      img: /img/vibe/continue.webp
+      alt: "A wedding app made in Vibe, open in the Codename One IDE with the app running beside its code"
   - kind: cards
     id: kinds
     eyebrow: What people build

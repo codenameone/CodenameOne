@@ -1818,6 +1818,11 @@ body.dark .cn1-footer-logo {
 @media (max-width: 800px) {
   .cn1-home-platforms .cn1-platform-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* The language switch made the phone header a row too long. */
+@media (max-width: 420px) {
+  .cn1-header .nav { gap: 4px; padding-inline: 12px; }
+  .cn1-header .cn1-lang-switch a { padding-inline: 5px; }
+}
 @media (max-width: 400px) {
   .cn1-home-platforms .cn1-platform-grid li { padding: 16px; }
   .cn1-home-platforms .cn1-platform-grid strong { font-size: 17px; }
@@ -1925,6 +1930,7 @@ body.dark .cn1-footer-logo {
 .cn1-product-split--reverse > div:first-child { order: 2; }
 .cn1-product-split--reverse { grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); }
 .cn1-product-text { max-width: 760px; color: var(--cn1-muted); font-size: 16px; line-height: 1.7; }
+.cn1-product-text p + p { margin-top: 16px; }
 .cn1-product-text li { margin: 8px 0; }
 .cn1-product a:not(.cn1-action) { text-decoration: underline; text-underline-offset: 4px; }
 .cn1-product-visual { padding: 14px; }
