@@ -158,10 +158,10 @@ public class GeneratorModel {
     /// Maven edition, which that CLI's `cn1 create` also asks for by name.
     static final String PIP_EDITIONS_SINCE = "7.0.292";
 
-    /// How a pip edition says to install the `cn1` command. The floor is named because
-    /// a plain `pip install codenameone` keeps an older CLI that is already there, and
-    /// that CLI cannot build the project. Quoted, or a shell reads `>` as a redirect.
-    public static final String PIP_EDITION_INSTALL = "pip install \"codenameone>=" + PIP_EDITIONS_SINCE + "\"";
+    /// How a pip edition says to install the `cn1` command. `-U` because a plain
+    /// `pip install codenameone` keeps an older CLI that is already there, and one
+    /// from before [PIP_EDITIONS_SINCE] cannot build the project.
+    public static final String PIP_EDITION_INSTALL = "pip install -U codenameone";
 
     /// The layout a model was asked for outright, by [#withLayout(String)]: the build
     /// tool's own (Maven or Gradle, as the options say), or a pip project.

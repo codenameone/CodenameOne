@@ -2219,7 +2219,7 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         assertEqual("./gradlew runBackend", backend.unixCommands, "A backend-only project starts its server");
     }
 
-    /// A pip edition's README and panel install a CLI that can build it, then start the
+    /// A pip edition's README and panel install the current CLI, then start the
     /// server and the app, in that order.
     private void validatePipNextSteps(GeneratorModel model, Template t) {
         String readme;
@@ -2228,13 +2228,13 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         } catch (java.io.IOException err) {
             throw new RuntimeException(t + ": " + err, err);
         }
-        String install = "pip install \"codenameone>=" + GeneratorModel.PIP_EDITIONS_SINCE + "\"\n";
+        String install = "pip install -U codenameone\n";
         int start = readme.indexOf("## Run it\n");
         assertTrue(start >= 0, t + ": the pip README says how to run it");
         String runIt = readme.substring(start, readme.indexOf("\n## ", start));
         int installed = runIt.indexOf("    " + install);
         int server = runIt.indexOf("    cd server\n    cn1 run\n");
-        assertTrue(installed >= 0, t + ": the pip README installs a CLI that can build it");
+        assertTrue(installed >= 0, t + ": the pip README installs the current CLI");
         assertTrue(server > installed, t + ": then starts the server");
         assertTrue(runIt.lastIndexOf("    cn1 run\n") > server + "    cd server\n".length(), t + ": then the app");
         GeneratorModel.NextSteps steps = model.nextSteps();
