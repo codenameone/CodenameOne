@@ -671,6 +671,24 @@ class ManagedSessionTest {
             Session s=new com.codename1.impl.orm.SessionImpl(access,models);
             try {
                 String joins=" from ManagedSessionTest$Record r left join r.peers p left join ManagedSessionTest$Record e on e.id = r.counter ";
+                String kept=" is null and ? is not null",key=" and [^ ]*\\.\"id\" is not null\\)";
+                for(String of:new String[]{"p","e"}) {
+                    String differs="case when "+of+".name <> :n then 1 else 0 end",inner=" from ManagedSessionTest$Record i ";
+                    // What groups is the query the name belongs to, not one inside it or around it.
+                    for(String[] c:new String[][]{
+                            {"select "+differs+joins+"where exists (select i.id"+inner+"group by i.id)","key"},
+                            {"select "+of+".name"+joins+"group by "+of+".name having exists (select i.id"+inner+"where "+of+".name <> :n)","none"},
+                            {"select r.id"+joins+"where exists (select i.id"+inner+"where "+of+".name <> :n group by i.id)","key"},
+                            {"select r.id"+joins+"where exists (select i.id"+inner+"group by i.id having "+of+".name <> :n)","key"},
+                            {"select r.id, sum("+differs+")"+joins+"group by r.id","key"},
+                            // The column is the same on either side.
+                            {"select r"+joins+"where :n <> "+of+".name","key"}}) {
+                        s.createQuery(c[0],Object.class).setParameter("n","bob").list();
+                        String sql=statements.get(statements.size()-1).toLowerCase(java.util.Locale.ROOT);
+                        assertEquals(!nullable && c[1].equals("key"),java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(kept)+key).matcher(sql).find(),sql);
+                        assertEquals(!nullable && c[1].equals("key"),sql.contains(kept),sql);
+                    }
+                }
                 for(String of:new String[]{"r","p","e"}) {
                     // Where the query groups, nothing may be named that it does not group by.
                     for(String rest:new String[]{"select r"+joins+"where "+of+".name <> :n","select case when "+of+".name <> :n then 1 else 0 end"+joins,

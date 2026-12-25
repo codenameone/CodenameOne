@@ -52,7 +52,7 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
         this.session = session;
         this.resultType = resultType;
         Parser parser =
-                new Parser(session, lex(statement), new ArrayList<Object>(), new LinkedHashMap<String, Alias>());
+                new Parser(session, lex(statement), new ArrayList<Object>(), null);
         plan = parser.parse();
         parser.end();
     }
@@ -598,23 +598,49 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
         final List<Object> bindings;
         final Map<String, Alias> aliases;
         int position;
-        /// Whether what is read may name a column the query does not: WHERE and ON
-        /// always, the rest unless the query groups its rows.
+        /// The query this one is nested in, or null.
+        final Parser outer;
+        /// Whether what is read may name a column of this query's that the query
+        /// does not: WHERE, ON and what is aggregated always, the rest unless the
+        /// query groups its rows.
         boolean rows;
         QueryImpl root;
         final List<Expr> correlations = new ArrayList<Expr>();
         String rootName;
         String mutationTable;
-        Parser(SessionImpl session, List<String> tokens, List<Object> bindings, Map<String, Alias> outer) {
+        Parser(SessionImpl session, List<String> tokens, List<Object> bindings, Parser outer) {
+            this.outer = outer;
             this.session = session;
             this.tokens = tokens;
             this.bindings = bindings;
-            this.aliases = new LinkedHashMap<String, Alias>(outer);
+            this.aliases = outer == null ? new LinkedHashMap<String, Alias>()
+                    : new LinkedHashMap<String, Alias>(outer.aliases);
             this.rows = !grouping();
         }
         private boolean grouping() {
+            int depth = 0;
             for (String token : tokens) {
-                if ("GROUP".equalsIgnoreCase(token) || "HAVING".equalsIgnoreCase(token)) {
+                if ("(".equals(token)) {
+                    depth++;
+                } else if (")".equals(token)) {
+                    depth--;
+                } else if (depth == 0 && ("GROUP".equalsIgnoreCase(token) || "HAVING".equalsIgnoreCase(token))) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        /// `rows` of the query `query` belongs to, which can be one around this.
+        private boolean rowsOf(QueryImpl query) {
+            Parser owner = this;
+            while (owner.outer != null && owner.outer.knows(query)) {
+                owner = owner.outer;
+            }
+            return owner.rows;
+        }
+        private boolean knows(QueryImpl query) {
+            for (Alias alias : aliases.values()) {
+                if (SessionImpl.sameInstance(alias.query, query)) {
                     return true;
                 }
             }
@@ -1253,8 +1279,9 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                             && (left.kind == Attribute.TEXT && right.parameter != null
                                 || right.kind == Attribute.TEXT && left.parameter != null)) {
                         Expr text = left.kind == Attribute.TEXT && right.parameter != null ? left : right;
-                        String l = left.sql;
-                        String r = right.sql;
+                        // The column first, whichever side it was written on.
+                        String l = text.sql;
+                        String r = SessionImpl.sameInstance(text, left) ? right.sql : left.sql;
                         // `<> 'bob'` keeps a NULL row only on a REQUIRED text
                         // attribute, where NULL can only be the stored ''. A
                         // nullable column's NULL may be a real null, which every
@@ -1262,7 +1289,7 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                         // So is the NULL of an outer join that found nothing,
                         // unlike that of an entity it did find.
                         String empty = text.nonNull ? "" : null;
-                        if (empty == null && rows && text.query != null && text.field != null
+                        if (empty == null && text.query != null && text.field != null && rowsOf(text.query)
                                 && text.sql.equals(text.query.column(text.field))) {
                             String present = text.query.present(text.field);
                             empty = present == null ? null : " AND " + present;
@@ -1502,6 +1529,8 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                 }
                 boolean distinct = take("DISTINCT");
                 List<Expr> args = new ArrayList<Expr>();
+                boolean before = rows;
+                rows |= " COUNT SUM AVG MIN MAX ".contains(" " + function + " ");
                 if (take("*")) {
                     args.add(new Expr("*", Attribute.BIGINT));
                 } else {
@@ -1509,6 +1538,7 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                         args.add(expression());
                     } while (take(","));
                 }
+                rows = before;
                 expect(")");
                 validateFunction(function, args, distinct);
                 StringBuilder sql = new StringBuilder(session.functionName(function)).append('(').append(distinct ? "DISTINCT " : "");
@@ -2053,7 +2083,7 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                 position++;
             }
             Parser nested =
-                    new Parser(session, new ArrayList<String>(tokens.subList(start, position)), bindings, aliases);
+                    new Parser(session, new ArrayList<String>(tokens.subList(start, position)), bindings, this);
             nested.mutationTable = mutationTable;
             Plan plan = nested.parse();
             for (Expr dependency : plan.correlations) {
