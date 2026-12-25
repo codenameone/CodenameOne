@@ -18,4 +18,6 @@ runs:
         source scripts/lib/xcode.sh
         cn1_select_xcode
         echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
-        xcodebuild -version
+        # No `xcodebuild -version` here: cn1_select_xcode has printed the version
+        # already, and one more call is one more chance of the passing abort
+        # it retries.
