@@ -49,7 +49,7 @@ sections:
     eyebrow: Complete full-stack apps and templates
     title: Start with an application. Make it yours.
     text:
-    - Generate an app template with its Java client, backend, database and administration screens, or explore Brickyard's complete game platform and creator studio. Build on working features; source is free under MIT-0. Making one for your own business, without code? <a href='/vibe/'>Vibe</a> opens it finished.
+    - Generate an app template with its Java client, backend, database and administration screens, or explore Brickyard's complete game platform and creator studio. Build on working features; source is free under MIT-0. Making one for your own business, without code? <a href='/vibe/'>Vibe</a> gives you one that is already finished.
     ctas:
     - label: Generate your application
       href: /initializr/

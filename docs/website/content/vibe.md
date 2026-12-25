@@ -10,7 +10,7 @@ keywords:
   - "yoga studio booking system"
 product:
   eyebrow: "Vibe: an app and a website for your business"
-  sub: "Pick your kind of business. All three open finished and joined up, and you change anything by pressing on it."
+  sub: "Pick your kind of business. The website, the app and the desk open finished and joined up, and you change anything by pressing on it."
   ctas:
   - label: Get an invitation
     href: https://cloud.codenameone.com/launch/vibe
@@ -40,7 +40,7 @@ product:
       title: Gym
       text: "Memberships that renew, classes and trainers."
       img: /img/vibe/gym-web.webp
-      alt: "The website of a gym, with its memberships and classes"
+      alt: "The website of a gym, with its classes and trainers"
       width: 1204
       height: 775
     - eyebrow: Tables
@@ -75,7 +75,7 @@ product:
     sub: "A booking on the website or in the app is on your desk the same moment. See who comes, who paid and what is free, and let your staff do the same from their phones."
     visual:
       img: /img/vibe/yoga-desk.webp
-      alt: "The desk of a yoga studio, with today's classes, who booked and who paid"
+      alt: "The desk of a yoga studio, with today's classes and bookings"
       caption: "These are real screens, just as Vibe makes them. The people and bookings in them are examples."
   - kind: steps
     eyebrow: How it works
@@ -84,7 +84,7 @@ product:
     - title: Pick what you do
       text: "Yoga studio, salon, clinic, restaurant, shop, rental and more, or a website alone."
     - title: Press it to change it
-      text: "Write on the page. Swap colors, letters and photos. Set your prices and hours."
+      text: "Write on the page. Swap colors, fonts and photos. Set your prices and hours."
     - title: Put it online
       text: "One button gives your website and app their address. Share the link or print the QR code."
     visual:
@@ -112,10 +112,10 @@ product:
     eyebrow: Getting paid
     title: What you sell is yours
     sub: "By card when they book, or in person when they come. You choose for each thing you sell."
-    body: "Cards are paid on a page run by Stripe, into an account that is yours. Vibe walks you through opening it. Stripe takes its usual card fee, and pays your bank on the days you set."
+    body: "Cards are paid on a page run by Stripe, into an account that is yours. Vibe walks you through opening it. Stripe takes its usual card fee, and pays out to your bank by itself, usually every few days."
     visual:
       img: /img/vibe/make-prices.webp
-      alt: "Prices, memberships and class cards in Vibe"
+      alt: "Choosing how customers pay, in Vibe"
   - kind: split
     eyebrow: No AI credits
     title: Everything can be changed by hand
@@ -130,7 +130,7 @@ product:
     id: prices
     eyebrow: Prices
     title: Start free. Pay when it has your name on it
-    sub: "Staff are free on every plan, for the first 100 of them."
+    sub: "Your first 100 staff are free on every plan."
     cards:
     - big: "$0"
       title: Free
@@ -140,12 +140,12 @@ product:
       text: "Your own web address, 1,000 people, 5,000 emails a month and 1 GB, without the \"Made with Vibe\" line. $144 billed yearly, or $15 month by month."
     - big: "$25 a month"
       title: In the stores
-      text: "Your apps in the App Store, Google Play and 25 more, under your name. Three live apps, 5,000 people, 25,000 emails a month and 5 GB in each. $300 billed yearly, or $29 month by month."
+      text: "Your apps in the App Store, Google Play and 25 more, under your name. Three live apps, 5,000 people, 25,000 emails a month and 5 GB in each, and 5 releases a month to as many stores as you like. $300 billed yearly, or $29 month by month."
     detail_title: What is the same on every plan
     detail: |-
       - **No fee on what you sell.**
-      - **The whole project to download**, with your data in it. Any developer can carry on from there.
-      - **Nobody is locked out.** At the limit, everyone already in stays in. Only new people wait until you move up.
+      - **The whole project to download**, and your data as a second file that goes into it. Any developer can carry on from there.
+      - **Nobody is locked out.** At the limit, everyone already in stays in and goes on booking. New people and new photos wait until you move up.
       - **30 days to change your mind.** Ask within 30 days of paying and we give the money back.
 
       *In the stores* is the Codename One Basic plan, with hosting added. The stores want an
@@ -166,7 +166,7 @@ product:
     - title: "What if it can't do something I ask for?"
       text: "Take the whole project with you, free, and any developer can add it. Underneath is [Codename One](/introduction/), the open source tool developers use to make one project run on every device."
     - title: "What if I stop paying?"
-      text: "Your app goes back to the free plan and to an address from us. Everybody who is in it stays in it, and you can download everything at any time."
+      text: "Your app goes back to the free plan and to an address from us. Everybody who is in it stays in it, and you can download everything at any time. If you have more than one app online, one stays open, and you choose which. The others close, with everything in them kept."
   final:
     title: What does your business do?
     text: "Vibe opens to a few businesses at a time. Leave your email address, and say what you run."
