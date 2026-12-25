@@ -1015,6 +1015,7 @@ public class CodeView extends EditorView {
     private int popupH;
     private int popupItemH = 1;
     private int popupStart;
+    private boolean pressOnCompletion;
 
     @Override
     public void pointerPressed(int x, int y) {
@@ -1029,8 +1030,10 @@ public class CodeView extends EditorView {
                 completionIndex = idx;
                 acceptCompletion();
             }
+            pressOnCompletion = true;
             return;
         }
+        pressOnCompletion = false;
         dismissCompletion();
         // tap on a squiggle / gutter icon shows its diagnostic (no hover on touch devices)
         if (diagnostics != null) {
@@ -1047,6 +1050,32 @@ public class CodeView extends EditorView {
             }
         }
         super.pointerPressed(x, y);
+    }
+
+    // The rest of a press on the proposals is not for the text under them: it would put the
+    // caret there.
+
+    @Override
+    public void pointerDragged(int x, int y) {
+        if (!pressOnCompletion) {
+            super.pointerDragged(x, y);
+        }
+    }
+
+    @Override
+    public void longPointerPress(int x, int y) {
+        if (!pressOnCompletion) {
+            super.longPointerPress(x, y);
+        }
+    }
+
+    @Override
+    public void pointerReleased(int x, int y) {
+        if (pressOnCompletion) {
+            pressOnCompletion = false;
+            return;
+        }
+        super.pointerReleased(x, y);
     }
 
     // ---- key routing for completion ----

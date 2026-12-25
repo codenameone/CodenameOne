@@ -877,6 +877,11 @@ final class Gen {
                 code.varOp(loadOp(pt), paramSlots.get(i).intValue());
             }
             if (sup != null) {
+                if (sup.owner.decl != null) {
+                    for (VarSymbol v : sup.owner.capturedVars) {
+                        loadVar(v);
+                    }
+                }
                 code.op2(Code.INVOKESPECIAL, pool.method(superOwner, "<init>", superCtorDescriptor(sup), false));
             } else {
                 code.op2(Code.INVOKESPECIAL, pool.method("java/lang/Object", "<init>", "()V", false));

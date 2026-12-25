@@ -27,6 +27,7 @@ import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.CodeCompletion;
 import com.codename1.ui.Form;
+import com.codename1.ui.Image;
 import com.codename1.ui.TextInputClient;
 import com.codename1.ui.TextInputConfig;
 import com.codename1.ui.TextInputState;
@@ -120,6 +121,25 @@ class CodeViewCompletionTest extends UITestBase {
         v.pointerPressed(v.getAbsoluteX() + v.getWidth() - 2, v.getAbsoluteY() + v.getHeight() - 2);
         v.pointerReleased(v.getAbsoluteX() + v.getWidth() - 2, v.getAbsoluteY() + v.getHeight() - 2);
         assertFalse(offers(v));
+    }
+
+    @FormTest
+    void aClickOnAProposalLeavesTheCaretAfterIt() {
+        CodeView v = typed();
+        v.setText("one two\nx \nline three\nline four\nline five\n");
+        v.moveCaret(10, false);
+        v.commitText("L");
+        answer(v);
+        // The place of the list is known once it is painted; it opens under the caret.
+        v.paint(Image.createImage(v.getAbsoluteX() + v.getWidth(), v.getAbsoluteY() + v.getHeight()).getGraphics());
+        int[] caret = v.getCaretRect();
+        int x = caret[0] + 4;
+        int y = caret[1] + caret[3] + caret[3] / 2;
+        v.pointerPressed(x, y);
+        v.pointerDragged(x + 1, y);
+        v.pointerReleased(x + 1, y);
+        v.commitText("!");
+        assertEquals("one two\nx Label!\nline three\nline four\nline five\n", v.getText());
     }
 
     @FormTest

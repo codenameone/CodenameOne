@@ -1377,17 +1377,21 @@ final class Attr {
         ClassSymbol c = enterLocalClass(decl, env, name);
         decl.declared = c;
         enterLocalMembers(c, before);
+        inheritCaptures(c, env, decl.pos);
+        attribClass(c);
+    }
+
+    /// A class whose superclass is a local one hands that one's constructor what it captured.
+    private void inheritCaptures(ClassSymbol c, Env env, int pos) {
         Type sup = c.superclass();
         if (sup != null && sup.tag == Type.Tag.CLASS && ((Type.ClassType) sup).sym.local) {
-            // Its constructor hands the superclass's what that one captured.
             for (VarSymbol v : ((Type.ClassType) sup).sym.capturedVars) {
                 if (!c.capturedVars.contains(v)) {
                     c.capturedVars.add(v);
                 }
-                findVariable(v.name, env, true, decl.pos);
+                findVariable(v.name, env, true, pos);
             }
         }
-        attribClass(c);
     }
 
     /** Drops a class declared by an attribution that was repeated, with the classes inside it. */
@@ -5527,6 +5531,7 @@ final class Attr {
             if (anon.hasOuterInstance) {
                 markThisCapture(env);
             }
+            inheritCaptures(anon, env, nc.pos);
             attribClass(anon);
             for (VarSymbol v : new ArrayList<VarSymbol>(anon.capturedVars)) {
                 findVariable(v.name, env, true, nc.pos);

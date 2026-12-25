@@ -135,7 +135,12 @@ public class NestedArguments {
                     super("?");
                 }
             }
-            return new Derived("#").go() + new Last().go() + new Last().tail;
+            Supplier<Object> late = () -> new Derived("~") {
+                String go() {
+                    return super.go() + tail + word.length();
+                }
+            }.go();
+            return new Derived("#").go() + new Last().go() + new Last().tail + new Base() { }.go() + late.get();
         }));
         System.out.println(Arrays.toString(BYTES) + Arrays.toString(CHARS) + Arrays.toString(SHORTS));
         byte b = 7;
