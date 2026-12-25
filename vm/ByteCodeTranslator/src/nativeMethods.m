@@ -681,14 +681,6 @@ static size_t cn1_utf8_decode_replace(const uint8_t* src, size_t len, JAVA_ARRAY
 }
 
 
-/*
- * The class representing classes
- */
-struct clazz ClazzClazz = {
-    DEBUG_GC_INIT 0, 0, 0, 0, 0, 0, 0, cn1_array_start_offset, "java.lang.Class", JAVA_FALSE, 0, 0, JAVA_FALSE, &class__java_lang_Object, EMPTY_INTERFACES, 0, 0, 0
-};
-
-
 JAVA_BOOLEAN compareStringToCharArray(const char* str, JAVA_ARRAY_CHAR* chrs, int length) {
     if(strlen(str) != length) {
         return JAVA_FALSE;
@@ -2677,13 +2669,17 @@ JAVA_BOOLEAN java_lang_Class_isArray___R_boolean(CODENAME_ONE_THREAD_STATE, JAVA
 // class's supertypes) and searches it for the target. Both helpers below must
 // therefore pass the receiver Class first.
 
+// The descriptor of an array of primitives says primitiveType too, for what its
+// elements are (see byteSizeForArray). The class int[] is no primitive class.
+static inline int cn1IsPrimitiveClass(const struct clazz* c) {
+    return c->primitiveType && !c->isArray;
+}
+
 JAVA_BOOLEAN java_lang_Class_isAssignableFrom___java_lang_Class_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT cls, JAVA_OBJECT cls2) {
     struct clazz* clz1 = (struct clazz*)cls;
     struct clazz* clz2 = (struct clazz*)cls2;
-    // A primitive class carries CN1_PRIMITIVE_CLASS_ID, which indexes no row of
-    // the instanceof tables, so it must never reach instanceofFunction. The JDK
-    // rule is also simply identity: int is assignable only from int.
-    if(clz1->primitiveType || clz2->primitiveType) {
+    // A primitive class is a type of its own: int is assignable only from int.
+    if(cn1IsPrimitiveClass(clz1) || cn1IsPrimitiveClass(clz2)) {
         return clz1 == clz2 ? JAVA_TRUE : JAVA_FALSE;
     }
     // A.isAssignableFrom(B): target is A, the class under test is B.
@@ -2693,9 +2689,8 @@ JAVA_BOOLEAN java_lang_Class_isAssignableFrom___java_lang_Class_R_boolean(CODENA
 JAVA_BOOLEAN java_lang_Class_isInstance___java_lang_Object_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT cls, JAVA_OBJECT obj) {
     if(obj == JAVA_NULL) { return JAVA_FALSE; }
     struct clazz* clz1 = (struct clazz*)cls;
-    // No object is ever an instance of a primitive class, and its sentinel
-    // classId indexes no instanceof table row -- see isAssignableFrom above.
-    if(((struct clazz*)cls)->primitiveType) { return JAVA_FALSE; }
+    // No object is ever an instance of a primitive class.
+    if(cn1IsPrimitiveClass(clz1)) { return JAVA_FALSE; }
     struct clazz* clz2 = (struct clazz*)CN1_CLASS_OF(obj); // tag-aware: a tagged Integer has no header
     // A.isInstance(o): target is A, the class under test is o's class. These were
     // reversed, so isInstance searched the TARGET's supertype table for the
@@ -2728,8 +2723,7 @@ JAVA_BOOLEAN java_lang_Class_isSynthetic___R_boolean(CODENAME_ONE_THREAD_STATE, 
 }
 
 JAVA_BOOLEAN java_lang_Class_isPrimitive___R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT cls) {
-    struct clazz* clz = (struct clazz*)cls;
-    return clz->primitiveType;
+    return cn1IsPrimitiveClass((struct clazz*)cls) ? JAVA_TRUE : JAVA_FALSE;
 }
 
 JAVA_BOOLEAN java_lang_Class_isAnonymousClass___R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT cls) {
@@ -2750,6 +2744,10 @@ JAVA_BOOLEAN java_lang_Class_isEnum___R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_
 JAVA_OBJECT java_lang_Class_newInstanceImpl___R_java_lang_Object(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT cls) {
     struct clazz* clz = (struct clazz*)cls;
     newInstanceFunctionPointer f = clz->newInstanceFp;
+    if (f == 0) {
+        // An array has no constructor. Class.newInstance() throws for null.
+        return JAVA_NULL;
+    }
     return f(threadStateData);
 }
 
@@ -2774,39 +2772,23 @@ JAVA_OBJECT java_lang_Object_toString___R_java_lang_String(CODENAME_ONE_THREAD_S
     }
 }
 
-void initClazzClazz() {
-    if(!ClazzClazz.initialized) {
-        ClazzClazz.initialized = JAVA_TRUE;
-        
-        ClazzClazz.vtable = malloc(sizeof(void*) *10);
-        ClazzClazz.vtable[0] = &java_lang_Object_equals___java_lang_Object_R_boolean;
-        ClazzClazz.vtable[1] = &java_lang_Object_getClass___R_java_lang_Class;
-        ClazzClazz.vtable[2] = &java_lang_Object_hashCode___R_int;
-        ClazzClazz.vtable[3] = &java_lang_Object_notify__;
-        ClazzClazz.vtable[4] = &java_lang_Object_notifyAll__;
-        ClazzClazz.vtable[5] = &java_lang_Object_toString___R_java_lang_String;
-        ClazzClazz.vtable[6] = &java_lang_Object_wait__;
-        ClazzClazz.vtable[7] = &java_lang_Object_wait___long;
-        ClazzClazz.vtable[8] = &java_lang_Object_wait___long_int;
-    }
-}
-
 JAVA_OBJECT java_lang_Object_getClassImpl___R_java_lang_Class(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj) {
-    initClazzClazz();
+    // A class object IS its clazz struct, whose header names class__java_lang_Class
+    // from the start, so there is nothing to set here. This used to point it at a
+    // second descriptor of java.lang.Class with an id of its own, and from then on
+    // no cast, instanceof or array store took the object for a Class any more.
 #if CN1_TAGGED_ACTIVE
     // A tagged immediate has no object header to read; its class comes from the tag code.
     // Derived through CN1_CLASS_OF rather than named here, so a new tagged type needs no
     // edit -- getClass() was one of the four sites that crashed the original tagged-int
     // build precisely because it read the header directly.
     if(CN1_IS_TAGGED(obj)) {
-        struct clazz* cn1__tagCls = CN1_CLASS_OF(obj);
-        CN1_OBJ_SET_CLASS(cn1__tagCls, &ClazzClazz);
-        return (JAVA_OBJECT)cn1__tagCls;
+        return (JAVA_OBJECT)CN1_CLASS_OF(obj);
     }
 #endif
     struct clazz* cn1__cls = CN1_OBJ_CLASS(obj);
     if(!cn1__cls) {
-        return (JAVA_OBJECT)(&ClazzClazz);
+        return (JAVA_OBJECT)(&class__java_lang_Class);
     }
     // A String's twin is the SAME class -- same classId, name, vtable, type-test row
     // -- and differs only in address, which is how it carries the coder for free. This
@@ -2817,7 +2799,6 @@ JAVA_OBJECT java_lang_Object_getClassImpl___R_java_lang_Class(CODENAME_ONE_THREA
     if(cn1IsInlineStringClass(cn1__cls)) {
         cn1__cls = &class__java_lang_String;
     }
-    CN1_OBJ_SET_CLASS(cn1__cls, &ClazzClazz);
     return (JAVA_OBJECT)cn1__cls;
 }
 

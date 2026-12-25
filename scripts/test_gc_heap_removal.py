@@ -49,9 +49,7 @@ struct ThreadLocalData {
 #define CN1_BIBOP_HEAP_POS (-3)
 #define CN1_CONSERVATIVE_GC_ROOTS
 #define CN1_TAGGED_ACTIVE 0
-static struct clazz class__java_lang_Class;
-static struct clazz ClazzClazz;
-static void initClazzClazz(void) {}
+static struct clazz class__java_lang_Class = { &class__java_lang_Class, 0, 0 };
 static JAVA_OBJECT *allObjectsInHeap;
 static int sizeOfAllObjectsInHeap = 4;
 static int cn1SweepRemoving;
@@ -77,7 +75,7 @@ HARNESS = r'''
 int main(void) {
     struct clazz ordinaryClass = { &class__java_lang_Class, 0, 0 };
     struct clazz classLiteral = { &class__java_lang_Class, 0, 0 };
-    struct clazz arrayLiteral = { 0, 0, 0 };
+    struct clazz arrayLiteral = { &class__java_lang_Class, 0, 0 };
     struct JavaObjectPrototype display = { &ordinaryClass, 2, 0 };
     struct JavaObjectPrototype buffer = { &ordinaryClass, 2, 1 };
     struct JavaObjectPrototype pending = { &ordinaryClass, -1, -1 };
@@ -104,21 +102,21 @@ int main(void) {
         assert(class__java_lang_Class.__heapPosition == 0);
         assert(registered == NULL && rooted == NULL);
     }
-    /* Execute the real getClass() rewrite before a later static-final store.
-     * The first version of the fix only recognized the original parent. */
+    /* Then the real getClass() before a later static-final store: a descriptor
+     * is a java.lang.Class before it and after it. */
     struct JavaObjectPrototype instance = { &classLiteral, -1, -1 };
     JAVA_OBJECT reflected = java_lang_Object_getClassImpl___R_java_lang_Class(&state, &instance);
     assert(reflected == (JAVA_OBJECT)&classLiteral);
-    assert(classLiteral.__codenameOneParentClsReference == &ClazzClazz);
+    assert(classLiteral.__codenameOneParentClsReference == &class__java_lang_Class);
     assert(removeObjectFromHeapCollection(&state, reflected) == JAVA_TRUE);
     assert(allObjectsInHeap[0] == &display && allObjectsInHeap[1] == &buffer);
     assert(classLiteral.__heapPosition == 0 && registered == NULL && rooted == NULL);
     JAVA_OBJECT meta = java_lang_Object_getClassImpl___R_java_lang_Class(
             &state, (JAVA_OBJECT)&class__java_lang_Class);
-    assert(meta == (JAVA_OBJECT)&ClazzClazz);
+    assert(meta == (JAVA_OBJECT)&class__java_lang_Class);
     assert(removeObjectFromHeapCollection(&state, meta) == JAVA_TRUE);
-    assert(allObjectsInHeap[0] == &display && ClazzClazz.__heapPosition == 0);
-    /* An ordinary object's class may also have the rewritten parent. */
+    assert(allObjectsInHeap[0] == &display && class__java_lang_Class.__heapPosition == 0);
+    /* An ordinary object answers its own class. */
     assert(java_lang_Object_getClassImpl___R_java_lang_Class(&state, &display)
             == (JAVA_OBJECT)&ordinaryClass);
     /* Genuine objects still follow their original removal/rooting paths. */

@@ -431,6 +431,11 @@ there is nothing next to the binary.
 | `cn1.datasource.busyTimeoutMillis`
 | How long SQLite waits on a locked database file, 5 seconds by default.
 
+| `cn1.datasource.init`
+| A statement every connection runs as it opens, and again each time it's taken
+  from the pool, such as `PRAGMA synchronous=FULL` on SQLite or
+  `SET statement_timeout = 5000` on PostgreSQL. None by default.
+
 | `cn1.management.enabled`
 | Build-time. `true` links the management endpoints into the server; see
   <<backend-observability>> and <<backend-build-time-settings>>.

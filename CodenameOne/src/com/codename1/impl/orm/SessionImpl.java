@@ -131,8 +131,14 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     String orderValue(String expression, int kind) {
         return sql.orderValue(expression, kind);
     }
-    String orderBy(String expression, boolean ascending, int kind) {
-        return sql.orderBy(expression, ascending, kind);
+    String orderBy(String expression, boolean ascending, int kind, boolean nonNull) {
+        return sql.orderBy(expression, ascending, kind, nonNull);
+    }
+    /// Whether every row of a query of this model has a value in the attribute's
+    /// column, by the column's own declaration.
+    static boolean stored(EntityModel model, int index) {
+        Attribute attribute = model.attributes()[index];
+        return attribute.id || !attribute.nullable && model.nonNullQueryValue(index);
     }
     String likeOperator(boolean escaped) {
         return sql.likeOperator(escaped);
@@ -1573,13 +1579,18 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
                 for (Index index : model.indexes()) {
                     String[] fields = index.fields();
                     String[] columns = new String[fields.length];
+                    StringBuilder terms = new StringBuilder();
                     if (fields.length == 0) {
                         throw new PersistenceException("An index needs at least one field");
                     }
                     for (int i = 0; i < fields.length; i++) {
-                        columns[i] = model.attributes()[model.index(fields[i])].column;
+                        int at = model.index(fields[i]);
+                        Attribute attribute = model.attributes()[at];
+                        columns[i] = attribute.column;
+                        terms.append(i == 0 ? "" : ", ")
+                                .append(sql.indexTerm(q(columns[i]), attribute.sqlKind(), stored(model, at)));
                     }
-                    createIndex(model.table(), index.name, index.unique, columns);
+                    createIndex(model.table(), index.name, index.unique, columns, terms.toString());
                 }
             }
         }
@@ -1836,10 +1847,13 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         return statement;
     }
     private void createIndex(String table, String name, boolean unique, String[] columns) {
+        createIndex(table, name, unique, columns, quoted(columns));
+    }
+    private void createIndex(String table, String name, boolean unique, String[] columns, String terms) {
         if (name.length() == 0) {
             name = constraintName(unique ? "unique" : "index", table, columns);
         }
-        write("CREATE " + (unique ? "UNIQUE " : "") + "INDEX " + q(name) + " ON " + q(table) + " (" + quoted(columns) +
+        write("CREATE " + (unique ? "UNIQUE " : "") + "INDEX " + q(name) + " ON " + q(table) + " (" + terms +
                         ")",
                 new Object[0]);
     }
@@ -3091,9 +3105,11 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
                     statement.append(',');
                 }
                 first = false;
-                Attribute attribute = target.attributes()[target.index(parts[0])];
+                int index = target.index(parts[0]);
+                Attribute attribute = target.attributes()[index];
                 statement.append(orderBy("t." + q(attribute.column),
-                        !(parts.length > 1 && "DESC".equalsIgnoreCase(parts[1])), attribute.sqlKind()));
+                        !(parts.length > 1 && "DESC".equalsIgnoreCase(parts[1])), attribute.sqlKind(),
+                        stored(target, index)));
             }
         } else if (relation.orderColumn.length() > 0) {
             statement.append(" ORDER BY l.").append(q(relation.orderColumn));

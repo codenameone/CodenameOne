@@ -29,6 +29,7 @@ import com.codename1.maven.annotations.AnnotatedClass;
 import com.codename1.maven.annotations.AnnotationProcessor;
 import com.codename1.maven.annotations.ClassScanner;
 import com.codename1.maven.annotations.ProcessingException;
+import com.codename1.maven.annotations.ProcessesInterfaces;
 import com.codename1.maven.annotations.ProcessorContext;
 
 import java.io.File;
@@ -278,10 +279,9 @@ public final class AnnotationProcessing {
         // handler, and such a class would be dropped with no error anywhere.
         for (AnnotatedClass cls : index.values()) {
             Set<String> present = cls.getAllAnnotationDescriptors();
-            if (present.isEmpty()) continue;
             for (Iterator<AnnotationProcessor> it = processors.iterator(); it.hasNext(); ) {
                 AnnotationProcessor p = it.next();
-                if (intersects(p.getAnnotationDescriptors(), present)) {
+                if (intersects(p.getAnnotationDescriptors(), present) || implementsOneFor(p, cls, ctx)) {
                     try {
                         p.processClass(cls, ctx);
                     } catch (ProcessingException e) {
@@ -464,6 +464,33 @@ public final class AnnotationProcessing {
                 }
             }
         }
+    }
+
+    /// Offers `p` the classes a build that runs its processors by hand has for it:
+    /// the annotated ones, and those a [ProcessesInterfaces] asks for.
+    ///
+    /// The packaging of a native backend is such a build. It had a loop of its own
+    /// that knew only of annotations, and a class known by its interface was in the
+    /// server on a JVM and missing from the native one.
+    static void offer(AnnotationProcessor p, Iterable<AnnotatedClass> classes, ProcessorContext ctx)
+            throws ProcessingException {
+        for (AnnotatedClass cls : classes) {
+            if (!cls.getClassAnnotations().isEmpty() || implementsOneFor(p, cls, ctx)) {
+                p.processClass(cls, ctx);
+            }
+        }
+    }
+
+    private static boolean implementsOneFor(AnnotationProcessor p, AnnotatedClass cls, ProcessorContext ctx) {
+        if (!(p instanceof ProcessesInterfaces)) {
+            return false;
+        }
+        for (String each : ((ProcessesInterfaces) p).getInterfaceInternalNames()) {
+            if (ctx.isImplementedBy(each, cls)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean intersects(Set<String> a, Set<String> b) {

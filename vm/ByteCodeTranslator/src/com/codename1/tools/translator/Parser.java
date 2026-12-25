@@ -438,11 +438,7 @@ public class Parser extends ClassVisitor {
             // installed.
             //
             // A class that is genuinely final in its class file is exempt --
-            // nothing can subclass it, interpreted or not. That exemption is
-            // load-bearing rather than an optimization: java.lang.Class is
-            // final and is the one class ParparVM gives no vtable at all (see
-            // ByteCodeClass's appendClassVFunctions), so a virtual call on it
-            // has no symbol to link against.
+            // nothing can subclass it, interpreted or not.
             return null;
         }
         cn1EnsureSubclassIndex();
@@ -1517,7 +1513,6 @@ public class Parser extends ClassVisitor {
                 }
             }
         }
-        bldM.append("extern struct clazz ClazzClazz;\n");
         // Read by instanceofFunction; the trailing entry keeps the array non-empty.
         bldM.append("const int cn1RefArrayComponent[] = {").append(components).append("0};\n");
         // STATIC ENTRIES ONLY FOR OBJECTS NOBODY STAMPS. Every other entry is written the
@@ -1550,9 +1545,6 @@ public class Parser extends ClassVisitor {
                         .append(" + 1] = &class_array").append(dim).append("__").append(p);
             }
         }
-        // The runtime's descriptor for class objects (nativeMethods.m), classId
-        // cn1_array_start_offset -- an id no array takes.
-        bldM.append(",\n    [cn1_array_start_offset + 1] = &ClazzClazz");
         bldM.append(",\n    [cn1_header_index_java_lang_String_i8] = &class__java_lang_String_i8");
         bldM.append(",\n    [cn1_header_index_java_lang_String_i16] = &class__java_lang_String_i16");
         bldM.append("};\nconst int cn1ClazzByIdCount = ").append(maxId + 1 + dynamicIndices).append(";\n");

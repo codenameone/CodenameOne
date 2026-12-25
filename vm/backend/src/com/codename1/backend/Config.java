@@ -190,6 +190,10 @@ public final class Config {
     public static final String DATASOURCE_BORROW_MILLIS = "cn1.datasource.pool.borrowTimeoutMillis";
     /// How long SQLite waits on a locked database, in milliseconds.
     public static final String DATASOURCE_BUSY_MILLIS = "cn1.datasource.busyTimeoutMillis";
+    /// A statement every connection runs as it opens and again each time it is
+    /// taken from the pool, such as `PRAGMA synchronous=FULL` or
+    /// `SET statement_timeout = 5000`. None unless set.
+    public static final String DATASOURCE_CONNECTION_INIT = "cn1.datasource.init";
     /// Whether the generated daos create their tables at start-up. Defaults to
     /// true on a development profile and false everywhere else: a laptop wants a
     /// schema without being asked, and production wants its migrations run by
@@ -709,6 +713,14 @@ public final class Config {
             }
             out.append(value, from, at);
             String reference = value.substring(at + 2, end);
+            if ("tenant".equals(reference)
+                    && (TENANCY_DATASOURCE_URL.equals(key) || TENANCY_CONNECTION_INIT.equals(key))) {
+                // Not a setting: TenantDataSources puts each tenant's name there.
+                out.append("${tenant}");
+                from = end + 1;
+                at = value.indexOf("${", from);
+                continue;
+            }
             String fallback = null;
             int colon = reference.indexOf(':');
             if (colon >= 0) {

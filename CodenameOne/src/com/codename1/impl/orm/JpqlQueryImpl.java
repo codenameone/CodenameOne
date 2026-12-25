@@ -52,7 +52,7 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
         this.session = session;
         this.resultType = resultType;
         Parser parser =
-                new Parser(session, lex(statement), new ArrayList<Object>(), new LinkedHashMap<String, Alias>());
+                new Parser(session, lex(statement), new ArrayList<Object>(), null);
         plan = parser.parse();
         parser.end();
     }
@@ -598,15 +598,53 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
         final List<Object> bindings;
         final Map<String, Alias> aliases;
         int position;
+        /// The query this one is nested in, or null.
+        final Parser outer;
+        /// Whether what is read may name a column of this query's that the query
+        /// does not: WHERE, ON and what is aggregated always, the rest unless the
+        /// query groups its rows.
+        boolean rows;
         QueryImpl root;
         final List<Expr> correlations = new ArrayList<Expr>();
         String rootName;
         String mutationTable;
-        Parser(SessionImpl session, List<String> tokens, List<Object> bindings, Map<String, Alias> outer) {
+        Parser(SessionImpl session, List<String> tokens, List<Object> bindings, Parser outer) {
+            this.outer = outer;
             this.session = session;
             this.tokens = tokens;
             this.bindings = bindings;
-            this.aliases = new LinkedHashMap<String, Alias>(outer);
+            this.aliases = outer == null ? new LinkedHashMap<String, Alias>()
+                    : new LinkedHashMap<String, Alias>(outer.aliases);
+            this.rows = !grouping();
+        }
+        private boolean grouping() {
+            int depth = 0;
+            for (String token : tokens) {
+                if ("(".equals(token)) {
+                    depth++;
+                } else if (")".equals(token)) {
+                    depth--;
+                } else if (depth == 0 && ("GROUP".equalsIgnoreCase(token) || "HAVING".equalsIgnoreCase(token))) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        /// `rows` of the query `query` belongs to, which can be one around this.
+        private boolean rowsOf(QueryImpl query) {
+            Parser owner = this;
+            while (owner.outer != null && owner.outer.knows(query)) {
+                owner = owner.outer;
+            }
+            return owner.rows;
+        }
+        private boolean knows(QueryImpl query) {
+            for (Alias alias : aliases.values()) {
+                if (SessionImpl.sameInstance(alias.query, query)) {
+                    return true;
+                }
+            }
+            return false;
         }
         Plan parse() {
             Plan plan = new Plan(bindings, correlations);
@@ -727,7 +765,7 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
             List<Object[]> entityJoins = new ArrayList<Object[]>();
             while (peek("JOIN") || peek("LEFT") || peek("INNER") || peek(",")) {
                 if (take(",")) {
-                    entityJoins.add(new Object[] {extraRoot(), null, Boolean.FALSE});
+                    entityJoins.add(new Object[] {extraRoot(false), null, Boolean.FALSE});
                     continue;
                 }
                 boolean left = take("LEFT");
@@ -738,7 +776,7 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                 }
                 expect("JOIN");
                 if (!peek("FETCH") && session.hasModel(peekPath()) && aliases.get(peek()) == null) {
-                    QueryImpl extra = extraRoot();
+                    QueryImpl extra = extraRoot(left);
                     expect("ON");
                     int onStart = position;
                     int onDepth = 0;
@@ -809,7 +847,7 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                 if (join[1] != null) {
                     position = ((Integer) join[1]).intValue();
                     String joinsBefore = joinsSoFar(entityJoins);
-                    Expr on = expression();
+                    Expr on = rowCondition();
                     // A path in ON that needs a join would put that join after
                     // the ON naming it; only the key of a to-one (b.owner.id)
                     // and the joined roots' own columns can be read there.
@@ -823,7 +861,7 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                 }
             }
             position = afterFrom;
-            Expr predicate = take("WHERE") ? expression() : null;
+            Expr predicate = take("WHERE") ? rowCondition() : null;
             if (predicate != null && hasAggregate(predicate)) {
                 throw error("Aggregate functions are not allowed in WHERE");
             }
@@ -900,7 +938,11 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                             }
                         }
                     }
-                    String rendered = session.orderBy(sorted, ascending, sqlKind(term));
+                    // The column itself: NULLIF(x.id, 1) knows its column too, and
+                    // is null where that never is.
+                    boolean nonNull = term.query != null && term.field != null
+                            && term.sql.equals(term.query.column(term.field)) && term.query.stored(term.field);
+                    String rendered = session.orderBy(sorted, ascending, sqlKind(term), nonNull);
                     out.append(rendered);
                 } while (take(","));
                 order = " ORDER BY " + out;
@@ -1005,10 +1047,11 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
             }
             return value.toString();
         }
-        private QueryImpl extraRoot() {
+        private QueryImpl extraRoot(boolean left) {
             String entity = path();
             EntityModel model = session.model(entity);
             QueryImpl extra = new QueryImpl(session, model);
+            extra.optional = left;
             take("AS");
             if (!identifier(peek()) || clause(peek())) {
                 throw error("An entity join requires an alias");
@@ -1236,16 +1279,25 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                             && (left.kind == Attribute.TEXT && right.parameter != null
                                 || right.kind == Attribute.TEXT && left.parameter != null)) {
                         Expr text = left.kind == Attribute.TEXT && right.parameter != null ? left : right;
-                        String l = left.sql;
-                        String r = right.sql;
+                        // The column first, whichever side it was written on.
+                        String l = text.sql;
+                        String r = SessionImpl.sameInstance(text, left) ? right.sql : left.sql;
                         // `<> 'bob'` keeps a NULL row only on a REQUIRED text
                         // attribute, where NULL can only be the stored ''. A
                         // nullable column's NULL may be a real null, which every
                         // engine leaves out of `<>`; there the row is left out.
+                        // So is the NULL of an outer join that found nothing,
+                        // unlike that of an entity it did find.
+                        String empty = text.nonNull ? "" : null;
+                        if (empty == null && text.query != null && text.field != null && rowsOf(text.query)
+                                && text.sql.equals(text.query.column(text.field))) {
+                            String present = text.query.present(text.field);
+                            empty = present == null ? null : " AND " + present;
+                        }
                         String sql = "=".equals(op)
                                 ? "(" + l + " = " + r + " OR (" + l + " IS NULL AND " + r + " IS NULL))"
                                 : "(" + l + " <> " + r
-                                        + (text.nonNull ? " OR (" + l + " IS NULL AND " + r + " IS NOT NULL)" : "")
+                                        + (empty == null ? "" : " OR (" + l + " IS NULL AND " + r + " IS NOT NULL" + empty + ")")
                                         + " OR (" + l + " IS NOT NULL AND " + r + " IS NULL))";
                         return node(sql, Attribute.BOOLEAN, left, right);
                     }
@@ -1477,6 +1529,8 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                 }
                 boolean distinct = take("DISTINCT");
                 List<Expr> args = new ArrayList<Expr>();
+                boolean before = rows;
+                rows |= " COUNT SUM AVG MIN MAX ".contains(" " + function + " ");
                 if (take("*")) {
                     args.add(new Expr("*", Attribute.BIGINT));
                 } else {
@@ -1484,6 +1538,7 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                         args.add(expression());
                     } while (take(","));
                 }
+                rows = before;
                 expect(")");
                 validateFunction(function, args, distinct);
                 StringBuilder sql = new StringBuilder(session.functionName(function)).append('(').append(distinct ? "DISTINCT " : "");
@@ -2028,7 +2083,7 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                 position++;
             }
             Parser nested =
-                    new Parser(session, new ArrayList<String>(tokens.subList(start, position)), bindings, aliases);
+                    new Parser(session, new ArrayList<String>(tokens.subList(start, position)), bindings, this);
             nested.mutationTable = mutationTable;
             Plan plan = nested.parse();
             for (Expr dependency : plan.correlations) {
@@ -2152,6 +2207,13 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
             if (right.kind >= 0) {
                 requireKind(left, right.kind);
             }
+        }
+        private Expr rowCondition() {
+            boolean before = rows;
+            rows = true;
+            Expr result = expression();
+            rows = before;
+            return result;
         }
         private String condition(Expr value) {
             requireKind(value, Attribute.BOOLEAN);
