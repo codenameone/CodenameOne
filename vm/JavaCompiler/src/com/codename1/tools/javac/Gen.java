@@ -178,7 +178,7 @@ final class Gen {
             superName = "java/lang/Object";
         } else {
             Type sup = c.superclass();
-            superName = sup == null ? null : internalName(sup);
+            superName = sup == null ? null : superOwner(internalName(sup));
         }
         int superIdx = superName == null ? 0 : pool.cls(superName);
         List<Integer> itfs = new ArrayList<Integer>();
@@ -862,7 +862,7 @@ final class Gen {
             // Pass the parameters straight to the superclass constructor.
             MethodSymbol sup = m.superCtor;
             code.varOp(Code.ALOAD, 0);
-            String superOwner = c.superclass() == null ? "java/lang/Object" : internalName(c.superclass());
+            String superOwner = c.superclass() == null ? "java/lang/Object" : superOwner(internalName(c.superclass()));
             if (enumCtor) {
                 code.varOp(Code.ALOAD, nameSlot);
                 code.varOp(Code.ILOAD, ordinalSlot);
@@ -935,7 +935,7 @@ final class Gen {
         }
         code.varOp(Code.ALOAD, 0);
         if (sup == null) {
-            code.op2(Code.INVOKESPECIAL, pool.method(internalName(st), "<init>", "()V", false));
+            code.op2(Code.INVOKESPECIAL, pool.method(superOwner(internalName(st)), "<init>", "()V", false));
             return;
         }
         ClassSymbol s = sup.owner;
@@ -956,7 +956,7 @@ final class Gen {
             code.iconst(0);
             newArray(((Type.ArrayType) arr).elem);
         }
-        code.op2(Code.INVOKESPECIAL, pool.method(internalName(st), "<init>", jvmDescriptor(sup), false));
+        code.op2(Code.INVOKESPECIAL, pool.method(superOwner(internalName(st)), "<init>", jvmDescriptor(sup), false));
     }
 
     private void genExplicitConstructorCall(Tree.MethodCall call, int nameSlot, int ordinalSlot) {
@@ -1146,7 +1146,9 @@ final class Gen {
             code.varOp(loadOp(e), code.newLocal(e));
         }
         ClassSymbol q = acc.superAccessQualifier != null ? acc.superAccessQualifier : target.owner;
-        invoke(Code.INVOKESPECIAL, q.internalName, target.name, target.descriptor(), q.isInterface());
+        if (!redirect(target, target.descriptor())) {
+            invoke(Code.INVOKESPECIAL, superOwner(q.internalName), target.name, target.descriptor(), q.isInterface());
+        }
         code.op(returnOp(erased(target.returnType)));
         endMethod(Symbol.ACC_STATIC | Symbol.ACC_SYNTHETIC, acc.name, acc.descriptor(), true, false);
     }
@@ -2752,7 +2754,7 @@ final class Gen {
                 throw new CompileError("Outer.super.method() calls are not supported");
             }
             loadThis();
-            owner = c.qualifier != null ? c.qualifier.internalName : m.owner.internalName;
+            owner = superOwner(c.qualifier != null ? c.qualifier.internalName : m.owner.internalName);
             ClassSymbol oc = c.qualifier != null ? c.qualifier : m.owner;
             if (m.owner.isInterface() && !oc.isInterface()) {
                 // super.m() reaching an interface default through the superclass: name the superclass.
@@ -2786,19 +2788,30 @@ final class Gen {
         }
         genArgs(m, c.args, c.varargsCall, c.varargsElem);
         String d = jvmDescriptor(m);
-        if (!m.isStatic()) {
-            for (String[] r : compiler.redirects) {
-                if (r[0].equals(m.owner.internalName) && r[1].equals(m.name) && r[2].equals(d)) {
-                    // The receiver is already on the stack: it becomes the first argument.
-                    String rd = "(L" + m.owner.internalName + ";" + d.substring(1);
-                    invoke(Code.INVOKESTATIC, r[3], r[4], rd, false);
-                    return typeForDescriptor(FrameComputer.returnDescriptor(d));
-                }
-            }
+        if (!redirect(m, d)) {
+            invoke(opcode, owner, m.name, d, itf);
         }
-        invoke(opcode, owner, m.name, d, itf);
         Type ret = typeForDescriptor(FrameComputer.returnDescriptor(d));
         return ret;
+    }
+
+    /** Calls what JavaCompiler.redirectCall names for this method, if anything. */
+    private boolean redirect(MethodSymbol m, String descriptor) {
+        for (String[] r : compiler.redirects) {
+            if (r[0].equals(m.owner.internalName) && r[1].equals(m.name) && r[2].equals(descriptor)) {
+                // The receiver is already on the stack: it becomes the first argument.
+                invoke(Code.INVOKESTATIC, r[3], r[4], m.isStatic() ? descriptor
+                        : "(L" + m.owner.internalName + ";" + descriptor.substring(1), false);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The class to extend, and to call super's methods and constructors on, for this one. */
+    private String superOwner(String internalName) {
+        String replacement = compiler.superclasses.get(internalName);
+        return replacement == null ? internalName : replacement;
     }
 
     private boolean isTypeName(Tree t) {

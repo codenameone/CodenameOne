@@ -212,6 +212,7 @@ final class PlaygroundRunner {
         lastCompileMillis = System.currentTimeMillis() - t0;
         context.clearCreatedComponents();
         context.clearShownForm();
+        PlaygroundContext.removeNetworkErrorListeners();
         PlaygroundContext.activate(context);
         PlaygroundGlobals.ctx = context;
         Object value;
@@ -536,13 +537,17 @@ final class PlaygroundRunner {
         for (String d : DEFAULT_IMPORTS) {
             jc.addDefaultImport(d);
         }
-        // Lifecycle.init() installs the application's theme and network handlers, and its
-        // runApp() a form: here they would be the Playground's own.
-        String lifecycle = "com/codename1/system/Lifecycle";
+        jc.replaceSuperclass("com/codename1/system/Lifecycle", "com/codenameone/playground/PlaygroundLifecycle");
+        // What an application sets up once would be set up for the Playground, at every run.
         String context = "com/codenameone/playground/PlaygroundContext";
-        jc.redirectCall(lifecycle, "init", "(Ljava/lang/Object;)V", context, "initLifecycle");
-        jc.redirectCall(lifecycle, "getTheme", "()Lcom/codename1/ui/util/Resources;", context, "lifecycleTheme");
-        jc.redirectCall(lifecycle, "runApp", "()V", context, "runLifecycle");
+        String theme = ")Lcom/codename1/ui/util/Resources;";
+        String listener = "(Lcom/codename1/ui/events/ActionListener;)V";
+        jc.redirectCall("com/codename1/ui/plaf/UIManager", "initFirstTheme", "(Ljava/lang/String;" + theme, context, "initTheme");
+        jc.redirectCall("com/codename1/ui/plaf/UIManager", "initNamedTheme", "(Ljava/lang/String;Ljava/lang/String;" + theme,
+                context, "initTheme");
+        jc.redirectCall("com/codename1/ui/CN", "addNetworkErrorListener", listener, context, "addNetworkErrorListener");
+        jc.redirectCall("com/codename1/io/NetworkManager", "addErrorListener", listener, context, "addNetworkErrorListener");
+        jc.redirectCall("com/codename1/io/Log", "bindCrashProtection", "(Z)V", context, "bindCrashProtection");
         return redirectShow(jc);
     }
 
@@ -668,10 +673,8 @@ final class PlaygroundRunner {
                 } else {
                     String start = inherited(app, infos, "start");
                     b.append("        app.init((Object) ctx);\n        ");
-                    // The start() of Lifecycle calls runApp() out of the Playground's sight.
-                    call = (start == null || "V".equals(start) ? "" : "return ")
-                            + (start == null && inherited(app, infos, "runApp") == null ? "app.runApp();\n" : "app.start();\n")
-                            + (start == null || "V".equals(start) ? "        return null;\n" : "");
+                    call = start == null || "V".equals(start) ? "app.start();\n        return null;\n"
+                            : "return app.start();\n";
                 }
             }
         }

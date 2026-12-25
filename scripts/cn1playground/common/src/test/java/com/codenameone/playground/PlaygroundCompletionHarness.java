@@ -80,6 +80,10 @@ public final class PlaygroundCompletionHarness {
         expectPython("count = 1.", null);
         expectPython("x = x\nx.", "");
 
+        String own = "class Base {\n}\nclass Mine extends Base {\n    static final int GAP_1 = 2;\n    int gap = GAP_1;\n}\nMine m;\n";
+        check("the program's own classes and constants are known", PlaygroundHeuristicLint.compute(own).isEmpty());
+        check("a class nobody has is not", PlaygroundHeuristicLint.compute(own + "Nobody n;\n").size() == 1);
+
         List<String> members = PlaygroundCompletionModel.get().memberSignatures("com.codename1.ui.plaf.Style");
         check("Style members include setBorder", members.contains("setBorder(Border)"));
         check("Style members include TEXT_DECORATION_UNDERLINE", members.contains("TEXT_DECORATION_UNDERLINE"));

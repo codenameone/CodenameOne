@@ -134,6 +134,25 @@ public final class PlaygroundSamplesHarness {
                 + "    }\n    public void start() {\n        super.start();\n    }\n"
                 + "    public void runApp() {\n        super.runApp();\n        getTheme();\n        new Form(\"Own\").show();\n    }\n}\n",
                 "Own", failures);
+        checkPreview("a Lifecycle run by its parent", "import com.codename1.system.Lifecycle;\nabstract class Base extends Lifecycle {\n"
+                + "    public void init(Object context) {\n        super.init(context);\n    }\n"
+                + "    public void start() {\n        runApp();\n    }\n}\npublic class MyApp extends Base {\n    int inits;\n"
+                + "    public void init(Object context) {\n        super.init(context);\n        inits++;\n    }\n"
+                + "    public void runApp() {\n        launch(this);\n    }\n    static void launch(Lifecycle a) {\n"
+                + "        a.init(null);\n        new Form(\"Runs \" + ((MyApp) a).inits).show();\n    }\n}\n", "Runs 2", failures);
+        checkPreview("a Lifecycle with only start()", app + "    public void start() {\n        super.start();\n    }\n}\n",
+                "Hello", failures);
+        checkPreview("a Lifecycle without a name", "com.codename1.system.Lifecycle l = new com.codename1.system.Lifecycle() {\n"
+                + "    public void runApp() {\n        new Form(\"Unnamed\").show();\n    }\n};\nl.init(null);\nl.start();\n",
+                "Unnamed", failures);
+        checkPreview("an application without Lifecycle", "import com.codename1.io.*;\nimport com.codename1.ui.plaf.*;\n"
+                + "public class MyApp {\n    public void init(Object context) {\n        UIManager.initFirstTheme(\"/theme\");\n"
+                + "        Log.bindCrashProtection(true);\n        CN.addNetworkErrorListener(e -> e.consume());\n    }\n"
+                + "    public void start() {\n        new Form(\"Classic\").show();\n    }\n}\n", "Classic", failures);
+        checkPreview("a form shown from inside another class", "class Mine extends Form {\n    Mine() {\n        super(\"Inner\");\n    }\n"
+                + "    public void show() {\n        new Runnable() {\n            public void run() {\n"
+                + "                Mine.super.show();\n            }\n        }.run();\n    }\n}\nnew Mine().show();\n",
+                "Inner", failures);
         checkPreview("a Lifecycle after a class with start()", "class Game {\n    void start() {\n    }\n}\n"
                 + app.replace("import com.codename1.system.Lifecycle;\n", "").replace("Lifecycle", "com.codename1.system.Lifecycle")
                 + "    public void runApp() {\n        new Form(\"Game\").show();\n    }\n}\n", "Game", failures);
