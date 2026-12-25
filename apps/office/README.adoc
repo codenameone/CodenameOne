@@ -88,6 +88,27 @@ The user's and implementor's guides are chapters of the developer guide,
 `docs/developer-guide/Office-Users-Guide.asciidoc` and
 `Office-Implementors-Guide.asciidoc`.
 
+== Signing it
+
+The signing keys never enter the repository. They live in one directory per
+user, `~/.config/codenameone/office` (`CN1_SECRETS_DIR` moves it), which every
+checkout on the machine reads; `scripts/signing.sh` turns it into the build's
+`-D` arguments, which override `common/codenameone_settings.properties`:
+
+[source,bash]
+----
+apps/office/scripts/signing.sh check
+mapfile -t SIGN < <(apps/office/scripts/signing.sh args)
+mvn -f apps/office/pom.xml -pl common package -Dcodename1.platform=android "${SIGN[@]}"
+----
+
+CI reads the same key from the repository secrets `OFFICE_ANDROID_KEYSTORE_BASE64`,
+`OFFICE_ANDROID_KEYSTORE_PASSWORD` and `OFFICE_ANDROID_KEY_ALIAS`
+(`signing.sh from-env`); `signing.sh upload-secrets` copies a machine's keys
+there. Keep the settings file free of keystore entries: a build that finds an
+empty keystore path generates a throwaway key into `common/androidCerts` and
+writes its password into the tracked file.
+
 == License
 
 GPL version 2 with the Classpath Exception, as the framework; see `LICENSE`.

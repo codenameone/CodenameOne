@@ -497,3 +497,21 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  # The Android upload key is a repository secret, never a file in the tree
+  # (apps/office/scripts/signing.sh). Nightly and on demand, never on a pull
+  # request: this proves the secrets still decode into a key that opens with the
+  # stored password, which a signed build depends on.
+  signing:
+    name: Signing keys open
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - name: Write the signing directory from the secrets and open the key
+        run: apps/office/scripts/signing.sh from-env
+        env:
+          CN1_SECRETS_DIR: ${{ runner.temp }}/cn1-secrets
+          OFFICE_ANDROID_KEYSTORE_BASE64: ${{ secrets.OFFICE_ANDROID_KEYSTORE_BASE64 }}
+          OFFICE_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.OFFICE_ANDROID_KEYSTORE_PASSWORD }}
+          OFFICE_ANDROID_KEY_ALIAS: ${{ secrets.OFFICE_ANDROID_KEY_ALIAS }}
