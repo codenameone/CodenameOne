@@ -565,4 +565,20 @@ class SpreadsheetGridTest extends UITestBase {
         assertNull(SheetCells.text(sheet, new DataGrid(new Workbook().addSheet("Other")), 0, columns[1]),
                 "the columns of one sheet on a grid of another fall back to their formatter");
     }
+
+    // Naming a range, recalculating or styling a whole row tells the grid that every value
+    // may have changed, though no row came or went. The grid dropped its selection on that,
+    // so naming the selected cells left nothing selected and the next command said "Select
+    // a cell first".
+    @FormTest
+    void aWorkbookWideChangeKeepsTheSelection() {
+        open();
+        grid.selectCells(1, 1, 2, 3);
+        int lead = grid.getSelectedRow();
+        book.setDefinedName("Prices", "Orders!$B$2:$B$4");
+        assertEquals(2, grid.getSelectedRowCount(), "the rows stay selected after a name");
+        assertEquals(lead, grid.getSelectedRow());
+        book.recalculate();
+        assertEquals(2, grid.getSelectedRowCount(), "and after a recalculation");
+    }
 }

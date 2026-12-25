@@ -517,10 +517,12 @@ public class DataGrid extends ScrollSurface {
             return;
         }
         if (row == Integer.MIN_VALUE) {
-            // A removal, or "everything changed": no position to follow.
-            // Events posted from another thread may also arrive after an
-            // insert has evened out the row count.
-            rebuildKeepingNothing();
+            // A removal, or "everything changed". With fewer or more rows
+            // there is no position to follow. With the same rows, as when a
+            // workbook recalculates or defines a name, the selection stays:
+            // refresh() keeps it by key, as it does for a cell event, and
+            // drops it itself when the row count moved.
+            refresh();
             return;
         }
         int delta = flat.model().getRowCount() - flat.modelRowsBuilt();
