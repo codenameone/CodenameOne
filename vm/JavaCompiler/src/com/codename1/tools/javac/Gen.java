@@ -723,6 +723,11 @@ final class Gen {
     private final FrameComputer.Hierarchy hierarchy = new FrameComputer.Hierarchy() {
         @Override
         public String superclass(String internalName) {
+            for (Map.Entry<String, String> e : compiler.superclasses.entrySet()) {
+                if (e.getValue().equals(internalName)) {
+                    return e.getKey();
+                }
+            }
             ClassSymbol c = syms.lookup(internalName);
             if (c == null || c == syms.objectSym) {
                 return null;
@@ -988,7 +993,8 @@ final class Gen {
                 }
             }
         }
-        code.op2(Code.INVOKESPECIAL, pool.method(owner.internalName, "<init>", jvmDescriptor(target), false));
+        code.op2(Code.INVOKESPECIAL, pool.method(call.superCall ? superOwner(owner.internalName) : owner.internalName,
+                "<init>", jvmDescriptor(target), false));
     }
 
     private void genInstanceInitializers(ClassSymbol c) {
@@ -1137,7 +1143,7 @@ final class Gen {
         endMethod(Symbol.ACC_PUBLIC | Symbol.ACC_STATIC, "valueOf", "(Ljava/lang/String;)L" + cls.internalName + ";", true, false);
     }
 
-    /** A static accessor for Outer.super.m(): (Outer self, args...) -> invokespecial Super.m. */
+    /** A static accessor for Outer.super.m(): (Outer self, args...) -> invokespecial Super.m; invokevirtual for a protected m(). */
     private void genSuperAccessor(MethodSymbol acc) {
         beginMethod(acc, true);
         MethodSymbol target = acc.superAccessTarget;
@@ -1146,7 +1152,9 @@ final class Gen {
             code.varOp(loadOp(e), code.newLocal(e));
         }
         ClassSymbol q = acc.superAccessQualifier != null ? acc.superAccessQualifier : target.owner;
-        if (!redirect(target, target.descriptor())) {
+        if (acc.virtualAccess) {
+            invoke(Code.INVOKEVIRTUAL, cls.internalName, target.name, target.descriptor(), false);
+        } else if (!redirect(target, target.descriptor())) {
             invoke(Code.INVOKESPECIAL, superOwner(q.internalName), target.name, target.descriptor(), q.isInterface());
         }
         code.op(returnOp(erased(target.returnType)));
@@ -2808,7 +2816,7 @@ final class Gen {
         return false;
     }
 
-    /** The class to extend, and to call super's methods and constructors on, for this one. */
+    /** The class to extend or make, and to call super's methods and constructors on, for this one. */
     private String superOwner(String internalName) {
         String replacement = compiler.superclasses.get(internalName);
         return replacement == null ? internalName : replacement;
@@ -2880,7 +2888,8 @@ final class Gen {
     private Type genNew(Tree.NewClass nc) {
         ClassSymbol c = nc.clazzSym;
         MethodSymbol ctor = nc.constructor;
-        code.op2(Code.NEW, pool.cls(c.internalName));
+        String name = superOwner(c.internalName);
+        code.op2(Code.NEW, pool.cls(name));
         code.op(Code.DUP);
         if (c.decl != null) {
             if (c.hasOuterInstance) {
@@ -2918,7 +2927,7 @@ final class Gen {
             }
             genArgs(ctor, nc.args, nc.varargsCall, nc.varargsElem);
         }
-        code.op2(Code.INVOKESPECIAL, pool.method(c.internalName, "<init>", jvmDescriptor(ctor), false));
+        code.op2(Code.INVOKESPECIAL, pool.method(name, "<init>", jvmDescriptor(ctor), false));
         return c.erasure();
     }
 

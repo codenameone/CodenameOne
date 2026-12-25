@@ -140,6 +140,17 @@ public final class PlaygroundSamplesHarness {
                 + "    public void init(Object context) {\n        super.init(context);\n        inits++;\n    }\n"
                 + "    public void runApp() {\n        launch(this);\n    }\n    static void launch(Lifecycle a) {\n"
                 + "        a.init(null);\n        new Form(\"Runs \" + ((MyApp) a).inits).show();\n    }\n}\n", "Runs 2", failures);
+        checkPreview("a Lifecycle with constructors", app + "    private final String name;\n    public MyApp() {\n        this(\"Made\");\n"
+                + "    }\n    MyApp(String name) {\n        super();\n        this.name = name;\n    }\n"
+                + "    protected void bindCrashProtection() {\n        bound = true;\n    }\n    boolean bound;\n"
+                + "    public void runApp() {\n        new Form(name + bound).show();\n    }\n}\n", "Madetrue", failures);
+        checkPreview("a plain Lifecycle", "com.codename1.system.Lifecycle l = new com.codename1.system.Lifecycle();\n"
+                + "l.init(null);\nl.start();\n", "Hello", failures);
+        checkPreview("a Lifecycle by reference", "interface Maker {\n    com.codename1.system.Lifecycle make();\n}\n"
+                + "Maker m = com.codename1.system.Lifecycle::new;\nm.make().runApp();\n", "Hello", failures);
+        checkPreview("a protected method from an inner class", "class Mine extends Form {\n    Mine() {\n        super(\"Size\");\n"
+                + "        new Runnable() {\n            public void run() {\n                calcPreferredSize();\n            }\n"
+                + "        }.run();\n    }\n}\nnew Mine().show();\n", "Size", failures);
         checkPreview("a Lifecycle with only start()", app + "    public void start() {\n        super.start();\n    }\n}\n",
                 "Hello", failures);
         checkPreview("a Lifecycle without a name", "com.codename1.system.Lifecycle l = new com.codename1.system.Lifecycle() {\n"

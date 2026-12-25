@@ -22,6 +22,7 @@
  */
 package com.codenameone.playground;
 
+import com.codename1.io.NetworkEvent;
 import com.codename1.system.Lifecycle;
 import com.codename1.ui.Form;
 import com.codename1.ui.Label;
@@ -35,7 +36,20 @@ import com.codename1.ui.util.Resources;
 public class PlaygroundLifecycle extends Lifecycle {
     @Override
     public void init(Object context) {
-        // The Playground is initialized already.
+        // The Playground is initialized already. What a program overrides is still called.
+        getNetworkThreadCount();
+        bindCrashProtection();
+        PlaygroundContext.addNetworkErrorListener(this::handleNetworkError);
+    }
+
+    @Override
+    protected void bindCrashProtection() {
+        // The Playground reports errors itself.
+    }
+
+    @Override
+    protected void handleNetworkError(NetworkEvent err) {
+        // As above: an application's own is called.
     }
 
     @Override

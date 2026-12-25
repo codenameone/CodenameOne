@@ -5162,7 +5162,11 @@ final class Attr {
         call.sym = m;
         call.varargsCall = r.varargs;
         if (call.superCall && call.site != null && call.site != env.enclClass && !call.site.isInterface() && !m.isStatic()) {
-            call.superAccessor = superAccessor(call.site, call.qualifier, m);
+            call.superAccessor = superAccessor(call.site, call.qualifier, m, false);
+        } else if (call.receiver == null && m.isProtected() && !m.isStatic() && call.site != null
+                && call.site != env.enclClass && !packageOf(m.owner).equals(packageOf(env.enclClass))) {
+            // The outer class inherits it; a class inside it that does not may not call it.
+            call.superAccessor = superAccessor(call.site, null, m, true);
         }
         if (staticOnly && !m.isStatic()) {
             error(env, call.pos, "non-static method " + m + " cannot be referenced from a static context");
@@ -5279,9 +5283,9 @@ final class Attr {
      * itself, so -- as javac does -- Outer gets a static synthetic accessor taking the
      * instance first, which the inner class calls. One per target method.
      */
-    private MethodSymbol superAccessor(ClassSymbol outer, ClassSymbol qualifier, MethodSymbol target) {
+    private MethodSymbol superAccessor(ClassSymbol outer, ClassSymbol qualifier, MethodSymbol target, boolean virtual) {
         for (MethodSymbol x : outer.methods) {
-            if (x.superAccessTarget == target) {
+            if (x.superAccessTarget == target && x.virtualAccess == virtual) {
                 return x;
             }
         }
@@ -5300,6 +5304,7 @@ final class Attr {
         acc.thrown.addAll(target.thrown);
         acc.superAccessTarget = target;
         acc.superAccessQualifier = qualifier;
+        acc.virtualAccess = virtual;
         outer.methods.add(acc);
         return acc;
     }

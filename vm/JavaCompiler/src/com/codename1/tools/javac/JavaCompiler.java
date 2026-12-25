@@ -106,8 +106,9 @@ public final class JavaCompiler {
 
     /**
      * Makes the classes that extend {@code name} extend {@code replacement} instead, a
-     * subclass of it with the same constructors: what they inherit, or call through
-     * {@code super}, is then the replacement's, and their own overrides work as always.
+     * subclass of it with the same constructors, and {@code new} make one: what they
+     * inherit, or call through {@code super}, is then the replacement's, and their own
+     * overrides work as always.
      */
     public JavaCompiler replaceSuperclass(String name, String replacement) {
         superclasses.put(name, replacement);
