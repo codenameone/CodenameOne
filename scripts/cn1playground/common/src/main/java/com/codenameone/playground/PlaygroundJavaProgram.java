@@ -38,6 +38,7 @@ final class PlaygroundJavaProgram {
     /// What an application has for the `ctx` a script was handed.
     static final String CONTEXT_SOURCE = "package com.codenameone.playground;\n\n"
             + "import com.codename1.io.Log;\n"
+            + "import com.codename1.ui.Container;\n"
             + "import com.codename1.ui.Display;\n"
             + "import com.codename1.ui.Form;\n"
             + "import com.codename1.ui.util.Resources;\n\n"
@@ -50,6 +51,24 @@ final class PlaygroundJavaProgram {
             + "    public void log(String message) {\n"
             + "        Log.p(message);\n"
             + "    }\n\n"
+            + "    public static void debug(String message) {\n"
+            + "        Log.p(message);\n"
+            + "    }\n\n"
+            + "    public void setTitle(String title) {\n"
+            + "        if (getHostForm() != null) {\n"
+            + "            getHostForm().setTitle(title);\n"
+            + "        }\n"
+            + "    }\n\n"
+            + "    public Container getPreviewRoot() {\n"
+            + "        return getHostForm() == null ? new Container() : getHostForm().getContentPane();\n"
+            + "    }\n\n"
+            + "    public void refreshPreview() {\n"
+            + "        getPreviewRoot().revalidate();\n"
+            + "    }\n\n"
+            + "    public void clearPreview() {\n"
+            + "        getPreviewRoot().removeAll();\n"
+            + "        refreshPreview();\n"
+            + "    }\n\n"
             + "    public Resources getTheme() {\n"
             + "        return Resources.getGlobalResources();\n"
             + "    }\n\n"
@@ -58,6 +77,7 @@ final class PlaygroundJavaProgram {
             + "    }\n"
             + "}\n";
     private static final String CONTEXT_CLASS = "com.codenameone.playground.PlaygroundContext";
+    private static final String CONTEXT_IMPORT = "import static " + CONTEXT_CLASS + ".ctx;\n";
     /// Members the main class has from `Lifecycle` or gets here; a script's own of the
     /// same name go into a class apart.
     private static final String TAKEN = " init start stop destroy runApp showFirst runProgram ";
@@ -143,7 +163,11 @@ final class PlaygroundJavaProgram {
                 append(out, part, lifecycle.equals(part.name) || part.kind == ScriptPart.Kind.IMPORT
                         ? part.text : withoutPublic(part), "");
             }
-            return new PlaygroundJavaProgram(lifecycle, PlaygroundRunner.addMissingImports(lifecycle, logToConsole(out.toString())));
+            String source = logToConsole(out.toString());
+            if (usesContext(source)) {
+                source = pkg + CONTEXT_IMPORT + source.substring(pkg.length());
+            }
+            return new PlaygroundJavaProgram(lifecycle, PlaygroundRunner.addMissingImports(lifecycle, source));
         }
         PlaygroundJavaProgram program = new PlaygroundJavaProgram(parts);
         String call = PlaygroundRunner.entryCall(script);
@@ -153,7 +177,7 @@ final class PlaygroundJavaProgram {
             if (!usesContext(plain) && PlaygroundRunner.compiles(mainClass, plain)) {
                 return new PlaygroundJavaProgram(mainClass, plain);
             }
-            apart = plain;
+            apart = usesContext(plain) ? null : plain;
         }
         // It throws a checked exception, returns, uses ctx or has an entry of its own.
         String source = PlaygroundRunner.addMissingImports(mainClass,
@@ -194,7 +218,7 @@ final class PlaygroundJavaProgram {
         StringBuilder out = header(name);
         if (ctx) {
             // The Playground gives the name to all of a script, its methods and classes included.
-            out.insert(0, "import static " + CONTEXT_CLASS + ".ctx;\n");
+            out.insert(0, CONTEXT_IMPORT);
         }
         out.append("    @Override\n    public void runApp() {\n"
                 + "        try {\n"

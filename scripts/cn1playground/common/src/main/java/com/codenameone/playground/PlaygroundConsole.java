@@ -58,6 +58,7 @@ final class PlaygroundConsole extends Container {
     }
 
     void setMessages(List<PlaygroundRunner.InlineMessage> next) {
+        List<PlaygroundRunner.InlineMessage> shown = messages;
         messages = new ArrayList<PlaygroundRunner.InlineMessage>();
         if (next != null) {
             for (PlaygroundRunner.InlineMessage m : next) {
@@ -67,7 +68,43 @@ final class PlaygroundConsole extends Container {
                 }
             }
         }
-        rebuild();
+        if (!shown.isEmpty() && continues(shown)) {
+            addRows(shown.size());
+        } else {
+            rebuild();
+        }
+    }
+
+    /// Whether the messages are the ones shown and more, as while a program keeps printing.
+    private boolean continues(List<PlaygroundRunner.InlineMessage> shown) {
+        if (shown.size() > messages.size()) {
+            return false;
+        }
+        for (int i = 0; i < shown.size(); i++) {
+            if (shown.get(i) != messages.get(i)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// Follows the output only for a reader who is at its end, or for an error.
+    private void addRows(int from) {
+        boolean follow = rows.getScrollY() + rows.getHeight() >= rows.getScrollDimension().getHeight();
+        for (int i = Math.max(from, messages.size() - MAX_ROWS); i < messages.size(); i++) {
+            rows.add(row(messages.get(i)));
+            follow |= "error".equals(messages.get(i).kind);
+        }
+        while (rows.getComponentCount() > MAX_ROWS) {
+            rows.removeComponent(rows.getComponentAt(0));
+        }
+        if (follow) {
+            Display.getInstance().callSerially(() -> {
+                if (rows.getComponentCount() > 0) {
+                    rows.scrollComponentToVisible(rows.getComponentAt(rows.getComponentCount() - 1));
+                }
+            });
+        }
     }
 
     void applyTheme(boolean dark) {

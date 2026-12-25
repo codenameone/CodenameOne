@@ -116,6 +116,10 @@ public final class PlaygroundSamplesHarness {
                 + "class Item {\n    String name = ctx.getTheme() == null ? \"Item\" : \"Item\";\n}\n"
                 + "Form f = new Form(new Item().name);\nf.add(title());\nf.show();\n", "Item", failures);
         checkSettings(failures);
+        checkDownload("ctx.setTitle", "ctx.setTitle(\"Demo\");\nForm f = new Form(\"Titled\");\nf.show();\n", "Titled", failures);
+        checkDownload("ctx in a Lifecycle", "import com.codename1.system.Lifecycle;\npublic class MyApp extends Lifecycle {\n"
+                + "    public void runApp() {\n        new Form(ctx.getTheme() == null ? \"App\" : \"App\").show();\n    }\n}\n",
+                "App", failures);
         checkDownload("start() in the script", "Form f;\nvoid start() {\n    new Form(\"Started\").show();\n}\n",
                 "Started", failures);
         checkDownload("a class after another", "class Item {\n    String name = \"Item\";\n}\n"

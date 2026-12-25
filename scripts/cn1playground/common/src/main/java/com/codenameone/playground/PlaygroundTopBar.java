@@ -270,8 +270,8 @@ final class PlaygroundTopBar extends Container {
         statusPill.setDarkMode(dark);
         shareButton.setUIID(dark ? "PlaygroundShareButtonDark" : "PlaygroundShareButton");
         downloadButton.setUIID(dark ? "PlaygroundDownloadButtonDark" : "PlaygroundDownloadButton");
-        FontImage.setMaterialIcon(shareButton, FontImage.MATERIAL_IOS_SHARE, 3f);
-        FontImage.setMaterialIcon(downloadButton, FontImage.MATERIAL_DOWNLOAD, 3f);
+        FontImage.setMaterialIcon(shareButton, FontImage.MATERIAL_IOS_SHARE, mobile ? 2.2f : 3f);
+        FontImage.setMaterialIcon(downloadButton, FontImage.MATERIAL_DOWNLOAD, mobile ? 2.2f : 3f);
         if (resetButton != null) {
             resetButton.setUIID(dark ? "PlaygroundShareButtonDark" : "PlaygroundShareButton");
             FontImage.setMaterialIcon(resetButton, FontImage.MATERIAL_RESTORE, 3f);
