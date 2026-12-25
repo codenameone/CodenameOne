@@ -958,6 +958,18 @@ final class FormulaEditing implements GridCellPicker, Painter, ActionListener {
         }
 
         @Override
+        public void setText(String text) {
+            if (editing != null && !editing.applying) {
+                // text set from outside -- a grid typing ahead what was typed before this
+                // editor had the focus -- is the editing's text: until the editor is ready the
+                // editing kept the cell's old value, and a Tab then entered that instead
+                editing.setText(text);
+                return;
+            }
+            super.setText(text);
+        }
+
+        @Override
         protected void initComponent() {
             super.initComponent();
             if (editing != null) {

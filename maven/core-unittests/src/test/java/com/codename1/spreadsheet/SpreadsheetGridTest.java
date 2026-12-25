@@ -39,6 +39,7 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -161,6 +162,50 @@ class SpreadsheetGridTest extends UITestBase {
         }
     }
 
+    // A letter typed on a selected cell and then Tab, on the desktop: the letter was entered
+    // and the selection stayed where it was, whether the Tab came before the editor had its
+    // text input session or after.
+    @FormTest
+    void aLetterThenTabEntersItAndGoesAcross() {
+        implementation.setTextInputSessions(true);
+        implementation.setDesktop(true);
+        try {
+            open();
+            Form form = Display.getInstance().getCurrent();
+            // before the session: the Tab reaches the form, as a browser hands over a key its
+            // field has not got the focus for yet
+            grid.setSelectedCell(0, 0);
+            grid.requestFocus();
+            form.keyPressed('t');
+            form.keyReleased('t');
+            assertTrue(grid.isEditing(), "a letter opens the cell");
+            form.keyPressed(9);
+            form.keyReleased(9);
+            for (int i = 0; i < 4; i++) {
+                flushSerialCalls();
+            }
+            assertEquals("t", sheet.getValueAt(0, 0), "the letter was entered");
+            assertAt(0, 1, "and Tab went to the next cell");
+            // after the session: the field hands Tab to the editor as a key command
+            form.keyPressed('u');
+            form.keyReleased('u');
+            for (int i = 0; i < 4; i++) {
+                flushSerialCalls();
+            }
+            TextInputClient session = implementation.getTextInputClient();
+            assertNotNull(session, "the editor bound a session");
+            session.onKeyCommand(TextInputClient.KEY_TAB, 0);
+            for (int i = 0; i < 4; i++) {
+                flushSerialCalls();
+            }
+            assertEquals("u", sheet.getValueAt(0, 1));
+            assertAt(0, 2, "Tab from the session went across too");
+        } finally {
+            implementation.setTextInputSessions(false);
+            implementation.setDesktop(false);
+        }
+    }
+
     // Enter in a cell enters what was typed and goes to the cell below, and Tab to the next one,
     // as every spreadsheet does; Shift+Tab goes back. The grid only entered it, and the next
     // number typed then replaced the one just entered in the same cell.
@@ -242,6 +287,33 @@ class SpreadsheetGridTest extends UITestBase {
 
     private void assertAt(int row, int column, String what) {
         assertEquals(row + ":" + column, grid.getSelectedRow() + ":" + grid.getSelectedColumn(), what);
+    }
+
+    // Tab moved the focus out of the grid instead of to the next cell: on the desktop the form
+    // takes Tab for its own traversal before the focused component sees it.
+    @FormTest
+    void tabMovesToTheNextCellOnTheDesktop() {
+        openSparse();
+        implementation.setDesktop(true);
+        try {
+            Form form = Display.getInstance().getCurrent();
+            grid.requestFocus();
+            grid.setSelectedCell(1, 4);
+            form.keyPressed(9);
+            form.keyReleased(9);
+            assertAt(1, 5, "Tab goes to the next column");
+            assertSame(grid, form.getFocused(), "and the grid keeps the focus");
+            implementation.setShiftKeyDown(true);
+            try {
+                form.keyPressed(9);
+                form.keyReleased(9);
+            } finally {
+                implementation.setShiftKeyDown(false);
+            }
+            assertAt(1, 4, "Shift+Tab goes back one");
+        } finally {
+            implementation.setDesktop(false);
+        }
     }
 
     @FormTest

@@ -2993,6 +2993,19 @@ public class DataGrid extends ScrollSurface {
             pressTyped(keyCode);
             return;
         }
+        if (editor != null && typedAhead != null && keyCode == KEY_TAB && lead >= 0) {
+            // Tab before the editor took the focus: what was typed is entered and the next
+            // cell selected, as Tab in the editor does -- the grid dropped it, and the letter
+            // was lost with the edit
+            int row = lead;
+            int col = leadColumn;
+            boolean back = Display.getInstance().isShiftKeyDown();
+            commitEdit();
+            if (editor == null && vis.length > 0) {
+                moveLead(row, Math.max(0, Math.min(vis.length - 1, col + (back ? -1 : 1))), false);
+            }
+            return;
+        }
         if (editor != null || rows.size() == 0) {
             super.keyPressed(keyCode);
             return;
@@ -3010,6 +3023,11 @@ public class DataGrid extends ScrollSurface {
         // Control, or Command on a Mac, takes Home, End and the arrows to the far end
         boolean far = d.isControlKeyDown() || d.isMetaKeyDown();
         if (pageKey(keyCode, row, col, far, extend, extendColumns)) {
+            return;
+        }
+        if (keyCode == KEY_TAB && editor == null && vis.length > 0) {
+            // the next cell in reading order, or the one before with Shift
+            moveLead(row, Math.max(0, Math.min(vis.length - 1, col + (d.isShiftKeyDown() ? -1 : 1))), false);
             return;
         }
         int ga = d.getGameAction(keyCode);
@@ -3093,6 +3111,9 @@ public class DataGrid extends ScrollSurface {
     private static final int KEY_END = -35;
     private static final int KEY_PAGE_UP = -33;
     private static final int KEY_PAGE_DOWN = -34;
+
+    // Tab, which every port delivers as its character code
+    private static final int KEY_TAB = 9;
 
     // Home, End and the page keys, as a spreadsheet has them: Home goes to the row's first
     // column and End to its last value; with Control or Command held, to the first cell and

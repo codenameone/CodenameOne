@@ -4320,6 +4320,11 @@ public class Form extends Container implements TopLevelContainer {
             // ports that cannot be exercised from here. Left for a change that can be run on
             // both, rather than written blind against the one path with a history of
             // swallowing every keystroke.
+            if (focused instanceof com.codename1.ui.table.DataGrid && focused.handlesInput()
+                    && focused.getComponentForm() == this) { //NOPMD CompareObjectsWithEquals
+                // a grid moves between its cells on Tab, as a desktop table does
+                return false;
+            }
             return moveFocusByTab(Display.getInstance().isShiftKeyDown());
         }
         if (keyCode == KEY_ESCAPE) {

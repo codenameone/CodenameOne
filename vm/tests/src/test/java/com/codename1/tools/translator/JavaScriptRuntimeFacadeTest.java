@@ -849,6 +849,11 @@ class JavaScriptRuntimeFacadeTest {
         assertTrue(html5.contains("pressChord(control, meta, false);\n                                keyPressed(shortcut);\n"
                 + "                                keyReleased(shortcut);\n                                releaseChord();"),
                 "and the form gets the rest as a key pressed and released, its modifiers held until it has it");
+        String bridge = new String(Files.readAllBytes(Paths.get("..", "ByteCodeTranslator", "src", "javascript",
+                "browser_bridge.js")), StandardCharsets.UTF_8);
+        assertTrue(bridge.contains("if (event.key === 'Tab' && (!at || at === doc.body || at === doc.documentElement\n"
+                + "          || at.tagName === 'CANVAS')) {"),
+                "Tab with nothing on the page focused is the app's: the browser took it into the accessibility tree");
         // a quick chord's Control is up again before the worker hands the form the key
         assertTrue(html5.contains("return controlKeyDown || chordsPending > 0 && chordControl;"),
                 "a chord's Control is held for the form");

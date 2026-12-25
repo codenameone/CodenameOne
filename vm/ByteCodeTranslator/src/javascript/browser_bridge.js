@@ -2154,6 +2154,15 @@
         // unrelated tab order before the asynchronous callback reaches it.
         event.preventDefault();
       }
+      var at = event.target;
+      if (event.key === 'Tab' && (!at || at === doc.body || at === doc.documentElement
+          || at.tagName === 'CANVAS')) {
+        // Nothing on the page has the focus, so the app's focused component does: Tab is
+        // its to take (a grid moves to the next cell) or the app's order to follow. The
+        // browser moved into the accessibility tree instead -- its first button -- and the
+        // app's focus went with it.
+        event.preventDefault();
+      }
       if (el && el.getAttribute('data-cn1-single-line') === 'true' && event.key === 'Enter'
           && !event.isComposing && nativeTextOwnsKey(event, el)) {
         event.preventDefault();
