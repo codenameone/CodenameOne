@@ -27,6 +27,8 @@ import com.codename1.junit.UITestBase;
 import com.codename1.ui.Form;
 import com.codename1.ui.layouts.BorderLayout;
 
+import com.codename1.wordprocessing.DocumentView;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -146,6 +148,70 @@ class SlideViewEditingTest extends UITestBase {
         } finally {
             implementation.setTextInputSessions(false);
             implementation.setHardwareGameKeysSupported(true);
+        }
+    }
+
+    // A theme that colours DocumentView (the office's, light and dark) painted that colour
+    // over the slide while a box's text was edited: grey in light mode, black in dark mode,
+    // so dark text sat on a black box. The editor is transparent over the slide.
+    @FormTest
+    void theTextEditorIsTransparentUnderAThemedDocumentView() {
+        java.util.Hashtable<String, Object> theme = new java.util.Hashtable<String, Object>();
+        theme.put("DocumentView.bgColor", "0b0d10");
+        theme.put("DocumentView.transparency", "255");
+        com.codename1.ui.plaf.UIManager.getInstance().setThemeProps(theme);
+        try {
+            PresentationModel m = new PresentationModel(Decks.everything());
+            SlideView v = shown(m);
+            v.addTextBox();
+            flushSerialCalls();
+            DocumentView ed = v.getTextEditor();
+            assertNotNull(ed);
+            ed.setFocusable(true);
+            ed.requestFocus();
+            // as the app does when the mode switches
+            ed.getComponentForm().refreshTheme(false);
+            flushSerialCalls();
+            assertEquals(0, ed.getStyle().getBgTransparency() & 0xff, "the editor stays transparent");
+            assertEquals(0, ed.getSelectedStyle().getBgTransparency() & 0xff, "focused too");
+            assertEquals(0, ed.getUnselectedStyle().getBgTransparency() & 0xff, "and unfocused");
+        } finally {
+            com.codename1.ui.plaf.UIManager.getInstance().setThemeProps(new java.util.Hashtable<String, Object>());
+        }
+    }
+
+    // The editor is transparent, so a repaint of it alone was filled in behind with the
+    // canvas's style colour - the desk, black in dark mode - and not the slide the canvas
+    // paints: dark text on a black box. It paints the slide under itself.
+    @FormTest
+    void theTextEditorRepaintedAloneShowsTheSlideUnderIt() {
+        java.util.Hashtable<String, Object> theme = new java.util.Hashtable<String, Object>();
+        theme.put("SlideViewCanvas.bgColor", "0b0d10");
+        theme.put("SlideViewCanvas.transparency", "255");
+        com.codename1.ui.plaf.UIManager.getInstance().setThemeProps(theme);
+        try {
+            PresentationModel m = new PresentationModel(Decks.everything());
+            SlideView v = shown(m);
+            v.getComponentForm().refreshTheme(false);
+            v.addTextBox();
+            flushSerialCalls();
+            DocumentView ed = v.getTextEditor();
+            assertNotNull(ed);
+            com.codename1.ui.Form f = ed.getComponentForm();
+            com.codename1.ui.Image whole = com.codename1.ui.Image.createImage(f.getWidth(), f.getHeight(), 0xff00ff00);
+            f.paintComponent(whole.getGraphics(), true);
+            com.codename1.ui.Image alone = com.codename1.ui.Image.createImage(f.getWidth(), f.getHeight(), 0xff00ff00);
+            ed.paintComponent(alone.getGraphics(), true);
+            // a point inside the box, clear of its text
+            int px = ed.getAbsoluteX() + ed.getWidth() - 3;
+            int py = ed.getAbsoluteY() + ed.getHeight() - 3;
+            int w = f.getWidth();
+            int a = whole.getRGB()[py * w + px] & 0xffffff;
+            int b = alone.getRGB()[py * w + px] & 0xffffff;
+            assertTrue(a != 0x0b0d10, "the slide is under the box when everything paints");
+            assertEquals(Integer.toHexString(a), Integer.toHexString(b), "and when the editor repaints alone");
+        } finally {
+            com.codename1.ui.plaf.UIManager.getInstance().setThemeProps(new java.util.Hashtable<String, Object>());
         }
     }
 

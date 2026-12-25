@@ -643,15 +643,34 @@ public class SlideView extends Container {
                         super.keyPressed(keyCode);
                     }
                 }
+           
+                // a theme that colours DocumentView painted that colour over the slide, black
+                // in dark mode under dark text: the editor stays transparent through every
+                // refresh, as the mode switch refreshes the theme with no merge
+                // the view is transparent, and a repaint of it alone was filled in behind with
+                // the canvas's style colour, the desk (black in dark mode), not the slide the
+                // canvas paints: the slide goes under it first
+                @Override
+                public void paintBackgrounds(Graphics g) {
+                    super.paintBackgrounds(g);
+                    int tx = canvas.getAbsoluteX() - canvas.getX();
+                    int ty = canvas.getAbsoluteY() - canvas.getY();
+                    g.translate(tx, ty);
+                    canvas.paintUnder(g);
+                    g.translate(-tx, -ty);
+                }
+
+                @Override
+                protected void refreshTheme(String id, boolean merge) {
+                    super.refreshTheme(id, merge);
+                    clearChrome(this);
+                }
             };
             Slide on = currentSlide();
             SlideElement edited = on == null ? null : on.find(id);
             view.setAccessibilityText(edited != null && isTitle(edited) ? say("Slide title") : say("Slide text"));
             view.setChromeless(true);
-            view.getAllStyles().setBgTransparency(0);
-            view.getAllStyles().setPadding(0, 0, 0, 0);
-            view.getAllStyles().setMargin(0, 0, 0, 0);
-            view.getAllStyles().setBorder(null);
+            clearChrome(view);
             dm.addDocumentListener(this);
         }
 
@@ -662,6 +681,13 @@ public class SlideView extends Container {
                 grouped = true;
             }
             model.setText(slide, id, after.blocks);
+        }
+
+        private void clearChrome(Component c) {
+            c.getAllStyles().setBgTransparency(0);
+            c.getAllStyles().setPadding(0, 0, 0, 0);
+            c.getAllStyles().setMargin(0, 0, 0, 0);
+            c.getAllStyles().setBorder(null);
         }
 
         // After the key has been handled: the view is still delivering it, and removing it
@@ -1263,6 +1289,12 @@ public class SlideView extends Container {
 
         @Override
         public void paint(Graphics g) {
+            paintUnder(g);
+            super.paint(g);
+        }
+
+        // everything but the children: the slide, the guides and the selection
+        void paintUnder(Graphics g) {
             Slide s = currentSlide();
             if (s == null) {
                 return;
@@ -1303,7 +1335,6 @@ public class SlideView extends Container {
                 g.drawRect(sx + Math.round(b[0] * a[2]), sy + Math.round(b[1] * a[2]),
                         Math.round(b[2] * a[2]), Math.round(b[3] * a[2]));
             }
-            super.paint(g);
         }
 
         private void paintGrid(Graphics g, Presentation p, int sx, int sy, float scale) {
