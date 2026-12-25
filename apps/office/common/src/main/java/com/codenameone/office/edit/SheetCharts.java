@@ -78,7 +78,7 @@ public final class SheetCharts {
         OfficeCommand.Check cell = () -> SheetData.selectedRow(grid) >= 0 && grid.getSelectedColumn() >= 0;
         String noCell = "Select a cell in the data to chart";
         set.add(new OfficeCommand("chart.insert", "Insert", "Chart", "Chart...", FontImage.MATERIAL_INSERT_CHART,
-                a -> chooseType()).enabledWhen(cell, noCell));
+                this::chooseType).enabledWhen(cell, noCell));
         for (int i = 0; i < IDS.length; i++) {
             final int type = i;
             set.add(new OfficeCommand(IDS[i], "Insert", "Chart", TYPES[i] + " chart", ICONS[i], a -> insert(type))
@@ -95,7 +95,7 @@ public final class SheetCharts {
         OfficeCommand.Check chosen = () -> selected() != null;
         String none = "Tap a chart first";
         set.add(new OfficeCommand("chart.type", "Insert", "Chart", "Change chart type",
-                FontImage.MATERIAL_INSERT_CHART, a -> chooseType()).hide().enabledWhen(chosen, none)
+                FontImage.MATERIAL_INSERT_CHART, this::chooseType).hide().enabledWhen(chosen, none)
                 .arg("a type: " + join(TYPES), v -> {
                     int i = pick(TYPES, v);
                     return i < 0 ? "There is no such chart type" : change(c -> c.withType(i));
@@ -203,13 +203,16 @@ public final class SheetCharts {
         return b.toString();
     }
 
-    private void chooseType() {
+    // opens from the button that asked: from the grid, which fills the window, the list had no
+    // room above or below and sat on the bottom edge. With no button (a menu, the command
+    // search) it is a dialog of its own.
+    private void chooseType(com.codename1.ui.Component anchor) {
         Runnable[] picks = new Runnable[TYPES.length];
         for (int i = 0; i < picks.length; i++) {
             final int type = i;
             picks[i] = () -> insert(type);
         }
-        Ask.choose(grid, "Chart", TYPES, -1, picks);
+        Ask.choose(anchor, "Chart", TYPES, -1, picks);
     }
 
     /// A chart of `type`: the selected chart turned into one, or a new chart of the data
@@ -227,26 +230,16 @@ public final class SheetCharts {
         if (r < 0 || c < 0) {
             return;
         }
-        int[] block = region(r, c);
+        // a selection of several cells is what is charted, columns as well as rows; a single
+        // cell charts the block of data around it
+        int[] block = SheetData.selection(grid);
+        if (block.length == 0 || block[0] == block[2] && block[1] == block[3]) {
+            int column = SheetData.sheetColumn(grid, c);
+            block = column < 0 ? new int[0] : region(r, column);
+        }
         if (block.length == 0) {
             Ask.tell("Chart", "There is nothing to chart here. Select a cell in a block of numbers.");
             return;
-        }
-        int[] sel = grid.getSelectedRows();
-        if (sel != null && sel.length > 1) {
-            int first = Integer.MAX_VALUE;
-            int last = -1;
-            for (int v : sel) {
-                int s = SheetData.sheetRow(grid, v);
-                if (s >= 0) {
-                    first = Math.min(first, s);
-                    last = Math.max(last, s);
-                }
-            }
-            if (last >= first) {
-                block[0] = first;
-                block[2] = last;
-            }
         }
         SheetChart chart = new SheetChart(type, block[0], block[1], block[2], block[3]);
         // placed as Numbers places one: beside the data when a useful chart fits there on the

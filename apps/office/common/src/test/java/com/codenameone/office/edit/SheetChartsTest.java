@@ -177,6 +177,122 @@ public class SheetChartsTest {
         Display.getInstance().callSerially(() -> { });
     }
 
+    private PartEditors.SheetEditor monthly(Form f) {
+        PartEditors.SheetEditor ed;
+        try {
+            ed = (PartEditors.SheetEditor) PartEditors.open(PartKind.SHEET, PartKind.SHEET.empty());
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+        Sheet sheet = ed.getWorkbook().getSheet(0);
+        Object[][] data = {{"Month", "Sales", "Cost"}, {"Jan", 4d, 2d}, {"Feb", 7d, 3d}, {"Mar", 5d, 4d}};
+        for (int r = 0; r < data.length; r++) {
+            for (int c = 0; c < 3; c++) {
+                sheet.setCellValue(r, c, data[r][c]);
+            }
+        }
+        f.add(BorderLayout.CENTER, ed.getComponent());
+        return ed;
+    }
+
+    // A chart of A1:B4 plotted column C as well: the selection gave the chart its rows, and
+    // the columns came from the whole block of data around the cell.
+    @Test
+    public void aChartOfASelectionChartsOnlyItsColumns() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            Form f = new Form("sheet", new BorderLayout());
+            PartEditors.SheetEditor ed = monthly(f);
+            ToolStrips s = new ToolStrips(ed);
+            s.build(ed::undo, ed::redo, k -> { });
+            f.show();
+            f.revalidate();
+            ed.getGrid().selectCells(0, 0, 3, 1);
+            s.getCommands().run("chart.column", null);
+            List<SheetChart> charts = ed.getWorkbook().getSheet(0).getCharts();
+            assertEquals(1, charts.size());
+            SheetChart c = charts.get(0);
+            assertEquals("0,0 3,1", c.getFirstRow() + "," + c.getFirstColumn() + " " + c.getLastRow() + ","
+                    + c.getLastColumn(), "A1:B4, not column C");
+        });
+    }
+
+    // Chart... from the toolbar opened its list of types from the grid, which fills the
+    // window: no room above it or below it, the list sat on the bottom edge and two of the
+    // ten types showed. It opens from the button that asked.
+    @Test
+    public void theChartTypesOpenFromTheButtonAndAllShow() throws Throwable {
+        final Form f = new Form("sheet", new BorderLayout());
+        final PartEditors.SheetEditor[] ed = new PartEditors.SheetEditor[1];
+        final com.codename1.ui.Button[] chart = new com.codename1.ui.Button[1];
+        final CommandSet[] set = new CommandSet[1];
+        com.codenameone.office.UserInput.onEdt(() -> {
+            ed[0] = monthly(f);
+            ToolStrips s = new ToolStrips(ed[0]);
+            s.build(ed[0]::undo, ed[0]::redo, k -> { });
+            set[0] = s.getCommands();
+            chart[0] = new com.codename1.ui.Button("Chart");
+            f.add(BorderLayout.NORTH, chart[0]);
+            f.show();
+            f.revalidate();
+            ed[0].getGrid().setSelectedCell(2, 1);
+        });
+        com.codenameone.office.UserInput.settle();
+        try {
+            com.codenameone.office.UserInput.onEdt(() -> com.codename1.ui.CN.callSerially(
+                    () -> set[0].get("chart.insert").run(chart[0])));
+            com.codenameone.office.UserInput.settle();
+            com.codenameone.office.UserInput.onEdt(() -> {
+                assertTrue(com.codename1.ui.CN.getCurrentForm() instanceof com.codename1.ui.Dialog, "the types show");
+                int h = Display.getInstance().getDisplayHeight();
+                int w = Display.getInstance().getDisplayWidth();
+                List<String> out = new java.util.ArrayList<String>();
+                for (String type : SheetCharts.TYPES) {
+                    com.codename1.ui.Component b = find(com.codename1.ui.CN.getCurrentForm(), type);
+                    assertNotNull(b, type + " is in the list");
+                    if (b.getAbsoluteY() < 0 || b.getAbsoluteY() + b.getHeight() > h || b.getAbsoluteX() < 0
+                            || b.getAbsoluteX() + b.getWidth() > w || b.getHeight() <= 0
+                            || b.getAbsoluteY() + b.getHeight() > visibleBottom(b)) {
+                        out.add(type + "@" + b.getAbsoluteY() + "+" + b.getHeight());
+                    }
+                }
+                assertTrue(out.isEmpty(), "every type shows in a " + w + "x" + h + " window: " + out);
+            });
+        } finally {
+            com.codenameone.office.UserInput.onEdt(() -> {
+                if (com.codename1.ui.CN.getCurrentForm() instanceof com.codename1.ui.Dialog) {
+                    ((com.codename1.ui.Dialog) com.codename1.ui.CN.getCurrentForm()).dispose();
+                }
+            });
+            com.codenameone.office.UserInput.settle();
+        }
+    }
+
+    // the bottom of what a scrolling parent shows of `c`
+    private static int visibleBottom(com.codename1.ui.Component c) {
+        int bottom = Integer.MAX_VALUE;
+        for (com.codename1.ui.Container p = c.getParent(); p != null; p = p.getParent()) {
+            if (p.isScrollableY()) {
+                bottom = Math.min(bottom, p.getAbsoluteY() + p.getHeight());
+            }
+        }
+        return bottom;
+    }
+
+    private static com.codename1.ui.Component find(com.codename1.ui.Container c, String text) {
+        for (com.codename1.ui.Component k : c) {
+            if (k instanceof com.codename1.ui.Label && text.equals(((com.codename1.ui.Label) k).getText())) {
+                return k;
+            }
+            if (k instanceof com.codename1.ui.Container) {
+                com.codename1.ui.Component in = find((com.codename1.ui.Container) k, text);
+                if (in != null) {
+                    return in;
+                }
+            }
+        }
+        return null;
+    }
+
     private static final String[] TYPE_IDS = {"column", "bar", "line", "pie", "scatter", "area", "bubble", "radar",
         "histogram", "combo"};
 

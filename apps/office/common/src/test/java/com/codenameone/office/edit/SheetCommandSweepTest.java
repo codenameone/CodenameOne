@@ -150,6 +150,10 @@ public class SheetCommandSweepTest {
             // under the last filled row an inserted row changes nothing anyone can see,
             // as in any spreadsheet: give it a row to push down
             x.sheet.setCellValue(3, 0, "Paper");
+        } else if ("column.insertRight".equals(id)) {
+            // the same right of the last filled column; its old pass was the selection a
+            // workbook-wide change used to drop
+            x.sheet.setCellValue(0, 2, "Tax");
         } else if ("row.unhide".equals(id)) {
             x.set.run("row.hide", null);
         } else if ("column.unhide".equals(id)) {
