@@ -822,6 +822,34 @@ class JavaScriptRuntimeFacadeTest {
         assertTrue(grid.contains("KEY_CODE_F2 = -0xF2;"), "the adapter's grid F2 is DataGrid's");
     }
 
+    // Clicking back into a field lost the first key typed: it went down on the page before the
+    // field's input had the focus, and the framework drops a release for a field being edited.
+    // The press tells such a key from the ones typed in the input, which come up the same way,
+    // and the key goes into the edit ahead of them. It is the code the key went down with, a
+    // character: isEditingInitiatingCharacter reads DOM key codes and refused 's' (115).
+    @Test
+    void aKeyTypedAsAFieldTakesTheFocusIsKept() throws Exception {
+        String html5 = new String(Files.readAllBytes(HTML5_SOURCE), StandardCharsets.UTF_8);
+        int down = html5.indexOf("final EventListener keydownListener");
+        int up = html5.indexOf("final EventListener keyupListener");
+        assertTrue(down > 0 && up > down, "the page's key listeners");
+        String keydown = html5.substring(down, up);
+        assertTrue(keydown.contains("keysPressedOutsideText.pressed(kevt.getKeyCode(), getCode(kevt));"),
+                "a press on the page is remembered with the code it went down with");
+        assertTrue(keydown.contains("if (aimsAtTextEntry(kevt) ||"),
+                "a press in a field is not");
+        String keyup = html5.substring(up, html5.indexOf("JavaScriptKeyboardInteractionAdapter.handleKeyUp(", up));
+        assertTrue(keyup.contains("insertLateKey(currentEditingField.getMaxSize(), late);"),
+                "its release with an edit open puts it into the edit");
+        assertTrue(keyup.contains("editingSessionCount == session"), "the edit it came up in, only");
+        int insert = html5.indexOf("private void insertLateKey(");
+        assertTrue(insert > 0);
+        String body = html5.substring(insert, html5.indexOf("\n    }\n", insert));
+        assertFalse(body.contains("isEditingInitiatingCharacter"), "a character, not a DOM key code");
+        assertTrue(body.contains("setRangeText("), "inserted in one call where the input allows it");
+        assertTrue(html5.contains("lateKeyAt = text.length();"), "ahead of the keys typed since the edit opened");
+    }
+
     // No Ctrl or Command shortcut ran in a browser: the port never reported either key held,
     // so Form found no modifier and took Command+Z for typing, and a shortcut typed in a field
     // went to the hidden input, which does nothing with it.

@@ -259,6 +259,10 @@ public class HTML5Implementation extends CodenameOneImplementation {
     // JavaScriptKeyboardInteractionAdapter.PressedKeys says why lastCharCode cannot be used.
     private final JavaScriptKeyboardInteractionAdapter.PressedKeys pressedKeys =
             new JavaScriptKeyboardInteractionAdapter.PressedKeys();
+    // The typed keys held down that went down on the page rather than in a field, with the code
+    // each went down with; see insertLateKey.
+    private final JavaScriptKeyboardInteractionAdapter.PressedKeys keysPressedOutsideText =
+            new JavaScriptKeyboardInteractionAdapter.PressedKeys();
     
     private List<ActionListener> mouseUpListeners = new ArrayList<ActionListener>();
     
@@ -3980,6 +3984,11 @@ public class HTML5Implementation extends CodenameOneImplementation {
             public void handleEvent(Event evt) {
                 final KeyEvent kevt = (KeyEvent) evt;
                 noteModifiers(kevt);
+                if (aimsAtTextEntry(kevt) || kevt.isCtrlKey() || kevt.isMetaKey() || kevt.isAltKey()) {
+                    keysPressedOutsideText.released(kevt.getKeyCode(), 0);
+                } else {
+                    keysPressedOutsideText.pressed(kevt.getKeyCode(), getCode(kevt));
+                }
                 if (lightweightTextInputClient != null) {
                     // The hidden input owns this event. Dispatching it through the regular CN1
                     // key pipeline as well lets Component focus traversal see navigation keys
@@ -4085,6 +4094,19 @@ public class HTML5Implementation extends CodenameOneImplementation {
             public void handleEvent(Event evt) {
                 final KeyEvent kevt = (KeyEvent) evt;
                 noteModifiers(kevt);
+                if (keysPressedOutsideText.isDown(kevt.getKeyCode())) {
+                    final int late = keysPressedOutsideText.released(kevt.getKeyCode(), 0);
+                    if (isEditing && lightweightTextInputClient == null) {
+                        final int session = editingSessionCount;
+                        callSerially(new Runnable() {
+                            public void run() {
+                                if (isEditing && editingSessionCount == session && currentEditingField != null) {
+                                    insertLateKey(currentEditingField.getMaxSize(), late);
+                                }
+                            }
+                        });
+                    }
+                }
                 // Consume the editor's Enter first: a done listener may have started a
                 // lightweight input session, and returning for that before clearing the flag
                 // would leave it set to swallow the next, unrelated Enter release.
@@ -8321,6 +8343,50 @@ public class HTML5Implementation extends CodenameOneImplementation {
     
     private HTMLInputElement inputEl;
     private String text;
+    // Where the next late key of this edit goes, or -1 outside an edit; see insertLateKey.
+    private int lateKeyAt = -1;
+
+    // A key that went down on the page and came up with an edit open. The click that opens an
+    // edit focuses its input a moment later, so a key typed straight after it goes to the page,
+    // and the field opens its edit on that key's release -- but the click had opened the edit
+    // already, the framework drops a release for a field that is being edited, and clicking
+    // back into a field lost the first key typed ("ghi" came out as "hi"). The keys typed in
+    // the input come up through the same pipeline, so it is the press that tells them apart.
+    // It went down before anything typed into the input, so it goes ahead of all that, where
+    // the caret stood as the edit opened.
+    private void insertLateKey(int maxSize, int keyCode) {
+        HTMLInputElement el = inputEl;
+        // the code the key went down with: a character, or negative for a key that types none
+        if (el == null || el != currentInputField || lateKeyAt < 0 || keyCode < 32 || keyCode == 127
+                || keyCode > 0xffff) {
+            return;
+        }
+        String value = el.getValue();
+        if (value == null || value.length() >= maxSize) {
+            return;
+        }
+        int at = Math.min(lateKeyAt, value.length());
+        lateKeyAt = at + 1;
+        String type = el.getAttribute("type");
+        if (type == null || "text".equals(type) || "password".equals(type) || "search".equals(type)
+                || "url".equals(type) || "tel".equals(type)) {
+            // In one call, which keeps the caret where it was in the text: the page goes on
+            // typing into the input while this runs, and a value read and written back would
+            // lose what it typed in between.
+            ((TextElement) el).setRangeText(String.valueOf((char) keyCode), at, at, "preserve");
+        } else {
+            // An e-mail or number input refuses setRangeText (and any caret), so its value is
+            // written whole; the caret then goes to its end, where the keys typed since are.
+            String now = el.getValue();
+            int n = Math.min(at, now.length());
+            el.setValue(now.substring(0, n) + (char) keyCode + now.substring(n));
+        }
+        String typed = typedText(el, el.getValue());
+        if (typed != null && currentEditingField != null && !typed.equals(currentEditingField.getText())) {
+            currentEditingField.setText(typed);
+        }
+    }
+
     private Runnable editingCompleteCallback;
     // The end of a session that was asked to finish. It is a serial call, so the release of the
     // same click can be handled, and ask for the next session, before it has run.
@@ -8553,6 +8619,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     inputEl = null;
                 }
                 isEditing = false;
+                lateKeyAt = -1;
                 Display.getInstance().onEditingComplete(cmp, text);
                 if (doneEventFired && cmp instanceof TextArea) {
                     ((TextArea)cmp).fireDoneEvent();
@@ -8835,6 +8902,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
 
 
             inputEl.setValue(text);
+            lateKeyAt = text.length();
             if ("text".equals(inputType)) {
                 ((TextElement)inputEl).setSelectionRange(text.length(), text.length());
             }
