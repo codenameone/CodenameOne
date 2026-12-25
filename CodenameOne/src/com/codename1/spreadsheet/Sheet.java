@@ -1411,6 +1411,14 @@ public final class Sheet extends AbstractTableModel {
         }
     }
 
+    /// Tells the listeners rows went in at `row`: a grid reads the row count again and
+    /// moves what is at or under it down, its selection and an edit in progress included.
+    void fireRowsInserted(int row) {
+        if (dispatcher.hasListeners()) {
+            dispatcher.fireDataChangeEvent(-1, Math.max(0, row - offset()));
+        }
+    }
+
     /// Adds a row under the last one.
     ///
     /// #### Parameters
@@ -1517,6 +1525,13 @@ public final class Sheet extends AbstractTableModel {
                     empty.add(null);
                 }
                 rows.addAll(row, empty);
+            }
+            // an empty grid shown at a minimum size grows with the rows put into it, so the
+            // rows pushed down stay where they were reachable, and a grid showing the sheet
+            // sees the insert as one: its selection and an edit in progress go down with
+            // their rows instead of being dropped
+            if (row < minimumRows) {
+                minimumRows = Math.min(minimumRows + count, Node.MAX_ROW + 1);
             }
             renumber();
             shiftKeys(outlineLevels, row, count, Node.MAX_ROW);

@@ -146,6 +146,10 @@ public class SheetCommandSweepTest {
             x.set.run("view.freezeColumns", null);
         } else if ("cell.format.0".equals(id)) {
             x.set.run("cell.currency", null);
+        } else if ("row.insertBelow".equals(id)) {
+            // under the last filled row an inserted row changes nothing anyone can see,
+            // as in any spreadsheet: give it a row to push down
+            x.sheet.setCellValue(3, 0, "Paper");
         } else if ("row.unhide".equals(id)) {
             x.set.run("row.hide", null);
         } else if ("column.unhide".equals(id)) {

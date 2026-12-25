@@ -533,7 +533,13 @@ public class DataGrid extends ScrollSurface {
             refresh();
             return;
         }
-        dropEdit();
+        // a cell being typed into goes with its row, as the selection does: rows put in
+        // above it (someone else's, in a shared sheet) must not throw the typing away. It
+        // closes only when its own row went
+        Object editMoved = editor == null || committing ? null : shiftKey(editKey, Math.max(0, row), delta);
+        if (editMoved == null) {
+            dropEdit();
+        }
         if (delta < 0 && (row < 0 || row >= flat.modelRowsBuilt())) {
             rebuildKeepingNothing();
             return;
@@ -552,6 +558,15 @@ public class DataGrid extends ScrollSurface {
         rows.rebuild();
         restoreSelection(keys, leadKey, all);
         anchor = anchorKey == null ? lead : rows.find(anchorKey);
+        if (editor != null && editMoved != null) {
+            editKey = editMoved;
+            editRow = rows.find(editKey);
+            if (editRow < 0) {
+                dropEdit();
+            } else if (editorHolder != null) {
+                editorHolder.revalidate();
+            }
+        }
     }
 
     // Whether a change to a value of the model column can move rows: it is

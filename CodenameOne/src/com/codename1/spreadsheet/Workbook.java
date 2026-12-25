@@ -1776,7 +1776,13 @@ public final class Workbook {
         structureChanged();
         markAllStale();
         for (int s = 0; s < sheets.size(); s++) { //NOPMD ForLoopCanBeForeach - a listener may add a sheet while they are told
-            sheets.get(s).fireAll();
+            Sheet each = sheets.get(s);
+            if (each == edited && rows && delta > 0) { //NOPMD CompareObjectsWithEquals - the sheet itself
+                // an insert a grid can follow: everything else on it is read again too
+                each.fireRowsInserted(at);
+            } else {
+                each.fireAll();
+            }
         }
     }
 

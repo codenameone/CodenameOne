@@ -206,6 +206,35 @@ class SpreadsheetGridTest extends UITestBase {
         }
     }
 
+    // Someone else inserted a row above while a cell was being typed into, as a shared sheet
+    // applies it straight to the model: the typing was thrown away and the selection stayed on
+    // the row number, now another row. The edit goes on in its row and lands there.
+    @FormTest
+    void aRowInsertedAboveKeepsTheCellBeingTypedIn() {
+        openSparse();
+        grid.setSelectedCell(11, 6);
+        assertTrue(grid.editCellAt(11, 6));
+        editor().getEditing().setText("typed");
+        sheet.insertRows(0, 1);
+        flushSerialCalls();
+        assertTrue(grid.isEditing(), "still typing");
+        assertEquals(12, grid.getEditingRow(), "in the row it was typed in");
+        assertAt(12, 6, "the selection went down with its row");
+        assertEquals("x", sheet.getValueAt(9, 0), "the rows under it moved");
+        press(com.codename1.ui.CodeEditor.KEY_ENTER);
+        assertEquals("typed", sheet.getValueAt(12, 6), "entered in the row it was typed in");
+        assertEquals(null, sheet.getValueAt(11, 6));
+        // and an insert under the edit leaves it where it is
+        grid.setSelectedCell(2, 6);
+        assertTrue(grid.editCellAt(2, 6));
+        editor().getEditing().setText("stays");
+        sheet.insertRows(30, 2);
+        flushSerialCalls();
+        assertTrue(grid.isEditing());
+        assertEquals(2, grid.getEditingRow());
+        assertEquals(61 + 2, sheet.getRowCount(), "the grid grew by the rows put in");
+    }
+
     // Enter in a cell enters what was typed and goes to the cell below, and Tab to the next one,
     // as every spreadsheet does; Shift+Tab goes back. The grid only entered it, and the next
     // number typed then replaced the one just entered in the same cell.

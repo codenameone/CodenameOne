@@ -1072,16 +1072,27 @@ class DataGridTest extends UITestBase {
         assertEquals(-1, g.getSelectedRow());
     }
 
+    // A record inserted above the one being edited -- someone else's, in a shared model --
+    // must neither throw the typing away nor have it written over the record that slid
+    // into its place: the edit goes down with its own record and lands there.
     @FormTest
-    void aModelChangeWhileEditingClosesTheEditorWithoutWritingAnotherRecord() {
+    void aRowInsertedWhileEditingKeepsTheEditOnItsOwnRecord() {
         DefaultTableModel m = people();
         DataGrid g = show(new DataGrid(m));
         assertTrue(g.editCellAt(1, 0));
         findEditor().setText("changed");
         m.insertRow(0, "zed", "green", Integer.valueOf(1), Boolean.TRUE);
+        assertTrue(g.isEditing(), "still editing");
+        assertEquals(2, g.getEditingRow(), "on the record it was editing");
+        g.commitEdit();
+        assertEquals("zed", m.getValueAt(0, 0), "the new record was not written");
+        assertEquals("dana", m.getValueAt(1, 0), "nor the record that slid into its place");
+        assertEquals("changed", m.getValueAt(2, 0), "the edit landed on its record");
+        // the record being edited going away does close it, with nothing written
+        assertTrue(g.editCellAt(2, 0));
+        findEditor().setText("gone");
+        m.removeRow(2);
         assertFalse(g.isEditing());
-        assertEquals("zed", m.getValueAt(0, 0));
-        assertEquals("Ann", m.getValueAt(2, 0));
         assertFalse(g.editCellAt(99, 0), "a row past the end is not editable");
     }
 
