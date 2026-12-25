@@ -643,7 +643,8 @@ public final class AppMenus {
 
     private static boolean desktopOnly(Item i) {
         if (i.role == null) {
-            return "Undo".equals(i.title) || "Redo".equals(i.title);
+            // a phone has Undo and Redo in its toolbar; a desktop browser has them nowhere else
+            return !CN.isDesktop() && ("Undo".equals(i.title) || "Redo".equals(i.title));
         }
         for (String r : DESKTOP_ONLY) {
             if (r.equals(i.role)) {
@@ -666,6 +667,46 @@ public final class AppMenus {
     /// "New" and a format under "Export as" instead of standing alone in a list.
     private void installSideMenu(final Form form) {
         form.getToolbar().addComponentToSideMenu(sideMenuList(form));
+        installShortcuts(form);
+    }
+
+    private static final String SHORTCUTS = "AppMenus.shortcuts";
+
+    // A desktop browser has the side menu but a keyboard as well: the entries' shortcuts are
+    // the form's, as a menu bar's are. Without them no Ctrl or Cmd shortcut did anything in a
+    // browser -- not Undo, not Bold. The ones an earlier install left are taken off first.
+    private void installShortcuts(final Form form) {
+        Object old = form.getClientProperty(SHORTCUTS);
+        if (old instanceof List) {
+            for (Object c : (List<?>) old) {
+                if (c instanceof Command) {
+                    form.removeKeyboardShortcut((Command) c);
+                }
+            }
+        }
+        if (!CN.isDesktop()) {
+            form.putClientProperty(SHORTCUTS, null);
+            return;
+        }
+        List<Command> added = new ArrayList<Command>();
+        for (final Item i : items) {
+            if (i.separator || i.key == 0 || i.action == null) {
+                continue;
+            }
+            Command c = new Command(i.title) {
+                @Override
+                public void actionPerformed(ActionEvent e) {
+                    if (i.enabled != null && !i.enabled.on()) {
+                        return;
+                    }
+                    i.action.run();
+                }
+            };
+            c.setDesktopShortcut(i.key, toFramework(i.modifiers));
+            form.addKeyboardShortcut(c);
+            added.add(c);
+        }
+        form.putClientProperty(SHORTCUTS, added);
     }
 
     // The side menu's entries, for `form`: the application's own (About, Settings) first, then
@@ -684,9 +725,10 @@ public final class AppMenus {
         sections.setCloseIcon(sections.isRTL() ? com.codename1.ui.FontImage.MATERIAL_KEYBOARD_ARROW_LEFT
                 : com.codename1.ui.FontImage.MATERIAL_KEYBOARD_ARROW_RIGHT);
         sections.setOpenIcon(com.codename1.ui.FontImage.MATERIAL_KEYBOARD_ARROW_DOWN);
-        com.codename1.ui.Container body = list;
-        String lastMenu = null;
-        String lastSub = null;
+        // One section per menu, whatever order the entries were added in: a section opened at
+        // each change of menu showed Insert three times, each with some of its entries.
+        java.util.Map<String, com.codename1.ui.Container> bodies = new java.util.HashMap<String, com.codename1.ui.Container>();
+        java.util.Map<String, String> lastSubs = new java.util.HashMap<String, String>();
         for (final Item i : items) {
             i.command = null;
             if (i.separator || desktopOnly(i)) {
@@ -695,20 +737,21 @@ public final class AppMenus {
             String[] parts = splitPath(i.path);
             String menu = parts[0];
             String sub = parts.length > 1 ? parts[parts.length - 1] : null;
-            if (!menu.equals(lastMenu)) {
-                if (Command.DESKTOP_MENU_APP.equals(menu)) {
-                    body = list;
-                } else {
+            com.codename1.ui.Container body;
+            if (Command.DESKTOP_MENU_APP.equals(menu)) {
+                body = list;
+            } else {
+                body = bodies.get(menu);
+                if (body == null) {
                     body = new com.codename1.ui.Container(com.codename1.ui.layouts.BoxLayout.y(), "MenuSectionBody");
                     sections.addContent(new com.codename1.ui.Label(menu, "MenuSectionTitle"), body);
+                    bodies.put(menu, body);
                 }
-                lastMenu = menu;
-                lastSub = null;
             }
-            if (sub != null && !sub.equals(lastSub)) {
+            if (sub != null && !sub.equals(lastSubs.get(menu))) {
                 body.add(heading(sub, "MenuSubheader", 2));
             }
-            lastSub = sub;
+            lastSubs.put(menu, sub);
             boolean on = i.checked != null && i.checked.on();
             com.codename1.ui.Button b = new com.codename1.ui.Button(i.title, on ? "MenuItemSelected" : "MenuItem");
             if (on) {

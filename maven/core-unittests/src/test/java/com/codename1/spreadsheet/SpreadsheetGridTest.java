@@ -188,6 +188,146 @@ class SpreadsheetGridTest extends UITestBase {
         assertNull(editor(), "and the edit is over");
     }
 
+    // Up and Down end a cell's edit and go on, as Enter does, in a spreadsheet: the cell
+    // editor holds one line, so the arrows have nothing to move within it.
+    @FormTest
+    void upAndDownEnterTheValueAndMove() {
+        open();
+        enterWith(1, 1, "5");
+        press(com.codename1.ui.CodeEditor.KEY_DOWN);
+        assertEquals(Double.valueOf(5), sheet.getValueAt(1, 1));
+        assertEquals(2, grid.getSelectedRow(), "Down goes to the cell below");
+        assertEquals(1, grid.getSelectedColumn());
+        enterWith(2, 1, "6");
+        press(com.codename1.ui.CodeEditor.KEY_UP);
+        assertEquals(Double.valueOf(6), sheet.getValueAt(2, 1));
+        assertEquals(1, grid.getSelectedRow(), "Up goes to the cell above");
+        assertNull(editor(), "and the edit is over");
+    }
+
+    // The codes the desktop and browser ports deliver for Home, End and the page keys: the
+    // key's virtual key code, negated
+    private static final int HOME = -36;
+    private static final int END = -35;
+    private static final int PAGE_UP = -33;
+    private static final int PAGE_DOWN = -34;
+
+    // A1:A5 and A9 hold values, row 1 has C1 and F1, and D21 is the last cell used.
+    private void openSparse() {
+        book = new Workbook();
+        sheet = book.addSheet("Sparse");
+        sheet.setMinimumSize(60, 8);
+        for (int r = 0; r < 5; r++) {
+            sheet.setValueAt(r, 0, Double.valueOf(r + 1));
+        }
+        sheet.setValueAt(8, 0, "x");
+        sheet.setValueAt(0, 2, "c");
+        sheet.setValueAt(0, 5, "f");
+        sheet.setValueAt(20, 3, "last");
+        grid = new DataGrid(sheet);
+        columns = sheet.createColumns();
+        grid.setColumns(columns);
+        Form form = Display.getInstance().getCurrent();
+        form.setLayout(new BorderLayout());
+        form.add(BorderLayout.CENTER, grid);
+        form.revalidate();
+        grid.refreshLayout();
+        grid.requestFocus();
+    }
+
+    private void key(int code) {
+        grid.keyPressed(code);
+        grid.keyReleased(code);
+    }
+
+    private void assertAt(int row, int column, String what) {
+        assertEquals(row + ":" + column, grid.getSelectedRow() + ":" + grid.getSelectedColumn(), what);
+    }
+
+    @FormTest
+    void homeEndAndThePageKeysMove() {
+        openSparse();
+        grid.setSelectedCell(3, 4);
+        key(HOME);
+        assertAt(3, 0, "Home goes to the first column");
+        key(END);
+        assertAt(3, 0, "End on a row whose only value is in A stays there");
+        grid.setSelectedCell(0, 1);
+        key(END);
+        assertAt(0, 5, "End goes to the row's last value");
+        implementation.setControlKeyDown(true);
+        try {
+            key(HOME);
+            assertAt(0, 0, "Ctrl+Home goes to the first cell");
+            key(END);
+            assertAt(20, 5, "Ctrl+End goes to the last row and column used");
+        } finally {
+            implementation.setControlKeyDown(false);
+        }
+        // and the same on a Mac, where Command takes Control's place
+        implementation.setMetaKeyDown(true);
+        try {
+            key(HOME);
+            assertAt(0, 0, "Cmd+Home goes to the first cell");
+        } finally {
+            implementation.setMetaKeyDown(false);
+        }
+        // more rows than any screen shows, so that a page is less than the sheet
+        sheet.setMinimumSize(2000, 8);
+        grid.refreshLayout();
+        key(PAGE_DOWN);
+        int page = grid.getSelectedRow();
+        assertTrue(page > 0 && page < 1000, "PageDown goes down a page, went to " + page);
+        assertEquals(0, grid.getSelectedColumn());
+        key(PAGE_DOWN);
+        assertEquals(2 * page, grid.getSelectedRow(), "a page at a time");
+        key(PAGE_UP);
+        assertAt(page, 0, "PageUp goes back a page");
+        key(PAGE_UP);
+        assertAt(0, 0, "and stops at the first row");
+        // none of them typed anything into the cell they left
+        assertEquals(Double.valueOf(1), sheet.getValueAt(0, 0));
+        assertNull(editor());
+    }
+
+    @FormTest
+    void ctrlArrowsGoToTheEdgeOfTheData() {
+        openSparse();
+        grid.setSelectedCell(0, 0);
+        implementation.setControlKeyDown(true);
+        try {
+            key(Display.GAME_DOWN);
+            assertAt(4, 0, "from a value, to the last of the values below it");
+            key(Display.GAME_DOWN);
+            assertAt(8, 0, "from the last, to the next value");
+            key(Display.GAME_DOWN);
+            assertAt(59, 0, "past the last value, to the last row");
+            key(Display.GAME_UP);
+            assertAt(8, 0, "and back up to the value");
+            grid.setSelectedCell(0, 0);
+            key(Display.GAME_RIGHT);
+            assertAt(0, 2, "across a gap, to the next value");
+            key(Display.GAME_RIGHT);
+            assertAt(0, 5, "and the next");
+            key(Display.GAME_RIGHT);
+            assertAt(0, 7, "then the last column");
+            key(Display.GAME_LEFT);
+            assertAt(0, 5, "and back");
+        } finally {
+            implementation.setControlKeyDown(false);
+        }
+        implementation.setMetaKeyDown(true);
+        try {
+            grid.setSelectedCell(0, 0);
+            key(Display.GAME_DOWN);
+            assertAt(4, 0, "Cmd+Down on a Mac");
+        } finally {
+            implementation.setMetaKeyDown(false);
+        }
+        key(Display.GAME_DOWN);
+        assertAt(5, 0, "a plain arrow still moves one cell");
+    }
+
     private void enterWith(int row, int column, String text) {
         grid.setSelectedCell(row, column);
         assertTrue(grid.editCellAt(row, column));

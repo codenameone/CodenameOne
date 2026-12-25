@@ -3001,16 +3001,40 @@ public class DataGrid extends ScrollSurface {
         if (typeToEdit(keyCode)) {
             return;
         }
-        int ga = Display.getInstance().getGameAction(keyCode);
-        boolean extend = Display.getInstance().isShiftKeyDown() && multiRow();
+        Display d = Display.getInstance();
+        boolean extend = d.isShiftKeyDown() && multiRow();
         // a cell range also stretches sideways
         boolean extendColumns = extend && selectionMode == SelectionMode.CELL_RANGE;
         int row = lead < 0 ? 0 : lead;
         int col = leadColumn;
+        // Control, or Command on a Mac, takes Home, End and the arrows to the far end
+        boolean far = d.isControlKeyDown() || d.isMetaKeyDown();
+        if (pageKey(keyCode, row, col, far, extend, extendColumns)) {
+            return;
+        }
+        int ga = d.getGameAction(keyCode);
         // The arrows go back and forward in the reading direction: right to
         // left, the left arrow moves to the next column and opens a node.
         if (isRTL() && (ga == Display.GAME_LEFT || ga == Display.GAME_RIGHT)) {
             ga = ga == Display.GAME_LEFT ? Display.GAME_RIGHT : Display.GAME_LEFT;
+        }
+        if (far && lead >= 0 && col >= 0 && col < vis.length) {
+            switch (ga) {
+                case Display.GAME_UP:
+                    moveLead(edgeOfData(row, col, -1, 0), col, extend);
+                    return;
+                case Display.GAME_DOWN:
+                    moveLead(edgeOfData(row, col, 1, 0), col, extend);
+                    return;
+                case Display.GAME_LEFT:
+                    moveLead(row, edgeOfData(row, col, 0, -1), extendColumns);
+                    return;
+                case Display.GAME_RIGHT:
+                    moveLead(row, edgeOfData(row, col, 0, 1), extendColumns);
+                    return;
+                default:
+                    break;
+            }
         }
         switch (ga) {
             case Display.GAME_UP:
@@ -3023,9 +3047,9 @@ public class DataGrid extends ScrollSurface {
                 if (lead >= 0 && rows.isExpandable(lead) && rows.isExpanded(lead) && arrowW > 0) {
                     setExpanded(lead, false);
                 } else if (lead >= 0 && tree != null && tree.depth(lead) > 0 && col <= 0) {
-                    int d = tree.depth(lead);
+                    int depth = tree.depth(lead);
                     int p = lead - 1;
-                    while (p > 0 && tree.depth(p) >= d) {
+                    while (p > 0 && tree.depth(p) >= depth) {
                         p--;
                     }
                     moveLead(p, col, false);
@@ -3060,6 +3084,101 @@ public class DataGrid extends ScrollSurface {
             default:
                 super.keyPressed(keyCode);
         }
+    }
+
+    // The codes the desktop and browser ports deliver for Home, End, Page Up and Page Down:
+    // the key's virtual key code, which is one number in a browser and in AWT, negated. As
+    // it is, Home's 36 is also a `$`, and a grid would read it as a typed character.
+    private static final int KEY_HOME = -36;
+    private static final int KEY_END = -35;
+    private static final int KEY_PAGE_UP = -33;
+    private static final int KEY_PAGE_DOWN = -34;
+
+    // Home, End and the page keys, as a spreadsheet has them: Home goes to the row's first
+    // column and End to its last value; with Control or Command held, to the first cell and
+    // to the last row and column that hold a value. The page keys move by the rows in view.
+    private boolean pageKey(int keyCode, int row, int col, boolean far, boolean extend, boolean extendColumns) {
+        if (keyCode != KEY_HOME && keyCode != KEY_END && keyCode != KEY_PAGE_UP && keyCode != KEY_PAGE_DOWN) {
+            return false;
+        }
+        if (vis.length == 0) {
+            return true;
+        }
+        int c = Math.max(0, Math.min(vis.length - 1, col));
+        switch (keyCode) {
+            case KEY_HOME:
+                moveLead(far ? 0 : row, 0, extendColumns);
+                break;
+            case KEY_END:
+                if (far) {
+                    int lastRow = 0;
+                    int lastColumn = 0;
+                    for (int r = rows.size() - 1; r >= 0; r--) {
+                        int lc = lastValueColumn(r);
+                        if (lc >= 0) {
+                            lastRow = Math.max(lastRow, r);
+                            lastColumn = Math.max(lastColumn, lc);
+                        }
+                    }
+                    moveLead(lastRow, lastColumn, extendColumns);
+                } else {
+                    moveLead(row, Math.max(0, lastValueColumn(row)), extendColumns);
+                }
+                break;
+            case KEY_PAGE_DOWN:
+                moveLead(Math.min(rows.size() - 1, row + rowsInView()), c, extend);
+                break;
+            default:
+                moveLead(Math.max(0, row - rowsInView()), c, extend);
+                break;
+        }
+        return true;
+    }
+
+    // How many rows of the default height fit below the header and the frozen rows
+    private int rowsInView() {
+        return Math.max(1, (getHeight() - headerH - frozenRowsH) / Math.max(1, rowH));
+    }
+
+    // The last visible column of a row that holds a value, or -1
+    private int lastValueColumn(int row) {
+        for (int c = vis.length - 1; c >= 0; c--) {
+            if (!isEmptyAt(row, c)) {
+                return c;
+            }
+        }
+        return -1;
+    }
+
+    private boolean isEmptyAt(int row, int col) {
+        Object v = rows.value(row, vis[col].getModelColumn());
+        return v == null || v instanceof String && ((String) v).length() == 0;
+    }
+
+    // Where Control and an arrow go, as in a spreadsheet: from a value with another beyond
+    // it, to the last value of that run; otherwise to the next value, or the grid's edge
+    // when there is none.
+    private int edgeOfData(int row, int col, int dRow, int dCol) {
+        int last = dRow != 0 ? rows.size() - 1 : vis.length - 1;
+        int at = dRow != 0 ? row : col;
+        int step = dRow != 0 ? dRow : dCol;
+        int next = at + step;
+        if (next < 0 || next > last) {
+            return at;
+        }
+        boolean inRun = !isEmptyAt(row, col) && !isEmptyAt(dRow != 0 ? next : row, dRow != 0 ? col : next);
+        while (next + step >= 0 && next + step <= last) {
+            boolean empty = isEmptyAt(dRow != 0 ? next : row, dRow != 0 ? col : next);
+            if (inRun ? empty : !empty) {
+                break;
+            }
+            next += step;
+        }
+        if (inRun && isEmptyAt(dRow != 0 ? next : row, dRow != 0 ? col : next)) {
+            // stepped one past the end of the run
+            next -= step;
+        }
+        return next;
     }
 
     /// The key code the desktop port delivers for F2 while a grid has the focus. F2's own

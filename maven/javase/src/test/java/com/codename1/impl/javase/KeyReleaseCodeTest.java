@@ -121,6 +121,72 @@ class KeyReleaseCodeTest {
                 "T came up as the key that went down, not as the character it maps to now");
     }
 
+    /** A grid that records the codes it is handed instead of acting on them. */
+    private static final class Grid extends com.codename1.ui.table.DataGrid {
+        final List<Integer> pressed = new ArrayList<Integer>();
+
+        @Override
+        public void keyPressed(int keyCode) {
+            pressed.add(keyCode);
+        }
+
+        @Override
+        public void keyReleased(int keyCode) {
+        }
+    }
+
+    /**
+     * Home, End and the page keys type no character, so they reached a grid as their virtual
+     * key codes, and Home's 36 is a {@code '$'}: it was typed into the selected cell. And a
+     * grid's arrows with Control held were blocked like any other modified key, so Control and
+     * an arrow never went to the edge of the data.
+     */
+    @Test
+    void aGridGetsItsNavigationKeysAndTheirControlChords() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless(), "the canvas lives in a real frame");
+        final Grid grid = new Grid();
+        runOnCn1AndWait(new Runnable() {
+            @Override
+            public void run() {
+                Form f = new Form("grid", new BorderLayout());
+                f.add(BorderLayout.CENTER, grid);
+                f.show();
+                grid.requestFocus();
+            }
+        });
+        final JavaSEPort.C canvas = canvas();
+        assertNotNull(canvas, "the simulator draws into a JavaSEPort canvas");
+        SwingUtilities.invokeAndWait(new Runnable() {
+            @Override
+            public void run() {
+                long now = System.currentTimeMillis();
+                int[] keys = {KeyEvent.VK_HOME, KeyEvent.VK_END, KeyEvent.VK_PAGE_UP, KeyEvent.VK_PAGE_DOWN};
+                for (int k = 0; k < keys.length; k++) {
+                    canvas.keyPressed(new KeyEvent(canvas, KeyEvent.KEY_PRESSED, now + 80 * k, 0, keys[k],
+                            KeyEvent.CHAR_UNDEFINED));
+                    canvas.keyReleased(new KeyEvent(canvas, KeyEvent.KEY_RELEASED, now + 80 * k + 40, 0, keys[k],
+                            KeyEvent.CHAR_UNDEFINED));
+                }
+                canvas.keyPressed(new KeyEvent(canvas, KeyEvent.KEY_PRESSED, now + 400,
+                        InputEvent.CTRL_DOWN_MASK, KeyEvent.VK_CONTROL, KeyEvent.CHAR_UNDEFINED));
+                canvas.keyPressed(new KeyEvent(canvas, KeyEvent.KEY_PRESSED, now + 440,
+                        InputEvent.CTRL_DOWN_MASK, KeyEvent.VK_DOWN, KeyEvent.CHAR_UNDEFINED));
+                canvas.keyReleased(new KeyEvent(canvas, KeyEvent.KEY_RELEASED, now + 480,
+                        InputEvent.CTRL_DOWN_MASK, KeyEvent.VK_DOWN, KeyEvent.CHAR_UNDEFINED));
+                canvas.keyReleased(new KeyEvent(canvas, KeyEvent.KEY_RELEASED, now + 520,
+                        0, KeyEvent.VK_CONTROL, KeyEvent.CHAR_UNDEFINED));
+            }
+        });
+        flush();
+        List<Integer> got = new ArrayList<Integer>(grid.pressed);
+        got.remove(Integer.valueOf(KeyEvent.VK_CONTROL));
+        assertEquals(5, got.size(), "four navigation keys and Control+Down: " + got);
+        assertEquals(Arrays.asList(-36, -35, -33, -34), got.subList(0, 4),
+                "Home, End, Page Up and Page Down are the grid's negated codes, not characters");
+        assertEquals(Display.GAME_DOWN, Display.getInstance().getGameAction(got.get(4)),
+                "and Control+Down reaches the grid as Down");
+    }
+
     private static void flush() throws Exception {
         // twice: the first lets the queued key events through, the second runs after them
         runOnCn1AndWait(new Runnable() {

@@ -4381,6 +4381,10 @@ public class Form extends Container implements TopLevelContainer {
         // the primary modifier is Command on Apple platforms and Control everywhere else; on a
         // Mac, Control+W is an ordinary key (Emacs-style editing), never Close
         String platform = d.getPlatformName();
+        if ("HTML5".equals(platform)) {
+            // a browser: the primary modifier is the one of the computer it runs on
+            platform = d.getProperty("HTML5.platformName", platform);
+        }
         boolean apple = "mac".equals(platform) || "ios".equals(platform);
         if (apple ? d.isMetaKeyDown() : d.isControlKeyDown()) {
             mods |= Command.DESKTOP_SHORTCUT_MODIFIER_PRIMARY;

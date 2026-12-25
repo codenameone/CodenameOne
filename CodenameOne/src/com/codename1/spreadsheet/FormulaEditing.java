@@ -58,6 +58,10 @@ final class FormulaEditing implements GridCellPicker, Painter, ActionListener {
     private final DataGrid grid;
     private final CodeEditor editor;
     private final Runnable commit;
+    // Whether Up and Down enter the text, as they do in a cell, whose editor holds one line
+    // and has nowhere for them to go. A formula bar leaves them alone.
+    private boolean arrowsEnter;
+
     private int committedBy;
     private final Runnable cancel;
     private final Popup popup = new Popup();
@@ -114,6 +118,11 @@ final class FormulaEditing implements GridCellPicker, Painter, ActionListener {
             }
         });
         editor.addKeyListener(this);
+    }
+
+    /// Makes Up and Down enter the text, as Enter does, for a cell's editor.
+    void enterWithArrows() {
+        arrowsEnter = true;
     }
 
     /// Makes the editing wait for a key before it takes the grid's taps and outlines anything,
@@ -279,7 +288,8 @@ final class FormulaEditing implements GridCellPicker, Painter, ActionListener {
         return hintName == null || listShown() || error != null ? -1 : popup.current();
     }
 
-    /// The key that entered the text -- `CodeEditor.KEY_ENTER`, `KEY_TAB` or `KEY_BACK_TAB` --
+    /// The key that entered the text -- `CodeEditor.KEY_ENTER`, `KEY_TAB`, `KEY_BACK_TAB`, or
+    /// `KEY_UP` and `KEY_DOWN` in a cell --
     /// or 0 while nothing has, or when leaving the field entered it.
     int committedBy() {
         return committedBy;
@@ -384,7 +394,8 @@ final class FormulaEditing implements GridCellPicker, Painter, ActionListener {
             cancel.run();
         } else if (key == CodeEditor.KEY_F4) {
             cycleAbsolute();
-        } else if (key == CodeEditor.KEY_ENTER || key == CodeEditor.KEY_TAB || key == CodeEditor.KEY_BACK_TAB) {
+        } else if (key == CodeEditor.KEY_ENTER || key == CodeEditor.KEY_TAB || key == CodeEditor.KEY_BACK_TAB
+                || arrowsEnter && (key == CodeEditor.KEY_UP || key == CodeEditor.KEY_DOWN)) {
             read();
             String problem = problem(text);
             if (problem != null) {

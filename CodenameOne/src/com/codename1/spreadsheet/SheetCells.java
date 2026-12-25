@@ -311,7 +311,9 @@ final class SheetCells {
             ed.setText(text);
             ed.setCursorPosition(text.length());
             ed.putClientProperty(SHOWN, text);
-            ed.setEditing(new FormulaEditing(sheet, grid, ed, text, new Commit(grid, ed, true), new Commit(grid, ed, false)));
+            FormulaEditing editing = new FormulaEditing(sheet, grid, ed, text, new Commit(grid, ed, true), new Commit(grid, ed, false));
+            editing.enterWithArrows();
+            ed.setEditing(editing);
             return ed;
         }
 
@@ -327,8 +329,8 @@ final class SheetCells {
         }
     }
 
-    /// Ends a cell's edit. Entered with Enter it goes on to the cell below, with Tab to the next
-    /// one and with Shift+Tab back, as a spreadsheet does: the grid only entered the text, and
+    /// Ends a cell's edit. Entered with Enter or Down it goes on to the cell below, with Up to
+    /// the one above, with Tab to the next one and with Shift+Tab back, as a spreadsheet does: the grid only entered the text, and
     /// the next value typed replaced the one just entered in the same cell. The grid ignores a
     /// cell outside it, so the last row and column stay where they are.
     private static final class Commit implements Runnable {
@@ -356,8 +358,10 @@ final class SheetCells {
             if (grid.isEditing() || row < 0) {
                 return;
             }
-            if (key == CodeEditor.KEY_ENTER) {
+            if (key == CodeEditor.KEY_ENTER || key == CodeEditor.KEY_DOWN) {
                 grid.setSelectedCell(row + 1, column);
+            } else if (key == CodeEditor.KEY_UP) {
+                grid.setSelectedCell(row - 1, column);
             } else if (key == CodeEditor.KEY_TAB) {
                 grid.setSelectedCell(row, column + 1);
             } else if (key == CodeEditor.KEY_BACK_TAB) {

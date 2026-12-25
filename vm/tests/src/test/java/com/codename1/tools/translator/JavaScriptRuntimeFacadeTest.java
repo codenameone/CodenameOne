@@ -822,6 +822,34 @@ class JavaScriptRuntimeFacadeTest {
         assertTrue(grid.contains("KEY_CODE_F2 = -0xF2;"), "the adapter's grid F2 is DataGrid's");
     }
 
+    // No Ctrl or Command shortcut ran in a browser: the port never reported either key held,
+    // so Form found no modifier and took Command+Z for typing, and a shortcut typed in a field
+    // went to the hidden input, which does nothing with it.
+    @Test
+    void controlAndCommandAreHeldAndTheirShortcutsReachTheForm() throws Exception {
+        String html5 = new String(Files.readAllBytes(HTML5_SOURCE), StandardCharsets.UTF_8);
+        assertTrue(html5.contains("public boolean isControlKeyDown() {\n        return controlKeyDown;"),
+                "the port reports Control held");
+        assertTrue(html5.contains("public boolean isMetaKeyDown() {\n        return metaKeyDown;"),
+                "and Command");
+        assertTrue(html5.contains("public boolean isAltKeyDown() {\n        return altKeyDown;"),
+                "and Alt");
+        assertTrue(html5.contains("controlKeyDown = key.isCtrlKey();"), "from the key event's own flags");
+        int noted = 0;
+        for (int at = html5.indexOf("noteModifiers(k"); at >= 0; at = html5.indexOf("noteModifiers(k", at + 1)) {
+            noted++;
+        }
+        assertEquals(3, noted, "every key event notes them: the page's keydown and keyup, and the field's keydown");
+        int letter = html5.indexOf("private static int shortcutLetter(KeyEvent key) {");
+        assertTrue(letter > 0, "a shortcut typed in a field is told apart");
+        String body = html5.substring(letter, html5.indexOf("\n    }\n", letter));
+        for (String own : new String[] {"case 65:", "case 67:", "case 86:", "case 88:", "case 89:", "case 90:"}) {
+            assertTrue(body.contains(own), "the field keeps " + own + " (select all, clipboard, undo, redo)");
+        }
+        assertTrue(html5.contains("keyPressed(shortcut);\n                                keyReleased(shortcut);"),
+                "and the form gets the rest as a key pressed and released");
+    }
+
     @Test
     void extractedKeyboardInteractionAdapterCompilesAndPreservesMinimalBehavior() throws Exception {
         Path sourceDir = Files.createTempDirectory("js-keyboard-adapter-src");

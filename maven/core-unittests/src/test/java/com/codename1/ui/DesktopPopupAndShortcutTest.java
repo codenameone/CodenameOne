@@ -127,6 +127,44 @@ class DesktopPopupAndShortcutTest extends UITestBase {
             implementation.setDesktop(false);
         }
     }
+    /// In a browser the platform is the page's, and the primary modifier is the one of the
+    /// computer under it: Cmd in a browser on a Mac, where Cmd+Z did nothing because Ctrl was
+    /// taken for the primary modifier everywhere.
+    @EdtTest
+    void aBrowserTakesThePrimaryModifierOfItsComputer() {
+        implementation.setDesktop(true);
+        Form f = new Form("Shortcuts");
+        f.show();
+        final int[] runs = new int[1];
+        Command undo = new Command("Undo") {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                runs[0]++;
+            }
+        };
+        undo.setDesktopShortcut('Z');
+        f.addKeyboardShortcut(undo);
+        try {
+            implementation.setPlatformName("HTML5");
+            implementation.putProperty("HTML5.platformName", "mac");
+            implementation.setMetaKeyDown(true);
+            f.keyPressed('z');
+            assertEquals(1, runs[0], "Cmd+Z in a browser on a Mac");
+            implementation.setMetaKeyDown(false);
+            implementation.setControlKeyDown(true);
+            f.keyPressed('z');
+            assertEquals(1, runs[0], "Ctrl+Z there is not the shortcut");
+            implementation.putProperty("HTML5.platformName", "win");
+            f.keyPressed('z');
+            assertEquals(2, runs[0], "Ctrl+Z in a browser on Windows");
+        } finally {
+            implementation.setControlKeyDown(false);
+            implementation.setMetaKeyDown(false);
+            implementation.setPlatformName(null);
+            implementation.setDesktop(false);
+        }
+    }
+
     /// A desktop message box puts its buttons in a trailing row, never the phone theme's
     /// edge-to-edge grid, and accents the default (Enter) button; Escape maps to cancel.
     @EdtTest

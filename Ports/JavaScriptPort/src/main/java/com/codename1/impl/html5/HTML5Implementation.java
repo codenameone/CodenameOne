@@ -520,6 +520,35 @@ public class HTML5Implementation extends CodenameOneImplementation {
         return shiftKeyDown;
     }
 
+    // Control, Command and Alt as the last key event reported them. Every key event carries
+    // all three, so a release lost to another window is put right by the next key. Without
+    // them no Ctrl or Command shortcut ran in a browser: Form saw no modifier held, and took
+    // Command+Z for typing.
+    private boolean controlKeyDown;
+    private boolean metaKeyDown;
+    private boolean altKeyDown;
+
+    private void noteModifiers(KeyEvent key) {
+        controlKeyDown = key.isCtrlKey();
+        metaKeyDown = key.isMetaKey();
+        altKeyDown = key.isAltKey();
+    }
+
+    @Override
+    public boolean isControlKeyDown() {
+        return controlKeyDown;
+    }
+
+    @Override
+    public boolean isMetaKeyDown() {
+        return metaKeyDown;
+    }
+
+    @Override
+    public boolean isAltKeyDown() {
+        return altKeyDown;
+    }
+
     @Override
     public boolean isWebSocketSupported() {
         return isBrowserWebSocketAvailable();
@@ -3905,6 +3934,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             @Override
             public void handleEvent(Event evt) {
                 final KeyEvent kevt = (KeyEvent) evt;
+                noteModifiers(kevt);
                 if (lightweightTextInputClient != null) {
                     // The hidden input owns this event. Dispatching it through the regular CN1
                     // key pipeline as well lets Component focus traversal see navigation keys
@@ -4004,6 +4034,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             @Override
             public void handleEvent(Event evt) {
                 final KeyEvent kevt = (KeyEvent) evt;
+                noteModifiers(kevt);
                 // Consume the editor's Enter first: a done listener may have started a
                 // lightweight input session, and returning for that before clearing the flag
                 // would leave it set to swallow the next, unrelated Enter release.
@@ -4443,9 +4474,25 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     // composition (the composition listeners own this phase)
                     return;
                 }
+                noteModifiers(key);
                 final int modifiers = lightweightModifiers(key);
                 final int command = lightweightKeyCommand(key, modifiers);
-                if (command != 0) {
+                final int shortcut = command == 0 ? shortcutLetter(key) : 0;
+                if (shortcut != 0) {
+                    // A shortcut typed in a field: the form's to run, as the desktop port hands it
+                    // over while an editor has the focus. The field never typed it either way.
+                    evt.preventDefault();
+                    evt.stopPropagation();
+                    enqueueLightweightTextInput(client, new Runnable() {
+                        @Override
+                        public void run() {
+                            if (client == lightweightTextInputClient) {
+                                keyPressed(shortcut);
+                                keyReleased(shortcut);
+                            }
+                        }
+                    });
+                } else if (command != 0) {
                     evt.preventDefault();
                     evt.stopPropagation();
                     enqueueLightweightTextInput(client, new Runnable() {
@@ -4581,6 +4628,30 @@ public class HTML5Implementation extends CodenameOneImplementation {
             client.onKeyCommand(TextInputClient.KEY_UNDO, 0);
         } else if ("historyRedo".equals(inputType)) {
             client.onKeyCommand(TextInputClient.KEY_REDO, 0);
+        }
+    }
+
+    // The letter of Control or Command and a letter, which names a shortcut, or 0. The ones a
+    // field answers itself stay its own: select all, undo and redo are commands, and copy,
+    // cut and paste are the browser's clipboard events.
+    private static int shortcutLetter(KeyEvent key) {
+        if (!(key.isCtrlKey() || key.isMetaKey()) || key.isAltKey()) {
+            return 0;
+        }
+        int keyCode = key.getKeyCode();
+        if (keyCode < 65 || keyCode > 90) {
+            return 0;
+        }
+        switch (keyCode) {
+            case 65:
+            case 67:
+            case 86:
+            case 88:
+            case 89:
+            case 90:
+                return 0;
+            default:
+                return 'a' + (keyCode - 65);
         }
     }
 

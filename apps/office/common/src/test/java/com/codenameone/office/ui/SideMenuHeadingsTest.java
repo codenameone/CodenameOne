@@ -105,6 +105,38 @@ public class SideMenuHeadingsTest {
         assertNull(find(tree, "Document"), tree.toJson());
     }
 
+    /// A menu is one row however its entries were added. A row opened at each change of menu,
+    /// so a menu whose entries came in two runs -- Insert, then Format, then Insert again, as
+    /// the editors' menus are built -- was listed twice, each time with some of its entries.
+    @Test
+    public void aMenuIsOneRowWhateverOrderItsEntriesCameIn() throws Exception {
+        final Form[] shown = new Form[1];
+        CN.callSeriallyAndWait(() -> {
+            // the first menu is the application's own, as OfficeApp's is
+            AppMenus menus = new AppMenus()
+                    .menu("Quantum Office").item("About Quantum Office", () -> { })
+                    .menu("Insert").item("Table", () -> { })
+                    .menu("Format").item("Bold", () -> { })
+                    .menu("Insert").item("Image", () -> { });
+            Form form = new Form("Menus", BoxLayout.y());
+            form.add(menus.sideMenuList(form));
+            form.show();
+            shown[0] = form;
+        });
+        AccessibilityTreeSnapshot tree = snapshot(shown[0]);
+        int rows = 0;
+        for (AccessibilityNodeSnapshot n : tree.getNodes().values()) {
+            if ("Insert".equals(n.getLabel())) {
+                rows++;
+            }
+        }
+        assertEquals(1, rows, "Insert is one row: " + tree.toJson());
+        tap(shown[0], "Insert");
+        tree = snapshot(shown[0]);
+        assertNotNull(find(tree, "Table"), tree.toJson());
+        assertNotNull(find(tree, "Image"), "with all its entries: " + tree.toJson());
+    }
+
     // the section opens with a 250 ms animation; let it end and lay the form out again
     private static void settle(Form form) throws Exception {
         for (int pass = 0; pass < 6; pass++) {
