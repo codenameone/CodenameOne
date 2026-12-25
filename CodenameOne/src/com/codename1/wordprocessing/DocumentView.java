@@ -4529,21 +4529,40 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         if (!editable || caret == null || text == null || text.length() == 0) {
             return;
         }
+        // what replaces a selection takes the style of the text it replaces, as in Word: with
+        // the whole of a paragraph selected the deletion left it empty, and the text came in
+        // at the default size (a new slide text box's 24 point placeholder, replaced in one
+        // insert, gave 12 point text)
+        TextStyle replaced = replacedStyle();
         TextPosition at = deleteSelection();
         int nl = text.indexOf('\n');
         while (nl >= 0) {
             if (nl > 0) {
-                at = model.insertText(at, text.substring(0, nl), null);
+                at = model.insertText(at, text.substring(0, nl), replaced);
             }
             at = model.splitParagraph(at);
             text = text.substring(nl + 1);
             nl = text.indexOf('\n');
         }
         if (text.length() > 0) {
-            at = model.insertText(at, text, pendingStyle(at));
+            TextStyle chosen = pendingStyle(at);
+            at = model.insertText(at, text, chosen != null ? chosen : replaced);
             at = corrected(at);
         }
         setCaret(at);
+    }
+
+    // the style of the first selected character, or null with nothing selected
+    private TextStyle replacedStyle() {
+        TextPosition[] sel = getSelection();
+        if (sel == null || sel[0].equals(sel[1])) {
+            return null;
+        }
+        Paragraph p = model.findParagraph(sel[0].paragraphId);
+        if (p == null || sel[0].offset >= p.text.length()) {
+            return null;
+        }
+        return DocumentModel.typingStyle(p, sel[0].offset + 1);
     }
 
     /// Corrects text as it is typed: AutoCorrect replacements, capitalising a sentence.
