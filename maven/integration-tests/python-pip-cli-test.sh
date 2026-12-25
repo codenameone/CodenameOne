@@ -40,7 +40,7 @@ CN1="$WORKDIR/venv/bin/cn1"
 
 export CN1_HOME="$WORKDIR/cn1-home"
 export CN1_REPOSITORY="$CN1_REPO"
-# The default downloads Temurin, which is what is under test; set
+# The default downloads Zulu, which is what is under test; set
 # CN1_TEST_JAVA_HOME to reuse a local JDK instead.
 if [ -n "${CN1_TEST_JAVA_HOME:-}" ]; then
   export CN1_JAVA_HOME="$CN1_TEST_JAVA_HOME"

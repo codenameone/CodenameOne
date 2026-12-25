@@ -66,8 +66,14 @@ if [ "$os" = "mac" ] && [ "$arch" = "aarch64" ]; then
   arch_jdk8="x64"
 fi
 
-JDK8_URL="https://github.com/adoptium/temurin8-binaries/releases/download/jdk8u462-b08/OpenJDK8U-jdk_${arch_jdk8}_${os}_hotspot_8u462b08.tar.gz"
-JDK17_URL="https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.16%2B8/OpenJDK17U-jdk_${arch}_${os}_hotspot_17.0.16_8.tar.gz"
+# Azul Zulu builds, pinned. Adoptium, whose Temurin builds these were, no
+# longer serves downloads. Azul names macOS "macosx" in its file names.
+zulu_os="$os"
+if [ "$os" = "mac" ]; then
+  zulu_os="macosx"
+fi
+JDK8_URL="https://cdn.azul.com/zulu/bin/zulu8.98.0.201-ca-jdk8.0.514-${zulu_os}_${arch_jdk8}.tar.gz"
+JDK17_URL="https://cdn.azul.com/zulu/bin/zulu17.70.201-ca-jdk17.0.21.1-${zulu_os}_${arch}.tar.gz"
 MAVEN_URL="https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.6/apache-maven-3.9.6-bin.tar.gz"
 # Tried in order before MAVEN_URL. Maven Central rate limits CI with 429s, and every job
 # that provisions a workspace downloads this archive, so Central is the last resort: first

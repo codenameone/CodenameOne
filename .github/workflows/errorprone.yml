@@ -68,7 +68,7 @@ jobs:
         with:
           # Error Prone requires JDK 11+; we pick 17 to match the
           # framework's Android-port JAVA17_HOME requirement.
-          distribution: temurin
+          distribution: zulu
           java-version: 17
           cache: maven
 

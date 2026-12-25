@@ -14,7 +14,7 @@
 #   create-app.ps1 --list
 #   create-app.ps1 --jdk-only
 #
-# Finds a JDK 17+ (JAVA_HOME, then java on PATH), else downloads Temurin 17 into
+# Finds a JDK 17+ (JAVA_HOME, then java on PATH), else downloads Azul Zulu 17 into
 # $env:CN1_AGENT_HOME\jdk (default %USERPROFILE%\.codenameone\agent) with no
 # admin rights; downloads the generator once per release; runs it. The last
 # line printed on success is JAVA_HOME=<path>.
@@ -49,11 +49,14 @@ function Find-Jdk {
 $jdk = Find-Jdk
 if (-not $jdk) {
     $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'aarch64' } else { 'x64' }
-    $url = "https://api.adoptium.net/v3/binary/latest/17/ga/windows/$arch/jdk/hotspot/normal/eclipse"
+    $api = "https://api.azul.com/metadata/v1/zulu/packages/?java_version=17&os=windows&arch=$arch&archive_type=zip&java_package_type=jdk&javafx_bundled=false&crac_supported=false&latest=true&release_status=ga&availability_types=CA&page_size=1"
+    $packages = @(Invoke-RestMethod -UseBasicParsing $api)
+    if ($packages.Count -eq 0) { throw "create-app: Azul lists no JDK 17 for windows/$arch" }
+    $url = $packages[0].download_url
     $dest = Join-Path $HomeDir 'jdk'
     New-Item -ItemType Directory -Force $dest | Out-Null
     $zip = Join-Path $dest 'download.zip'
-    Write-Host "create-app: no JDK 17+ found; downloading Temurin 17 for windows/$arch into $dest"
+    Write-Host "create-app: no JDK 17+ found; downloading Zulu 17 for windows/$arch into $dest"
     Invoke-WebRequest -UseBasicParsing $url -OutFile $zip
     Expand-Archive -Force $zip $dest
     Remove-Item $zip

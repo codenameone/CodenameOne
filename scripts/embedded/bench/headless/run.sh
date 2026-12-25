@@ -39,7 +39,7 @@ export CN1_STARTUP_PHASES=1
 # Read from the container's own disk, not a bind mount (see ../run.sh).
 mkdir -p /opt/cn1 && cp "$1" /opt/cn1/server
 
-# One JDK (Temurin 25) and one heap cap for every JVM arm. Native arms have no heap flag.
+# One JDK (Zulu 25) and one heap cap for every JVM arm. Native arms have no heap flag.
 JAVA="/opt/jdk/bin/java -Xmx256m"
 echo "# host: $(nproc) vCPU container on $(uname -m); server pinned to cores $SERVER_CPUS; JAVA=$JAVA"
 

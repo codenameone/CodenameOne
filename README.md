@@ -175,7 +175,7 @@ The setup is covered in depth in [this article and video](https://www.codenameon
 
 **IMPORTANT:** *Building* the Codename One framework from source requires **JDK 8** -- some sub-modules must use `-source 1.5` and `-target 1.5` to maintain backward compatibility with parts of the toolchain, and newer JDKs cannot emit those targets.
 
-*Running* a Codename One application (the simulator or the "Run as desktop app" target) supports **JDK 11 through 25** (Eclipse Temurin: <https://adoptium.net>).
+*Running* a Codename One application (the simulator or the "Run as desktop app" target) supports **JDK 11 through 25** (Azul Zulu: <https://www.azul.com/downloads/?package=jdk>).
 
 
 ### Quick Start with Maven

@@ -67,7 +67,7 @@ $c = irm https://www.codenameone.com/agents/create-app.ps1
 & ([scriptblock]::Create($c)) --name HabitTracker --package com.acme.habits --template BAREBONES --brand 1f5eff
 ```
 
-- It finds a JDK 17+ or downloads Temurin 17 into `~/.codenameone/agent/jdk`
+- It finds a JDK 17+ or downloads Azul Zulu 17 into `~/.codenameone/agent/jdk`
   (`%USERPROFILE%\.codenameone\agent\jdk` on Windows; no admin rights), then
   runs the same generator as start.codenameone.com. A complete-app template
   is downloaded only when you name it.

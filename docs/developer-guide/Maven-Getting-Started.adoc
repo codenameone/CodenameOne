@@ -4,8 +4,8 @@
 === Prerequisites
 
 Codename One supports JDK 11 through 25 for running the simulator and the
-"Run as desktop app" target. https://adoptium.net[Eclipse Temurin] is the
-easiest source of a supported JDK on macOS, Windows, and Linux.
+"Run as desktop app" target. https://www.azul.com/downloads/?package=jdk[Azul Zulu] is an
+easy source of a supported JDK on macOS, Windows, and Linux.
 
 After installing the JDK, point `JAVA_HOME` at it and confirm with:
 

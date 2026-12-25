@@ -335,7 +335,7 @@ def cmd_doctor(args):
     else:
         installed = jdk._installed()
         print("JDK: %s" % (installed[-1][1] if installed else
-                             "not downloaded yet (Temurin %d, on first build)" % jdk.FEATURE_RELEASE))
+                             "not downloaded yet (Zulu %d, on first build)" % jdk.FEATURE_RELEASE))
     g = gradle.gradle_home()
     print("Gradle: %s" % (g if os.path.isdir(g) else "not downloaded yet (%s, on first build)" % gradle.VERSION))
     if _repository():

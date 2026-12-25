@@ -10,7 +10,7 @@ Before relying on this workflow, confirm `jdb` is installed:
 jdb -version
 ```
 
-`jdb` is bundled with every Oracle / OpenJDK / Temurin JDK at `$JAVA_HOME/bin/jdb`. If `jdb -version` fails, your `PATH` is pointing at a JRE rather than a JDK. Switch to a JDK 17+ install (Temurin from <https://adoptium.net> is the canonical choice).
+`jdb` is bundled with every Oracle / OpenJDK / Zulu JDK at `$JAVA_HOME/bin/jdb`. If `jdb -version` fails, your `PATH` is pointing at a JRE rather than a JDK. Switch to a JDK 17+ install (Temurin from <https://adoptium.net> is the canonical choice).
 
 ## Start the simulator under JDWP
 

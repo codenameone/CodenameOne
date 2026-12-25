@@ -19,9 +19,9 @@
 """The JDK the build runs on.
 
 A Python developer should not have to know what a JDK is. ``cn1`` downloads
-the current Eclipse Temurin build of one LTS release from the Adoptium API
-into its own cache, verifies it against Adoptium's SHA-256, and uses it for
-every build. It never touches ``JAVA_HOME`` or a system JDK.
+the current Azul Zulu build of one LTS release, found through Azul's metadata
+API, into its own cache, verifies it against the SHA-256 Azul publishes, and
+uses it for every build. It never touches ``JAVA_HOME`` or a system JDK.
 
 ``CN1_JAVA_HOME`` points ``cn1`` at a JDK of your own instead (17 or newer:
 the Python transpiler and Gradle both need it).
@@ -40,16 +40,21 @@ from . import download, home
 FEATURE_RELEASE = 25
 MINIMUM_RELEASE = 17
 
-API = "https://api.adoptium.net/v3/assets/latest/%d/hotspot?image_type=jdk&vendor=eclipse&os=%s&architecture=%s"
+# Azul's metadata API. Adoptium's API, which this used before, no longer
+# serves downloads. linux-glibc: plain "linux" also answers musl builds.
+API = ("https://api.azul.com/metadata/v1/zulu/packages/?java_version=%d&os=%s&arch=%s"
+       "&archive_type=%s&java_package_type=jdk&javafx_bundled=false&crac_supported=false"
+       "&latest=true&release_status=ga&availability_types=CA&page_size=20")
+PACKAGE_API = "https://api.azul.com/metadata/v1/zulu/packages/%s"
 
 
 def host_os():
     if sys.platform == "darwin":
-        return "mac"
+        return "macos"
     if sys.platform.startswith("win"):
         return "windows"
     if sys.platform.startswith("linux"):
-        return "linux"
+        return "linux-glibc"
     raise download.DownloadError("No JDK download for this operating system (%s); set CN1_JAVA_HOME "
                                  "to a JDK %d or newer" % (sys.platform, MINIMUM_RELEASE))
 
@@ -98,8 +103,11 @@ def java_release(java_home):
 
 
 def _version_key(name):
-    # jdk-21.0.10+7 sorts after jdk-21.0.9+11.
-    return [int(p) for p in re.findall(r"\d+", name)]
+    # jdk-21.0.10-zulu21.48.17 sorts after jdk-21.0.9-zulu21.46.19. A cache
+    # filled before the move to Zulu holds Temurin names (jdk-21.0.9+11): they
+    # are used until a Zulu build is installed, and any Zulu build sorts after
+    # them, since the digits of the two naming schemes do not compare.
+    return ("-zulu" in name, [int(p) for p in re.findall(r"\d+", name)])
 
 
 def _installed():
@@ -118,20 +126,23 @@ def _installed():
 
 def latest_release():
     """``(release_name, url, sha256)`` of the current build for this host."""
-    url = API % (FEATURE_RELEASE, host_os(), host_arch())
-    assets = json.loads(download.read_text(url))
-    if not assets:
-        raise download.DownloadError("Adoptium lists no JDK %d for %s/%s"
+    archive_type = "zip" if host_os() == "windows" else "tar.gz"
+    url = API % (FEATURE_RELEASE, host_os(), host_arch(), archive_type)
+    packages = json.loads(download.read_text(url))
+    if not packages:
+        raise download.DownloadError("Azul lists no JDK %d for %s/%s"
                                      % (FEATURE_RELEASE, host_os(), host_arch()))
-    asset = assets[0]
-    package = asset["binary"]["package"]
-    return asset["release_name"], package["link"], package["checksum"]
+    newest = max(packages, key=lambda p: (p["java_version"], p["distro_version"]))
+    details = json.loads(download.read_text(PACKAGE_API % newest["package_uuid"]))
+    name = "jdk-%s-zulu%s" % (".".join(str(v) for v in newest["java_version"]),
+                              ".".join(str(v) for v in newest["distro_version"]))
+    return name, newest["download_url"], details["sha256_hash"]
 
 
 def install(update=False, quiet=False):
     """Returns the managed JDK's home, downloading it the first time.
 
-    With ``update``, asks Adoptium for the current build and installs it if
+    With ``update``, asks Azul for the current build and installs it if
     it is newer than what is in the cache.
     """
     have = _installed()

@@ -207,7 +207,7 @@ jobs:
     - name: Set up JDK 8
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '8'
         cache: maven
     - name: Use Google's copy of Maven Central first
@@ -217,7 +217,7 @@ jobs:
     - name: Set up JDK 17
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '17'
     - name: Use Google's copy of Maven Central first
       uses: ./.github/actions/maven-central-mirror
@@ -885,7 +885,7 @@ jobs:
     - name: Set up JDK 8
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '8'
         cache: maven
     - name: Use Google's copy of Maven Central first
@@ -895,7 +895,7 @@ jobs:
     - name: Set up JDK 17
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '17'
     - name: Use Google's copy of Maven Central first
       uses: ./.github/actions/maven-central-mirror
@@ -969,7 +969,7 @@ jobs:
     - name: Set up JDK 8
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '8'
         cache: maven
     - name: Use Google's copy of Maven Central first
@@ -979,7 +979,7 @@ jobs:
     - name: Set up JDK 17
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '17'
     - name: Use Google's copy of Maven Central first
       uses: ./.github/actions/maven-central-mirror
@@ -1518,7 +1518,7 @@ jobs:
     - name: Set up JDK 8
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '8'
         cache: maven
     - name: Use Google's copy of Maven Central first
@@ -1538,7 +1538,7 @@ jobs:
     - name: Set up JDK 17
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '17'
     - name: Use Google's copy of Maven Central first
       uses: ./.github/actions/maven-central-mirror
@@ -2468,7 +2468,7 @@ jobs:
     - name: Set up JDK 8
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '8'
         cache: maven
     - name: Use Google's copy of Maven Central first
@@ -2478,7 +2478,7 @@ jobs:
     - name: Set up JDK 17
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '17'
     - name: Use Google's copy of Maven Central first
       uses: ./.github/actions/maven-central-mirror
@@ -3764,7 +3764,7 @@ jobs:
     - name: Set up JDK 8
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '8'
         cache: maven
     - name: Use Google's copy of Maven Central first
@@ -3774,7 +3774,7 @@ jobs:
     - name: Set up JDK 17
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '17'
     - name: Use Google's copy of Maven Central first
       uses: ./.github/actions/maven-central-mirror
@@ -3828,7 +3828,7 @@ jobs:
     - name: Set up JDK 8
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '8'
         cache: maven
     - name: Use Google's copy of Maven Central first
@@ -3838,7 +3838,7 @@ jobs:
     - name: Set up JDK 17
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '17'
     - name: Use Google's copy of Maven Central first
       uses: ./.github/actions/maven-central-mirror

@@ -60,7 +60,7 @@ jobs:
       - name: Set up Java 8 for Initializr build
         uses: actions/setup-java@v5
         with:
-          distribution: temurin
+          distribution: zulu
           java-version: '8'
           # Restored once for the whole job, and saved with whatever the later Java 25 steps
           # pulled as well -- both use the same ~/.m2. Without it every run of this workflow
@@ -139,7 +139,7 @@ jobs:
       - name: Set up Java 25 for website build
         uses: actions/setup-java@v5
         with:
-          distribution: temurin
+          distribution: zulu
           java-version: '25'
 
       - name: Use Google's copy of Maven Central first

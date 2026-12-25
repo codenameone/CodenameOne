@@ -58,7 +58,7 @@ jobs:
         uses: actions/setup-java@v5
         with:
           java-version: '8'
-          distribution: 'temurin'
+          distribution: 'zulu'
           cache: 'maven'
           # `server-id: central` stays even though nothing is published to Central:
           # central-publishing-maven-plugin looks its server up in settings.xml and
@@ -260,7 +260,7 @@ jobs:
         uses: actions/setup-java@v5
         with:
           java-version: '17'
-          distribution: 'temurin'
+          distribution: 'zulu'
           # Same reason as the JDK 8 step: central-publishing needs the settings.xml
           # entry to exist before it will stage, and nothing authenticates to it.
           server-id: central
@@ -692,7 +692,7 @@ jobs:
         uses: actions/setup-java@v5
         with:
           java-version: '17'
-          distribution: 'temurin'
+          distribution: 'zulu'
 
       - name: Use Google's copy of Maven Central first
         uses: ./.github/actions/maven-central-mirror

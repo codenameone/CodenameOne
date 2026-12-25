@@ -93,7 +93,7 @@ jobs:
         uses: actions/setup-java@v5
         with:
           java-version: ${{ matrix.gradle-jdk }}
-          distribution: 'temurin'
+          distribution: 'zulu'
       - name: Use Google's copy of Maven Central first
         uses: ./.github/actions/maven-central-mirror
       - run: echo "GRADLE_JAVA_HOME=$JAVA_HOME" >> $GITHUB_ENV
@@ -101,7 +101,7 @@ jobs:
         uses: actions/setup-java@v5
         with:
           java-version: '8'
-          distribution: 'temurin'
+          distribution: 'zulu'
           cache: 'maven'
       - name: Use Google's copy of Maven Central first
         uses: ./.github/actions/maven-central-mirror
@@ -216,11 +216,10 @@ jobs:
         uses: actions/setup-java@v5
         with:
           java-version: '17'
-          distribution: 'temurin'
+          distribution: 'zulu'
       - name: Use Google's copy of Maven Central first
         uses: ./.github/actions/maven-central-mirror
       - run: echo "GRADLE_JAVA_HOME=$JAVA_HOME" >> $GITHUB_ENV
-      # Temurin 8 is unavailable on macOS ARM64; Zulu supplies a native Java 8.
       - name: Set up JDK 8
         uses: actions/setup-java@v5
         with:

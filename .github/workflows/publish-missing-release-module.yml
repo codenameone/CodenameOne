@@ -147,7 +147,7 @@ jobs:
         uses: actions/setup-java@v5
         with:
           java-version: '17'
-          distribution: 'temurin'
+          distribution: 'zulu'
           # As in release.yml: central-publishing-maven-plugin NPEs before staging without
           # this server entry, and staging is what produces the signed, checksummed tree.
           server-id: central
