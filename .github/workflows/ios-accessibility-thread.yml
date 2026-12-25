@@ -1,10 +1,11 @@
 name: iOS accessibility thread contract
 
 on:
-  # Nightly at 00:11 UTC on master (nightly-watchdog.yml opens an issue when it
-  # fails), and on a pull request only when this workflow's own tree changes.
-  # IOSNative.m reaches it through the nightly: the check needs a hosted macOS
-  # runner, and a pull request touching the iOS port already queues many.
+  # On a pull request only when this workflow's own tree changes, and on
+  # dispatch. The cron stays for nightly-watchdog.yml, but the job skips
+  # scheduled runs (see its `if:`).
+  # The production sources it reads reach it through scripts-ios.yml, whose
+  # apple-xcode26 job runs this same check on pull requests and the nightly.
   workflow_dispatch:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]

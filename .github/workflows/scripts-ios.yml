@@ -803,6 +803,20 @@ jobs:
 
       - name: Restore the built iOS port (and this runner's JDKs)
         uses: ./.github/actions/restore-ios-port-bundle
+
+      # Two native contracts that read the production IOSNative.m,
+      # CodenameOne_GLAppDelegate.m and IPhoneBuilder.java. Their own workflows
+      # (ios-accessibility-thread.yml, ios-push-completion.yml) run only when
+      # their test trees change and no longer on the nightly, so they run here,
+      # on every pull request that selects this job and on the nightly. Seconds
+      # each, on this job's Xcode 26.
+      - name: Accessibility queries and cached state across Apple platform guards
+        run: python3 scripts/ios/accessibility-thread-tests/check.py
+        timeout-minutes: 5
+
+      - name: Push completion, with push enabled and disabled
+        run: python3 scripts/ios/push-completion-tests/check.py
+        timeout-minutes: 5
       # The tvOS and macOS apps compile Metal shaders. Selecting the Xcode is
       # what downloads its toolchain (cn1_ensure_metal_toolchain); this is where
       # a missing one stops the job, before the builds that need it.

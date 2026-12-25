@@ -78,11 +78,16 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          files=""
+          # A file, not a variable: a few thousand paths pass the kernel's
+          # limit for one environment string and python would not start.
+          # A renamed file counts under its old name too.
+          export FILES="$RUNNER_TEMP/changed-files.txt"
+          : > "$FILES"
           if [ "$EVENT" = "pull_request" ]; then
-            files="$(gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[].filename')"
+            gh api "repos/$REPO/pulls/$PR/files" --paginate \
+              --jq '.[] | .filename, (.previous_filename // empty)' > "$FILES"
           fi
-          FILES="$files" python3 - <<'PY'
+          python3 - <<'PY'
           import json, os
           TEMPLATES = ["BAREBONES", "KOTLIN", "WAYLINE", "SAVOR", "SKIRMISH", "DASH",
                        "SPLAT", "PAPERCUT", "PARLEY", "BASTION", "REEL", "PULSE", "SLATE",
@@ -94,8 +99,12 @@ jobs:
               out = [{"template": t, "java": "17"} for t in TEMPLATES if t in names]
               out += [{"template": t, "java": "25"} for t in TEMPLATES if t in names and t in ON_25]
               return out
-          files = [f for f in os.environ["FILES"].splitlines() if f]
+          with open(os.environ["FILES"]) as listing:
+              files = [f for f in listing.read().splitlines() if f]
+          # GitHub lists at most 3,000 files of a pull request, so a list that
+          # long may be missing the very file that selects a template.
           full = (os.environ["EVENT"] != "pull_request"
+                  or len(files) >= 3000
                   or os.environ["HEAD_REF"].startswith("automation/website-cn1-version-")
                   or any(f in (".github/workflows/initializr-e2e.yml",
                                "scripts/initializr/e2e-shipped.sh") for f in files))

@@ -131,9 +131,34 @@ def triggers_for(text, lib):
 
 # A job can keep its workflow's nightly cron and still skip the scheduled run in
 # its own `if:`; the cron alone then proves nothing about that job.
-SKIPS_SCHEDULE = re.compile(
-    r"^    if:.*(github\.event_name\s*!=\s*'schedule'|github\.event_name\s*==\s*'(?!schedule')\w+')",
-    re.M)
+JOB_IF = re.compile(r'^    if:(.*)$', re.M)
+EVENT_NE = re.compile(r"github\.event_name\s*!=\s*'schedule'")
+EVENT_EQ = re.compile(r"github\.event_name\s*==\s*'(\w+)'")
+
+
+def job_condition(body):
+    """The job-level `if:` as one string, a folded or literal block included
+    (its lines are the ones indented deeper than the key)."""
+    m = JOB_IF.search(body)
+    if not m:
+        return ''
+    parts = [m.group(1)]
+    for line in body[m.end():].split('\n')[1:]:
+        if line.strip() and not line.startswith('      '):
+            break
+        parts.append(line.strip())
+    return ' '.join(parts)
+
+
+def skips_schedule(body):
+    """True when the job's condition rules the scheduled run out: it says
+    `!= 'schedule'`, or it names the events it runs on and schedule is not one
+    of them. A condition that also allows other events still counts."""
+    cond = job_condition(body)
+    if EVENT_NE.search(cond):
+        return True
+    named = EVENT_EQ.findall(cond)
+    return bool(named) and 'schedule' not in named
 
 
 def compiles_cn1lib_natives(body):
@@ -166,7 +191,7 @@ def covered_libraries():
         for body in jobs(text):
             if not compiles_cn1lib_natives(body):
                 continue
-            if SKIPS_SCHEDULE.search(body):
+            if skips_schedule(body):
                 # Not compiled nightly; it fails the nightly rule like a
                 # workflow without the cron, so it is left uncounted.
                 continue
