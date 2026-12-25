@@ -2633,6 +2633,13 @@ final class Gen {
             if (!k.hasOuterInstance) {
                 break;
             }
+            if (first && prologue && outerParamSlot >= 0) {
+                // As in loadInstance: this has no fields to read yet.
+                code.varOp(Code.ALOAD, outerParamSlot);
+                first = false;
+                k = k.outer;
+                continue;
+            }
             if (first) {
                 loadThis();
                 first = false;

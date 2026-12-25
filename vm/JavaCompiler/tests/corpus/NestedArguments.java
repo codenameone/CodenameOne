@@ -142,6 +142,39 @@ public class NestedArguments {
             }.go();
             return new Derived("#").go() + new Last().go() + new Last().tail + new Base() { }.go() + late.get();
         }));
+        System.out.println(made(() -> {
+            int factor = outside.length();
+            class Node {
+                final int value;
+
+                Node(int value) {
+                    this.value = value;
+                }
+
+                // Before the first use of factor.
+                Node next() {
+                    return new Node(value + 1) {
+                        int get() {
+                            return super.get() * 2;
+                        }
+                    };
+                }
+
+                Node named() {
+                    class Third extends Node {
+                        Third() {
+                            super(3);
+                        }
+                    }
+                    return new Third();
+                }
+
+                int get() {
+                    return value * factor;
+                }
+            }
+            return new Node(1).next().get() + " " + new Node(1).named().get();
+        }));
         System.out.println(Arrays.toString(BYTES) + Arrays.toString(CHARS) + Arrays.toString(SHORTS));
         byte b = 7;
         b = -3;
