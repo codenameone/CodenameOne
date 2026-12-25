@@ -85,7 +85,7 @@ cells:
     at: 2026-12-16
   ui.model:
     v: 'Windows common controls: the majority of its controls build on the underlying Windows common control'
-    r: loss
+    r: win
     src: https://learn.microsoft.com/en-us/dotnet/api/system.windows.forms.control?view=windowsdesktop-10.0
     at: 2026-12-16
   ui.stability:

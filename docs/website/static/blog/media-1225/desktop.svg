@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="294" viewBox="0 0 860 294" font-family="Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="20.0" y="26.0" font-size="17" text-anchor="start" fill="#202124" font-weight="bold">Desktop: one window, 1,000 records, nine toolkits</text>
+<text x="20.0" y="60.0" font-size="13" text-anchor="start" fill="#202124" font-weight="bold">Installed size</text>
+<text x="20.0" y="76.0" font-size="11" text-anchor="start" fill="#5f6368">lower is better, MB</text>
+<text x="165.0" y="99.0" font-size="11" text-anchor="end" fill="#202124">Tauri</text>
+<rect x="171.0" y="86.0" width="2.7" height="17.0" fill="#c4c9cf"/>
+<text x="178.7" y="99.0" font-size="11" text-anchor="start" fill="#202124">4.1</text>
+<text x="165.0" y="121.0" font-size="11" text-anchor="end" fill="#202124" font-weight="bold">Codename One</text>
+<rect x="171.0" y="108.0" width="5.1" height="17.0" fill="#1a73e8"/>
+<text x="181.1" y="121.0" font-size="11" text-anchor="start" fill="#202124" font-weight="bold">7.9</text>
+<text x="165.0" y="143.0" font-size="11" text-anchor="end" fill="#202124">Fyne</text>
+<rect x="171.0" y="130.0" width="13.7" height="17.0" fill="#c4c9cf"/>
+<text x="189.7" y="143.0" font-size="11" text-anchor="start" fill="#202124">21.0</text>
+<text x="165.0" y="165.0" font-size="11" text-anchor="end" fill="#202124">Flutter</text>
+<rect x="171.0" y="152.0" width="13.9" height="17.0" fill="#c4c9cf"/>
+<text x="189.9" y="165.0" font-size="11" text-anchor="start" fill="#202124">21.4</text>
+<text x="165.0" y="187.0" font-size="11" text-anchor="end" fill="#202124">Avalonia UI</text>
+<rect x="171.0" y="174.0" width="21.0" height="17.0" fill="#c4c9cf"/>
+<text x="197.0" y="187.0" font-size="11" text-anchor="start" fill="#202124">32.3</text>
+<text x="165.0" y="209.0" font-size="11" text-anchor="end" fill="#202124">Qt 6</text>
+<rect x="171.0" y="196.0" width="36.5" height="17.0" fill="#c4c9cf"/>
+<text x="212.5" y="209.0" font-size="11" text-anchor="start" fill="#202124">56.0</text>
+<text x="165.0" y="231.0" font-size="11" text-anchor="end" fill="#202124">Swing</text>
+<rect x="171.0" y="218.0" width="38.3" height="17.0" fill="#c4c9cf"/>
+<text x="214.3" y="231.0" font-size="11" text-anchor="start" fill="#202124">58.8</text>
+<text x="165.0" y="253.0" font-size="11" text-anchor="end" fill="#202124">JavaFX</text>
+<rect x="171.0" y="240.0" width="43.1" height="17.0" fill="#c4c9cf"/>
+<text x="219.1" y="253.0" font-size="11" text-anchor="start" fill="#202124">66.2</text>
+<text x="165.0" y="275.0" font-size="11" text-anchor="end" fill="#202124">Electron</text>
+<rect x="171.0" y="262.0" width="180.0" height="17.0" fill="#c4c9cf"/>
+<text x="356.0" y="275.0" font-size="11" text-anchor="start" fill="#202124">276.5</text>
+<text x="450.0" y="60.0" font-size="13" text-anchor="start" fill="#202124" font-weight="bold">Idle memory</text>
+<text x="450.0" y="76.0" font-size="11" text-anchor="start" fill="#5f6368">lower is better, MB</text>
+<text x="595.0" y="99.0" font-size="11" text-anchor="end" fill="#202124">Qt 6</text>
+<rect x="601.0" y="86.0" width="17.0" height="17.0" fill="#c4c9cf"/>
+<text x="623.0" y="99.0" font-size="11" text-anchor="start" fill="#202124">27.3</text>
+<text x="595.0" y="121.0" font-size="11" text-anchor="end" fill="#202124" font-weight="bold">Codename One</text>
+<rect x="601.0" y="108.0" width="25.2" height="17.0" fill="#1a73e8"/>
+<text x="631.2" y="121.0" font-size="11" text-anchor="start" fill="#202124" font-weight="bold">40.4</text>
+<text x="595.0" y="143.0" font-size="11" text-anchor="end" fill="#202124">Swing</text>
+<rect x="601.0" y="130.0" width="46.3" height="17.0" fill="#c4c9cf"/>
+<text x="652.3" y="143.0" font-size="11" text-anchor="start" fill="#202124">74.2</text>
+<text x="595.0" y="165.0" font-size="11" text-anchor="end" fill="#202124">Avalonia UI</text>
+<rect x="601.0" y="152.0" width="46.9" height="17.0" fill="#c4c9cf"/>
+<text x="652.9" y="165.0" font-size="11" text-anchor="start" fill="#202124">75.3</text>
+<text x="595.0" y="187.0" font-size="11" text-anchor="end" fill="#202124">Fyne</text>
+<rect x="601.0" y="174.0" width="63.7" height="17.0" fill="#c4c9cf"/>
+<text x="669.7" y="187.0" font-size="11" text-anchor="start" fill="#202124">102.2</text>
+<text x="595.0" y="209.0" font-size="11" text-anchor="end" fill="#202124">JavaFX</text>
+<rect x="601.0" y="196.0" width="116.7" height="17.0" fill="#c4c9cf"/>
+<text x="722.7" y="209.0" font-size="11" text-anchor="start" fill="#202124">187.1</text>
+<text x="595.0" y="231.0" font-size="11" text-anchor="end" fill="#202124">Flutter</text>
+<rect x="601.0" y="218.0" width="129.3" height="17.0" fill="#c4c9cf"/>
+<text x="735.3" y="231.0" font-size="11" text-anchor="start" fill="#202124">207.4</text>
+<text x="595.0" y="253.0" font-size="11" text-anchor="end" fill="#202124">Electron</text>
+<rect x="601.0" y="240.0" width="162.4" height="17.0" fill="#c4c9cf"/>
+<text x="768.4" y="253.0" font-size="11" text-anchor="start" fill="#202124">260.4</text>
+<text x="595.0" y="275.0" font-size="11" text-anchor="end" fill="#202124">Tauri</text>
+<rect x="601.0" y="262.0" width="180.0" height="17.0" fill="#c4c9cf"/>
+<text x="786.0" y="275.0" font-size="11" text-anchor="start" fill="#202124">288.7</text>
+</svg>

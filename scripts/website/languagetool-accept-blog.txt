@@ -165,3 +165,14 @@ scrypt
 Nuitka
 Cython
 mypyc
+
+# Stores and frameworks named in the comparison and distribution posts
+Flathub
+winget
+Tauri
+Actix
+Kivy
+Flet
+Mendix
+Plasmo
+Mixpanel

@@ -78,7 +78,7 @@ cells:
     at: 2026-12-16
   ui.model:
     v: Renders native platform UI with direct access to native APIs
-    r: loss
+    r: win
     src: https://nativescript.org/docs
     at: 2026-12-16
   ui.stability:

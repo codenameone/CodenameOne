@@ -73,7 +73,7 @@ cells:
     at: 2026-12-16
   ui.model:
     v: Java calls UIKit and the other Cocoa Touch frameworks directly through generated bindings
-    r: loss
+    r: win
     src: https://central.sonatype.com/artifact/org.robovm/robovm-cocoatouch/1.14.0
     at: 2026-12-16
   ui.stability:

@@ -1,0 +1,5 @@
+{{- /* Width and height of a raster under static/, so the page keeps its length while pictures load. */ -}}
+{{- $size := false -}}
+{{- $file := printf "static%s" . -}}
+{{- if and (findRE `\.(png|jpe?g)$` .) (fileExists $file) }}{{ $size = imageConfig $file }}{{ end -}}
+{{- return $size -}}

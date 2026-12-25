@@ -86,7 +86,7 @@ cells:
     at: 2026-12-16
   ui.model:
     v: Components compile to native platform views on iOS, Android and macOS, with no web views or JavaScript bridge
-    r: loss
+    r: win
     src: https://github.com/Snapchat/Valdi
     at: 2026-12-16
   ui.stability:

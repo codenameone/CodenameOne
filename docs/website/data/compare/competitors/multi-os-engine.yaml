@@ -74,7 +74,7 @@ cells:
     at: 2026-12-16
   ui.model:
     v: Java interfaces to the iOS platform API, so the UI is written against UIKit
-    r: loss
+    r: win
     src: https://github.com/multi-os-engine/multi-os-engine
     at: 2026-12-16
   ui.stability:

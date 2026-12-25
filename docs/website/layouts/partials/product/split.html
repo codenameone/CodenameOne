@@ -1,0 +1,10 @@
+{{- /* A claim with its picture beside it. */ -}}
+{{- $s := .s -}}
+<div class="cn1-product-split{{ if $s.reverse }} cn1-product-split--reverse{{ end }}">
+  <div>
+    {{ partial "product/head.html" . }}
+    {{ with $s.body }}<div class="cn1-product-text">{{ . | $.page.RenderString (dict "display" "block") }}</div>{{ end }}
+    {{ with $s.cta }}<div class="cn1-action-row">{{ partial "cn1-cta.html" . }}</div>{{ end }}
+  </div>
+  {{ partial "product/visual.html" (dict "v" $s.visual "page" .page) }}
+</div>

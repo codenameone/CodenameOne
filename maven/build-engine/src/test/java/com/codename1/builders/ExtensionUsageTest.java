@@ -64,6 +64,7 @@ class ExtensionUsageTest {
         source(src, "com/codename1/extension/Extension.java", "package com.codename1.extension;\n"
                 + "public final class Extension { public static void setAlarm(String n, double d, double p) {}\n"
                 + "  public static void notify(String i, String t, String m) {}\n"
+                + "  public static void addContextMenu(String i, String t, String c) {}\n"
                 + "  public static com.codename1.extension.BrowserTab getActiveTab() { return null; } }");
         source(src, "com/codename1/extension/BrowserTab.java", "package com.codename1.extension; public class BrowserTab {}");
         source(src, "com/codename1/extension/Page.java", "package com.codename1.extension; public class Page {}");
@@ -123,6 +124,20 @@ class ExtensionUsageTest {
         assertEquals("Ctrl+Shift+Y", m.getJSONObject("commands").getJSONObject("toggle")
                 .getJSONObject("suggested_key").getString("default"));
         assertEquals("https://*.example.com/*", m.getJSONArray("optional_host_permissions").getString(0));
+    }
+
+    /// The browser hands `onContextMenu` a tab without an address unless the extension may read it.
+    @Test
+    void aContextMenuAsksForTheTabItIsOpenedIn(@TempDir File dir) throws Exception {
+        File classes = compile(dir,
+                "com/example/Notes.java", "package com.example;\n"
+                + "public class Notes extends com.codename1.extension.ExtensionApplication {\n"
+                + "  void go() { com.codename1.extension.Extension.addContextMenu(\"save\", \"Save\", \"page\"); } }");
+        ExtensionUsage u = ExtensionUsage.scan(new JavaScriptBuilder(), classes);
+        assertTrue(u.permissions.contains("contextMenus"));
+        assertTrue(u.permissions.contains("activeTab"));
+        assertFalse(u.permissions.contains("tabs"), "the browsing history is not needed");
+        assertFalse(u.permissions.contains("scripting"));
     }
 
     @Test

@@ -82,7 +82,7 @@ cells:
     at: 2026-12-16
   ui.model:
     v: 'Platform controls: AppKit views and controls are drawn by macOS, and the app declares them'
-    r: loss
+    r: win
     src: https://developer.apple.com/documentation/appkit
     at: 2026-12-16
   ui.stability:
