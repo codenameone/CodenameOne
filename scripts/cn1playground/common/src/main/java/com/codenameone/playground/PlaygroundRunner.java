@@ -563,7 +563,7 @@ final class PlaygroundRunner {
      * A launcher for a class-shaped entry, or null when the script's statements are
      * the entry. Looks, in order, for a top-level {@code build(PlaygroundContext)} (or
      * {@code build(Object)}) in the script, lifecycle methods in the script, then a
-     * class declaring {@code start()} (with an optional {@code init}), then a class
+     * class declaring {@code start()} (with an optional {@code init}) or extending {@code Lifecycle}, then a class
      * declaring {@code build}.
      */
     /** The package (internal form, "" for none) the script's statements were compiled into. */
@@ -645,7 +645,7 @@ final class PlaygroundRunner {
         }
         if (call == null) {
             for (JavaCompiler.ClassInfo ci : infos) {
-                if (isCandidate(ci) && declaresStart(ci)) {
+                if (isCandidate(ci) && (declaresStart(ci) || isLifecycle(ci, infos))) {
                     String target = sourceName(ci.getName());
                     b.append("        ").append(target).append(" app = new ").append(target).append("();\n");
                     call = lifecycleCall(ci, "app");
@@ -672,6 +672,17 @@ final class PlaygroundRunner {
             }
         }
         return call == null ? null : b.append(call).toString();
+    }
+
+    /** Whether it is an application written as a {@code Lifecycle}, directly or through a class beside it. */
+    private static boolean isLifecycle(JavaCompiler.ClassInfo ci, List<JavaCompiler.ClassInfo> infos) {
+        String parent = ci.getSuperclass();
+        for (JavaCompiler.ClassInfo other : infos) {
+            if (other.getName().equals(parent)) {
+                return isLifecycle(other, infos);
+            }
+        }
+        return "com/codename1/system/Lifecycle".equals(parent);
     }
 
     private static boolean isCandidate(JavaCompiler.ClassInfo ci) {
@@ -707,7 +718,9 @@ final class PlaygroundRunner {
         } else if (ci.declares("init", "()V", false)) {
             b.append("        ").append(target).append(".init();\n");
         }
-        if ("V".equals(ci.returnDescriptor("start", "()", false))) {
+        // A Lifecycle inherits start(), which calls its runApp().
+        String start = ci.returnDescriptor("start", "()", false);
+        if (start == null || "V".equals(start)) {
             b.append("        ").append(target).append(".start();\n");
             b.append("        return null;\n");
         } else {

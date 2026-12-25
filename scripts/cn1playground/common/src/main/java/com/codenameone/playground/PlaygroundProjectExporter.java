@@ -34,6 +34,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -184,28 +185,12 @@ final class PlaygroundProjectExporter {
                 }
                 startAssigned |= line.defines("start") && line.indent > 0 || line.mayAssign("start");
             }
+            startAssigned |= line.declares("global", "start");
         }
         if (startAssigned) {
             start = null;
         }
-        int bodyIndent = -1;
-        String shown = null;
-        boolean returnsAnother = false;
-        for (PlaygroundPythonCode.Line line : lines) {
-            boolean inStart = start != null && line.scope == start;
-            if (inStart && bodyIndent < 0) {
-                bodyIndent = line.indent;
-            }
-            // start() runs last, so where there is one it decides. `if a: f.show()` may not run.
-            if (line.code.endsWith(".show()") && line.code.indexOf(':') < 0 && !startAssigned
-                    && (start != null ? inStart && line.indent == bodyIndent : line.indent == 0)) {
-                shown = line.code.substring(0, line.code.length() - ".show()".length());
-            } else if (start != null && isInside(line, start) && line.code.startsWith("return ")) {
-                String result = line.code.substring("return ".length()).trim();
-                returnsAnother |= !result.equals(shown) && !"None".equals(result);
-            }
-        }
-        if (shown != null && !returnsAnother) {
+        if (!startAssigned && showsForm(lines, start)) {
             return script;
         }
         StringBuilder out = new StringBuilder(script);
@@ -214,22 +199,34 @@ final class PlaygroundProjectExporter {
         }
         String showFirst = unused("show_first", script);
         String startProgram = unused("start_program", script);
+        // A program may have a list or an isinstance of its own.
+        String builtins = "";
+        for (PlaygroundPythonCode.Line line : lines) {
+            for (String name : new String[] {"isinstance", "callable"}) {
+                if (PlaygroundJavaProgram.indexOfWord(line.code, name, 0) >= 0) {
+                    builtins = unused("builtins", script);
+                }
+            }
+        }
+        if (builtins.length() > 0) {
+            out.append("\n\nimport builtins").append("builtins".equals(builtins) ? "" : " as " + builtins).append('\n');
+            builtins += ".";
+        }
         // What start() returns is shown whatever it showed before, as in the preview.
-        out.append("\n\ndef " + showFirst + "(values, result=None):\n"
-                + "    \"\"\"Shows the result, or else the form or first component among the values unless one is showing.\"\"\"\n"
+        out.append("\n\ndef " + showFirst + "(result=None):\n"
+                + "    \"\"\"Shows the result, or else the program's first form or component unless one is showing.\"\"\"\n"
                 + "    from java.com.codename1.ui import Component, Display, Form\n"
                 + "    from java.com.codename1.ui.layouts import BorderLayout\n"
-                + "    if Display.getInstance().getCurrent() is not None and (not isinstance(result, Component)\n"
+                + "    if Display.getInstance().getCurrent() is not None and (not " + builtins + "isinstance(result, Component)\n"
                 + "            or result.getComponentForm() == Display.getInstance().getCurrent()):\n"
                 + "        return\n"
-                + "    if isinstance(result, Component):\n"
-                + "        values = [result]\n"
+                + "    values = [result] if " + builtins + "isinstance(result, Component) else [*globals().values()]\n"
                 + "    for value in values:\n"
-                + "        if isinstance(value, Form):\n"
+                + "        if " + builtins + "isinstance(value, Form):\n"
                 + "            value.show()\n"
                 + "            return\n"
                 + "    for value in values:\n"
-                + "        if isinstance(value, Component):\n"
+                + "        if " + builtins + "isinstance(value, Component):\n"
                 + "            value.remove()\n"
                 + "            form = Form(\"" + FALLBACK_APP_NAME + "\", BorderLayout())\n"
                 + "            form.add(BorderLayout.CENTER, value)\n"
@@ -239,13 +236,58 @@ final class PlaygroundProjectExporter {
             out.append(start != null ? startProgram + " = start\n\n\n"
                     : startProgram + " = globals().get(\"start\")\n\n\n");
             out.append("def start():\n"
-                    + "    result = " + startProgram + "()"
-                    + (start != null ? "\n" : " if callable(" + startProgram + ") else None\n")
-                    + "    " + showFirst + "(list(globals().values()), result)\n");
+                    + "    " + showFirst + "(" + startProgram + "()"
+                    + (start != null ? "" : " if " + builtins + "callable(" + startProgram + ") else None") + ")\n");
         } else {
-            out.append(showFirst + "(list(globals().values()))\n");
+            out.append(showFirst + "()\n");
         }
         return out.toString();
+    }
+
+    /// Whether it is certain that the program shows the form the preview does: a variable
+    /// that was given a new Form is shown by a statement nothing skips, and start(), which
+    /// runs last and so decides where there is one, answers nothing else.
+    private static boolean showsForm(List<PlaygroundPythonCode.Line> lines, PlaygroundPythonCode.Line start) {
+        int bodyIndent = 0;
+        PlaygroundPythonCode.Line last = null;
+        List<String> forms = new ArrayList<String>();
+        for (PlaygroundPythonCode.Line line : lines) {
+            if (start != null && line.scope == start) {
+                bodyIndent = last == null ? line.indent : bodyIndent;
+                last = line;
+            }
+        }
+        String shown = null;
+        for (PlaygroundPythonCode.Line line : lines) {
+            if (start != null && isInside(line, start) && PlaygroundJavaProgram.indexOfWord(line.code, "return", 0) >= 0
+                    && !(line == last && line.indent == bodyIndent && shown != null
+                    && ("return".equals(line.code) || "return None".equals(line.code) || line.code.equals("return " + shown)))) {
+                return false;
+            }
+            if (line.scope != start) {
+                continue;
+            }
+            for (int i = forms.size() - 1; i >= 0; i--) {
+                if (line.mayAssign(forms.get(i))) {
+                    if (forms.get(i).equals(shown)) {
+                        return false;
+                    }
+                    forms.remove(i);
+                }
+            }
+            if (line.indent != bodyIndent) {
+                continue;
+            }
+            int is = line.code.indexOf('=');
+            String name = is < 0 ? "" : line.code.substring(0, is).trim();
+            if (name.length() > 0 && line.valueOf(name) > 0 && line.code.substring(is + 1).trim().startsWith("Form(")) {
+                forms.add(name);
+            } else if (line.code.endsWith(".show()")
+                    && forms.contains(line.code.substring(0, line.code.length() - ".show()".length()))) {
+                shown = line.code.substring(0, line.code.length() - ".show()".length());
+            }
+        }
+        return shown != null;
     }
 
     private static boolean isInside(PlaygroundPythonCode.Line line, PlaygroundPythonCode.Line scope) {

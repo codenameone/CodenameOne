@@ -247,7 +247,7 @@ final class PlaygroundCompletionModel {
                     if (value < 0 || boundIn(name, line, lines) != scope) {
                         continue;
                     }
-                    String assigned = value == 0 ? "" : code.substring(value, line.end).trim();
+                    String assigned = value == 0 ? "" : line.code.substring(value - line.start).trim();
                     if (assigned.length() == 0) {
                         return "";
                     }

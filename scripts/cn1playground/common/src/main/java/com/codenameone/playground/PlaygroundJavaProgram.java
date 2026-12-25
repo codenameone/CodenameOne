@@ -99,7 +99,10 @@ final class PlaygroundJavaProgram {
     private String form;
     private boolean returns;
     private boolean endsInReturn;
-    private boolean shows;
+    /// The names in the script's own `name.show();` statements.
+    private final List<String> shownNames = new ArrayList<String>();
+    /// Variables that hold a form for certain.
+    private final List<String> forms = new ArrayList<String>();
     private boolean apart;
     /// `ctx` is, at least in places, the script's own.
     private boolean ownContext;
@@ -128,20 +131,32 @@ final class PlaygroundJavaProgram {
                 default:
                     append(statements, part, part.getText(), "        ");
                     locals.addAll(part.getLocals());
-                    if (form == null && !mayBeForm && !part.getLocals().isEmpty()) {
+                    if (!part.getLocals().isEmpty()) {
                         if ("Form".equals(part.getLocalType()) && isNew(part)) {
-                            form = part.getLocals().get(0);
-                        } else {
+                            forms.add(part.getLocals().get(0));
+                            if (form == null && !mayBeForm) {
+                                form = part.getLocals().get(0);
+                            }
+                        } else if (!mayBeForm) {
                             mayBeForm = mayBeForm(part, parts);
                         }
                     }
                     endsInReturn = part.getKind() == ScriptPart.Kind.RETURN;
                     returns |= endsInReturn;
-                    shows |= isShow(part.getText());
+                    int show = part.getText().indexOf(".show();");
+                    if (show > 0) {
+                        shownNames.add(part.getText().substring(0, show));
+                    }
                     break;
             }
         }
-        if (form != null && assignments(code(statements.toString()), form) > 1) {
+        String code = code(statements.toString());
+        for (int i = forms.size() - 1; i >= 0; i--) {
+            if (assignments(code, forms.get(i)) > 1) {
+                forms.remove(i);
+            }
+        }
+        if (!forms.contains(form)) {
             form = null;
         }
     }
@@ -166,7 +181,8 @@ final class PlaygroundJavaProgram {
             return true;
         }
         for (ScriptPart other : parts) {
-            if (other.getKind() == ScriptPart.Kind.TYPE && type.equals(other.getName())) {
+            // Its own classes, and those inside them.
+            if (other.getKind() == ScriptPart.Kind.TYPE && indexOfWord(code(other.getText()), type, 0) >= 0) {
                 return true;
             }
         }
@@ -251,6 +267,11 @@ final class PlaygroundJavaProgram {
             out.append('\n');
         }
         out.append("    @Override\n    public void runApp() {\n").append(statements);
+        boolean shows = false;
+        for (String shown : forms) {
+            // It runs whatever else the script does.
+            shows |= shownNames.contains(shown);
+        }
         boolean showFirst = false;
         List<String> others = new ArrayList<String>(locals);
         others.remove(value);
@@ -260,7 +281,7 @@ final class PlaygroundJavaProgram {
             out.append("        if (!showResult(").append(value).append(")) {\n            showFirst(")
                     .append(list(others)).append(");\n        }\n");
             showFirst = true;
-        } else if (!shows && form != null && !mentions(".show()")) {
+        } else if (!shows && form != null && !mentions(".show") && !mentions("::")) {
             out.append("        ").append(form).append(".show();\n");
         } else if (!shows && !locals.isEmpty()) {
             out.append("        showFirst(").append(list(locals)).append(");\n");
@@ -371,17 +392,6 @@ final class PlaygroundJavaProgram {
 
     private boolean mentions(String text) {
         return statements.indexOf(text) >= 0 || members.indexOf(text) >= 0 || types.indexOf(text) >= 0;
-    }
-
-    /// `name.show();`, which runs whatever else the script does.
-    private static boolean isShow(String text) {
-        int end = text.indexOf(".show();");
-        for (int i = 0; i < end; i++) {
-            if (!isIdentifierPart(text.charAt(i))) {
-                return false;
-            }
-        }
-        return end > 0;
     }
 
     /// A file has one public class, the main one.
@@ -547,7 +557,7 @@ final class PlaygroundJavaProgram {
     }
 
     static int indexOfWord(String text, String word, int from) {
-        int pos = text.indexOf(word, from);
+        int pos = word.length() == 0 ? -1 : text.indexOf(word, from);
         while (pos >= 0) {
             int after = pos + word.length();
             if ((pos == 0 || !isIdentifierPart(text.charAt(pos - 1)))

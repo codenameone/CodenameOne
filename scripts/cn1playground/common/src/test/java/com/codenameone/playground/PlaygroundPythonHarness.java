@@ -281,6 +281,26 @@ public final class PlaygroundPythonHarness {
         checkDownload("a number called start", imports + "start = 5\nf = Form('Number')\n", "Number");
         checkDownload("a method called start", imports + "class A:\n    def start(self):\n        return None\nf = Form('Method')\n",
                 "Method");
+        checkDownload("something else that is shown", imports + "class S:\n    def show(self):\n        pass\n"
+                + "f = Form('Form')\ns = S()\ns.show()\n", "Form");
+        checkDownload("names of builtins", imports + "list = [1]\nisinstance = 3\n"
+                + "builtins = 2\nf = Form('Names')\n", "Names");
+        checkDownload("names of builtins and start", imports + "callable = 3\nstart = lambda: Form('Both')\n", "Both");
+        checkDownload("a form class", imports + "class Mine(Form):\n    pass\nm = Mine('Mine')\ng = Form('Plain')\n", "Mine");
+        checkDownload("start() that returns a form class", imports + "class Mine(Form):\n    pass\ndef start():\n    return Mine('Own')\n",
+                "Own");
+        checkDownload("start() that returns early", imports + "f = Form('Early')\ndef start():\n    g = Form('Late')\n"
+                + "    if f:\n        return\n    g.show()\n", "Early");
+        checkDownload("start() that returns on one line", imports + "def start():\n    a = Form('A')\n    b = Form('B')\n"
+                + "    a.show()\n    if a: return(b)\n", "B");
+        checkDownload("start() that names another form the same", imports + "def start():\n    a = Form('A')\n    a.show()\n"
+                + "    a = Form('B')\n    return a\n", "B");
+        checkDownload("start set by a function", imports + "def setup():\n    global start\n    start = lambda: Form('Set')\n"
+                + "setup()\nf = Form('F')\n", "Set");
+        PlaygroundRunner.RunResult mine = run(imports + "class Mine(Form):\n    pass\nm = Mine('Mine')\ng = Form('Plain')\n",
+                new ArrayList<String>());
+        check("a form class is previewed", mine.getComponent() instanceof Form
+                && "Mine".equals(((Form) mine.getComponent()).getTitle()), HarnessSupport.summarize(mine));
         String returnsShown = imports + "def start():\n    f = Form('Shown')\n    f.show()\n    return f\n";
         check("start() that returns what it shows is downloaded as written", returnsShown.equals(new String(
                 new PlaygroundProjectExporter().projectFiles(returnsShown, PlaygroundLanguage.PYTHON, "").get("src/main.py"),

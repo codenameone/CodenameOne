@@ -116,6 +116,20 @@ public final class PlaygroundSamplesHarness {
         checkDownload("a form class of the script", "class Mine extends Form {\n    Mine() {\n        super(\"Mine\");\n    }\n}\n"
                 + "Mine first = new Mine();\nForm second = new Form(\"Second\");\n", "Mine", failures);
         String sink = "class Sink {\n    void log(String s) {\n        new Form(s).show();\n    }\n}\n";
+        checkDownload("a nested form class", "class Outer {\n    static class Mine extends Form {\n        Mine() {\n"
+                + "            super(\"Nested\");\n        }\n    }\n}\nOuter.Mine first = new Outer.Mine();\n"
+                + "Form second = new Form(\"Second\");\n", "Nested", failures);
+        checkDownload("something else that is shown", "class Status {\n    void show() {\n    }\n}\n"
+                + "Form f = new Form(\"Form\");\nStatus s = new Status();\ns.show();\n", "Form", failures);
+        checkDownload("showBack()", "Form a = new Form(\"A\");\nForm b = new Form(\"B\");\nb.showBack();\n", "B", failures);
+        checkDownload("show by reference", "Form a = new Form(\"A\");\nForm b = new Form(\"B\");\nRunnable r = b::show;\nr.run();\n",
+                "B", failures);
+        checkPreview("a Lifecycle", "import com.codename1.system.Lifecycle;\npublic class MyApp extends Lifecycle {\n"
+                + "    public void runApp() {\n        new Form(\"App\").show();\n    }\n"
+                + "    Object build() {\n        return new Label(\"No\");\n    }\n}\n", "App", failures);
+        checkPreview("a Lifecycle through its parent", "import com.codename1.system.Lifecycle;\nabstract class Base extends Lifecycle {\n}\n"
+                + "public class MyApp extends Base {\n    public void runApp() {\n        new Form(\"Child\").show();\n    }\n}\n",
+                "Child", failures);
         checkDownload("a field called ctx", sink + "class Holder {\n    Sink ctx = new Sink();\n}\nHolder h = new Holder();\n"
                 + "h.ctx.log(\"Field\");\n", "Field", failures);
         checkDownload("a parameter called ctx", sink + "void go(Sink ctx) {\n    ctx.log(\"Parameter\");\n}\ngo(new Sink());\n",
@@ -230,6 +244,16 @@ public final class PlaygroundSamplesHarness {
         }
     }
 
+    private static void checkPreview(String title, String script, String shows, List<String> failures) {
+        PlaygroundContext context = HarnessSupport.context(new ArrayList<String>());
+        PlaygroundRunner.RunResult[] result = new PlaygroundRunner.RunResult[1];
+        Display.getInstance().callSeriallyAndWait(() -> result[0] = new PlaygroundRunner().run(script, context));
+        Component shown = result[0].getComponent();
+        if (!(shown instanceof Form) || !shows.equals(((Form) shown).getTitle())) {
+            failures.add(title + " is not previewed: " + HarnessSupport.summarize(result[0]));
+        }
+    }
+
     /// The project Download makes of a script is plain Java: it has to compile without
     /// what the Playground adds, and to show the form the preview shows when a title says which.
     static void checkDownload(String title, String script, String shows, List<String> failures) {
@@ -258,7 +282,8 @@ public final class PlaygroundSamplesHarness {
             // An application starts with nothing showing; this harness has a form up already.
             String name = main.substring(main.indexOf("public class ") + "public class ".length(),
                     main.indexOf(" extends Lifecycle"));
-            String run = main.replace("com.codename1.ui.Display.getInstance().getCurrent() != null", "false")
+            String run = main.replace("com.codename1.ui.Display.getInstance().getCurrent() != null",
+                            "com.codenameone.playground.PlaygroundGlobals.ctx.getShownForm() != null")
                     .replace("import static com.codenameone.playground.PlaygroundContext.ctx",
                             "import static com.codenameone.playground.PlaygroundGlobals.ctx")
                     .replace("\npublic class " + name, "\nclass StartDownload {\n    void start() {\n        new " + name
