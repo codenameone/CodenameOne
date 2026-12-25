@@ -112,11 +112,15 @@ jobs:
               -Dsurefire.failIfNoSpecifiedTests=false
 
   build-port:
-    if: ${{ github.event.pull_request.draft != true }}
+    if: ${{ github.event.pull_request.draft != true && github.event_name != 'schedule' }}
     uses: ./.github/workflows/_build-ios-port.yml
 
   native-ios:
-    if: ${{ github.event.pull_request.draft != true }}
+    # Not on the nightly: GitHub's macOS arm64 pool cannot serve twenty Mac
+    # jobs at 00:11, and its queue was dropping jobs, the core Apple suite's
+    # among them. The nightly's Mac budget is scripts-ios.yml alone; this job
+    # still runs on the pull requests that touch its files, and on dispatch.
+    if: ${{ github.event.pull_request.draft != true && github.event_name != 'schedule' }}
     name: iOS StoreKitTest purchase, StoreKit ${{ matrix.storekit }} (simulator)
     needs: build-port
     permissions:
@@ -193,14 +197,6 @@ jobs:
       - name: Set TMPDIR
         run: echo "TMPDIR=${{ runner.temp }}" >> $GITHUB_ENV
 
-      - name: Cache codenameone-tools
-        uses: actions/cache@v5
-        with:
-          path: ${{ runner.temp }}/codenameone-tools
-          key: ${{ runner.os }}-cn1-tools-${{ steps.setup_hash.outputs.hash }}
-          restore-keys: |
-            ${{ runner.os }}-cn1-tools-
-
       - name: Cache Maven repository
         uses: actions/cache@v5
         with:
@@ -217,17 +213,8 @@ jobs:
           restore-keys: |
             cn1-binaries-${{ runner.os }}-
 
-      - name: Download built CN1 + iOS port bundle
-        uses: actions/download-artifact@v4
-        with:
-          name: cn1-built-bundle
-          path: ${{ runner.temp }}
-      - name: Restore built CN1 + iOS port tree
-        run: |
-          set -euo pipefail
-          # Replaces the evictable cn1-built cache restore with the artifact
-          # build-port handed off (not LRU-evicted, survives --failed re-runs).
-          tar -C / -xf "$RUNNER_TEMP/cn1-built-bundle.tar"
+      - name: Restore the built iOS port (and this runner's JDKs)
+        uses: ./.github/actions/restore-ios-port-bundle
 
       - name: Build the StoreKit 2 variant
         if: matrix.storekit == 2
