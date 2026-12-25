@@ -195,13 +195,15 @@ public final class ExecutorsChecks {
     /// Makes 1000 timeouts of an hour, completes every future in time, and
     /// answers weak references to the futures: none of them may stay held
     /// by a wait nobody needs any more.
-    private static List<WeakReference<Object>> manyCompletedTimeouts(int threadsBefore) {
+    private static List<WeakReference<Object>> manyCompletedTimeouts(int threadsBefore, boolean report) {
         List<CompletableFuture<String>> all = new ArrayList<CompletableFuture<String>>();
         for (int i = 0; i < 500; i++) {
             all.add(new CompletableFuture<String>().orTimeout(1, TimeUnit.HOURS));
             all.add(new CompletableFuture<String>().completeOnTimeout("late", 1, TimeUnit.HOURS));
         }
-        Bulk.p("oneThreadWaitsForAll", Thread.activeCount() <= threadsBefore + 1);
+        if (report) {
+            Bulk.p("oneThreadWaitsForAll", Thread.activeCount() <= threadsBefore + 1);
+        }
         int completed = 0;
         List<WeakReference<Object>> refs = new ArrayList<WeakReference<Object>>();
         for (CompletableFuture<String> f : all) {
@@ -210,7 +212,9 @@ public final class ExecutorsChecks {
             }
             refs.add(new WeakReference<Object>(f));
         }
-        Bulk.p("completedInTime", completed);
+        if (report) {
+            Bulk.p("completedInTime", completed);
+        }
         return refs;
     }
 
@@ -992,8 +996,32 @@ public final class ExecutorsChecks {
             // collectable.
             // Counted on the thread that makes the timeouts, which is one of the
             // living threads it compares with.
-            List<WeakReference<Object>> refs = offThread(() -> manyCompletedTimeouts(Thread.activeCount()));
-            Bulk.p("notCollected", notCollected(refs));
+            List<WeakReference<Object>> refs = offThread(() -> manyCompletedTimeouts(Thread.activeCount(), true));
+            int left = notCollected(refs);
+            if (left > 0) {
+                // Made on a thread that has ended is not enough on its own. A
+                // stale word in one of the main thread's LIVE frames (the
+                // frames it blocks in while offThread joins) can still hold
+                // the address of an object made earlier on this thread; when
+                // the allocator hands that freed slot to one of these futures,
+                // or to the list holding all of them, the conservative stack
+                // scan keeps it, which the JDK's contract allows. Measured in
+                // a standalone lookalike of this check whose main thread first
+                // makes futures of its own, with a diagnostic in
+                // cn1ConservativeMarkRange: a main-thread word at a fixed frame
+                // offset marked a future on every collection of the failing
+                // repetitions (all 1000 survived when it landed on the list),
+                // in about 2% of repetitions. A second, independent batch needs
+                // the coincidence again, and not with the same word: the
+                // object it pinned still occupies that slot. A real retention in Delays or
+                // CompletableFuture keeps the second batch too and still fails
+                // here; in the lookalike every retried repetition collected its
+                // second batch completely (7 of 12 runs of 40 failed without
+                // the retry, 0 of 12 with it).
+                List<WeakReference<Object>> again = offThread(() -> manyCompletedTimeouts(Thread.activeCount(), false));
+                left = notCollected(again);
+            }
+            Bulk.p("notCollected", left);
             // And the waits that are due still fire, in the order of their
             // time (the original scheduled raw Delays.after() actions; these
             // are the public timeouts built on them).
