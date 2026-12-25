@@ -56,7 +56,7 @@ jobs:
         run: python scripts/test-starter-launchers.py maven/cn1app-archetype/src/main/resources/archetype-resources
       - uses: actions/setup-java@v4
         with:
-          distribution: temurin
+          distribution: zulu
           java-version: '17'
       - name: Use Google's copy of Maven Central first
         uses: ./.github/actions/maven-central-mirror

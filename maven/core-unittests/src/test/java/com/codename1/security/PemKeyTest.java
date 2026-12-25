@@ -348,10 +348,10 @@ class PemKeyTest extends UITestBase {
         return Base64.decode(base64.getBytes());
     }
 
-    /// The Temurin 8 build this project compiles against ships no SunEC
-    /// provider, so EC signing cannot run there. The rewrap assertions below do
-    /// not depend on it and always run; only the "and the platform accepts the
-    /// result" half is conditional.
+    /// A JDK 8 build can ship without the SunEC provider (the Temurin 8 this
+    /// project compiled against did), so EC signing may not run there. The
+    /// rewrap assertions below do not depend on it and always run; only the
+    /// "and the platform accepts the result" half is conditional.
     private static boolean ecProviderPresent() {
         try {
             java.security.KeyFactory.getInstance("EC");

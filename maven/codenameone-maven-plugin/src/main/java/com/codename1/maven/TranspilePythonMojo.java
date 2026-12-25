@@ -103,7 +103,7 @@ public class TranspilePythonMojo extends AbstractCN1Mojo {
         }
         if (major < 17) {
             throw new MojoFailureException("Python support generates Java 17 source, but this build is running on JDK "
-                    + spec + ". Run Maven with JDK 17 or newer (e.g. from https://adoptium.net) to use src/main/python.");
+                    + spec + ". Run Maven with JDK 17 or newer (e.g. Azul Zulu from https://www.azul.com/downloads/?package=jdk) to use src/main/python.");
         }
     }
 

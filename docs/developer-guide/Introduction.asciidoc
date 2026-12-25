@@ -236,7 +236,7 @@ The Python edition installs with `pip install codenameone` and creates, runs and
 --
 === Installing Codename One
 
-IMPORTANT: Codename One supports JDK 11 through 25 for running the simulator and the desktop ("Run as desktop app") target. Eclipse Temurin (https://adoptium.net) is the easiest way to install a supported JDK.
+IMPORTANT: Codename One supports JDK 11 through 25 for running the simulator and the desktop ("Run as desktop app") target. Azul Zulu (https://www.azul.com/downloads/?package=jdk) is an easy way to install a supported JDK.
 
 Codename One projects are built with Maven. Typical Maven targets such as `package`, `clean` and `install` work out of the box, but the Codename One integrations that ship with each IDE provide dedicated Run and Build actions for a smoother workflow.
 

@@ -191,6 +191,8 @@ Sectigo
 Storyboard
 storyboards
 Temurin
+Azul
+Zulu
 testflight
 ttf
 truetype

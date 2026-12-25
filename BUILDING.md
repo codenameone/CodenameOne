@@ -14,18 +14,18 @@ The helper scripts in the `scripts/` directory download these dependencies when 
 
 ### Installing JDKs on Linux
 
-Download binaries from [Adoptium](https://adoptium.net):
+Download binaries from [Azul](https://www.azul.com/downloads/?package=jdk):
 
 ```bash
-# JDK 8 (Linux x64; adjust `_x64_linux_` for your platform)
-curl -L -o temurin8.tar.gz https://github.com/adoptium/temurin8-binaries/releases/download/jdk8u462-b08/OpenJDK8U-jdk_x64_linux_hotspot_8u462b08.tar.gz
-tar xf temurin8.tar.gz
-export JAVA_HOME=$PWD/jdk-8.0.28+6
+# JDK 8 (Linux x64; adjust `linux_x64` for your platform)
+curl -L -o zulu8.tar.gz https://cdn.azul.com/zulu/bin/zulu8.98.0.201-ca-jdk8.0.514-linux_x64.tar.gz
+tar xf zulu8.tar.gz
+export JAVA_HOME=$PWD/zulu8.98.0.201-ca-jdk8.0.514-linux_x64
 
-# JDK 17 (Linux x64; adjust `_x64_linux_` for your platform)
-curl -L -o temurin17.tar.gz https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.16%2B8/OpenJDK17U-jdk_x64_linux_hotspot_17.0.16_8.tar.gz
-tar xf temurin17.tar.gz
-export JAVA17_HOME=$PWD/jdk-17.0.16+8
+# JDK 17 (Linux x64; adjust `linux_x64` for your platform)
+curl -L -o zulu17.tar.gz https://cdn.azul.com/zulu/bin/zulu17.70.201-ca-jdk17.0.21.1-linux_x64.tar.gz
+tar xf zulu17.tar.gz
+export JAVA17_HOME=$PWD/zulu17.70.201-ca-jdk17.0.21.1-linux_x64
 
 export PATH="$JAVA_HOME/bin:$PATH"
 ```

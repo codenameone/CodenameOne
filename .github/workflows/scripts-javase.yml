@@ -32,7 +32,7 @@ jobs:
         uses: actions/setup-java@v5
         with:
           java-version: '8'
-          distribution: 'temurin'
+          distribution: 'zulu'
 
       - name: Use Google's copy of Maven Central first
         uses: ./.github/actions/maven-central-mirror
