@@ -4492,7 +4492,10 @@
   // A browser that knows the user has clicked in this page let the immediate
   // download through, so keeping the handler for the backside hook would save the
   // file a second time. Without that knowledge it is kept, in case the immediate
-  // click was blocked.
+  // click was blocked. hasBeenActive rather than isActive on purpose: a project
+  // takes longer to build than isActive lasts, browsers let a page the user has
+  // clicked in start a download after that, and with isActive every such download
+  // was saved again by the next click.
   function __cn1DownloadWentThrough() {
     var nav = (global.window || global).navigator;
     return !!(nav && nav.userActivation && nav.userActivation.hasBeenActive);

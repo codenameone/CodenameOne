@@ -809,6 +809,43 @@ public class CodeView extends EditorView {
         repaint();
     }
 
+    /// The proposals belong to the word being typed. A caret that goes anywhere else leaves them
+    /// behind, and so does a request that has not been answered yet.
+    private void dismissCompletion() {
+        if (completionVisible || completionPending != -1) {
+            hideCompletion();
+        }
+    }
+
+    @Override
+    public void moveCaret(int newCaret, boolean extend) {
+        dismissCompletion();
+        super.moveCaret(newCaret, extend);
+    }
+
+    @Override
+    public void setSelectionRange(int start, int end) {
+        int before = getCaretOffset();
+        super.setSelectionRange(start, end);
+        // A platform's text input also reports the caret where typing left it, and selects
+        // the character before it to delete that.
+        if (getCaretOffset() != before) {
+            dismissCompletion();
+        }
+    }
+
+    @Override
+    public void selectAll() {
+        dismissCompletion();
+        super.selectAll();
+    }
+
+    @Override
+    protected void focusLost() {
+        dismissCompletion();
+        super.focusLost();
+    }
+
     private void acceptCompletion() {
         if (!completionVisible || completionFiltered == null || completionFiltered.isEmpty()) {
             return;
@@ -994,6 +1031,7 @@ public class CodeView extends EditorView {
             }
             return;
         }
+        dismissCompletion();
         // tap on a squiggle / gutter icon shows its diagnostic (no hover on touch devices)
         if (diagnostics != null) {
             int off = offsetAtPoint(x, y);
