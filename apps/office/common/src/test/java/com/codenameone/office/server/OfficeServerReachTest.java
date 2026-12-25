@@ -104,11 +104,13 @@ public class OfficeServerReachTest {
             connect.await();
             assertEquals(List.of("done"), connect.answers());
 
-            // an answer with no session: refused once, not refused and then "unreachable"
+            // an answer with no session: failed once, not failed and then "unreachable" -- and
+            // not as a wrong password, which only a 401 is: a session that never reached the
+            // app sent people to reset a password that was right
             Outcome signIn = new Outcome();
             UserInput.onEdt(() -> OfficeServer.signIn("a@office.example", "wrong", signIn::done, signIn::failed));
             signIn.await();
-            assertEquals(List.of("401 That e-mail and password do not match an account."), signIn.answers());
+            assertEquals(List.of("200 Signing in failed. Try again."), signIn.answers());
         } finally {
             server.stop(0);
         }
