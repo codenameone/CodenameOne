@@ -98,6 +98,41 @@ class DocumentViewNavigationKeysTest extends UITestBase {
         assertEquals("one  three", text(v, "p1"), "Control+Backspace deletes the word");
     }
 
+    // a line that wraps: the end of the first line is before the second line's start, so the
+    // caret stays on the line it was on and a second End does not walk on to the next line
+    @FormTest
+    void endStaysOnAWrappedLine() {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 60; i++) {
+            sb.append("word").append(i).append(' ');
+        }
+        String text = sb.toString().trim();
+        for (String platform : new String[]{"win", "mac"}) {
+            implementation.setPlatformName(platform);
+            DocumentView v = new DocumentView(DocumentEditingTest.doc(DocumentLayoutTest.para("w", text)));
+            Form f = new Form("t", new BorderLayout());
+            f.add(BorderLayout.CENTER, v);
+            f.show();
+            f.setSize(new Dimension(1000, 800));
+            f.revalidate();
+            v.requestFocus();
+            v.setCaret(new TextPosition("w", 0));
+            float y = v.getLayout().caretRect(v.getCaret())[2];
+            int key = "mac".equals(platform) ? TextInputClient.KEY_RIGHT : TextInputClient.KEY_END;
+            int mods = "mac".equals(platform) ? CTRL : 0;
+            v.onKeyCommand(key, mods);
+            int end = v.getCaret().offset;
+            assertTrue(end > 0 && end < text.length(), platform + ": the end of the first line, not the paragraph: " + end);
+            assertEquals(y, v.getLayout().caretRect(v.getCaret())[2], 0.01f, platform + ": still on the first line");
+            v.onKeyCommand(key, mods);
+            assertEquals(end, v.getCaret().offset, platform + ": a second press stays there");
+            v.onKeyCommand(TextInputClient.KEY_DOWN, 0);
+            v.onKeyCommand(key == TextInputClient.KEY_END ? TextInputClient.KEY_HOME : TextInputClient.KEY_LEFT, mods);
+            int start = v.getCaret().offset;
+            assertTrue(start > 0 && start <= end + 1, platform + ": the second line starts after the first: " + start);
+        }
+    }
+
     @FormTest
     void macKeys() {
         implementation.setPlatformName("mac");

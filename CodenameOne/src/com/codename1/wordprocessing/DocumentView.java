@@ -4566,22 +4566,39 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         if (p == null || Paragraph.NO_LIST.equals(p.list) || p.text.length() > 0) {
             return false;
         }
-        final int level = p.listLevel;
-        formatParagraphs(new ParagraphMapper() {
-            @Override
-            public Paragraph map(Paragraph q) {
-                // a nested item steps out a level first, as Word's does
-                return level > 0 ? q.withList(q.list, level - 1) : q.withList(Paragraph.NO_LIST, 0);
-            }
-        });
+        // a nested item steps out a level first, as Word's does
+        formatParagraphs(new ListStep(-1, true));
         return true;
+    }
+
+    // moves list items a level in or out; at the top level, stepping out ends the list when
+    // `endsAtTop` and leaves the item where it is otherwise. Paragraphs not in a list are kept.
+    private static final class ListStep implements ParagraphMapper {
+        private final int step;
+        private final boolean endsAtTop;
+
+        ListStep(int step, boolean endsAtTop) {
+            this.step = step;
+            this.endsAtTop = endsAtTop;
+        }
+
+        @Override
+        public Paragraph map(Paragraph q) {
+            if (Paragraph.NO_LIST.equals(q.list)) {
+                return q;
+            }
+            if (endsAtTop && step < 0 && q.listLevel == 0) {
+                return q.withList(Paragraph.NO_LIST, 0);
+            }
+            return q.withList(q.list, Math.max(0, Math.min(8, q.listLevel + step)));
+        }
     }
 
     // Tab in a table goes to the next cell and Shift+Tab to the one before, selecting what is
     // in it, and Tab in the last cell adds a row; in a list item Tab nests it a level deeper
     // and Shift+Tab brings it back. Tab typed a tab character in both, so all the text went
     // into the first cell and a list could not be nested from the keyboard.
-    private boolean tabKey(final boolean back) {
+    private boolean tabKey(boolean back) {
         if (!editable || caret == null || hfMode != 0 || shapeEditId != null || block != null) {
             return false;
         }
@@ -4592,57 +4609,61 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         if (p == null || Paragraph.NO_LIST.equals(p.list)) {
             return false;
         }
-        formatParagraphs(new ParagraphMapper() {
-            @Override
-            public Paragraph map(Paragraph q) {
-                if (Paragraph.NO_LIST.equals(q.list)) {
-                    return q;
-                }
-                return q.withList(q.list, Math.max(0, Math.min(8, q.listLevel + (back ? -1 : 1))));
-            }
-        });
+        formatParagraphs(new ListStep(back ? -1 : 1, false));
         return true;
     }
 
     private boolean tableTab(boolean back) {
         List<Block> blocks = model.getDocument().blocks;
-        for (int i = 0; i < blocks.size(); i++) {
-            if (!(blocks.get(i) instanceof Table)) {
-                continue;
+        int i = 0;
+        int at = -1;
+        while (i < blocks.size() && at < 0) {
+            at = blocks.get(i) instanceof Table ? cellOf((Table) blocks.get(i), caret.paragraphId) : -1;
+            if (at < 0) {
+                i++;
             }
-            Table t = (Table) blocks.get(i);
-            int rows = t.rows();
-            int cols = t.columns();
-            for (int at = 0; at < rows * cols; at++) {
-                if (!holds(t.cell(at / cols, at % cols), caret.paragraphId)) {
-                    continue;
-                }
-                int step = back ? -1 : 1;
-                for (int next = at + step; next >= 0 && next < rows * cols; next += step) {
-                    if (selectCell(t.cell(next / cols, next % cols))) {
-                        return true;
-                    }
-                }
-                if (!back) {
-                    // the last cell: a new row, as in Word, with the caret in its first cell
-                    Table grown = t.insertRow(rows);
-                    String first = null;
-                    for (int c = 0; c < cols; c++) {
-                        List<Block> cell = new ArrayList<Block>();
-                        String id = model.newId('p');
-                        cell.add(new Paragraph(id, RichText.of("")));
-                        grown = grown.withCell(rows, c, cell);
-                        if (first == null) {
-                            first = id;
-                        }
-                    }
-                    model.setBlock(i, grown);
-                    setCaret(new TextPosition(first, 0));
-                }
+        }
+        if (at < 0) {
+            return false;
+        }
+        Table t = (Table) blocks.get(i);
+        int rows = t.rows();
+        int cols = t.columns();
+        int step = back ? -1 : 1;
+        for (int next = at + step; next >= 0 && next < rows * cols; next += step) {
+            if (selectCell(t.cell(next / cols, next % cols))) {
                 return true;
             }
         }
-        return false;
+        if (!back) {
+            // the last cell: a new row, as in Word, with the caret in its first cell
+            Table grown = t.insertRow(rows);
+            String first = null;
+            for (int c = 0; c < cols; c++) {
+                List<Block> cell = new ArrayList<Block>();
+                String id = model.newId('p');
+                cell.add(new Paragraph(id, RichText.of("")));
+                grown = grown.withCell(rows, c, cell);
+                if (first == null) {
+                    first = id;
+                }
+            }
+            model.setBlock(i, grown);
+            setCaret(new TextPosition(first, 0));
+        }
+        return true;
+    }
+
+    // the index, row by row, of the cell holding a paragraph, or -1
+    private static int cellOf(Table t, String paragraphId) {
+        int cols = t.columns();
+        int cells = t.rows() * cols;
+        for (int at = 0; at < cells; at++) {
+            if (holds(t.cell(at / cols, at % cols), paragraphId)) {
+                return at;
+            }
+        }
+        return -1;
     }
 
     private static boolean holds(List<Block> cell, String paragraphId) {
@@ -5167,6 +5188,15 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         if (at == null || !at.paragraphId.equals(caret.paragraphId)) {
             Paragraph p = model.findParagraph(caret.paragraphId);
             return p == null ? null : new TextPosition(p.id, end ? p.text.length() : 0);
+        }
+        if (end && at.offset > 0) {
+            // the end of a wrapped line is the offset the next line starts at, and the caret
+            // there is drawn on that next line: a second End then went on to its end. One
+            // back, before the space the line broke at, is still on this line.
+            float[] e = getLayout().caretRect(at);
+            if (e != null && ((int) e[0] != (int) r[0] || Math.abs(e[2] - r[2]) > 0.5f)) {
+                return new TextPosition(at.paragraphId, at.offset - 1);
+            }
         }
         return at;
     }
