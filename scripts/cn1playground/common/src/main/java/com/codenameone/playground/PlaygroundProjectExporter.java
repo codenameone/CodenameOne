@@ -178,6 +178,8 @@ final class PlaygroundProjectExporter {
         }
         boolean inStart = false;
         int bodyIndent = -1;
+        String shown = null;
+        boolean returnsAnother = false;
         for (String line : Util.split(script, "\n")) {
             String code = line.trim();
             if (code.length() == 0 || code.charAt(0) == '#') {
@@ -192,8 +194,14 @@ final class PlaygroundProjectExporter {
             }
             // start() runs last, so where there is one it decides.
             if (code.endsWith(".show()") && (start ? inStart && indent == bodyIndent : indent == 0)) {
-                return script;
+                shown = code.substring(0, code.length() - ".show()".length());
+            } else if (inStart && code.startsWith("return ")) {
+                String result = code.substring("return ".length()).trim();
+                returnsAnother |= !result.equals(shown) && !"None".equals(result);
             }
+        }
+        if (shown != null && !returnsAnother) {
+            return script;
         }
         StringBuilder out = new StringBuilder(script);
         if (!script.endsWith("\n")) {

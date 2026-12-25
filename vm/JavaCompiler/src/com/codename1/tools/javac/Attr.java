@@ -1364,9 +1364,18 @@ final class Attr {
 
     private void attribLocalClass(Tree.ClassDecl decl, Env env) {
         ClassSymbol encl = env.enclClass;
-        encl.localCount++;
+        String name;
+        if (decl.declared == null) {
+            encl.localCount++;
+            name = encl.internalName + "$" + encl.localCount + decl.name;
+        } else {
+            // In a lambda that is an argument of a nested call; see declareAnonymous.
+            name = decl.declared.internalName;
+            forget(decl.declared);
+        }
         int before = compiler.enter.sourceClasses.size();
-        ClassSymbol c = enterLocalClass(decl, env, encl.internalName + "$" + encl.localCount + decl.name);
+        ClassSymbol c = enterLocalClass(decl, env, name);
+        decl.declared = c;
         enterLocalMembers(c, before);
         attribClass(c);
     }

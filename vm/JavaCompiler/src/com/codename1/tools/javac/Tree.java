@@ -69,7 +69,7 @@ abstract class Tree {
     enum ClassKind { CLASS, INTERFACE, ENUM, RECORD, ANNOTATION }
 
     static final class ClassDecl extends Tree {
-        /** The class an anonymous body was declared as when it was last attributed. */
+        /** The class a local or anonymous one was declared as when it was last attributed. */
         ClassSymbol declared;
         Modifiers mods;
         ClassKind kind = ClassKind.CLASS;

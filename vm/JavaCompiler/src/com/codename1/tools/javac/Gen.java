@@ -1497,13 +1497,13 @@ final class Gen {
         }
     }
 
-    /** Converts the value on the stack from erased type {@code from} to erased type {@code to}. */
     /** Whether the constant is a value of this byte, short or char type as it is. */
     private static boolean isNarrowed(int value, Type to) {
         return to.tag == Type.Tag.BYTE && value == (byte) value || to.tag == Type.Tag.SHORT && value == (short) value
                 || to.tag == Type.Tag.CHAR && value == (char) value;
     }
 
+    /** Converts the value on the stack from erased type {@code from} to erased type {@code to}. */
     void coerce(Type from, Type to) {
         if (from == null || to == null || from.tag == Type.Tag.VOID || to.tag == Type.Tag.VOID || from.isErroneous()
                 || to.isErroneous()) {

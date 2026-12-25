@@ -21,6 +21,8 @@
  * need additional information or have any questions.
  */
 import java.util.Arrays;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /** Class bodies and lambdas in the arguments of nested calls, which are typed more than once. */
 public class NestedArguments {
@@ -35,6 +37,16 @@ public class NestedArguments {
     static String text(Object o) {
         return o instanceof Object[] ? Arrays.deepToString((Object[]) o)
                 : o instanceof Two ? text(((Two) o).of("x", "y")) : String.valueOf(o);
+    }
+
+    static Object button(String name, Consumer<Object[]> listener) {
+        Object[] event = {name};
+        listener.accept(event);
+        return event[0];
+    }
+
+    static Object made(Supplier<Object> maker) {
+        return maker.get();
     }
 
     static final byte[] BYTES = {10, -85, 127, -128, (byte) 200};
@@ -77,6 +89,32 @@ public class NestedArguments {
         Runnable[] run = {null};
         all(all(run[0] = () -> System.out.println("ran " + outside)));
         run[0].run();
+        System.out.println(text(all(all(button("Go", e -> {
+            class Counter {
+                int n;
+
+                void tick() {
+                    Runnable r = () -> n++;
+                    r.run();
+                    e[0] = e[0] + " " + n;
+                }
+            }
+            new Counter().tick();
+        })))));
+        System.out.println(text(all(all(made(() -> {
+            enum Size { SMALL }
+            record Pair(Object a, Object b) { }
+            class Maker {
+                Object make() {
+                    return new Two() {
+                        Object of(Object x, Object y) {
+                            return new Pair(x, y) + Size.SMALL.name() + outside;
+                        }
+                    }.of(1, 2);
+                }
+            }
+            return new Maker().make();
+        })))));
         System.out.println(Arrays.toString(BYTES) + Arrays.toString(CHARS) + Arrays.toString(SHORTS));
         byte b = 7;
         b = -3;

@@ -227,9 +227,10 @@ public final class PlaygroundPythonHarness {
         check("a program survives a look at the other language",
                 "mine = 1\n".equals(PlaygroundStateStore.scriptAfterSwitch(welcome, java, python)), "replaced by a sample");
         PlaygroundStateStore.pushHistory("42", java);
-        check("history keeps a script of each language", PlaygroundStateStore.pushHistory("42", python).size()
-                == PlaygroundStateStore.pushHistory("42", python).size()
-                && PlaygroundStateStore.loadHistory().get(0).language == python, "one entry");
+        int both = PlaygroundStateStore.pushHistory("42", python).size();
+        check("history keeps a script of each language",
+                PlaygroundStateStore.loadHistory().get(0).language == python, "one entry");
+        check("history keeps it once", PlaygroundStateStore.pushHistory("42", java).size() == both, "twice");
         for (PlaygroundExamples.Sample sample : PlaygroundExamples.SAMPLES) {
             if (sample.python != null && sample.script != null) {
                 PlaygroundStateStore.saveCurrentState(python, sample.python, "", "");
@@ -261,6 +262,12 @@ public final class PlaygroundPythonHarness {
         checkDownload("start () that returns a form", imports + "def start ():\n    return Form('Spaced')\n", "Spaced");
         checkDownload("start() that returns a component beside a form",
                 imports + "unused = Form('Unused')\ndef start():\n    return Label('Result')\n", "PlaygroundSnippet");
+        checkDownload("start() that shows one form and returns another", imports
+                + "def start():\n    first = Form('First')\n    first.show()\n    return Form('Result')\n", "Result");
+        String returnsShown = imports + "def start():\n    f = Form('Shown')\n    f.show()\n    return f\n";
+        check("start() that returns what it shows is downloaded as written", returnsShown.equals(new String(
+                new PlaygroundProjectExporter().projectFiles(returnsShown, PlaygroundLanguage.PYTHON, "").get("src/main.py"),
+                "UTF-8")), "changed");
         checkDownload("names the download uses", imports + "def start_program():\n    return Form('Names')\n"
                 + "def show_first():\n    return start_program()\ndef start():\n    return show_first()\n", "Names");
         String shows = imports + "f = Form('Shown')\nf.show()\n";
