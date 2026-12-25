@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # Runs the Office server's whole test suite, then the end-to-end test
-# (RealBackendE2eeTest), against a real PostgreSQL, MySQL or MariaDB server
-# instead of SQLite. SQLite ignores column lengths and types, so a schema that
+# (RealBackendE2eeTest) against the native server binary -- what deploys --
+# on a real PostgreSQL, MySQL or MariaDB server instead of SQLite. SQLite ignores column lengths and types, so a schema that
 # is wrong for a server engine passes every test until it meets one.
 #
 #   apps/office/scripts/test-on-database.sh postgres|mysql|mariadb [mvn args...]
@@ -95,12 +95,37 @@ MVN="${MVN:-mvn}" "$root/scripts/ci/sample-server-tests-on-database.sh" "$office
 if [ -n "${CN1_TEST_DATABASE_RESET:-}" ]; then
   bash -c "$CN1_TEST_DATABASE_RESET" >/dev/null
 fi
-log "end-to-end test on $engine"
+# The backend job runs every test compiled as well, but on SQLite, where the tests
+# that need a database server skip. They run compiled here, against the server,
+# strictly: the native binary is what meets the database in a deployment.
+log "database-server tests on $engine, compiled"
+(cd "$office" && CN1_DATASOURCE_URL="$CN1_TEST_DATABASE_URL" "${MVN:-mvn}" -B -q \
+    -Dcodename1.platform=backend -Dcn1.datasource.url="$CN1_TEST_DATABASE_URL" -pl shared,backend test \
+    -Dtest='FoldRaceStorageTest' -Dsurefire.failIfNoSpecifiedTests=false \
+    -Dcn1.backend.compiledTests=true -Dcn1.backend.compiledTests.strict=true "$@") || status=1
+ls "$office"/backend/target/surefire-reports/TEST-*.FoldRaceStorageTest-compiled.xml >/dev/null 2>&1 \
+  || { log "the compiled database-server tests did not run"; status=1; }
+if [ -n "${CN1_TEST_DATABASE_RESET:-}" ]; then
+  bash -c "$CN1_TEST_DATABASE_RESET" >/dev/null
+fi
+log "building the native server"
+# what ships: the server compiled to one binary (needs clang and the libraries the
+# backend job installs). The end-to-end test forks it with the database settings in
+# its environment, as a deployment sets them.
+"${MVN:-mvn}" -B -q -f "$office/pom.xml" -Dcodename1.platform=backend -pl shared,backend \
+    -Dmaven.test.skip=true package cn1:backend-package \
+    -Dcn1.backend.output="$office/backend/target/office-server" "$@" || status=1
+log "end-to-end test on $engine, native server"
 (cd "$office" && OFFICE_E2E_DATABASE_URL="$CN1_TEST_DATABASE_URL" \
     OFFICE_E2E_DATABASE_DUMP="${CN1_TEST_DATABASE_DUMP:?set CN1_TEST_DATABASE_DUMP to a command printing the database}" "${MVN:-mvn}" -B -q -Doffice.e2e \
     -Dcodename1.platform=backend -pl shared,common,backend,e2e-tests -am verify \
     -DskipTests=false -Dtest='RealBackendE2eeTest' -Dsurefire.failIfNoSpecifiedTests=false \
+    -Doffice.backend.native="$office/backend/target/office-server" \
     -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true "$@") || status=1
+# failIfNoSpecifiedTests is off for the modules built on the way, so a suite that
+# did not run would pass: its report has to be there.
+ls "$office"/e2e-tests/target/surefire-reports/TEST-*.RealBackendE2eeTest.xml >/dev/null 2>&1 \
+  || { log "the end-to-end test did not run"; status=1; }
 
 if [ "$status" -ne 0 ]; then
   log "FAILED on $engine"

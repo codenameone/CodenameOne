@@ -22,69 +22,30 @@
  */
 package com.codenameone.office.server;
 
-import com.codenameone.office.server.account.DemoAccounts;
 import org.junit.jupiter.api.Test;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.ServerSocket;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
 
 /// The demonstration accounts, with their published password and alice an admin,
 /// exist only when office.demo.accounts says so: a dev profile alone, as a server
 /// left on `CN1_PROFILE=dev` at a public address, has none. With the flag the server
-/// warns loudly in its log. Each case forks the server as a jar is started.
+/// warns loudly in its log. Each case forks the server as a deployment starts it (the native binary under
+/// -Doffice.backend.native).
 class DemoAccountsFlagTest {
+    // DemoAccounts.ALICE and DemoAccounts.PASSWORD: this module does not see the backend's classes
+    private static final String ALICE = "alice@office.example";
+    private static final String DEMO_PASSWORD = "office-demo";
     private static String base;
-
-    private static Process start(File dir, boolean demo) throws Exception {
-        int port;
-        try (ServerSocket s = new ServerSocket(0)) {
-            port = s.getLocalPort();
-        }
-        base = "http://127.0.0.1:" + port;
-        List<String> cmd = new ArrayList<String>();
-        cmd.add(System.getProperty("java.home") + File.separator + "bin" + File.separator + "java");
-        cmd.add("-cp");
-        cmd.add(System.getProperty("java.class.path"));
-        cmd.add("-Dcn1.server.port=" + port);
-        cmd.add("-Dcn1.server.address=127.0.0.1");
-        if (demo) {
-            cmd.add("-Doffice.demo.accounts=true");
-        }
-        cmd.add("com.codenameone.office.api.BackendApplication");
-        ProcessBuilder pb = new ProcessBuilder(cmd).directory(dir).redirectErrorStream(true)
-                .redirectOutput(new File(dir, "server.log"));
-        pb.environment().put("CN1_PROFILE", "dev");
-        pb.environment().remove("OFFICE_DEMO_ACCOUNTS");
-        Process server = pb.start();
-        long until = System.currentTimeMillis() + 60000;
-        while (true) {
-            try {
-                if (status("GET", "/.well-known/cn1-office", null) == 200) {
-                    return server;
-                }
-            } catch (IOException notYet) {
-                // not listening yet
-            }
-            if (!server.isAlive() || System.currentTimeMillis() > until) {
-                fail("the backend did not start; see " + new File(dir, "server.log").getAbsolutePath());
-            }
-            Thread.sleep(250);
-        }
-    }
 
     private static int status(String method, String path, String form) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(base + path).openConnection();
@@ -110,19 +71,21 @@ class DemoAccountsFlagTest {
     }
 
     private static boolean aliceSignsIn() throws IOException {
-        return status("POST", "/login", "username=" + URLEncoder.encode(DemoAccounts.ALICE, "UTF-8")
-                + "&password=" + DemoAccounts.PASSWORD) == 1;
+        return status("POST", "/login", "username=" + URLEncoder.encode(ALICE, "UTF-8")
+                + "&password=" + DEMO_PASSWORD) == 1;
     }
 
     private static String run(boolean demo) throws Exception {
-        File dir = Files.createTempDirectory("office-demo-flag").toFile();
-        Process server = start(dir, demo);
+        ForkedBackend server = demo ? ForkedBackend.bare("dev", new String[]{"office.demo.accounts", "true"})
+                : ForkedBackend.bare("dev");
+        base = server.base;
         try {
             boolean signedIn = aliceSignsIn();
-            String log = new String(Files.readAllBytes(new File(dir, "server.log").toPath()), StandardCharsets.UTF_8);
+            server.stop();
+            String log = new String(Files.readAllBytes(server.log().toPath()), StandardCharsets.UTF_8);
             return signedIn + "\n" + log;
         } finally {
-            server.destroyForcibly().waitFor(10, TimeUnit.SECONDS);
+            server.stop();
         }
     }
 

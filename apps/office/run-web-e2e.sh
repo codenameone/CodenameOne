@@ -11,6 +11,9 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PORT="${OFFICE_WEB_PORT:-18093}"
 OUT="${OFFICE_WEB_OUT:-$HERE/target/web-e2e}"
+# The native server binary by default, which is what deploys (it needs clang);
+# OFFICE_SERVER_MODE=jvm serves from the JDK instead, for a quick local run.
+SERVER_MODE="${OFFICE_SERVER_MODE:-native}"
 LOG="$OUT/server.log"
 PREBUILT=0
 for arg in "$@"; do
@@ -27,7 +30,7 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 
 if [ "$PREBUILT" = 0 ]; then
-  "$HERE/backend/server.sh" build --jvm --web
+  "$HERE/backend/server.sh" build --"$SERVER_MODE" --web
 fi
 if [ ! -f "$HERE/backend/target/webapp/index.html" ]; then
   echo "[office-web] no web app is staged in backend/target/webapp" >&2
@@ -35,7 +38,7 @@ if [ ! -f "$HERE/backend/target/webapp/index.html" ]; then
 fi
 
 echo "[office-web] starting the server on port $PORT"
-CN1_PROFILE=test "$HERE/backend/server.sh" run --jvm --prebuilt --port "$PORT" >"$LOG" 2>&1 &
+CN1_PROFILE=test "$HERE/backend/server.sh" run --"$SERVER_MODE" --prebuilt --port "$PORT" >"$LOG" 2>&1 &
 SERVER_PID=$!
 cleanup() {
   kill "$SERVER_PID" >/dev/null 2>&1 || true

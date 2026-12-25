@@ -226,15 +226,7 @@ class FoldRaceStorageTest {
         documents.appendOps(id, typed("Hello"));
         documents.fold(id);
         java.io.File dir = new java.io.File("target/foldrace-blobs");
-        int[] files = new int[1];
-        try (java.util.stream.Stream<java.nio.file.Path> walk = java.nio.file.Files.walk(dir.toPath())) {
-            walk.forEach(f -> {
-                if (f.toString().contains(id) && f.toString().endsWith(".b64")) {
-                    files[0]++;
-                }
-            });
-        }
-        assertEquals(1, files[0], "only the current content is stored");
+        assertEquals(1, com.codenameone.office.server.TestFiles.count(dir, id, ".b64"), "only the current content is stored");
         assertEquals("other", marker(documents.content(owner, id).data()));
     }
 }

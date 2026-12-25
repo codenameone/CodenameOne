@@ -43,7 +43,6 @@ import com.codenameone.office.server.workflow.WebhookSigner;
 import com.codenameone.office.server.workflow.Workflows;
 import org.junit.jupiter.api.Test;
 
-import java.security.KeyPairGenerator;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -133,10 +132,7 @@ class WorkflowsTest {
     }
 
     private static Jwk key() throws Exception {
-        KeyPairGenerator g = KeyPairGenerator.getInstance("RSA");
-        g.initialize(2048);
-        return AuthorizationServerKeys.usable(Jwk.ofPrivateKey(g.generateKeyPair().getPrivate().getEncoded()),
-                "platform");
+        return TestKeys.rsa("platform");
     }
 
     private static String launch(Jwk key, String aud, long exp) {

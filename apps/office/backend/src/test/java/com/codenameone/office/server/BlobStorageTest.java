@@ -26,7 +26,6 @@ import com.codename1.backend.aws.Aws;
 import com.codename1.backend.aws.Credentials;
 import com.codenameone.office.server.storage.FileObjectStorage;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
 import java.io.IOException;
@@ -44,11 +43,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class BlobStorageTest {
     private static final String SECRET = "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY";
 
-    @TempDir
-    File dir;
-
     @Test
     void theDiskStoreRoundTripsListsAndRefusesToClimbOut() throws IOException {
+        File dir = TestFiles.newDirectory("blob-storage");
         FileObjectStorage store = new FileObjectStorage(dir);
         store.createBucket("org");
         store.putObject("org", "docs/a/1.bin", new byte[] {1, 2, 3}, null);

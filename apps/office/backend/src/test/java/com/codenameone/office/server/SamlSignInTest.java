@@ -23,6 +23,7 @@
 package com.codenameone.office.server;
 
 import com.codename1.appkit.server.security.AccountSecurity;
+import com.codename1.backend.Crypto;
 import com.codename1.backend.annotations.Autowired;
 import com.codename1.backend.security.oauth2.client.FederatedIdentityRepository;
 import com.codename1.backend.security.oauth2.core.OAuth2Parameters;
@@ -36,40 +37,13 @@ import com.codename1.backend.test.MockRequestBuilder;
 import com.codename1.backend.test.MockResponse;
 import com.codenameone.office.server.account.Accounts;
 import org.junit.jupiter.api.Test;
-import org.w3c.dom.Document;
-import org.w3c.dom.Element;
-import org.w3c.dom.Node;
 
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.StringWriter;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.security.KeyPair;
-import java.security.KeyPairGenerator;
-import java.text.SimpleDateFormat;
-import java.util.Arrays;
 import java.util.Base64;
-import java.util.Collections;
-import java.util.Date;
-import java.util.TimeZone;
 import java.util.zip.Inflater;
-import javax.xml.crypto.dsig.CanonicalizationMethod;
-import javax.xml.crypto.dsig.DigestMethod;
-import javax.xml.crypto.dsig.Reference;
-import javax.xml.crypto.dsig.SignedInfo;
-import javax.xml.crypto.dsig.Transform;
-import javax.xml.crypto.dsig.XMLSignatureFactory;
-import javax.xml.crypto.dsig.dom.DOMSignContext;
-import javax.xml.crypto.dsig.spec.C14NMethodParameterSpec;
-import javax.xml.crypto.dsig.spec.TransformParameterSpec;
-import javax.xml.parsers.DocumentBuilderFactory;
-import javax.xml.transform.TransformerFactory;
-import javax.xml.transform.dom.DOMSource;
-import javax.xml.transform.stream.StreamResult;
 
 import static com.codename1.backend.test.MockMvcRequestBuilders.get;
 import static com.codename1.backend.test.MockMvcRequestBuilders.post;
@@ -101,21 +75,20 @@ class SamlSignInTest {
             + OAuth2Parameters.encode(AccountSecurity.LOOPBACK_REDIRECT)
             + "&scope=openid%20profile&state=s-1&nonce=n-1&code_challenge=" + CHALLENGE
             + "&code_challenge_method=S256";
-    private static final KeyPair KEYS;
+    /// The provider's private key, PKCS#8.
+    private static final byte[] KEY;
     /// The provider's certificate, where the server's setting reads it.
     private static final File CERTIFICATE;
 
     static {
         try {
-            KeyPairGenerator g = KeyPairGenerator.getInstance("RSA");
-            g.initialize(2048);
-            KEYS = g.generateKeyPair();
+            KEY = Crypto.generateRsaKey(2048);
             Certificate cert = Certificate.selfSigned(
-                    DistinguishedName.parse("CN=idp.example.com"),
-                    KEYS.getPrivate().getEncoded(), 30);
-            CERTIFICATE = File.createTempFile("office-idp", ".crt");
-            CERTIFICATE.deleteOnExit();
-            Files.write(CERTIFICATE.toPath(), cert.toPem().getBytes(StandardCharsets.US_ASCII));
+                    DistinguishedName.parse("CN=idp.example.com"), KEY, 30);
+            CERTIFICATE = new File(TestFiles.newDirectory("saml-idp"), "idp.crt");
+            try (java.io.OutputStream out = new java.io.FileOutputStream(CERTIFICATE)) {
+                out.write(cert.toPem().getBytes("US-ASCII"));
+            }
         } catch (Exception err) {
             throw new IllegalStateException(err);
         }
@@ -181,64 +154,81 @@ class SamlSignInTest {
     }
 
     private static String time(long millis) {
-        SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'");
-        f.setTimeZone(TimeZone.getTimeZone("UTC"));
-        return f.format(new Date(millis));
+        // computed by hand: the native server has no date formatter with a time zone
+        long seconds = Math.floorDiv(millis, 1000L);
+        long days = Math.floorDiv(seconds, 86400L);
+        long rest = seconds - days * 86400L;
+        // Howard Hinnant's civil_from_days
+        long z = days + 719468;
+        long era = (z >= 0 ? z : z - 146096) / 146097;
+        long doe = z - era * 146097;
+        long yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+        long doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        long mp = (5 * doy + 2) / 153;
+        long d = doy - (153 * mp + 2) / 5 + 1;
+        long m = mp + (mp < 10 ? 3 : -9);
+        long y = yoe + era * 400 + (m <= 2 ? 1 : 0);
+        return y + "-" + two(m) + "-" + two(d) + "T" + two(rest / 3600) + ":" + two(rest / 60 % 60) + ":"
+                + two(rest % 60) + "." + (millis % 1000 + 1000 + "").substring(1) + "Z";
+    }
+
+    private static String two(long v) {
+        return v < 10 ? "0" + v : String.valueOf(v);
     }
 
     /// The provider's signed answer to `r`, signing `email` in.
+    private static final String DS = "http://www.w3.org/2000/09/xmldsig#";
+    private static final String EXC_C14N = "http://www.w3.org/2001/10/xml-exc-c14n#";
+
     private static String answer(AuthnRequest r, String email) throws Exception {
         long now = System.currentTimeMillis();
         String assertionId = "_a" + System.nanoTime();
         String irt = " InResponseTo=\"" + r.id + "\"";
+        // The assertion is written already in exclusive canonical form (its namespace
+        // declared on it, attributes in order, no empty-element tags), so what it
+        // digests to is computed from these bytes alone -- with no XML library, which
+        // the native test binary does not have, and none of the server's code.
+        String issuer = "<saml:Issuer>" + IDP + "</saml:Issuer>";
+        String rest = "<saml:Subject>"
+                + "<saml:NameID Format=\"urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress\">"
+                + email + "</saml:NameID><saml:SubjectConfirmation "
+                + "Method=\"urn:oasis:names:tc:SAML:2.0:cm:bearer\"><saml:SubjectConfirmationData"
+                + irt + " NotOnOrAfter=\"" + time(now + 300000) + "\" Recipient=\"" + r.acs + "\">"
+                + "</saml:SubjectConfirmationData></saml:SubjectConfirmation></saml:Subject>"
+                + "<saml:Conditions NotBefore=\"" + time(now - 60000) + "\" NotOnOrAfter=\""
+                + time(now + 300000) + "\">"
+                + "<saml:AudienceRestriction><saml:Audience>" + r.issuer + "</saml:Audience>"
+                + "</saml:AudienceRestriction></saml:Conditions><saml:AuthnStatement "
+                + "AuthnInstant=\"" + time(now) + "\" SessionIndex=\"_s1\"><saml:AuthnContext>"
+                + "<saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:"
+                + "PasswordProtectedTransport</saml:AuthnContextClassRef></saml:AuthnContext>"
+                + "</saml:AuthnStatement></saml:Assertion>";
+        String open = "<saml:Assertion xmlns:saml=\"urn:oasis:names:tc:SAML:2.0:assertion\" ID=\""
+                + assertionId + "\" IssueInstant=\"" + time(now) + "\" Version=\"2.0\">";
+        String digest = Base64.getEncoder().encodeToString(com.codename1.security.Hash.create(
+                com.codename1.security.Hash.SHA256).digest((open + issuer + rest).getBytes("UTF-8")));
+        String signedInfo = "<ds:SignedInfo xmlns:ds=\"" + DS + "\"><ds:CanonicalizationMethod Algorithm=\""
+                + EXC_C14N + "\"></ds:CanonicalizationMethod><ds:SignatureMethod Algorithm=\""
+                + "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256\"></ds:SignatureMethod>"
+                + "<ds:Reference URI=\"#" + assertionId + "\"><ds:Transforms><ds:Transform Algorithm=\""
+                + DS + "enveloped-signature\"></ds:Transform><ds:Transform Algorithm=\"" + EXC_C14N
+                + "\"></ds:Transform></ds:Transforms><ds:DigestMethod Algorithm=\""
+                + "http://www.w3.org/2001/04/xmlenc#sha256\"></ds:DigestMethod><ds:DigestValue>"
+                + digest + "</ds:DigestValue></ds:Reference></ds:SignedInfo>";
+        String signature = Base64.getEncoder().encodeToString(
+                Crypto.sign(Crypto.RS256, KEY, signedInfo.getBytes("UTF-8")));
+        // enveloped after the Issuer, where the schema puts it
+        String signed = open + issuer + "<ds:Signature xmlns:ds=\"" + DS + "\">" + signedInfo
+                + "<ds:SignatureValue>" + signature + "</ds:SignatureValue></ds:Signature>" + rest;
         String xml = "<samlp:Response xmlns:samlp=\"urn:oasis:names:tc:SAML:2.0:protocol\" "
                 + "xmlns:saml=\"urn:oasis:names:tc:SAML:2.0:assertion\" ID=\"_r" + now
                 + "\" Version=\"2.0\" IssueInstant=\"" + time(now) + "\" Destination=\"" + r.acs
                 + "\"" + irt + "><saml:Issuer>" + IDP + "</saml:Issuer>"
                 + "<samlp:Status><samlp:StatusCode "
                 + "Value=\"urn:oasis:names:tc:SAML:2.0:status:Success\"/></samlp:Status>"
-                + "<saml:Assertion ID=\"" + assertionId + "\" Version=\"2.0\" IssueInstant=\""
-                + time(now) + "\"><saml:Issuer>" + IDP + "</saml:Issuer><saml:Subject>"
-                + "<saml:NameID Format=\"urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress\">"
-                + email + "</saml:NameID><saml:SubjectConfirmation "
-                + "Method=\"urn:oasis:names:tc:SAML:2.0:cm:bearer\"><saml:SubjectConfirmationData "
-                + "NotOnOrAfter=\"" + time(now + 300000) + "\" Recipient=\"" + r.acs + "\"" + irt
-                + "/></saml:SubjectConfirmation></saml:Subject><saml:Conditions NotBefore=\""
-                + time(now - 60000) + "\" NotOnOrAfter=\"" + time(now + 300000) + "\">"
-                + "<saml:AudienceRestriction><saml:Audience>" + r.issuer + "</saml:Audience>"
-                + "</saml:AudienceRestriction></saml:Conditions><saml:AuthnStatement "
-                + "AuthnInstant=\"" + time(now) + "\" SessionIndex=\"_s1\"><saml:AuthnContext>"
-                + "<saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:"
-                + "PasswordProtectedTransport</saml:AuthnContextClassRef></saml:AuthnContext>"
-                + "</saml:AuthnStatement></saml:Assertion></samlp:Response>";
-        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
-        dbf.setNamespaceAware(true);
-        Document doc = dbf.newDocumentBuilder().parse(new ByteArrayInputStream(
-                xml.getBytes(StandardCharsets.UTF_8)));
-        Element assertion = (Element) doc.getElementsByTagNameNS(
-                "urn:oasis:names:tc:SAML:2.0:assertion", "Assertion").item(0);
-        assertion.setIdAttribute("ID", true);
-        XMLSignatureFactory f = XMLSignatureFactory.getInstance("DOM");
-        Reference ref = f.newReference("#" + assertionId,
-                f.newDigestMethod(DigestMethod.SHA256, null),
-                Arrays.asList(f.newTransform(Transform.ENVELOPED, (TransformParameterSpec) null),
-                        f.newTransform(CanonicalizationMethod.EXCLUSIVE,
-                                (TransformParameterSpec) null)), null, null);
-        SignedInfo si = f.newSignedInfo(f.newCanonicalizationMethod(
-                CanonicalizationMethod.EXCLUSIVE, (C14NMethodParameterSpec) null),
-                f.newSignatureMethod("http://www.w3.org/2001/04/xmldsig-more#rsa-sha256", null),
-                Collections.singletonList(ref));
-        Node issuer = assertion.getElementsByTagNameNS("urn:oasis:names:tc:SAML:2.0:assertion",
-                "Issuer").item(0);
-        DOMSignContext ctx = new DOMSignContext(KEYS.getPrivate(), assertion,
-                issuer.getNextSibling());
-        ctx.setDefaultNamespacePrefix("ds");
-        f.newXMLSignature(si, null).sign(ctx);
-        StringWriter w = new StringWriter();
-        TransformerFactory.newInstance().newTransformer().transform(new DOMSource(doc),
-                new StreamResult(w));
+                + signed + "</samlp:Response>";
         return "SAMLResponse=" + URLEncoder.encode(Base64.getEncoder().encodeToString(
-                w.toString().getBytes(StandardCharsets.UTF_8)), "UTF-8");
+                xml.getBytes("UTF-8")), "UTF-8");
     }
 
     /// A browser that held a session for the app's authorization request

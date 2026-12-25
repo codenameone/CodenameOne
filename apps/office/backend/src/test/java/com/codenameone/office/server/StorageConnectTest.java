@@ -35,17 +35,13 @@ import com.codenameone.office.server.documents.OfficeDocumentRepository;
 import com.codenameone.office.server.quota.StorageAccount;
 import com.codenameone.office.server.quota.StorageConnections;
 import com.codenameone.office.server.quota.StoragePlans;
-import com.sun.net.httpserver.HttpServer;
+import com.codename1.backend.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.OutputStream;
-import java.net.InetSocketAddress;
 import java.net.UnknownHostException;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -219,8 +215,9 @@ class StorageConnectTest {
 
     private static String sha256Hex(String s) throws Exception {
         StringBuilder b = new StringBuilder();
-        for (byte x : MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8))) {
-            b.append(String.format("%02x", x));
+        for (byte x : com.codename1.security.Hash.create(com.codename1.security.Hash.SHA256)
+                .digest(s.getBytes("UTF-8"))) {
+            b.append(Character.forDigit((x >> 4) & 0xf, 16)).append(Character.forDigit(x & 0xf, 16));
         }
         return b.toString();
     }
@@ -229,30 +226,30 @@ class StorageConnectTest {
     void r2KeysAreTheTokenIdAndTheHashOfTheToken() throws Exception {
         useFake();
         AtomicReference<String> seen = new AtomicReference<String>("");
-        HttpServer cf = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        cf.createContext("/client/v4/", ex -> {
-            String path = ex.getRequestURI().getPath();
-            String auth = ex.getRequestHeaders().getFirst("Authorization");
-            seen.set(seen.get() + path + " ");
-            String body;
-            int code = 200;
+        // the server runtime's own HTTP server, which runs in the native test binary as on the JVM
+        HttpServer cf = HttpServer.start("127.0.0.1", 0, 16, 2, request -> { // NOPMD AvoidUsingHardCodedIP - a loopback fake
+            String target = request.getTarget();
+            String path = target.indexOf('?') < 0 ? target : target.substring(0, target.indexOf('?'));
+            String auth = request.getHeader("Authorization");
+            synchronized (seen) {
+                seen.set(seen.get() + path + " ");
+            }
+            if (!path.startsWith("/client/v4/")) {
+                return HttpServer.Response.json(404, "{}");
+            }
             if (!"Bearer tok-value".equals(auth)) {
-                code = 401;
-                body = "{\"success\":false,\"errors\":[{\"code\":1000,\"message\":\"Invalid API Token\"}]}";
-            } else if (path.endsWith("/accounts")) {
-                body = "{\"success\":true,\"result\":[{\"id\":\"listedacct\",\"name\":\"Mine\"}]}";
-            } else {
-                body = "{\"success\":true,\"result\":{\"id\":\"tok-id-123\",\"status\":\"active\"}}";
+                return HttpServer.Response.json(401,
+                        "{\"success\":false,\"errors\":[{\"code\":1000,\"message\":\"Invalid API Token\"}]}");
             }
-            byte[] b = body.getBytes(StandardCharsets.UTF_8);
-            ex.sendResponseHeaders(code, b.length);
-            try (OutputStream o = ex.getResponseBody()) {
-                o.write(b);
+            if (path.endsWith("/accounts")) {
+                return HttpServer.Response.json(200,
+                        "{\"success\":true,\"result\":[{\"id\":\"listedacct\",\"name\":\"Mine\"}]}");
             }
+            return HttpServer.Response.json(200,
+                    "{\"success\":true,\"result\":{\"id\":\"tok-id-123\",\"status\":\"active\"}}");
         });
-        cf.start();
         try {
-            connections.setCloudflareApi("http://127.0.0.1:" + cf.getAddress().getPort() + "/client/v4");
+            connections.setCloudflareApi("http://127.0.0.1:" + cf.getPort() + "/client/v4");
             String cy = Http.account(accounts, "cy-byo");
             Map r = connect(cy, "{\"provider\":\"r2\",\"fields\":[{\"name\":\"token\",\"value\":\"tok-value\"},"
                     + "{\"name\":\"accountId\",\"value\":\"acct42\"},{\"name\":\"bucket\",\"value\":\"byo-c\"}]}");

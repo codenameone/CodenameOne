@@ -27,13 +27,11 @@ import com.codename1.backend.security.crypto.Jwk;
 import com.codename1.backend.security.crypto.JwkSet;
 import com.codename1.backend.security.oauth2.jwt.DefaultJwtDecoder;
 import com.codename1.backend.security.oauth2.jwt.Jwt;
-import com.codename1.backend.security.oauth2.server.authorization.AuthorizationServerKeys;
 import com.codenameone.office.server.workflow.LtiLaunch;
 import com.codenameone.office.server.workflow.LtiTool;
 import org.junit.jupiter.api.Test;
 
 import java.net.URLDecoder;
-import java.security.KeyPairGenerator;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -50,10 +48,7 @@ class LtiToolTest {
     private static final String LINE_ITEM = "https://lms.test/api/lti/courses/1/line_items/7?x=1";
 
     private static Jwk key() throws Exception {
-        KeyPairGenerator g = KeyPairGenerator.getInstance("RSA");
-        g.initialize(2048);
-        return AuthorizationServerKeys.usable(Jwk.ofPrivateKey(g.generateKeyPair().getPrivate().getEncoded()),
-                "tool");
+        return TestKeys.rsa("tool");
     }
 
     @Test

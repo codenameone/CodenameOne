@@ -29,8 +29,6 @@ import com.codename1.backend.test.MockMvc;
 import org.junit.jupiter.api.Test;
 
 import java.io.File;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -58,7 +56,7 @@ class OpenApiTest {
             if (!f.getName().endsWith("Api.java")) {
                 continue;
             }
-            String src = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+            String src = TestFiles.readUtf8(f);
             for (String verb : VERBS) {
                 String marker = "@" + verb + "(\"";
                 int at = src.indexOf(marker);
@@ -80,8 +78,7 @@ class OpenApiTest {
         assertTrue(Http.status(mvc, get(SecurityConfig.OPENAPI)) != 401);
         assertTrue(Http.status(mvc, get(SecurityConfig.API_DOCS)) != 401);
         assertTrue(Http.status(mvc, get("/api/documents")) == 401);
-        byte[] raw = Files.readAllBytes(new File("target/classes/META-INF/cn1/openapi.json").toPath());
-        Map spec = Json.parseObject(new String(raw, StandardCharsets.UTF_8));
+        Map spec = Json.parseObject(TestFiles.readUtf8(new File("target/classes/META-INF/cn1/openapi.json")));
         assertEquals("3.1.0", spec.get("openapi"));
         Map info = (Map) spec.get("info");
         assertNotNull(info.get("title"));

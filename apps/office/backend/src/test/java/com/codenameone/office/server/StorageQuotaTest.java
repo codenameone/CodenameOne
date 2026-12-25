@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.server;
 
+import com.codename1.backend.Crypto;
 import com.codename1.backend.Json;
 import com.codename1.backend.annotations.Autowired;
 import com.codename1.backend.test.BackendTest;
@@ -29,10 +30,7 @@ import com.codename1.backend.test.MockMvc;
 import com.codenameone.office.server.account.Accounts;
 import org.junit.jupiter.api.Test;
 
-import java.nio.charset.StandardCharsets;
 import java.util.Map;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 
 import static com.codename1.backend.test.MockMvcRequestBuilders.delete;
 import static com.codename1.backend.test.MockMvcRequestBuilders.get;
@@ -62,10 +60,10 @@ class StorageQuotaTest {
     }
 
     private static String sign(String body) throws Exception {
-        Mac mac = Mac.getInstance("HmacSHA256");
-        mac.init(new SecretKeySpec(SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        // the runtime's HMAC, so this compiles in the native test binary; held to a known
+        // answer by signingMatchesAKnownAnswer
         StringBuilder hex = new StringBuilder("sha256=");
-        for (byte b : mac.doFinal(body.getBytes(StandardCharsets.UTF_8))) {
+        for (byte b : Crypto.hmac(Crypto.SHA256, SECRET.getBytes("UTF-8"), body.getBytes("UTF-8"))) {
             hex.append(Character.forDigit((b >> 4) & 0xf, 16)).append(Character.forDigit(b & 0xf, 16));
         }
         return hex.toString();
@@ -73,6 +71,12 @@ class StorageQuotaTest {
 
     private Map mine(String user) throws Exception {
         return Json.parseObject(Http.body(mvc, as(get("/api/storage"), user)));
+    }
+
+    @Test
+    void signingMatchesAKnownAnswer() throws Exception {
+        // computed outside Java: python3 hmac.new(b"billing-test-secret", body, sha256)
+        assertEquals("sha256=66f5571112a713a3a6e154739b695104a03e8fe8eeb64814b37ff91768a97975", sign("{\"known\":\"answer\"}"));
     }
 
     @Test

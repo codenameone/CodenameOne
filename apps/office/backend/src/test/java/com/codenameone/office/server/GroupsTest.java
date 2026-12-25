@@ -25,7 +25,6 @@ package com.codenameone.office.server;
 import com.codename1.backend.Json;
 import com.codename1.backend.annotations.Autowired;
 import com.codename1.backend.security.crypto.Jwk;
-import com.codename1.backend.security.oauth2.server.authorization.AuthorizationServerKeys;
 import com.codename1.backend.test.BackendTest;
 import com.codename1.backend.test.MockMvc;
 import com.codename1.backend.test.MockRequestBuilder;
@@ -38,7 +37,6 @@ import com.codenameone.office.server.workflow.LtiTool;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
-import java.security.KeyPairGenerator;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
@@ -362,10 +360,7 @@ class GroupsTest {
         String before = Http.account(accounts, "before-nrps");
         String after = Http.account(accounts, "after-nrps");
         String g = create("Nrps course", "class", "", "");
-        KeyPairGenerator kg = KeyPairGenerator.getInstance("RSA");
-        kg.initialize(2048);
-        Jwk key = AuthorizationServerKeys.usable(Jwk.ofPrivateKey(kg.generateKeyPair().getPrivate().getEncoded()),
-                "tool");
+        Jwk key = TestKeys.rsa("tool");
         String[] email = {before};
         List<String> asked = new ArrayList<String>();
         LtiTool tool = new LtiTool(key, "office-tool", new LtiTool.Http() {

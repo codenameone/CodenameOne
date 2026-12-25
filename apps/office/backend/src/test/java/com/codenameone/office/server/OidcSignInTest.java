@@ -35,6 +35,7 @@ import com.codename1.backend.security.oauth2.server.authorization.AuthorizationS
 import com.codename1.backend.test.BackendTest;
 import com.codename1.backend.test.DynamicPropertyRegistry;
 import com.codename1.backend.test.DynamicPropertySource;
+import com.codename1.backend.HttpServer;
 import com.codename1.backend.test.MockMvc;
 import com.codename1.backend.test.MockRequestBuilder;
 import com.codename1.backend.test.MockResponse;
@@ -42,12 +43,7 @@ import com.codenameone.office.server.account.Accounts;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 
-import java.io.OutputStream;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
 import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
-import java.security.KeyPairGenerator;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -73,25 +69,19 @@ class OidcSignInTest {
             + "&scope=openid%20profile&state=s-1&nonce=n-1&code_challenge=" + CHALLENGE
             + "&code_challenge_method=S256";
     private static final Jwk KEY;
-    private static final com.sun.net.httpserver.HttpServer PROVIDER;
+    private static final HttpServer PROVIDER;
     /// What the provider's token endpoint answers next.
     private static final Map<String, String> NEXT = Collections.synchronizedMap(
             new HashMap<String, String>());
 
     static {
         try {
-            KeyPairGenerator g = KeyPairGenerator.getInstance("RSA");
-            g.initialize(2048);
-            KEY = AuthorizationServerKeys.usable(Jwk.ofPrivateKey(
-                    g.generateKeyPair().getPrivate().getEncoded()), "the provider's key");
-            PROVIDER = com.sun.net.httpserver.HttpServer.create(new InetSocketAddress(
-                    InetAddress.getByName("127.0.0.1"), 0), 0);
-            PROVIDER.createContext("/", exchange -> {
-                String path = exchange.getRequestURI().getPath();
-                while (exchange.getRequestBody().read() >= 0) {
-                    // drained
-                }
-                String at = "http://127.0.0.1:" + PROVIDER.getAddress().getPort();
+            KEY = TestKeys.rsa("the provider's key");
+            // the server runtime's own HTTP server, which runs in the native test binary too
+            PROVIDER = HttpServer.start("127.0.0.1", 0, 16, 2, request -> { // NOPMD AvoidUsingHardCodedIP - a loopback fake
+                String target = request.getTarget();
+                String path = target.indexOf('?') < 0 ? target : target.substring(0, target.indexOf('?'));
+                String at = "http://" + request.getHeader("Host"); // PROVIDER is not assigned yet here
                 String answer = "/jwks".equals(path) ? JwkSet.of(KEY).toJson()
                         : "/token".equals(path) ? NEXT.get("token")
                         : "/.well-known/openid-configuration".equals(path) ? "{\"issuer\":\"" + at
@@ -100,14 +90,8 @@ class OidcSignInTest {
                         + "/jwks\",\"response_types_supported\":[\"code\"],"
                         + "\"subject_types_supported\":[\"public\"],"
                         + "\"id_token_signing_alg_values_supported\":[\"RS256\"]}" : null;
-                byte[] bytes = (answer == null ? "{}" : answer).getBytes(StandardCharsets.UTF_8);
-                exchange.getResponseHeaders().set("Content-Type", "application/json");
-                exchange.sendResponseHeaders(answer == null ? 404 : 200, bytes.length);
-                try (OutputStream out = exchange.getResponseBody()) {
-                    out.write(bytes);
-                }
+                return HttpServer.Response.json(answer == null ? 404 : 200, answer == null ? "{}" : answer);
             });
-            PROVIDER.start();
         } catch (Exception err) {
             throw new IllegalStateException(err);
         }
@@ -122,7 +106,7 @@ class OidcSignInTest {
 
     @DynamicPropertySource
     static void provider(DynamicPropertyRegistry registry) {
-        String at = "http://127.0.0.1:" + PROVIDER.getAddress().getPort();
+        String at = "http://127.0.0.1:" + PROVIDER.getPort();
         String r = "cn1.security.oauth2.client.registration.corp.";
         String p = "cn1.security.oauth2.client.provider.corp.";
         registry.add(r + "client-id", () -> "office-client");
@@ -135,7 +119,7 @@ class OidcSignInTest {
     }
 
     private static String issuer() {
-        return "http://127.0.0.1:" + PROVIDER.getAddress().getPort();
+        return "http://127.0.0.1:" + PROVIDER.getPort();
     }
 
     @AfterAll
@@ -150,7 +134,11 @@ class OidcSignInTest {
 
     private static Map<String, String> query(String location) throws Exception {
         Map<String, String> out = new HashMap<String, String>();
-        for (String pair : location.substring(location.indexOf('?') + 1).split("&")) {
+        String rest = location.substring(location.indexOf('?') + 1);
+        while (rest.length() > 0) {
+            int amp = rest.indexOf('&');
+            String pair = amp < 0 ? rest : rest.substring(0, amp);
+            rest = amp < 0 ? "" : rest.substring(amp + 1);
             int eq = pair.indexOf('=');
             out.put(pair.substring(0, eq), URLDecoder.decode(pair.substring(eq + 1), "UTF-8"));
         }

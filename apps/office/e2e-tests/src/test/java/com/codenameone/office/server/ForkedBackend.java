@@ -97,6 +97,31 @@ final class ForkedBackend {
                 + Base64.getMimeEncoder(64, new byte[]{'\n'}).encodeToString(gen.generateKeyPair().getPrivate().getEncoded())
                 + "\n-----END PRIVATE KEY-----\n").getBytes(StandardCharsets.UTF_8));
         settings.add(new String[]{"cn1.security.authorizationserver.jwk.keys", pem.getAbsolutePath()});
+        return fork(base, dir, settings, null);
+    }
+
+    /// Forks the server as a deployment starts it with no configuration at all: an
+    /// empty working directory, no properties file, nothing set but the port and
+    /// address and `settings`, and `CN1_PROFILE` set to `profile` (or unset when it is
+    /// null). `OFFICE_DEMO_ACCOUNTS` is unset too, so only `settings` can turn it on.
+    static ForkedBackend bare(String profile, String[]... settings) throws Exception {
+        File dir = Files.createTempDirectory("office-bare").toFile();
+        int port;
+        try (ServerSocket s = new ServerSocket(0)) {
+            port = s.getLocalPort();
+        }
+        String base = "http://127.0.0.1:" + port;
+        List<String[]> all = new ArrayList<String[]>();
+        all.add(new String[]{"cn1.server.port", String.valueOf(port)});
+        all.add(new String[]{"cn1.server.address", "127.0.0.1"});
+        for (String[] setting : settings) {
+            all.add(setting);
+        }
+        return fork(base, dir, all, profile);
+    }
+
+    private static ForkedBackend fork(String base, File dir, List<String[]> settings, String profile)
+            throws Exception {
         List<String> cmd = new ArrayList<String>();
         String nativeServer = System.getProperty("office.backend.native");
         ProcessBuilder builder;
@@ -118,6 +143,12 @@ final class ForkedBackend {
             }
             cmd.add("com.codenameone.office.api.BackendApplication");
             builder = new ProcessBuilder(cmd);
+        }
+        builder.environment().remove("OFFICE_DEMO_ACCOUNTS");
+        if (profile == null) {
+            builder.environment().remove("CN1_PROFILE");
+        } else {
+            builder.environment().put("CN1_PROFILE", profile);
         }
         ForkedBackend b = new ForkedBackend(base, dir, builder.directory(dir)
                 .redirectErrorStream(true).redirectOutput(new File(dir.getParentFile(), dir.getName() + ".log")).start());

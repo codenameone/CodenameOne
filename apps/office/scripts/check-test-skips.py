@@ -63,7 +63,10 @@ def main():
             skipped = case.find("skipped")
             if skipped is None:
                 continue
-            name = "%s#%s" % (case.get("classname"), case.get("name").split("(")[0])
+            # the compiled run names a case "<method> [compiled]"; it is the same test and
+            # is allowed the same skip
+            method = case.get("name").split("(")[0].replace(" [compiled]", "").strip()
+            name = "%s#%s" % (case.get("classname"), method)
             reason = (skipped.get("message") or "").strip()
             if not reason:
                 # trimStackTrace=false leaves the message out of the attribute; the
@@ -71,6 +74,8 @@ def main():
                 first = (skipped.text or "").strip().split("\n")[0]
                 reason = first.split("Assumption failed: ", 1)[-1].strip() \
                     if "Assumption failed: " in first else first
+            if reason.startswith("Assumption failed: "):
+                reason = reason[len("Assumption failed: "):].strip()
             seen.add(name)
             if name not in listed:
                 problems.append("%s was skipped (%s) and is not an allowed skip" % (name, reason))

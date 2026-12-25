@@ -31,74 +31,41 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.ServerSocket;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.util.Base64;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
 
-/// A private server exactly as a jar started with no configuration runs: the
-/// backend is forked in an empty temporary working directory, so it finds no
+/// A private server exactly as a deployment started with no configuration runs:
+/// the backend (the native binary under -Doffice.backend.native) is forked in an empty temporary working directory, so it finds no
 /// properties file, no profile and no Office setting (only the port to listen
 /// on is passed). It boots on its defaults, the first account registered
 /// becomes the administrator although registration defaults to invite-only,
 /// and the second is refused until invited.
 class FirstRunTest {
     private static final String PASSWORD = "long-enough-pass";
-    private static Process server;
+    private static ForkedBackend server;
     private static File dir;
     private static String base;
 
     @BeforeAll
     static void startServer() throws Exception {
-        dir = Files.createTempDirectory("office-first-run").toFile();
-        int port;
-        try (ServerSocket s = new ServerSocket(0)) {
-            port = s.getLocalPort();
-        }
-        base = "http://127.0.0.1:" + port;
-        List<String> cmd = new ArrayList<String>();
-        cmd.add(System.getProperty("java.home") + File.separator + "bin" + File.separator + "java");
-        cmd.add("-cp");
-        cmd.add(System.getProperty("java.class.path"));
-        cmd.add("-Dcn1.server.port=" + port);
-        cmd.add("-Dcn1.server.address=127.0.0.1");
-        cmd.add("com.codenameone.office.api.BackendApplication");
-        ProcessBuilder pb = new ProcessBuilder(cmd).directory(dir).redirectErrorStream(true)
-                .redirectOutput(new File(dir, "server.log"));
-        // no profile from the environment either
-        pb.environment().remove("CN1_PROFILE");
-        server = pb.start();
-        long until = System.currentTimeMillis() + 60000;
-        while (true) {
-            try {
-                if (http("GET", "/.well-known/cn1-office", null, null, null)[0].equals("200")) {
-                    break;
-                }
-            } catch (IOException notYet) {
-                // not listening yet
-            }
-            if (!server.isAlive() || System.currentTimeMillis() > until) {
-                fail("the backend did not start; see " + new File(dir, "server.log").getAbsolutePath());
-            }
-            Thread.sleep(250);
-        }
+        // the JVM server, or the native binary with -Doffice.backend.native, as it ships
+        server = ForkedBackend.bare(null);
+        dir = server.dir;
+        base = server.base;
     }
 
     @AfterAll
     static void stopServer() throws Exception {
         if (server != null) {
-            server.destroyForcibly().waitFor(10, TimeUnit.SECONDS);
+            server.stop();
         }
     }
 

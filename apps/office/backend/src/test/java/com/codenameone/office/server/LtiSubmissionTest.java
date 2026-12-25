@@ -38,7 +38,6 @@ import com.codenameone.office.server.workflow.LtiTool;
 import com.codenameone.office.server.workflow.SubmitTarget;
 import org.junit.jupiter.api.Test;
 
-import java.security.KeyPairGenerator;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -62,10 +61,7 @@ class LtiSubmissionTest {
     private LtiSubmissions lti;
 
     private static Jwk key() throws Exception {
-        KeyPairGenerator g = KeyPairGenerator.getInstance("RSA");
-        g.initialize(2048);
-        return AuthorizationServerKeys.usable(Jwk.ofPrivateKey(g.generateKeyPair().getPrivate().getEncoded()),
-                "k");
+        return TestKeys.rsa("k");
     }
 
     private static String launch(Jwk platform, Map<String, Object> ags) {

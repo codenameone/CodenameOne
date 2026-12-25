@@ -46,7 +46,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /// A bucket of an account's own on a real S3-compatible server: MinIO. Skipped
-/// unless `-Doffice.minio.url=http://127.0.0.1:<port>` (with `office.minio.user`
+/// unless `-Doffice.minio.url=http://127.0.0.1:<port>` or `OFFICE_MINIO_URL` (with `office.minio.user`
 /// and `office.minio.password`, MinIO's root credentials) names one, for example
 /// `podman run -d --name minio-office-byo -p 127.0.0.1::9000 -e MINIO_ROOT_USER=...
 /// -e MINIO_ROOT_PASSWORD=... cgr.dev/chainguard/minio server /data`.
@@ -74,10 +74,10 @@ class StorageMinioTest {
 
     @Test
     void documentsLiveInTheConnectedMinioBucket() throws Exception {
-        String url = System.getProperty("office.minio.url", "");
+        String url = setting("office.minio.url", "OFFICE_MINIO_URL", "");
         assumeTrue(!url.isEmpty(), "set -Doffice.minio.url to run against MinIO");
-        String user = System.getProperty("office.minio.user", "minioadmin");
-        String password = System.getProperty("office.minio.password", "minioadmin");
+        String user = setting("office.minio.user", "OFFICE_MINIO_USER", "minioadmin");
+        String password = setting("office.minio.password", "OFFICE_MINIO_PASSWORD", "minioadmin");
         String bucket = "quantum-office-it-" + Long.toHexString(System.currentTimeMillis());
 
         String kim = Http.account(accounts, "kim-minio");
@@ -107,5 +107,14 @@ class StorageMinioTest {
         // the session blob and its usage counter moved with the document
         assertEquals(2, direct.listObjects(bucket, "session-blobs/" + before + "/", 10).size());
         assertEquals("QUJD", Json.parseObject(Http.body(mvc, as(get(blobs + "clip.0"), kim))).get("data"));
+    }
+
+    // a system property on the JVM; the compiled run's binary sees only the environment
+    private static String setting(String property, String variable, String fallback) {
+        String v = System.getProperty(property);
+        if (v == null || v.isEmpty()) {
+            v = System.getenv(variable);
+        }
+        return v == null || v.isEmpty() ? fallback : v;
     }
 }
