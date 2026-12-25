@@ -184,11 +184,15 @@ async function waitFor(what, seconds, probe) {
 const button = label => async () =>
     (await components()).find(c => c.role === 'button' && c.label === label);
 
-/// The single-line fields of the form on screen, top to bottom.
+/// Whether the bottom of the page cuts the component off, or it is all below it.
+/// The tree gives what is left of it, so its height says nothing.
+const cutOff = c => c.y + c.height >= page.viewportSize().height;
+
+/// The single-line fields of the form, top to bottom.
 async function fields() {
   // A wrapping heading (a SpanLabel) is a read-only text area: not a field.
   return (await components()).filter(c => c.role === 'textbox' && !c.readonly
-      && c.height > 44 && c.height < 66)
+      && c.height < 66 && (c.height > 44 || cutOff(c)))
       .sort((a, b) => a.y - b.y);
 }
 
@@ -234,6 +238,12 @@ async function typeInto(index, text, type) {
     await settled();
     const all = await fields();
     if (all.length <= index) {
+      return false;
+    }
+    if (cutOff(all[index])) {
+      const size = page.viewportSize();
+      await page.mouse.move(size.width * 0.6, size.height / 2);
+      await page.mouse.wheel(0, all[index].y + 80 - size.height);
       return false;
     }
     await click(all[index]);
