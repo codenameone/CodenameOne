@@ -650,6 +650,42 @@ class ManagedSessionTest {
         }
     }
 
+    /// Oracle keeps the '' of a required name as NULL, and `<>` still finds it: also in an
+    /// entity a LEFT JOIN found, while where it found none there is no name at all.
+    @Test void anEmptyNameOfAJoinedEntityDiffersOnOracle() throws Exception {
+        java.util.List<String> statements=new java.util.ArrayList<String>();
+        com.codename1.impl.orm.BackendSqlAccess adapter=new com.codename1.impl.orm.BackendSqlAccess(null,null,com.codename1.db.sql.Dialect.ORACLE);
+        com.codename1.impl.orm.SqlAccess access=(com.codename1.impl.orm.SqlAccess)java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),new Class[]{com.codename1.impl.orm.SqlAccess.class},(proxy,method,args)-> {
+            if(method.getName().equals("query")) { statements.add((String)args[0]);return java.util.Collections.emptyList(); }
+            return method.invoke(adapter,args);
+        });
+        for(boolean nullable:new boolean[]{false,true}) {
+            java.util.Map<String,EntityModel<?>> models=new java.util.LinkedHashMap<String,EntityModel<?>>();models.put(Record.class.getName(),new Model() {
+                public Attribute[] attributes() {
+                    Attribute[] all=super.attributes().clone();all[3]=new Attribute("name","name",Attribute.TEXT,false,false,nullable,false,null);return all;
+                }
+                public com.codename1.impl.orm.Relationship[] relationships() {
+                    return new com.codename1.impl.orm.Relationship[]{new com.codename1.impl.orm.Relationship("peers",Record.class,true,true,-1,"","record_peers","owner_id","target_id",0,false)};
+                }
+            });
+            Session s=new com.codename1.impl.orm.SessionImpl(access,models);
+            try {
+                String joins=" from ManagedSessionTest$Record r left join r.peers p left join ManagedSessionTest$Record e on e.id = r.counter ";
+                for(String of:new String[]{"r","p","e"}) {
+                    // Where the query groups, nothing may be named that it does not group by.
+                    for(String rest:new String[]{"select r"+joins+"where "+of+".name <> :n","select case when "+of+".name <> :n then 1 else 0 end"+joins,
+                            "select "+of+".name"+joins+"group by "+of+".name having "+of+".name <> :n"}) {
+                        s.createQuery(rest,Object.class).setParameter("n","bob").list();
+                        String sql=statements.get(statements.size()-1);
+                        java.util.regex.Matcher empty=java.util.regex.Pattern.compile("OR \\((\\w+)\\.\"name\" IS NULL AND \\? IS NOT NULL( AND (\\w+)\\.\"id\" IS NOT NULL)?\\)",java.util.regex.Pattern.CASE_INSENSITIVE).matcher(sql);
+                        assertEquals(!nullable && (of.equals("r") || !rest.contains("group by")),empty.find(),sql);
+                        if(!nullable && !rest.contains("group by")) assertEquals(of.equals("r")?null:empty.group(1),empty.group(3),sql);
+                    }
+                }
+            } finally { s.close(); }
+        }
+    }
+
     @Test void managedOrderingUsesDialectForTextNumericAndExpressionTerms() throws Exception {
         for(com.codename1.db.sql.Dialect dialect:new com.codename1.db.sql.Dialect[]{com.codename1.db.sql.Dialect.SQLITE,com.codename1.db.sql.Dialect.POSTGRES,com.codename1.db.sql.Dialect.MYSQL,com.codename1.db.sql.Dialect.MARIADB}) {
             java.util.List<String> statements=new java.util.ArrayList<String>();

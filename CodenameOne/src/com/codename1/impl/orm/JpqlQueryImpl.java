@@ -598,6 +598,9 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
         final List<Object> bindings;
         final Map<String, Alias> aliases;
         int position;
+        /// Whether what is read may name a column the query does not: WHERE and ON
+        /// always, the rest unless the query groups its rows.
+        boolean rows;
         QueryImpl root;
         final List<Expr> correlations = new ArrayList<Expr>();
         String rootName;
@@ -607,6 +610,15 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
             this.tokens = tokens;
             this.bindings = bindings;
             this.aliases = new LinkedHashMap<String, Alias>(outer);
+            this.rows = !grouping();
+        }
+        private boolean grouping() {
+            for (String token : tokens) {
+                if ("GROUP".equalsIgnoreCase(token) || "HAVING".equalsIgnoreCase(token)) {
+                    return true;
+                }
+            }
+            return false;
         }
         Plan parse() {
             Plan plan = new Plan(bindings, correlations);
@@ -809,7 +821,7 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                 if (join[1] != null) {
                     position = ((Integer) join[1]).intValue();
                     String joinsBefore = joinsSoFar(entityJoins);
-                    Expr on = expression();
+                    Expr on = rowCondition();
                     // A path in ON that needs a join would put that join after
                     // the ON naming it; only the key of a to-one (b.owner.id)
                     // and the joined roots' own columns can be read there.
@@ -823,7 +835,7 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                 }
             }
             position = afterFrom;
-            Expr predicate = take("WHERE") ? expression() : null;
+            Expr predicate = take("WHERE") ? rowCondition() : null;
             if (predicate != null && hasAggregate(predicate)) {
                 throw error("Aggregate functions are not allowed in WHERE");
             }
@@ -1247,10 +1259,18 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                         // attribute, where NULL can only be the stored ''. A
                         // nullable column's NULL may be a real null, which every
                         // engine leaves out of `<>`; there the row is left out.
+                        // So is the NULL of an outer join that found nothing,
+                        // unlike that of an entity it did find.
+                        String empty = text.nonNull ? "" : null;
+                        if (empty == null && rows && text.query != null && text.field != null
+                                && text.sql.equals(text.query.column(text.field))) {
+                            String present = text.query.present(text.field);
+                            empty = present == null ? null : " AND " + present;
+                        }
                         String sql = "=".equals(op)
                                 ? "(" + l + " = " + r + " OR (" + l + " IS NULL AND " + r + " IS NULL))"
                                 : "(" + l + " <> " + r
-                                        + (text.nonNull ? " OR (" + l + " IS NULL AND " + r + " IS NOT NULL)" : "")
+                                        + (empty == null ? "" : " OR (" + l + " IS NULL AND " + r + " IS NOT NULL" + empty + ")")
                                         + " OR (" + l + " IS NOT NULL AND " + r + " IS NULL))";
                         return node(sql, Attribute.BOOLEAN, left, right);
                     }
@@ -2157,6 +2177,13 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
             if (right.kind >= 0) {
                 requireKind(left, right.kind);
             }
+        }
+        private Expr rowCondition() {
+            boolean before = rows;
+            rows = true;
+            Expr result = expression();
+            rows = before;
+            return result;
         }
         private String condition(Expr value) {
             requireKind(value, Attribute.BOOLEAN);

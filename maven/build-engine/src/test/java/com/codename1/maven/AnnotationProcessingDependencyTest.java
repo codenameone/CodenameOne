@@ -29,6 +29,8 @@ import com.codename1.maven.annotations.JavaSourceCompiler;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Opcodes;
 
 import com.codename1.maven.annotations.ProcessorContext;
 import java.io.File;
@@ -97,7 +99,7 @@ public class AnnotationProcessingDependencyTest {
 
     /// A migration callback carries no annotation. It is found by its interface,
     /// also where a class of the module implements that for it.
-    @Test
+    @Test(timeout = 300000)
     public void aMigrationCallbackIsFoundByItsInterface() throws Exception {
         File classes = tmp.newFolder("server");
         File backend = new File(com.codename1.backend.Database.class.getProtectionDomain()
@@ -118,15 +120,9 @@ public class AnnotationProcessingDependencyTest {
         sources.put("Loose", "public class Loose implements com.codename1.migration.MigrationCallback {\n" + handles + "}\n");
         sources.put("com.example.server.Throwing", "package com.example.server;\npublic class Throwing extends Base {\n"
                 + "  public Throwing() throws java.io.IOException { }\n}\n");
-        // Two ways lead to each of these, so all ways together are two to the power of their number.
-        sources.put("com.example.server.I0", "package com.example.server;\npublic interface I0 { }\n");
-        sources.put("com.example.server.I1", "package com.example.server;\npublic interface I1 extends I0 { }\n");
-        for (int i = 2; i < 60; i++) {
-            sources.put("com.example.server.I" + i, "package com.example.server;\npublic interface I" + i
-                    + " extends I" + (i - 1) + ", I" + (i - 2) + " { }\n");
-        }
         sources.put("com.example.server.Other", "package com.example.server;\npublic class Other {\n}\n");
         JavaSourceCompiler.compile(sources, classes, Arrays.asList(backend));
+        ladder(classes);
 
         List<String> classpath = Arrays.asList(classes.getPath(), backend.getPath());
         run(classes, classpath);
@@ -135,12 +131,29 @@ public class AnnotationProcessingDependencyTest {
         // The packaging of the native server has its own pass over its own classes.
         File packaged = tmp.newFolder("packaged");
         JavaSourceCompiler.compile(sources, packaged, Arrays.asList(backend));
+        ladder(packaged);
         ProcessorContext ctx = new ProcessorContext(packaged, tmp.newFolder(), ClassScanner.scan(packaged),
                 new SystemStreamLog(), tmp.newFolder(), new Properties(), null,
                 Collections.<String>emptyList(), "UTF-8", classpath);
         BackendPackager.generateEntities(ctx, ctx.getClassIndex());
         assertFalse(ctx.getErrors().toString(), ctx.hasErrors());
         onlyTheTwoAreRegistered(packaged);
+    }
+
+    /// Interfaces with two ways to each, so all ways together are two to the power
+    /// of their number. Written as classes: javac itself walks every way.
+    private static void ladder(File classes) throws Exception {
+        File dir = new File(classes, "com/example/server");
+        for (int i = 0; i < 60; i++) {
+            String name = "com/example/server/I";
+            String[] above = i == 0 ? new String[0] : i == 1 ? new String[] {name + 0}
+                    : new String[] {name + (i - 1), name + (i - 2)};
+            ClassWriter w = new ClassWriter(0);
+            w.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_INTERFACE,
+                    name + i, null, "java/lang/Object", above);
+            w.visitEnd();
+            java.nio.file.Files.write(new File(dir, "I" + i + ".class").toPath(), w.toByteArray());
+        }
     }
 
     private static void onlyTheTwoAreRegistered(File classes) throws Exception {
