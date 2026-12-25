@@ -4202,18 +4202,9 @@ public class BytecodeMethod implements SignatureSet {
         // class is final, so the dispatch was constant-folded) have no
         // virtual_ alias in their header, and the thunk has to call the
         // plain symbol or the C file won't compile.
-        // java.lang.Class has no vtable of its own -- it is the one class whose
-        // objects have no class -- so ByteCodeClass emits only three
-        // hand-written virtual_ wrappers for it (equals/getClass/hashCode,
-        // inherited from Object) and none for the methods Class declares. Those
-        // declared methods are exactly the ones a thunk is generated for, and
-        // each has a direct symbol, so call that. Ordinary builds never hit this
-        // because dead code elimination removes most Class thunks first.
-        boolean noVirtualAlias = "java_lang_Class".equals(declaringClsName);
         // Constructors are never dispatched virtually, so they have no
         // virtual_ alias even though they are non-static and non-private.
-        boolean useVirtualPrefix = !ctor && !noVirtualAlias
-                && !staticMethod && !privateMethod && !virtualOverriden;
+        boolean useVirtualPrefix = !ctor && !staticMethod && !privateMethod && !virtualOverriden;
         String callSymbol = useVirtualPrefix ? ("virtual_" + fullSymbol) : fullSymbol;
         int mid = methodOffset;
 

@@ -446,11 +446,11 @@ public final class Class<T> implements java.lang.reflect.Type, java.io.Serializa
      */
     public java.lang.String toString() {
         if (isPrimitive()) {
-            // "int", not "int class" -- java.lang.Class documents the primitive form
+            // "int", not "class int" -- java.lang.Class documents the primitive form
             // as the name alone.
             return getName();
         }
-        return getName() + " class";
+        return (isInterface() ? "interface " : "class ") + getName();
     }
 
     public native boolean isAnnotation();
