@@ -134,8 +134,12 @@ public final class TenantDataSources {
                     + " to a URL with ${tenant} in it, or " + Config.DATASOURCE_URL + " and "
                     + Config.TENANCY_CONNECTION_INIT + " for a schema per tenant.");
         }
-        return new TenantDataSources(url, config.get(Config.TENANCY_CONNECTION_INIT,
-                        config.get(Config.DATASOURCE_CONNECTION_INIT, null)),
+        // Asked for only when it is needed: it may name a variable that is not set.
+        String init = config.get(Config.TENANCY_CONNECTION_INIT, null);
+        if (init == null) {
+            init = config.get(Config.DATASOURCE_CONNECTION_INIT, null);
+        }
+        return new TenantDataSources(url, init,
                 config.getInt(Config.TENANCY_POOL_SIZE, 0), config.getInt(Config.TENANCY_MAX_POOLS, 32));
     }
 

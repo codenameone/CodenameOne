@@ -2744,6 +2744,10 @@ JAVA_BOOLEAN java_lang_Class_isEnum___R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_
 JAVA_OBJECT java_lang_Class_newInstanceImpl___R_java_lang_Object(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT cls) {
     struct clazz* clz = (struct clazz*)cls;
     newInstanceFunctionPointer f = clz->newInstanceFp;
+    if (f == 0) {
+        // An array has no constructor. Class.newInstance() throws for null.
+        return JAVA_NULL;
+    }
     return f(threadStateData);
 }
 

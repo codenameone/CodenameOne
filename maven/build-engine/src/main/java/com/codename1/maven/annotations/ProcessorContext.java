@@ -164,10 +164,18 @@ public final class ProcessorContext {
     /// Whether `cls` implements the interface of this internal name, by itself or
     /// through the classes and interfaces of the module it extends.
     public boolean isImplementedBy(String interfaceName, AnnotatedClass cls) {
+        return isImplementedBy(interfaceName, cls, new java.util.HashSet<String>());
+    }
+
+    /// `seen` are the interfaces looked at so far: many ways can lead to the same one.
+    private boolean isImplementedBy(String interfaceName, AnnotatedClass cls, java.util.Set<String> seen) {
         for (AnnotatedClass at = cls; at != null; at = lookup(at.getSuperInternalName())) {
             for (String each : at.getInterfaceInternalNames()) {
-                AnnotatedClass own = lookup(each);
-                if (each.equals(interfaceName) || own != null && isImplementedBy(interfaceName, own)) {
+                if (each.equals(interfaceName)) {
+                    return true;
+                }
+                AnnotatedClass own = seen.add(each) ? lookup(each) : null;
+                if (own != null && isImplementedBy(interfaceName, own, seen)) {
                     return true;
                 }
             }

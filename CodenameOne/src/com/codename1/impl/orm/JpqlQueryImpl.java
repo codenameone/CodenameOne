@@ -727,7 +727,7 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
             List<Object[]> entityJoins = new ArrayList<Object[]>();
             while (peek("JOIN") || peek("LEFT") || peek("INNER") || peek(",")) {
                 if (take(",")) {
-                    entityJoins.add(new Object[] {extraRoot(), null, Boolean.FALSE});
+                    entityJoins.add(new Object[] {extraRoot(false), null, Boolean.FALSE});
                     continue;
                 }
                 boolean left = take("LEFT");
@@ -738,7 +738,7 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                 }
                 expect("JOIN");
                 if (!peek("FETCH") && session.hasModel(peekPath()) && aliases.get(peek()) == null) {
-                    QueryImpl extra = extraRoot();
+                    QueryImpl extra = extraRoot(left);
                     expect("ON");
                     int onStart = position;
                     int onDepth = 0;
@@ -1009,10 +1009,11 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
             }
             return value.toString();
         }
-        private QueryImpl extraRoot() {
+        private QueryImpl extraRoot(boolean left) {
             String entity = path();
             EntityModel model = session.model(entity);
             QueryImpl extra = new QueryImpl(session, model);
+            extra.optional = left;
             take("AS");
             if (!identifier(peek()) || clause(peek())) {
                 throw error("An entity join requires an alias");

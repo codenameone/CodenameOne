@@ -356,12 +356,15 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
         if (cls.isInterface() || cls.isAbstract()) {
             return;
         }
+        // The generated class is in a package, from where one without a package cannot
+        // be named, and it has nothing to do about what a constructor throws.
         if (!cls.isPublic() || !cls.getSourceName().equals(cls.getBinaryName())
-                || !hasPublicNoArgConstructor(cls)) {
+                || cls.getBinaryName().indexOf('.') < 0 || !hasPlainConstructor(cls)) {
             // Not an error: the application may well construct this one itself and
             // hand it to a migration set of its own, as with an anonymous class.
             ctx.getLog().info("MigrationCallback " + cls.getBinaryName() + " is not registered by the build: "
-                    + "that takes a public, top-level class with a public no-argument constructor.");
+                    + "that takes a public, top-level class in a package, with a public no-argument constructor "
+                    + "that declares no exception. The application can register it itself.");
             return;
         }
         MigrationGenerator.Item item = new MigrationGenerator.Item();
@@ -3699,6 +3702,16 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
         for (MethodInfo m : cls.getMethods()) {
             if (m.isConstructor() && m.isPublic() && "()V".equals(m.getDescriptor())) {
                 return true;
+            }
+        }
+        return false;
+    }
+
+    /// One that generated code can call as it is.
+    private static boolean hasPlainConstructor(AnnotatedClass cls) {
+        for (MethodInfo m : cls.getMethods()) {
+            if (m.isConstructor() && m.isPublic() && "()V".equals(m.getDescriptor())) {
+                return m.getExceptions().isEmpty();
             }
         }
         return false;

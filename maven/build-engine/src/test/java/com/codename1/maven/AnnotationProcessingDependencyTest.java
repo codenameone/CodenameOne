@@ -114,6 +114,17 @@ public class AnnotationProcessingDependencyTest {
         sources.put("com.example.server.ByHand", "package com.example.server;\npublic class ByHand {\n"
                 + "  public Object it() { return new com.codename1.migration.MigrationCallback() {\n" + handles + "  }; }\n"
                 + "  public static class Nested extends Base { public Nested(int n) { } }\n}\n");
+        // Generated code could not compile a call to either of these.
+        sources.put("Loose", "public class Loose implements com.codename1.migration.MigrationCallback {\n" + handles + "}\n");
+        sources.put("com.example.server.Throwing", "package com.example.server;\npublic class Throwing extends Base {\n"
+                + "  public Throwing() throws java.io.IOException { }\n}\n");
+        // Two ways lead to each of these, so all ways together are two to the power of their number.
+        sources.put("com.example.server.I0", "package com.example.server;\npublic interface I0 { }\n");
+        sources.put("com.example.server.I1", "package com.example.server;\npublic interface I1 extends I0 { }\n");
+        for (int i = 2; i < 60; i++) {
+            sources.put("com.example.server.I" + i, "package com.example.server;\npublic interface I" + i
+                    + " extends I" + (i - 1) + ", I" + (i - 2) + " { }\n");
+        }
         sources.put("com.example.server.Other", "package com.example.server;\npublic class Other {\n}\n");
         JavaSourceCompiler.compile(sources, classes, Arrays.asList(backend));
 

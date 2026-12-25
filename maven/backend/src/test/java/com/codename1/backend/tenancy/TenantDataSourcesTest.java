@@ -60,6 +60,15 @@ class TenantDataSourcesTest {
         assertEquals("321", "" + tenants.current().queryOne("PRAGMA cache_size", null).get("cache_size"));
         tenants.close();
         assertTrue(new File(dir, "t_acme.db").isFile());
+        // One of their own is enough, whatever the shared one refers to; also an empty one, which is none.
+        set.setProperty("cn1.datasource.init", "${NOT_SET_ANYWHERE}");
+        for (String own : new String[] {"PRAGMA cache_size=123", ""}) {
+            set.setProperty("cn1.tenancy.datasource.init", own);
+            tenants = TenantDataSources.fromConfig(com.codename1.backend.Config.of(set, "production"));
+            assertEquals(own.length() > 0, "123".equals("" + tenants.current().queryOne("PRAGMA cache_size", null).get("cache_size")));
+            tenants.close();
+        }
+        set.remove("cn1.datasource.init");
         // Anywhere else it is a reference that nothing answers.
         set.setProperty("cn1.datasource.url", "t_${tenant}.db");
         assertThrows(java.io.IOException.class,

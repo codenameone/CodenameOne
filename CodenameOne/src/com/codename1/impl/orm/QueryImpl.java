@@ -36,6 +36,9 @@ public final class QueryImpl<T> implements com.codename1.orm.session.Query<T> {
     final SessionImpl session;
     final EntityModel<T> model;
     final String rootAlias;
+    /// This entity was LEFT JOINed to a query, which has a row of nulls where
+    /// there was none of it.
+    boolean optional;
     private final List<Object> params = new ArrayList<Object>();
     // Each builder owns its SQL buffers for the lifetime of that query; this
     // retained state is required to append predicates and ordering incrementally.
@@ -454,13 +457,13 @@ public final class QueryImpl<T> implements com.codename1.orm.session.Query<T> {
     }
     boolean nonNull(String field) {
         Field resolved = resolveField(field);
-        return !resolved.join.left && resolved.join.model.nonNullQueryValue(resolved.index);
+        return !optional && !resolved.join.left && resolved.join.model.nonNullQueryValue(resolved.index);
     }
     /// Whether no row of this query has a null in the field's column. Only for a
     /// column of the root itself: a join can leave out what it should have found.
     boolean stored(String field) {
         Field resolved = resolveField(field);
-        return rootAlias.equals(resolved.join.alias) && SessionImpl.stored(resolved.join.model, resolved.index);
+        return !optional && rootAlias.equals(resolved.join.alias) && SessionImpl.stored(resolved.join.model, resolved.index);
     }
     String mapping(String field) {
         Field resolved = validatePath(field, true);

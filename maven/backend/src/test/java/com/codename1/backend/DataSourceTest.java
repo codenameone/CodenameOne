@@ -446,6 +446,8 @@ class DataSourceTest {
             // Whoever had it before may have set something else.
             Database again = pool.borrow();
             assertEquals("321", cacheSize(again));
+            // The transaction gets this one next, and it is what makes it right.
+            again.execute("PRAGMA cache_size=5", null);
             pool.release(again);
             Transactions.Transaction tx = Transactions.begin(Transactions.REQUIRED, false, -1);
             assertEquals("321", cacheSize(Transactions.joined(pool)));

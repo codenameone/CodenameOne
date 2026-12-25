@@ -696,8 +696,8 @@ class ManagedSessionTest {
                 s.createQuery("select sum(r.counter) from ManagedSessionTest$Record r",Long.class).list();String sum=statements.get(statements.size()-1);
                 assertTrue(sum.contains("CAST(SUM("),sum);assertTrue(sum.contains("mysql".equals(dialect.getName())?" AS SIGNED)":" AS BIGINT)"),sum);
                 // Never null in the table, and null all the same where nothing was joined, or the expression makes it so.
-                for(String path:new String[]{"nullif(r.counter, 3)","p.id"}) {
-                    s.createQuery("select r from ManagedSessionTest$Record r left join r.peers p order by "+path,Record.class).list();
+                for(String path:new String[]{"nullif(r.counter, 3)","p.id","e.id"}) {
+                    s.createQuery("select r from ManagedSessionTest$Record r left join r.peers p left join ManagedSessionTest$Record e on e.id = r.counter order by "+path,Record.class).list();
                     String ordered=statements.get(statements.size()-1);ordered=ordered.substring(ordered.indexOf(" ORDER BY ")+10);
                     String places=dialect.orderBy("x",true,false).replaceFirst(".*x ASC","");
                     assertTrue(places.length()==0?ordered.startsWith("(")||ordered.endsWith(" ASC"):ordered.endsWith(places),ordered);
