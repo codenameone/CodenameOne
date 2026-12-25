@@ -59,6 +59,9 @@ public final class Imports {
     private static final String[] SHEET_EXT = {"xlsx", "xlsm", "xls", "ods", "csv", "tsv"};
     private static final String[] DECK_EXT = {"pptx", "pptm", "odp", "key", "ppt", "cn1slides"};
     private static final String[] DRAWING_EXT = {"svg", "psd", "psb", "sketch", "cn1gfx"};
+    // offered by the Open dialog only so that choosing one says how to open it: a Numbers
+    // spreadsheet could not be picked at all, so nothing said what to do with it
+    private static final String[] EXPLAINED_EXT = {"numbers"};
 
     /// The filters of the Open dialog: every file that can be opened, then each kind.
     ///
@@ -66,12 +69,12 @@ public final class Imports {
     ///
     /// the filters
     public static FileTypeFilter[] openFilters() {
-        String[] all = concat(new String[]{"cn1office"}, DOCUMENT_EXT, SHEET_EXT, DECK_EXT, DRAWING_EXT);
+        String[] all = concat(new String[]{"cn1office"}, DOCUMENT_EXT, SHEET_EXT, EXPLAINED_EXT, DECK_EXT, DRAWING_EXT);
         return new FileTypeFilter[]{
             new FileTypeFilter("All documents").extensions(all),
             new FileTypeFilter("Office files").extensions("cn1office"),
             new FileTypeFilter("Documents").extensions(DOCUMENT_EXT),
-            new FileTypeFilter("Spreadsheets").extensions(SHEET_EXT),
+            new FileTypeFilter("Spreadsheets").extensions(concat(SHEET_EXT, EXPLAINED_EXT)),
             new FileTypeFilter("Presentations").extensions(DECK_EXT),
             new FileTypeFilter("Drawings").extensions(DRAWING_EXT)
         };

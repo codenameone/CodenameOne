@@ -90,4 +90,22 @@ public class ExternalOpensTest {
         assertNull(ExternalOpens.toPath("myapp://open"));
         assertNull(ExternalOpens.toPath(null));
     }
+
+    // A Numbers spreadsheet could not be chosen in the Open dialog, so nothing said what to do
+    // with one; it can be chosen, and opening it says how to export it from Numbers.
+    @Test
+    public void aNumbersSpreadsheetCanBeChosenAndSaysHowToOpenIt() throws Exception {
+        boolean offered = false;
+        for (String e : Imports.openFilters()[0].getExtensions()) {
+            offered |= "numbers".equals(e);
+        }
+        assertTrue(offered, "the Open dialog offers .numbers");
+        String message = null;
+        try {
+            Imports.read("Budget.numbers", new byte[]{'P', 'K', 3, 4, 0, 0, 0, 0});
+        } catch (java.io.IOException e) {
+            message = e.getMessage();
+        }
+        assertTrue(message != null && message.contains("Export To"), "says how to open it: " + message);
+    }
 }
