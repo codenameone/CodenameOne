@@ -729,6 +729,13 @@
                                     place, so a parallel build never sees a half-written
                                     checkout, and a module that finds one already there (or
                                     loses the race to rename) leaves it alone.
+
+                                    Not locked: in a reactor build every module's parent is this
+                                    pom, so Maven finishes this module's initialize (and its
+                                    clone) before any child starts, -T or not. Two clones can
+                                    only race in a cold, parallel build of modules without the
+                                    root (-pl a,b), and then only between the check and the
+                                    rename below, where Ant's move would merge into the winner.
                                     -->
                                     <target xmlns:unless="ant:unless">
                                         <mkdir dir="${maven.multiModuleProjectDirectory}/target"/>
