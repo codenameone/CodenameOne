@@ -721,25 +721,40 @@
                                     clone once sat 39 minutes on a stalled connection until the
                                     CI job's timeout killed it. failonerror, because a build
                                     without cn1-binaries fails later and far from the cause.
+
+                                    The profile is activated for every module of the reactor
+                                    before any of them runs, so this execution runs once per
+                                    module. Only the first that finds no checkout clones; it
+                                    clones into a directory of its own and renames it into
+                                    place, so a parallel build never sees a half-written
+                                    checkout, and a module that finds one already there (or
+                                    loses the race to rename) leaves it alone.
                                     -->
-                                    <target>
+                                    <target xmlns:unless="ant:unless">
                                         <mkdir dir="${maven.multiModuleProjectDirectory}/target"/>
-                                        <retry retrycount="2" retrydelay="15000">
-                                            <sequential>
-                                                <delete dir="${cn1.binaries}" quiet="true"/>
-                                                <exec executable="git" dir="${maven.multiModuleProjectDirectory}/target"
-                                                      failonerror="true" timeout="900000">
-                                                    <arg value="-c"/>
-                                                    <arg value="http.lowSpeedLimit=1000"/>
-                                                    <arg value="-c"/>
-                                                    <arg value="http.lowSpeedTime=60"/>
-                                                    <arg value="clone"/>
-                                                    <arg value="--depth=1"/>
-                                                    <arg value="https://github.com/codenameone/cn1-binaries"/>
-                                                    <arg value="${cn1.binaries}"/>
-                                                </exec>
-                                            </sequential>
-                                        </retry>
+                                        <available file="${cn1.binaries}" type="dir" property="cn1.binaries.present"/>
+                                        <sequential unless:set="cn1.binaries.present">
+                                            <property name="cn1.binaries.partial" value="${cn1.binaries}.${project.artifactId}.partial"/>
+                                            <retry retrycount="2" retrydelay="15000">
+                                                <sequential>
+                                                    <delete dir="${cn1.binaries.partial}" quiet="true"/>
+                                                    <exec executable="git" dir="${maven.multiModuleProjectDirectory}/target"
+                                                          failonerror="true" timeout="900000">
+                                                        <arg value="-c"/>
+                                                        <arg value="http.lowSpeedLimit=1000"/>
+                                                        <arg value="-c"/>
+                                                        <arg value="http.lowSpeedTime=60"/>
+                                                        <arg value="clone"/>
+                                                        <arg value="--depth=1"/>
+                                                        <arg value="https://github.com/codenameone/cn1-binaries"/>
+                                                        <arg value="${cn1.binaries.partial}"/>
+                                                    </exec>
+                                                </sequential>
+                                            </retry>
+                                            <available file="${cn1.binaries}" type="dir" property="cn1.binaries.arrived"/>
+                                            <move file="${cn1.binaries.partial}" tofile="${cn1.binaries}" unless:set="cn1.binaries.arrived"/>
+                                            <delete dir="${cn1.binaries.partial}" quiet="true"/>
+                                        </sequential>
                                     </target>
                                 </configuration>
                             </execution>
