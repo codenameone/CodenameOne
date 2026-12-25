@@ -29,9 +29,11 @@ import com.codename1.ui.Container;
 import com.codename1.ui.Display;
 import com.codename1.ui.Form;
 import com.codename1.ui.layouts.BorderLayout;
+import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 
 /**
  * Smoke test: every curated sample in {@link PlaygroundExamples} must compile
@@ -110,6 +112,10 @@ public final class PlaygroundSamplesHarness {
         checkDownload("a checked exception", "Thread.sleep(1);\nForm f = new Form(\"Checked\");\n", "Checked", failures);
         checkDownload("ctx in the script", "Form f = new Form(ctx.getTheme() == null ? \"Ctx\" : \"Ctx\");\nf.show();\n",
                 "Ctx", failures);
+        checkDownload("ctx in a method and a class", "Label title() {\n    return new Label(ctx.getTheme() == null ? \"a\" : \"b\");\n}\n"
+                + "class Item {\n    String name = ctx.getTheme() == null ? \"Item\" : \"Item\";\n}\n"
+                + "Form f = new Form(new Item().name);\nf.add(title());\nf.show();\n", "Item", failures);
+        checkSettings(failures);
         checkDownload("start() in the script", "Form f;\nvoid start() {\n    new Form(\"Started\").show();\n}\n",
                 "Started", failures);
         checkDownload("a class after another", "class Item {\n    String name = \"Item\";\n}\n"
@@ -157,6 +163,27 @@ public final class PlaygroundSamplesHarness {
         System.exit(0);
     }
 
+    /// The build compiles the CSS only when the settings say so, and wants an icon and a version.
+    private static void checkSettings(List<String> failures) {
+        try {
+            Map<String, byte[]> files = new PlaygroundProjectExporter().projectFiles("new Form().show();",
+                    PlaygroundLanguage.JAVA, "Button { color: red; }");
+            Properties settings = new Properties();
+            settings.load(new ByteArrayInputStream(files.get("common/codenameone_settings.properties")));
+            if (!"true".equals(settings.getProperty("codename1.cssTheme"))
+                    || !files.containsKey("common/" + settings.getProperty("codename1.icon"))
+                    || settings.getProperty("codename1.version") == null
+                    || !"17".equals(settings.getProperty("codename1.arg.java.version"))
+                    || !"PlaygroundSnippet".equals(settings.getProperty("codename1.mainName"))
+                    || !"com.cn1.playground.snippet".equals(settings.getProperty("codename1.packageName"))
+                    || !new String(files.get("common/src/main/css/theme.css"), "UTF-8").contains("color: red")) {
+                failures.add("download settings: " + settings);
+            }
+        } catch (Exception e) {
+            failures.add("download settings: " + e);
+        }
+    }
+
     /// The project Download makes of a script is plain Java: it has to compile without
     /// what the Playground adds, and to show the form the preview shows when a title says which.
     private static void checkDownload(String title, String script, String shows, List<String> failures) {
@@ -186,8 +213,8 @@ public final class PlaygroundSamplesHarness {
             String name = main.substring(main.indexOf("public class ") + "public class ".length(),
                     main.indexOf(" extends Lifecycle"));
             String run = main.replace("com.codename1.ui.Display.getInstance().getCurrent() != null", "false")
-                    .replace("new com.codenameone.playground.PlaygroundContext()",
-                            "com.codenameone.playground.PlaygroundContext.getCurrent()")
+                    .replace("import static com.codenameone.playground.PlaygroundContext.ctx",
+                            "import static com.codenameone.playground.PlaygroundGlobals.ctx")
                     .replace("\npublic class " + name, "\nclass StartDownload {\n    void start() {\n        new " + name
                             + "().runApp();\n    }\n}\n\npublic class " + name);
             PlaygroundContext context = HarnessSupport.context(new ArrayList<String>());

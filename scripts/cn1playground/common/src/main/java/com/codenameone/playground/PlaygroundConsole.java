@@ -82,6 +82,19 @@ final class PlaygroundConsole extends Container {
             rows.add(row(messages.get(i)));
         }
         setHidden(messages.isEmpty());
+        // The panel shows a few rows: the first error, else the latest output.
+        Display.getInstance().callSerially(this::showLatest);
+    }
+
+    private void showLatest() {
+        int count = rows.getComponentCount();
+        int from = messages.size() - count;
+        for (int i = 0; i < count; i++) {
+            if (i == count - 1 || "error".equals(messages.get(from + i).kind)) {
+                rows.scrollComponentToVisible(rows.getComponentAt(i));
+                return;
+            }
+        }
     }
 
     private Container row(PlaygroundRunner.InlineMessage message) {

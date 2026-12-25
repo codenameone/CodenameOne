@@ -93,7 +93,6 @@ final class PlaygroundProjectExporter {
         putText(entries, ".gitignore", "**/target/\n.idea/\n*.iml\n.DS_Store\nThumbs.db\n");
         putText(entries, "README.md", readme(model.appName));
         putText(entries, "common/pom.xml", readResourceToString("/barebones-pom.xml"));
-        putText(entries, "common/codenameone_settings.properties", codenameOneSettings(model.appName));
         putText(entries, "common/src/main/css/theme.css", themeCss(model.css));
         putText(entries, "common/src/main/java/" + TEMPLATE_PACKAGE_PATH + "/" + TEMPLATE_APP_NAME + ".java", model.source);
         addHelpers(entries, "common/src/main/java/", model.source);
@@ -419,18 +418,6 @@ final class PlaygroundProjectExporter {
         Util.copyNoClose(is, bos, 8192);
         bos.close();
         return bos.toByteArray();
-    }
-
-    private String codenameOneSettings(String appName) {
-        return "codename1.arg.java.version=17\n"
-                + "codename1.arg.nativeTheme=modern\n"
-                + "codename1.arg.ios.themeMode=modern\n"
-                + "codename1.arg.ios.themeGeneration=27\n"
-                + "codename1.arg.and.themeMode=modern\n"
-                + "codename1.mainName=" + appName + "\n"
-                + "codename1.packageName=" + PACKAGE_NAME + "\n"
-                + "codename1.displayName=" + appName + "\n"
-                + "codename1.theme=basic\n";
     }
 
     private String themeCss(String css) {

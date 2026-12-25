@@ -1563,7 +1563,9 @@ public class CN1Playground extends Lifecycle {
     /// Records the edit still waiting for its pause in typing. Called before another
     /// program takes its place, too.
     private void recordHistory() {
-        if (!historyPending) {
+        // A draft from an earlier visit may have been left before its pause.
+        if (inlineMode || !historyPending && (currentScript.trim().length() == 0
+                || PlaygroundExamples.findByScript(currentScript, language) != null)) {
             return;
         }
         historyPending = false;

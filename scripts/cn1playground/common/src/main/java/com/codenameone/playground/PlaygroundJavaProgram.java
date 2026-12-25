@@ -43,6 +43,10 @@ final class PlaygroundJavaProgram {
             + "import com.codename1.ui.util.Resources;\n\n"
             + "/** The {@code ctx} of a program written in the Playground. */\n"
             + "public final class PlaygroundContext {\n"
+            + "    public static final PlaygroundContext ctx = new PlaygroundContext();\n\n"
+            + "    public static PlaygroundContext getCurrent() {\n"
+            + "        return ctx;\n"
+            + "    }\n\n"
             + "    public void log(String message) {\n"
             + "        Log.p(message);\n"
             + "    }\n\n"
@@ -185,10 +189,13 @@ final class PlaygroundJavaProgram {
 
     /// The script in a class of its own, entered as the Playground does.
     private String launcher(String name, String call, boolean onlyTypes) {
-        StringBuilder out = new StringBuilder(logToConsole(header(name).toString()));
         String body = logToConsole(members + "\n" + statements + "\n" + (value == null ? "" : value));
         boolean ctx = usesContext(body) || usesContext(logToConsole(types.toString())) || usesContext(imports.toString());
-        String parameter = ctx ? CONTEXT_CLASS + " ctx" : "";
+        StringBuilder out = header(name);
+        if (ctx) {
+            // The Playground gives the name to all of a script, its methods and classes included.
+            out.insert(0, "import static " + CONTEXT_CLASS + ".ctx;\n");
+        }
         out.append("    @Override\n    public void runApp() {\n"
                 + "        try {\n"
                 + "            Object result = runProgram();\n"
@@ -198,12 +205,9 @@ final class PlaygroundJavaProgram {
                 + "        }\n"
                 + "    }\n\n"
                 + "    private static Object runProgram() throws Throwable {\n");
-        if (ctx) {
-            out.append("        ").append(parameter).append(" = new ").append(CONTEXT_CLASS).append("();\n");
-        }
         if (!onlyTypes) {
             out.append("        PlaygroundProgram script = new PlaygroundProgram();\n");
-            out.append("        Object values = script.run(").append(ctx ? "ctx" : "").append(");\n");
+            out.append("        Object values = script.run();\n");
         }
         out.append(call == null ? onlyTypes ? "        return null;\n" : "        return values;\n"
                 : ctx ? call : StringUtil.replaceAll(call, "(Object) ctx", "(Object) null"));
@@ -213,7 +217,7 @@ final class PlaygroundJavaProgram {
             if (members.length() > 0) {
                 out.append('\n');
             }
-            out.append("    Object run(").append(parameter).append(") throws Throwable {\n")
+            out.append("    Object run() throws Throwable {\n")
                     .append(logToConsole(statements.toString()));
             if (!endsInReturn) {
                 out.append("        return new Object[] {").append(value != null ? logToConsole(value) : list(locals))
