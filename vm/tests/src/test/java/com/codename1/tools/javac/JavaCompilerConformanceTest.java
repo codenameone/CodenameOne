@@ -83,6 +83,8 @@ class JavaCompilerConformanceTest {
                 continue;
             }
             Result refRun = run(Arrays.asList(java, "-Xverify:all", "-Xss512k", "-cp", ref.toString(), name), ref);
+            // Two programs that crash alike say nothing about what follows the crash.
+            assertEquals(0, refRun.exit, "corpus program " + name + " fails when javac compiles it: " + refRun.out);
             Result ourRun = run(Arrays.asList(java, "-Xverify:all", "-Xss512k", "-cp", ours.toString(), name), ours);
             if (refRun.exit != ourRun.exit || !refRun.out.equals(ourRun.out)) {
                 failures.add(name + ": javac's program printed\n" + refRun.out + "(exit " + refRun.exit

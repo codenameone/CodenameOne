@@ -1377,6 +1377,16 @@ final class Attr {
         ClassSymbol c = enterLocalClass(decl, env, name);
         decl.declared = c;
         enterLocalMembers(c, before);
+        Type sup = c.superclass();
+        if (sup != null && sup.tag == Type.Tag.CLASS && ((Type.ClassType) sup).sym.local) {
+            // Its constructor hands the superclass's what that one captured.
+            for (VarSymbol v : ((Type.ClassType) sup).sym.capturedVars) {
+                if (!c.capturedVars.contains(v)) {
+                    c.capturedVars.add(v);
+                }
+                findVariable(v.name, env, true, decl.pos);
+            }
+        }
         attribClass(c);
     }
 

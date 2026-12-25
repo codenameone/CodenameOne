@@ -74,7 +74,7 @@ public class NestedArguments {
                     }
                 }));
                 r.run();
-                Object inner = ((Object[]) ((Object[]) seen[0])[0])[0];
+                Object inner = ((Object[]) seen[0])[0];
                 return text(inner) + new Local().q;
             }
         }, new Two() {
@@ -82,10 +82,10 @@ public class NestedArguments {
                 return x;
             }
         })));
-        Object[] deepest = (Object[]) ((Object[]) nested[2])[1];
+        Object[] deepest = (Object[]) ((Object[]) nested[1])[1];
         System.out.println(nested[0] + " " + text(deepest[0]) + " " + text(deepest[1]));
         System.out.println(deepest[0].getClass().getName() + " " + deepest[1].getClass().getName());
-        System.out.println(text(((Object[]) new NestedArguments().field)[0]));
+        System.out.println(text(new NestedArguments().field));
         Runnable[] run = {null};
         all(all(run[0] = () -> System.out.println("ran " + outside)));
         run[0].run();
@@ -115,6 +115,28 @@ public class NestedArguments {
             }
             return new Maker().make();
         })))));
+        System.out.println(made(() -> {
+            String word = outside + "!";
+            class Base {
+                String go() {
+                    return word;
+                }
+            }
+            class Derived extends Base {
+                final String tail;
+
+                Derived(String tail) {
+                    super();
+                    this.tail = tail;
+                }
+            }
+            class Last extends Derived {
+                Last() {
+                    super("?");
+                }
+            }
+            return new Derived("#").go() + new Last().go() + new Last().tail;
+        }));
         System.out.println(Arrays.toString(BYTES) + Arrays.toString(CHARS) + Arrays.toString(SHORTS));
         byte b = 7;
         b = -3;
