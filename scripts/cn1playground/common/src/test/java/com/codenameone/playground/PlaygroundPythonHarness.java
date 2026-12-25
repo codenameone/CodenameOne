@@ -138,6 +138,10 @@ public final class PlaygroundPythonHarness {
                 imports + "def start():\n    return Form('Started')\n", "Started");
         checkDownload("start() that builds a form",
                 imports + "f = None\ndef start():\n    global f\n    f = Form('Global')\n", "Global");
+        checkDownload("start() whose listener shows another form", imports + "from java.com.codename1.ui import Button\n"
+                + "def start():\n    form = Form('First')\n    def go(e):\n        d = Form('Second')\n        d.show()\n"
+                + "    b = Button('Go')\n    b.addActionListener(go)\n    form.add(b)\n    # form.show()\n    return form\n",
+                "First");
         String shows = imports + "f = Form('Shown')\nf.show()\n";
         check("a program that shows its form is downloaded as written", shows.equals(new String(
                 new PlaygroundProjectExporter().projectFiles(shows, PlaygroundLanguage.PYTHON, "").get("src/main.py"),

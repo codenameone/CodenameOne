@@ -25,6 +25,17 @@
     frame.setAttribute("data-src", frame.getAttribute("data-src") + "?track=python");
   }
   cn1AppFrame({ id: "playground" });
+  // The header's language links leave ?lang= in the address. The app has it by the time it
+  // is up; left there, a reload would undo a language picked in the app since.
+  if (/^\?lang=\w+$/.test(window.location.search)) {
+    var loaded = function (evt) {
+      if (frame && evt.source === frame.contentWindow && evt.data && evt.data.type === "cn1-playground-ui-ready") {
+        window.removeEventListener("message", loaded);
+        window.history.replaceState(window.history.state, "", window.location.pathname + window.location.hash);
+      }
+    };
+    window.addEventListener("message", loaded);
+  }
 })();
 </script>
 {{- end }}

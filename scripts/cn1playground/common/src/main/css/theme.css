@@ -315,30 +315,6 @@ PlaygroundStatusLabelErrorDark {
     text-decoration: none;
 }
 
-PlaygroundStatusDot {
-    background: #36A853;
-    padding: 0;
-    margin: 0 1mm 0 0;
-}
-
-PlaygroundStatusDotDark {
-    background: #5FCF7C;
-    padding: 0;
-    margin: 0 1mm 0 0;
-}
-
-PlaygroundStatusDotError {
-    background: #D93636;
-    padding: 0;
-    margin: 0 1mm 0 0;
-}
-
-PlaygroundStatusDotErrorDark {
-    background: #FF6B6B;
-    padding: 0;
-    margin: 0 1mm 0 0;
-}
-
 /* ----- Top bar buttons ----- */
 
 PlaygroundShareButton {
@@ -1271,12 +1247,6 @@ PlaygroundInspectorPropsDark {
     margin: 0;
 }
 
-PlaygroundPropRow {
-    background: transparent;
-    margin: 0 0 1mm 0;
-    padding: 0;
-}
-
 PlaygroundPropName {
     color: #7F8AA3;
     font-family: "Inter SemiBold";
@@ -1359,12 +1329,6 @@ PlaygroundPropEmptyDark {
     font-family: "Inter";
     font-size: 3mm;
     padding: 1mm;
-}
-
-PlaygroundPropGroup {
-    background: transparent;
-    padding: 0.5mm 0 0.5mm 0;
-    margin: 0;
 }
 
 PlaygroundColorPreview {
@@ -1652,14 +1616,6 @@ PlaygroundSideCommandLine2Dark {
     background: transparent;
     font-family: "Inter";
     font-size: 2.6mm;
-}
-
-PlaygroundEditorTabs {
-    background: #F3F4F7;
-}
-
-PlaygroundEditorTabsDark {
-    background: #112247;
 }
 
 PlaygroundShareButton.pressed {

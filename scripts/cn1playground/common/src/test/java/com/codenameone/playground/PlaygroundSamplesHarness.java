@@ -87,10 +87,42 @@ public final class PlaygroundSamplesHarness {
             } catch (Exception e) {
                 failures.add(sample.title + ": compiler failed: " + e);
             }
-            checkDownload(sample.title, sample.script, failures);
+            checkDownload(sample.title, sample.script, null, failures);
         }
-        checkDownload("a snippet with no imports",
-                "Form f = new Form(\"x\", BoxLayout.y());\nList<String> l = new ArrayList<>();\nLog.p(\"\" + l);\n", failures);
+        checkDownload("no imports", "Form f = new Form(\"x\", BoxLayout.y());\nList<String> l = new ArrayList<>();\n"
+                + "Log.p(\"\" + l);\n", "x", failures);
+        checkDownload("a form in a listener", "Form main = new Form(\"Main\", BoxLayout.y());\nButton b = new Button(\"Go\");\n"
+                + "b.addActionListener(e -> {\n    Form next = new Form(\"Next\", BoxLayout.y());\n    next.show();\n});\n"
+                + "main.add(b);\nmain.show(); // now\n", "Main", failures);
+        checkDownload("two forms, neither shown but by a listener", "Form main = new Form(\"Main\");\n"
+                + "Form details = new Form(\"Details\");\nButton b = new Button(\"Go\");\n"
+                + "b.addActionListener(e -> details.show());\nmain.add(b);\n", "Main", failures);
+        checkDownload("a final expression", "Container root = new Container(BoxLayout.y());\nroot.add(new Label(\"x\"));\nroot",
+                "PlaygroundSnippet", failures);
+        checkDownload("one button", "// a comment\nButton b = new Button(\"Hi\");\n", "PlaygroundSnippet", failures);
+        checkDownload("var", "var f = new Form(\"Var\");\n", "Var", failures);
+        checkDownload("build(ctx)", "Component build(PlaygroundContext ctx) {\n    ctx.log(\"x\");\n"
+                + "    Form f = new Form(\"Built\");\n    return f;\n}\n", "Built", failures);
+        checkDownload("a helper method and a field", "private static final int GAP = 4;\nLabel row(String s) {\n"
+                + "    return new Label(s + GAP);\n}\nForm f = new Form(\"Rows\", BoxLayout.y());\nf.add(row(\"a\"));\nf.show();\n",
+                "Rows", failures);
+        checkDownload("a script that returns", "Form f = new Form(\"Returned\");\nreturn f;\n", "Returned", failures);
+        checkDownload("a checked exception", "Thread.sleep(1);\nForm f = new Form(\"Checked\");\n", "Checked", failures);
+        checkDownload("ctx in the script", "Form f = new Form(ctx.getTheme() == null ? \"Ctx\" : \"Ctx\");\nf.show();\n",
+                "Ctx", failures);
+        checkDownload("start() in the script", "Form f;\nvoid start() {\n    new Form(\"Started\").show();\n}\n",
+                "Started", failures);
+        checkDownload("a class after another", "class Item {\n    String name = \"Item\";\n}\n"
+                + "public final class MyApp {\n    private Form f;\n    void init() {\n        f = new Form(new Item().name);\n    }\n"
+                + "    public Form start() {\n        return f;\n    }\n}\n", "Item", failures);
+        checkDownload("a package", "package my.app;\nimport com.codename1.ui.*;\npublic class MyApp {\n"
+                + "    public void init(Object o) {\n    }\n    public void start() {\n        new Form(\"Packed\").show();\n"
+                + "    }\n}\n", "Packed", failures);
+        checkDownload("a Lifecycle", "import com.codename1.system.Lifecycle;\nclass Helper {\n}\n"
+                + "public class MyApp extends Lifecycle {\n    @Override\n    public void runApp() {\n"
+                + "        new Form(\"Lifecycle\").show();\n    }\n}\n", "Lifecycle", failures);
+        checkDownload("a text block", "Form f = new Form(\"Block\");\nLabel l = new Label(\"\"\"\n    a\n      b\"\"\");\nf.add(l);\n",
+                "Block", failures);
         for (int i = 0; i < SLUGS.length; i++) {
             String slug = SLUGS[i];
             PlaygroundExamples.Sample sample = PlaygroundExamples.findBySlug(slug);
@@ -126,22 +158,45 @@ public final class PlaygroundSamplesHarness {
     }
 
     /// The project Download makes of a script is plain Java: it has to compile without
-    /// what the Playground adds.
-    private static void checkDownload(String title, String script, List<String> failures) {
+    /// what the Playground adds, and to show the form the preview shows when a title says which.
+    private static void checkDownload(String title, String script, String shows, List<String> failures) {
         try {
             JavaCompiler compiler = new JavaCompiler(PlaygroundApi.library());
             String root = "common/src/main/java/";
+            String main = null;
             for (Map.Entry<String, byte[]> file : new PlaygroundProjectExporter()
                     .projectFiles(script, PlaygroundLanguage.JAVA, "").entrySet()) {
                 if (file.getKey().startsWith(root)) {
-                    compiler.addSource(file.getKey().substring(root.length()), new String(file.getValue(), "UTF-8"));
+                    String source = new String(file.getValue(), "UTF-8");
+                    compiler.addSource(file.getKey().substring(root.length()), source);
+                    main = file.getKey().contains("/snippet/") ? source : main;
                 }
             }
+            int before = failures.size();
             for (Diagnostic d : compiler.compile().getDiagnostics()) {
                 if (d.error) {
                     failures.add(title + ": the downloaded project does not compile: " + d.file + ":" + d.line
-                            + " " + d.message);
+                            + " " + d.message + "\n" + main);
                 }
+            }
+            if (shows == null || failures.size() > before) {
+                return;
+            }
+            // An application starts with nothing showing; this harness has a form up already.
+            String name = main.substring(main.indexOf("public class ") + "public class ".length(),
+                    main.indexOf(" extends Lifecycle"));
+            String run = main.replace("com.codename1.ui.Display.getInstance().getCurrent() != null", "false")
+                    .replace("new com.codenameone.playground.PlaygroundContext()",
+                            "com.codenameone.playground.PlaygroundContext.getCurrent()")
+                    .replace("\npublic class " + name, "\nclass StartDownload {\n    void start() {\n        new " + name
+                            + "().runApp();\n    }\n}\n\npublic class " + name);
+            PlaygroundContext context = HarnessSupport.context(new ArrayList<String>());
+            PlaygroundRunner.RunResult[] result = new PlaygroundRunner.RunResult[1];
+            Display.getInstance().callSeriallyAndWait(() -> result[0] = new PlaygroundRunner().run(run, context));
+            Form shown = context.getShownForm();
+            if (shown == null || !shows.equals(shown.getTitle())) {
+                failures.add(title + ": the downloaded project shows " + (shown == null ? "nothing" : shown.getTitle())
+                        + " " + HarnessSupport.summarize(result[0]) + "\n" + main);
             }
         } catch (Exception e) {
             failures.add(title + ": download failed: " + e);

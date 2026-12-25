@@ -53,6 +53,9 @@ final class JavaSourceParser {
     private final Log log;
     /** Non-null in script mode: top-level statements and methods are wrapped into this class. */
     ScriptSpec script;
+    /** Script mode reports its top-level pieces here when it is not null. */
+    List<ScriptPart> parts;
+    private int partsEnd;
     private final List<Token> tokens;
     private int p;
 
@@ -239,9 +242,12 @@ final class JavaSourceParser {
                 advance();
                 unit.packageName = qualifiedName();
                 expect(Kind.SEMI);
+                partsEnd = tokens.get(p - 1).end;
             }
             while (is(Kind.IMPORT)) {
+                int start = p;
                 unit.imports.add(importDeclaration());
+                part(ScriptPart.Kind.IMPORT, start, null);
             }
         } catch (CompileError e) {
             skipTo(Kind.SEMI);
@@ -296,6 +302,7 @@ final class JavaSourceParser {
         int lastPos = 0;
         while (!is(Kind.EOF)) {
             if (accept(Kind.SEMI)) {
+                partsEnd = tokens.get(p - 1).end;
                 continue;
             }
             int start = p;
@@ -307,12 +314,26 @@ final class JavaSourceParser {
                 if (is(Kind.IMPORT)) {
                     // A script may import anywhere at its top level; the import applies to all of it.
                     unit.imports.add(importDeclaration());
+                    part(ScriptPart.Kind.IMPORT, start, null);
                 } else if (scriptTypeDeclarationAhead()) {
-                    unit.types.add(classOrInterface(modifiers()));
+                    Tree.ClassDecl type = classOrInterface(modifiers());
+                    unit.types.add(type);
+                    part(ScriptPart.Kind.TYPE, start, type);
                 } else if (scriptMethodAhead() || scriptFieldAhead()) {
+                    int members = cls.members.size();
                     member(cls);
+                    part(ScriptPart.Kind.MEMBER, start, cls.members.size() > members ? cls.members.get(members) : null);
                 } else {
+                    int before = stats.size();
                     value = scriptStatement(stats);
+                    Tree first = stats.size() > before ? stats.get(before) : null;
+                    ScriptPart part = part(value != null ? ScriptPart.Kind.VALUE : first instanceof Tree.Return
+                            ? ScriptPart.Kind.RETURN : ScriptPart.Kind.STATEMENT, start, first);
+                    for (int i = before; part != null && i < stats.size(); i++) {
+                        if (stats.get(i) instanceof Tree.VarDef && ((Tree.VarDef) stats.get(i)).init != null) {
+                            part.locals.add(((Tree.VarDef) stats.get(i)).name);
+                        }
+                    }
                 }
             } catch (CompileError e) {
                 recoverStatement(start);
@@ -361,6 +382,50 @@ final class JavaSourceParser {
         build.body = body;
         cls.members.add(build);
         unit.types.add(0, cls);
+    }
+
+    /** Reports the tokens from {@code first} up to the current one as a piece of the script. */
+    private ScriptPart part(ScriptPart.Kind kind, int first, Tree tree) {
+        if (parts == null) {
+            return null;
+        }
+        int start = tokens.get(first).pos;
+        int last = p - 1;
+        while (kind == ScriptPart.Kind.VALUE && tokens.get(last).kind == Kind.SEMI) {
+            last--;
+        }
+        int end = tokens.get(last).end;
+        int from = partsEnd;
+        // A comment behind it on its own line belongs to it.
+        partsEnd = end;
+        int comment = tokens.get(p - 1).end;
+        while (comment < source.text.length() && (source.text.charAt(comment) == ' ' || source.text.charAt(comment) == '\t')) {
+            comment++;
+        }
+        if (kind != ScriptPart.Kind.VALUE && source.text.startsWith("//", comment)) {
+            int eol = source.text.indexOf('\n', comment);
+            partsEnd = eol < 0 ? source.text.length() : eol;
+        }
+        String name = null;
+        String superclass = null;
+        String localType = null;
+        if (tree instanceof Tree.ClassDecl) {
+            name = ((Tree.ClassDecl) tree).name;
+            superclass = simpleName(((Tree.ClassDecl) tree).extending);
+        } else if (tree instanceof Tree.MethodDecl) {
+            name = ((Tree.MethodDecl) tree).name;
+        } else if (tree instanceof Tree.VarDef) {
+            localType = simpleName(((Tree.VarDef) tree).vartype);
+        }
+        ScriptPart part = new ScriptPart(kind, source.text.substring(from, start), source.text.substring(start, partsEnd),
+                name, superclass, localType);
+        parts.add(part);
+        return part;
+    }
+
+    private static String simpleName(Tree type) {
+        return type instanceof Tree.Ident ? ((Tree.Ident) type).name
+                : type instanceof Tree.Select ? ((Tree.Select) type).name : null;
     }
 
     /** {@code a.b.C} as a type tree. */

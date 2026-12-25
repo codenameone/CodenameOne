@@ -326,14 +326,7 @@ final class PlaygroundRunner {
         // public class in the API has that simple name; an ambiguous one (List
         // in java.util and com.codename1.ui) is left to the user, so the error
         // they see is still javac's.
-        List<String> autoImports = new ArrayList<String>();
-        JavaCompiler.Result r = null;
-        for (int round = 0; round <= AUTO_IMPORT_ROUNDS; round++) {
-            r = compileScript(api, script, autoImports);
-            if (r.isSuccess() || !r.isWellFormed() || !addAutoImports(r.getDiagnostics(), autoImports)) {
-                break;
-            }
-        }
+        JavaCompiler.Result r = compileWithImports(api, script);
         if (!r.isSuccess()) {
             throw new CompileFailure(toDiagnostics(r.getDiagnostics()), r.isWellFormed());
         }
@@ -360,6 +353,18 @@ final class PlaygroundRunner {
         }
         classes.putAll(lr.getClasses());
         return new Compiled(classes, prefix + LAUNCHER_CLASS);
+    }
+
+    private static JavaCompiler.Result compileWithImports(StubLibrary api, String script) {
+        List<String> autoImports = new ArrayList<String>();
+        JavaCompiler.Result r = null;
+        for (int round = 0; round <= AUTO_IMPORT_ROUNDS; round++) {
+            r = compileScript(api, script, autoImports);
+            if (r.isSuccess() || !r.isWellFormed() || !addAutoImports(r.getDiagnostics(), autoImports)) {
+                break;
+            }
+        }
+        return r;
     }
 
     private static JavaCompiler.Result compileScript(StubLibrary api, String script, List<String> autoImports) {
@@ -422,9 +427,16 @@ final class PlaygroundRunner {
                 break;
             }
             int at = out.indexOf('\n', out.indexOf("package ")) + 1;
-            out = out.substring(0, at) + (round == 0 ? "\n" : "") + imports + out.substring(at);
+            int first = out.indexOf("\nimport ");
+            out = first >= at - 1 ? out.substring(0, first + 1) + imports + out.substring(first + 1)
+                    : out.substring(0, at) + "\n" + imports + out.substring(at);
         }
         return out;
+    }
+
+    static boolean compiles(String className, String source) throws IOException {
+        return new JavaCompiler(PlaygroundApi.library()).addSource(className + ".java", source)
+                .addSource("PlaygroundContext.java", PlaygroundJavaProgram.CONTEXT_SOURCE).compile().isSuccess();
     }
 
     /// The class {@link #DEFAULT_IMPORTS} give a simple name, or null.
@@ -591,6 +603,39 @@ final class PlaygroundRunner {
         b.append("    public Object run(").append(CONTEXT).append(" ctx) throws Throwable {\n");
         b.append("        ").append(SCRIPT_CLASS).append(" script = new ").append(SCRIPT_CLASS).append("();\n");
         b.append("        Object values = script.run(ctx);\n");
+        String call = entryCall(infos, script);
+        if (call == null) {
+            return null;
+        }
+        b.append(call);
+        b.append("    }\n}\n");
+        return b.toString();
+    }
+
+    /**
+     * How a script that compiles enters its own build() or start(), as statements that
+     * return its result, over a script object named {@code script} and a context named
+     * {@code ctx}; null when it has neither, or does not compile.
+     */
+    static String entryCall(String script) throws IOException {
+        JavaCompiler.Result r = compileWithImports(PlaygroundApi.library(), script);
+        if (!r.isSuccess()) {
+            return null;
+        }
+        JavaCompiler.ClassInfo own = null;
+        for (JavaCompiler.ClassInfo ci : r.getClassInfos()) {
+            if (isScriptClass(ci)) {
+                own = ci;
+            }
+        }
+        String call = entryCall(r.getClassInfos(), own);
+        String pkg = scriptPackage(r.getClassInfos());
+        return call == null || pkg.length() == 0 ? call
+                : com.codename1.util.StringUtil.replaceAll(call, pkg.replace('/', '.') + ".", "");
+    }
+
+    private static String entryCall(List<JavaCompiler.ClassInfo> infos, JavaCompiler.ClassInfo script) {
+        StringBuilder b = new StringBuilder();
         String call = null;
         if (script != null) {
             call = buildCall(script, "script", false);
@@ -626,12 +671,7 @@ final class PlaygroundRunner {
                 }
             }
         }
-        if (call == null) {
-            return null;
-        }
-        b.append(call);
-        b.append("    }\n}\n");
-        return b.toString();
+        return call == null ? null : b.append(call).toString();
     }
 
     private static boolean isCandidate(JavaCompiler.ClassInfo ci) {

@@ -35,9 +35,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.Map;
-import java.util.Set;
 
 import static com.codename1.ui.CN.execute;
 import static com.codename1.ui.CN.getResourceAsStream;
@@ -99,10 +97,9 @@ final class PlaygroundProjectExporter {
         putText(entries, "common/src/main/css/theme.css", themeCss(model.css));
         putText(entries, "common/src/main/java/" + TEMPLATE_PACKAGE_PATH + "/" + TEMPLATE_APP_NAME + ".java", model.source);
         addHelpers(entries, "common/src/main/java/", model.source);
-        if (model.programClass != null) {
-            putText(entries, "common/src/main/java/" + TEMPLATE_PACKAGE_PATH + "/" + model.programClass + ".java",
-                    model.programSource);
-            addHelpers(entries, "common/src/main/java/", model.programSource);
+        if (model.source.indexOf(PlaygroundJavaProgram.CONTEXT) >= 0) {
+            putText(entries, "common/src/main/java/com/codenameone/playground/PlaygroundContext.java",
+                    PlaygroundJavaProgram.CONTEXT_SOURCE);
         }
 
         Map<String, byte[]> files = new LinkedHashMap<String, byte[]>();
@@ -176,15 +173,23 @@ final class PlaygroundProjectExporter {
     /// returned by `start()`. An application shows nothing by itself, so a program that
     /// does not call `show()` gets that rule as code of its own.
     private static String pythonMain(String script) {
-        boolean start = false;
+        boolean start = script.startsWith("def start(") || script.indexOf("\ndef start(") >= 0;
         boolean inStart = false;
+        int bodyIndent = -1;
         for (String line : Util.split(script, "\n")) {
-            boolean topLevel = line.length() > 0 && !Character.isWhitespace(line.charAt(0)) && line.charAt(0) != '#';
-            if (topLevel) {
-                inStart = line.startsWith("def start(");
-                start |= inStart;
+            String code = line.trim();
+            if (code.length() == 0 || code.charAt(0) == '#') {
+                continue;
             }
-            if ((topLevel || inStart) && line.trim().endsWith(".show()")) {
+            int indent = line.indexOf(code.charAt(0));
+            if (indent == 0) {
+                inStart = line.startsWith("def start(");
+                bodyIndent = -1;
+            } else if (inStart && bodyIndent < 0) {
+                bodyIndent = indent;
+            }
+            // start() runs last, so where there is one it decides.
+            if (code.endsWith(".show()") && (start ? inStart && indent == bodyIndent : indent == 0)) {
                 return script;
             }
         }
@@ -457,9 +462,6 @@ final class PlaygroundProjectExporter {
         /** The main class, or the main module. */
         final String source;
         final String css;
-        /** The script's own class, which the main class starts; null when the script is not one. */
-        String programClass;
-        String programSource;
 
         private ExportModel(String appName, String mainClassName, String source, String css) {
             this.appName = appName;
@@ -469,349 +471,9 @@ final class PlaygroundProjectExporter {
         }
 
         static ExportModel fromScript(String script, String css) throws IOException {
-            String safeScript = logToConsole(script == null ? "" : script);
-            String lifecycleClassName = findLifecycleClassName(safeScript);
-            if (lifecycleClassName != null) {
-                String source = PlaygroundRunner.addMissingImports(lifecycleClassName,
-                        normalizeLifecycleSource(safeScript));
-                return new ExportModel(lifecycleClassName, lifecycleClassName, source, css);
-            }
-            String startClass = findStartClassName(safeScript);
-            if (startClass != null) {
-                String launcher = "package " + PACKAGE_NAME + ";\n\n"
-                        + "import com.codename1.system.Lifecycle;\n\n"
-                        + "public class " + FALLBACK_APP_NAME + " extends Lifecycle {\n"
-                        + "    private final " + startClass + " program = new " + startClass + "();\n\n"
-                        + "    @Override\n"
-                        + "    public void runApp() {\n"
-                        + (findMethod(stripCommentsAndStrings(safeScript), "init", "Object") ? "        program.init(null);\n" : "")
-                        + "        program.start();\n"
-                        + "    }\n"
-                        + "}\n";
-                ExportModel model = new ExportModel(FALLBACK_APP_NAME, FALLBACK_APP_NAME, launcher, css);
-                model.programClass = startClass;
-                model.programSource = PlaygroundRunner.addMissingImports(startClass, normalizeLifecycleSource(safeScript));
-                return model;
-            }
-            String source = PlaygroundRunner.addMissingImports(FALLBACK_APP_NAME,
-                    buildSnippetLifecycle(safeScript));
-            return new ExportModel(FALLBACK_APP_NAME, FALLBACK_APP_NAME, source, css);
-        }
-
-        /// `ctx` is the Playground's; what a script logs through it goes to the application's log.
-        private static String logToConsole(String source) {
-            StringBuilder out = new StringBuilder();
-            int from = 0;
-            for (int at = indexOfWord(source, "ctx", 0); at >= 0; at = indexOfWord(source, "ctx", at + 3)) {
-                if (source.startsWith(".log(", at + 3) && !source.startsWith("ctx.log(\"Preview built", at)) {
-                    out.append(source.substring(from, at)).append("com.codename1.io.Log.p");
-                    from = at + "ctx.log".length();
-                }
-            }
-            return out.append(source.substring(from)).toString();
-        }
-
-        /// The class of a script that is nothing but classes, one of them with a
-        /// `void start()`: the public one, else the first.
-        private static String findStartClassName(String source) {
-            String cleaned = stripCommentsAndStrings(source);
-            StringBuilder body = new StringBuilder();
-            for (String line : Util.split(cleaned, "\n")) {
-                String trimmed = line.trim();
-                if (!trimmed.startsWith("import ") && !trimmed.startsWith("package ")) {
-                    body.append(trimmed).append('\n');
-                }
-            }
-            String classes = body.toString().trim();
-            if (!classes.startsWith("public class ") && !classes.startsWith("class ") && !classes.startsWith("final class ")
-                    || indexOfWord(classes, "void start", 0) < 0) {
-                return null;
-            }
-            int publicClass = classes.indexOf("public class ");
-            int name = publicClass >= 0 ? publicClass + "public class ".length() : indexOfWord(classes, "class", 0) + 6;
-            String found = readIdentifier(classes, skipWhitespace(classes, name));
-            return FALLBACK_APP_NAME.equals(found) ? null : found;
-        }
-
-        private static boolean findMethod(String cleaned, String name, String parameter) {
-            int at = indexOfWord(cleaned, "void " + name, 0);
-            return at >= 0 && cleaned.substring(at).startsWith("void " + name + "(" + parameter + " ");
-        }
-
-        private static String findLifecycleClassName(String source) {
-            if (source == null || source.length() == 0) {
-                return null;
-            }
-            String cleaned = stripCommentsAndStrings(source);
-            int from = 0;
-            while (from < cleaned.length()) {
-                int classPos = indexOfWord(cleaned, "class", from);
-                if (classPos < 0) {
-                    return null;
-                }
-                int namePos = skipWhitespace(cleaned, classPos + 5);
-                String className = readIdentifier(cleaned, namePos);
-                if (className == null) {
-                    from = classPos + 5;
-                    continue;
-                }
-                int afterName = namePos + className.length();
-                int extendsPos = indexOfWord(cleaned, "extends", afterName);
-                if (extendsPos < 0) {
-                    return null;
-                }
-                int bodyPos = cleaned.indexOf('{', afterName);
-                if (bodyPos >= 0 && extendsPos > bodyPos) {
-                    from = bodyPos + 1;
-                    continue;
-                }
-                int parentPos = skipWhitespace(cleaned, extendsPos + 7);
-                String parent = readIdentifier(cleaned, parentPos);
-                if ("Lifecycle".equals(parent)) {
-                    return className;
-                }
-                from = afterName;
-            }
-            return null;
-        }
-
-        private static int skipWhitespace(String text, int index) {
-            int out = index;
-            while (out < text.length() && Character.isWhitespace(text.charAt(out))) {
-                out++;
-            }
-            return out;
-        }
-
-        private static int indexOfWord(String text, String word, int from) {
-            int pos = text.indexOf(word, from);
-            while (pos >= 0) {
-                int before = pos - 1;
-                int after = pos + word.length();
-                boolean leftOk = before < 0 || !isIdentifierPart(text.charAt(before));
-                boolean rightOk = after >= text.length() || !isIdentifierPart(text.charAt(after));
-                if (leftOk && rightOk) {
-                    return pos;
-                }
-                pos = text.indexOf(word, pos + 1);
-            }
-            return -1;
-        }
-
-        private static String readIdentifier(String text, int from) {
-            if (from < 0 || from >= text.length()) {
-                return null;
-            }
-            char first = text.charAt(from);
-            if (!isIdentifierStart(first)) {
-                return null;
-            }
-            int end = from + 1;
-            while (end < text.length() && isIdentifierPart(text.charAt(end))) {
-                end++;
-            }
-            return text.substring(from, end);
-        }
-
-        private static boolean isIdentifierStart(char ch) {
-            return isAsciiLetter(ch) || ch == '_' || ch == '$';
-        }
-
-        private static boolean isIdentifierPart(char ch) {
-            return isAsciiLetter(ch) || isAsciiDigit(ch) || ch == '_' || ch == '$';
-        }
-
-        private static boolean isAsciiLetter(char ch) {
-            return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
-        }
-
-        private static boolean isAsciiDigit(char ch) {
-            return ch >= '0' && ch <= '9';
-        }
-
-        private static String stripCommentsAndStrings(String source) {
-            StringBuilder out = new StringBuilder(source.length());
-            int i = 0;
-            while (i < source.length()) {
-                char ch = source.charAt(i);
-                if (ch == '"' || ch == '\'') {
-                    i = skipQuoted(source, i);
-                    out.append(' ');
-                    continue;
-                }
-                if (ch == '/' && i + 1 < source.length()) {
-                    char next = source.charAt(i + 1);
-                    if (next == '/') {
-                        i = skipLineComment(source, i + 2);
-                        out.append('\n');
-                        continue;
-                    }
-                    if (next == '*') {
-                        i = skipBlockComment(source, i + 2);
-                        out.append(' ');
-                        continue;
-                    }
-                }
-                out.append(ch);
-                i++;
-            }
-            return out.toString();
-        }
-
-        private static int skipQuoted(String text, int startQuote) {
-            char quote = text.charAt(startQuote);
-            int i = startQuote + 1;
-            while (i < text.length()) {
-                char ch = text.charAt(i);
-                if (ch == '\\') {
-                    i += 2;
-                    continue;
-                }
-                if (ch == quote) {
-                    return i + 1;
-                }
-                i++;
-            }
-            return text.length();
-        }
-
-        private static int skipLineComment(String text, int from) {
-            int i = from;
-            while (i < text.length()) {
-                char ch = text.charAt(i);
-                if (ch == '\n' || ch == '\r') {
-                    return i;
-                }
-                i++;
-            }
-            return text.length();
-        }
-
-        private static int skipBlockComment(String text, int from) {
-            int i = from;
-            while (i + 1 < text.length()) {
-                if (text.charAt(i) == '*' && text.charAt(i + 1) == '/') {
-                    return i + 2;
-                }
-                i++;
-            }
-            return text.length();
-        }
-
-        private static String normalizeLifecycleSource(String script) {
-            String withoutPackage = removePackageDeclaration(script).trim();
-            return "package " + PACKAGE_NAME + ";\n\n" + withoutPackage + "\n";
-        }
-
-        private static String buildSnippetLifecycle(String script) {
-            Set<String> imports = new LinkedHashSet<String>();
-            StringBuilder body = new StringBuilder();
-            String detectedFormVar = null;
-            String detectedContainerVar = null;
-            String[] lines = Util.split(script, "\n");
-            for (String line : lines) {
-                String trimmed = line.trim();
-                if (trimmed.startsWith("import ")) {
-                    imports.add(trimmed.endsWith(";") ? trimmed : trimmed + ";");
-                    continue;
-                }
-                if (trimmed.startsWith("package ")) {
-                    continue;
-                }
-                // Skip a bare trailing component-identifier line - the playground
-                // runner accepts that as the implicit return value, but the
-                // generated Lifecycle source has no use for it (it shows the
-                // detected Form / wraps the detected Container instead).
-                if ("root;".equals(trimmed)
-                        || "form;".equals(trimmed)
-                        || "ctx.log(\"Preview built successfully\");".equals(trimmed)) {
-                    continue;
-                }
-                String formVar = detectDeclaredVariableName(trimmed, "Form");
-                if (formVar == null) {
-                    formVar = detectDeclaredVariableName(trimmed, "com.codename1.ui.Form");
-                }
-                if (formVar != null) {
-                    detectedFormVar = formVar;
-                }
-                String containerVar = detectDeclaredVariableName(trimmed, "Container");
-                if (containerVar == null) {
-                    containerVar = detectDeclaredVariableName(trimmed, "com.codename1.ui.Container");
-                }
-                if (containerVar != null) {
-                    detectedContainerVar = containerVar;
-                }
-                body.append("        ").append(line).append('\n');
-            }
-            StringBuilder out = new StringBuilder();
-            out.append("package ").append(PACKAGE_NAME).append(";\n\n");
-            out.append("import com.codename1.system.Lifecycle;\n");
-            for (String importLine : imports) {
-                out.append(importLine).append('\n');
-            }
-            out.append("\npublic class ").append(FALLBACK_APP_NAME).append(" extends Lifecycle {\n");
-            out.append("    @Override\n");
-            out.append("    public void runApp() {\n");
-            if (body.length() == 0) {
-                out.append("        // Add snippet code here.\n");
-            } else {
-                out.append(body);
-            }
-            out.append("\n");
-            if (detectedFormVar != null) {
-                out.append("        ").append(detectedFormVar).append(".show();\n");
-            } else if (detectedContainerVar != null) {
-                out.append("        if (").append(detectedContainerVar).append(" != null) {\n")
-                    .append("            com.codename1.ui.Form playgroundForm = new com.codename1.ui.Form(\"Playground Snippet\", new com.codename1.ui.layouts.BorderLayout());\n")
-                    .append("            playgroundForm.add(com.codename1.ui.layouts.BorderLayout.CENTER, ").append(detectedContainerVar).append(");\n")
-                    .append("            playgroundForm.show();\n")
-                    .append("        }\n");
-            } else {
-                out.append("        // No top-level Form/Container variable was detected. Show a Form here.\n");
-            }
-            out.append("    }\n");
-            out.append("}\n");
-            return out.toString();
-        }
-
-        private static String detectDeclaredVariableName(String line, String typeName) {
-            String normalized = line;
-            if (normalized.startsWith("final ")) {
-                normalized = normalized.substring("final ".length()).trim();
-            }
-            String prefix = typeName + " ";
-            if (!normalized.startsWith(prefix)) {
-                return null;
-            }
-            int eq = normalized.indexOf('=');
-            if (eq < 0) {
-                return null;
-            }
-            String name = normalized.substring(prefix.length(), eq).trim();
-            if (name.length() == 0) {
-                return null;
-            }
-            if (!isIdentifierStart(name.charAt(0))) {
-                return null;
-            }
-            for (int i = 1; i < name.length(); i++) {
-                if (!isIdentifierPart(name.charAt(i))) {
-                    return null;
-                }
-            }
-            return name;
-        }
-
-        private static String removePackageDeclaration(String source) {
-            String[] lines = Util.split(source, "\n");
-            StringBuilder out = new StringBuilder();
-            for (String line : lines) {
-                if (line.trim().startsWith("package ")) {
-                    continue;
-                }
-                out.append(line).append('\n');
-            }
-            return out.toString();
+            PlaygroundJavaProgram program = PlaygroundJavaProgram.of(script == null ? "" : script, PACKAGE_NAME,
+                    FALLBACK_APP_NAME);
+            return new ExportModel(program.mainClass, program.mainClass, program.source, css);
         }
     }
 }

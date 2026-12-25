@@ -63,6 +63,24 @@ public final class JavaCompiler {
     }
 
     /**
+     * The top-level pieces of a script, in the order written, or null when it does not
+     * parse. Only the syntax is looked at.
+     */
+    public static List<ScriptPart> scriptParts(String text) {
+        Log log = new Log();
+        try {
+            JavaSourceParser parser = new JavaSourceParser(new Source("Script.java", text), log);
+            parser.script = new ScriptSpec();
+            parser.parts = new ArrayList<ScriptPart>();
+            parser.parseCompilationUnit();
+            return log.errorCount == 0 ? parser.parts : null;
+        } catch (CompileError e) {
+            // The lexer has reported it.
+            return null;
+        }
+    }
+
+    /**
      * An import every source gets after its own, as {@code a.b.*}, {@code a.b.C},
      * {@code static a.b.C.member} or {@code static a.b.C.*}.
      * The user's imports win: a class they import by name shadows an on-demand default.

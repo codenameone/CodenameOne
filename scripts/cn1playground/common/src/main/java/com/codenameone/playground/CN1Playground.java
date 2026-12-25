@@ -1123,6 +1123,10 @@ public class CN1Playground extends Lifecycle {
             return sharedScript == null ? "" : sharedScript;
         }
         if (sharedScript != null) {
+            String draft = PlaygroundStateStore.loadCurrentScript(language);
+            if (!draft.equals(sharedScript) && PlaygroundExamples.findByScript(draft, language) == null) {
+                PlaygroundStateStore.pushHistory(draft, language);
+            }
             PlaygroundStateStore.saveCurrentState(language, sharedScript, resolveInitialCss(), PlaygroundStateStore.loadCurrentOutput());
             return sharedScript;
         }
