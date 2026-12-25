@@ -48,7 +48,11 @@ jobs:
     # One runner, one checkout/tool installation, and one pod resolution per
     # library. Keep both ARC modes and both AdMob link destinations.
     needs: select
-    if: ${{ github.event.pull_request.draft != true && ((needs.select.outputs.libraries != '')) }}
+    # Not on the nightly: GitHub's macOS arm64 pool cannot serve twenty Mac
+    # jobs at 00:11, and its queue was dropping jobs, the core Apple suite's
+    # among them. The nightly's Mac budget is scripts-ios.yml alone; this job
+    # still runs on the pull requests that touch its files, and on dispatch.
+    if: ${{ github.event.pull_request.draft != true && ((needs.select.outputs.libraries != '')) && github.event_name != 'schedule' }}
     runs-on: macos-15
     env:
       # Off the scarce xcode-27 image: Xcode 26 on macos-15 (see

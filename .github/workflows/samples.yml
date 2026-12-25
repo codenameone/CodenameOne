@@ -2896,13 +2896,6 @@ jobs:
       run: echo "hash=$(shasum -a 256 scripts/setup-workspace.sh | awk '{print $1}')" >> "$GITHUB_OUTPUT"
     - name: Set TMPDIR
       run: echo "TMPDIR=${{ runner.temp }}" >> "$GITHUB_ENV"
-    - name: Cache codenameone-tools
-      uses: actions/cache@v5
-      with:
-        path: ${{ runner.temp }}/codenameone-tools
-        key: ${{ runner.os }}-cn1-tools-${{ steps.setup_hash.outputs.hash }}
-        restore-keys: |
-          ${{ runner.os }}-cn1-tools-
     - name: Cache Maven repository
       uses: actions/cache@v5
       with:
@@ -2917,15 +2910,8 @@ jobs:
         key: cn1-binaries-${{ runner.os }}-${{ steps.setup_hash.outputs.hash }}
         restore-keys: |
           cn1-binaries-${{ runner.os }}-
-    - name: Download built CN1 + iOS port bundle
-      uses: actions/download-artifact@v4
-      with:
-        name: cn1-built-bundle
-        path: ${{ runner.temp }}
-    - name: Restore built CN1 + iOS port tree
-      run: |
-        set -euo pipefail
-        tar -C / -xf "$RUNNER_TEMP/cn1-built-bundle.tar"
+    - name: Restore the built iOS port (and this runner's JDKs)
+      uses: ./.github/actions/restore-ios-port-bundle
     - name: Install XcodeGen
       run: brew install xcodegen
     - name: 'bastion: Generate the Xcode project'
@@ -3413,13 +3399,6 @@ jobs:
       run: echo "hash=$(shasum -a 256 scripts/setup-workspace.sh | awk '{print $1}')" >> "$GITHUB_OUTPUT"
     - name: Set TMPDIR
       run: echo "TMPDIR=${{ runner.temp }}" >> "$GITHUB_ENV"
-    - name: Cache codenameone-tools
-      uses: actions/cache@v5
-      with:
-        path: ${{ runner.temp }}/codenameone-tools
-        key: ${{ runner.os }}-cn1-tools-${{ steps.setup_hash.outputs.hash }}
-        restore-keys: |
-          ${{ runner.os }}-cn1-tools-
     - name: Cache Maven repository
       uses: actions/cache@v5
       with:
@@ -3434,15 +3413,8 @@ jobs:
         key: cn1-binaries-${{ runner.os }}-${{ steps.setup_hash.outputs.hash }}
         restore-keys: |
           cn1-binaries-${{ runner.os }}-
-    - name: Download built CN1 + iOS port bundle
-      uses: actions/download-artifact@v4
-      with:
-        name: cn1-built-bundle
-        path: ${{ runner.temp }}
-    - name: Restore built CN1 + iOS port tree
-      run: |
-        set -euo pipefail
-        tar -C / -xf "$RUNNER_TEMP/cn1-built-bundle.tar"
+    - name: Restore the built iOS port (and this runner's JDKs)
+      uses: ./.github/actions/restore-ios-port-bundle
     - name: Install XcodeGen
       run: brew install xcodegen
     - name: 'bazaar: Generate the Xcode project'
