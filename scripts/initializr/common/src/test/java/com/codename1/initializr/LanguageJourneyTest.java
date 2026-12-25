@@ -95,7 +95,7 @@ public class LanguageJourneyTest extends AbstractTest {
         assertEqual(edition, app.selectedTemplate(), "Python keeps the banking app, in its Python edition");
         assertTrue(app.canGenerate(), "the banking app's Python edition can be generated");
         assertFalse(app.isBuildStepShown(), "a Python edition has no Build step either");
-        assertNotNull(findLabel(Display.getInstance().getCurrent(), "python-backend"),
+        assertNotNull(findLabel(Display.getInstance().getCurrent(), "cn1 run in server/"),
                 "the Start step says how the edition is run");
         // A colour chip shows its colour: the swatch was once painted through a second
         // Graphics and came out white, invisible on an unselected chip.
@@ -134,7 +134,8 @@ public class LanguageJourneyTest extends AbstractTest {
                 assertTrue(Initializr.buildNote(t, false).indexOf("python-backend") >= 0, t + " names its Python server");
                 // From GeneratorModel.PIP_EDITIONS_SINCE the edition is a pip project, run with cn1.
                 String pipNote = Initializr.buildNote(t, true);
-                assertTrue(pipNote.indexOf("pip install codenameone") >= 0 && pipNote.indexOf("cn1 run in server/") >= 0,
+                assertTrue(pipNote.indexOf(GeneratorModel.PIP_EDITION_INSTALL) >= 0
+                                && pipNote.indexOf("cn1 run in server/") >= 0,
                         t + "'s pip note says how to run the app and the server: " + pipNote);
                 assertTrue(pipNote.indexOf("python-backend") < 0 && pipNote.indexOf("run-server") < 0
                         && pipNote.indexOf("common/src") < 0 && pipNote.indexOf("Maven") < 0,
