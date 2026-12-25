@@ -725,6 +725,17 @@ public final class PartEditors {
             if (s.getRowCount() < MINIMUM_ROWS || s.getColumnCount() < MINIMUM_COLUMNS) {
                 s.setMinimumSize(MINIMUM_ROWS, MINIMUM_COLUMNS);
             }
+            // a cell still being typed in is entered in the sheet it was typed in, as a sheet
+            // tab does in any spreadsheet: left open, its text turned up in the next sheet, or
+            // took that sheet's first key
+            com.codename1.ui.Form form = grid.getComponentForm();
+            com.codename1.ui.Component focus = form == null ? null : form.getFocused();
+            // the keyboard was in this editor (an edit's field sits in a layer of the form, not
+            // under the root); a field elsewhere, the assistant's, keeps it
+            boolean keys = form != null && (focus == null || grid.isEditing() || root.contains(focus));
+            if (grid.isEditing()) {
+                grid.commitEdit();
+            }
             grid.setSheet(s);
             // an entry a data validation rule refuses is not written; say why
             s.setValidationListener((sheet, row, column, message) -> Ask.tell("Not allowed here", message));
@@ -732,6 +743,11 @@ public final class PartEditors {
             root.replace(((BorderLayout) root.getLayout()).getNorth(), new FormulaBar(s, grid), null);
             buildTabs();
             root.revalidate();
+            // the next keys go to the new sheet's first cell; with the edit's field gone nothing
+            // had the keyboard, and the next key only opened an edit, without its letter
+            if (keys) {
+                grid.requestFocus();
+            }
         }
 
         /// The formula bar over the sheet shown.
