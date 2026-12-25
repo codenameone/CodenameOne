@@ -2403,9 +2403,13 @@
       if (nativeText && event.type === 'scroll'
           && nativeText.scrollTop === nativeText.__cn1AppliedScrollTop) return;
       if (nativeText && event.type === 'scroll') nativeText.__cn1AppliedScrollTop = nativeText.scrollTop;
+      // The worker's answer arrives after the browser has opened its menu, so the canvas
+      // says ahead of time: text selection has a Copy menu, and data-cn1-app-menu marks the
+      // pointer over a component with a menu of its own (kept current on hover).
       if (event && event.type === 'contextmenu' && event.target
           && event.target.id === 'codenameone-canvas'
-          && event.target.getAttribute('data-cn1-text-selection') === 'true') {
+          && (event.target.getAttribute('data-cn1-text-selection') === 'true'
+              || event.target.getAttribute('data-cn1-app-menu') === 'true')) {
         event.preventDefault();
       }
       var target = global.__parparWorker;

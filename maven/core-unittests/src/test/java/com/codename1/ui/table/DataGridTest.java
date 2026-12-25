@@ -1268,4 +1268,42 @@ class DataGridTest extends UITestBase {
         g.setMergedCells(null);
         assertEquals(0, g.getMergedCells().length);
     }
+
+    // A right click on a cell outside the selection selects that cell before the menu opens,
+    // so the menu acts on what was clicked; one inside the selection keeps it. The form gives
+    // a right click to the menu and never to the grid, so the selection stayed where it was
+    // and Cut or Delete reached cells the user had not pointed at.
+    @FormTest
+    void aRightClickSelectsTheCellUnderItForTheMenu() {
+        DataGrid g = show(new DataGrid(people()));
+        g.setSelectionMode(DataGrid.SelectionMode.CELL_RANGE);
+        final int[] seen = new int[2];
+        g.addContextMenuListener(new com.codename1.ui.events.ActionListener() {
+            public void actionPerformed(com.codename1.ui.events.ActionEvent evt) {
+                DataGrid grid = (DataGrid) evt.getSource();
+                seen[0] = grid.getSelectedRow();
+                seen[1] = grid.getSelectedColumn();
+                evt.consume();
+            }
+        });
+        g.selectCells(0, 0, 1, 1);
+        rightClick(g, at(g, 1, 0));
+        assertEquals(1, seen[0], "inside the selection: it stays");
+        assertEquals(2, g.getSelectedRowCount());
+        rightClick(g, at(g, 3, 2));
+        assertEquals(3, seen[0], "outside it: the cell clicked is selected for the menu");
+        assertEquals(2, seen[1]);
+        assertEquals(1, g.getSelectedRowCount());
+    }
+
+    private void rightClick(DataGrid g, int[] p) {
+        implementation.setPointerEventMetadata(com.codename1.ui.events.PointerEvent.BUTTON_SECONDARY,
+                com.codename1.ui.events.PointerEvent.MASK_SECONDARY, com.codename1.ui.events.PointerEvent.TYPE_MOUSE,
+                1f, 0, 0, 0, 0, false);
+        try {
+            Display.getInstance().getCurrent().pointerPressed(g.getAbsoluteX() + p[0], g.getAbsoluteY() + p[1]);
+        } finally {
+            implementation.resetPointerEventMetadata();
+        }
+    }
 }

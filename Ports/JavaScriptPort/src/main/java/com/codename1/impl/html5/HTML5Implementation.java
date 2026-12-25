@@ -3054,8 +3054,14 @@ public class HTML5Implementation extends CodenameOneImplementation {
                             final int y = getClientY(me);
                             JavaScriptBrowserInteractionCoordinator.handleHover(new JavaScriptBrowserInteractionCoordinator.HoverHooks() {
                                 @Override
-                                public void dispatchHover(int x, int y) {
+                                public void dispatchHover(final int x, final int y) {
                                     Display.getInstance().pointerHover(new int[]{x}, new int[]{y});
+                                    // the hit test reads the form, which belongs to the EDT
+                                    Display.getInstance().callSerially(new Runnable() {
+                                        public void run() {
+                                            markAppMenu(x, y);
+                                        }
+                                    });
                                 }
 
                                 @Override
@@ -3928,6 +3934,10 @@ public class HTML5Implementation extends CodenameOneImplementation {
         // pointerdown / pointerup too.
         outputCanvas.addEventListener("pointermove", onMouseMove, true);
         outputCanvas.addEventListener("touchmove", onTouchMove, true);
+        // Registered so the host page sees every right click on the canvas: it cancels the
+        // browser's menu there itself, from data-cn1-app-menu, inside the browser's dispatch.
+        // The menu was opened by the right button's press; nothing is left to do here.
+        outputCanvas.addEventListener("contextmenu", appContextListener, false);
         // A touch the browser cancels -- palm rejection, the page losing focus, the OS taking the
         // gesture -- ends with touchcancel and no touchend. Unanswered, touchDown stayed set and
         // every later touchstart was taken for an extra finger and ignored: touch input was dead
@@ -16786,6 +16796,36 @@ public class HTML5Implementation extends CodenameOneImplementation {
             }
         }
     };
+    /// Whether a right click opened an application menu: a component under the pointer has
+    /// a context menu listener or commands. The form opened that menu from the right button's
+    /// press, and the browser's menu would open over it.
+    private boolean appMenuAt(Form f, MouseEvent evt) {
+        MouseEvent at = lastMouseEvent != null ? lastMouseEvent : evt;
+        return com.codename1.ui.Accessor.hasContextMenuAt(f, unscaleCoord(at.getClientX()),
+                unscaleCoord(at.getClientY() - chromeTopCss));
+    }
+
+    // What the canvas's data-cn1-app-menu attribute says now.
+    private boolean appMenuMarked;
+
+    private final EventListener<MouseEvent> appContextListener = new EventListener<MouseEvent>() {
+        public void handleEvent(MouseEvent evt) {
+        }
+    };
+
+    /// Marks the canvas while the pointer is over a component with a menu of its own, so the
+    /// host page keeps the browser's menu closed on a right click there. The host must decide
+    /// inside the browser's dispatch, which a worker's answer always misses, so it reads the
+    /// attribute (as it reads data-cn1-text-selection). Called on the EDT with each hover,
+    /// which is how the pointer reaches a component before it is right clicked.
+    private void markAppMenu(int x, int y) {
+        boolean has = com.codename1.ui.Accessor.hasContextMenuAt(getCurrentForm(), x, y);
+        if (has != appMenuMarked && outputCanvas != null) {
+            appMenuMarked = has;
+            outputCanvas.setAttribute("data-cn1-app-menu", has ? "true" : "false");
+        }
+    }
+
     EventListener<MouseEvent> contextListener = new EventListener<MouseEvent>() {
         @SuppressSyncErrors
         public void handleEvent(final MouseEvent evt) {
@@ -16818,6 +16858,11 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 return;
             }
             _log("Form is there");
+            // the application's own menu opened from the right button's press
+            if (appMenuAt(f, evt)) {
+                evt.preventDefault();
+                return;
+            }
             TextSelection sel = f.getTextSelection();
             if (sel == null || !sel.isEnabled()) {
                 return;

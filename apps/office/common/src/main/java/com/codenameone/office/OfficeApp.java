@@ -2513,6 +2513,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         if (strips.getCommands() != null) {
             doc.commands = strips.getCommands();
         }
+        com.codenameone.office.edit.EditorContextMenu.install(editor, strips.getCommands());
         com.codenameone.office.nearby.NearbyUi.register(doc.commands, () -> file, received -> open(null, received), () -> {
             // co-editing nearby joins the document's collaboration session, starting one
             // for a file that has none yet

@@ -32,6 +32,7 @@ import com.codename1.ui.Font;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.ScrollSurface;
 import com.codename1.ui.TopLevelContainer;
+import com.codename1.ui.Command;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.events.DataChangedListener;
@@ -2612,6 +2613,58 @@ public class DataGrid extends ScrollSurface {
             }
         }
         scrollTo(ox, oy);
+    }
+
+    // ---------------------------------------------------------- context menu
+
+    // Selects the cell under a context-menu request before the application's listener reads
+    // the selection. Added ahead of the first listener or commands, never consumes.
+    private ActionListener contextSelect;
+
+    /// {@inheritDoc}
+    ///
+    /// A right click or long press on a cell outside the selection selects that cell before
+    /// the listener is told, as a spreadsheet does, so the menu acts on what was clicked; one
+    /// inside the selection keeps it.
+    @Override
+    public void addContextMenuListener(ActionListener l) {
+        selectOnContextMenu();
+        super.addContextMenuListener(l);
+    }
+
+    /// {@inheritDoc}
+    ///
+    /// The cell under a right click is selected first, as for `#addContextMenuListener`.
+    @Override
+    public void setContextMenuCommands(Command... commands) {
+        selectOnContextMenu();
+        super.setContextMenuCommands(commands);
+    }
+
+    private void selectOnContextMenu() {
+        if (contextSelect != null) {
+            return;
+        }
+        contextSelect = new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                selectCellUnder(evt.getX() - getAbsoluteX(), evt.getY() - getAbsoluteY());
+            }
+        };
+        super.addContextMenuListener(contextSelect);
+    }
+
+    private void selectCellUnder(int x, int y) {
+        int r = rowAt(y);
+        int c = columnAt(x);
+        if (r < 0 || c < 0) {
+            return;
+        }
+        int[] cols = getSelectedColumnRange();
+        if (selection.contains(r) && cols != null && c >= cols[0] && c <= cols[1]) {
+            return;
+        }
+        setSelectedCell(r, c);
     }
 
     // ---------------------------------------------------------- hit test
