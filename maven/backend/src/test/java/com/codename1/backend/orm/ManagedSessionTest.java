@@ -650,6 +650,50 @@ class ManagedSessionTest {
         }
     }
 
+    static class RequiredNameModel extends Model {
+        public String table() { return "managed_required_name"; }
+        public Attribute[] attributes() {
+            Attribute[] all=super.attributes().clone();all[3]=new Attribute("name","name",Attribute.TEXT,false,false,false,false,null);return all;
+        }
+    }
+    @Test void aTextComparesAlikeWhetherItsEntityWasFound() throws Exception {
+        Database db=Database.open(":memory:");try { assertOuterJoinedText(db); } finally { db.close(); }
+    }
+    /// Every row has a counter, the id of the row LEFT JOINed to it as `e`; the last one's is nobody's.
+    static void assertOuterJoinedText(Database db) {
+        java.util.Map<String,EntityModel<?>> models=new java.util.LinkedHashMap<String,EntityModel<?>>();models.put(Record.class.getName(),new RequiredNameModel());
+        Session s=new com.codename1.impl.orm.SessionImpl(new com.codename1.impl.orm.BackendSqlAccess(null,db,db.dialect()),models);
+        try {
+            s.createTables();s.beginTransaction();Record[] all=new Record[4];
+            for(int i=0;i<4;i++) { Record r=new Record();r.name=new String[]{"bob","amy","","none"}[i];r.bytes=new byte[]{1};s.persist(r);all[i]=r; }
+            s.flush();for(int i=0;i<3;i++) all[i].counter=all[i].id;all[3].counter=-1;s.commitTransaction();s.clear();
+            String from=" from ManagedSessionTest$Record r left join ManagedSessionTest$Record e on e.id = r.counter ";
+            // The condition, the parameter, and the names of the rows it keeps.
+            String[][] table={{"= :n","bob","bob"},{"= :n","","[]"},{"= 'bob'",null,"bob"},{"= ''",null,"[]"},
+                    {"<> :n","bob","amy,[],none"},{"<> :n","","bob,amy,none"},{"<> 'bob'",null,"amy,[],none"},{"<> ''",null,"bob,amy,none"}};
+            for(String[] row:table) for(boolean joined:new boolean[]{true,false}) for(boolean turned:new boolean[]{false,true}) {
+                String column=joined?"e.name":"r.name",value=row[0].substring(row[0].indexOf(' ')+1),op=row[0].substring(0,row[0].indexOf(' '));
+                String condition=turned?value+" "+op+" "+column:column+" "+op+" "+value;
+                String kept=joined?row[2].replace(",none",""):row[2];
+                assertEquals(kept,names(s,"select r.id"+from+"where "+condition+" order by r.id",row[1],all),condition);
+                assertEquals(kept,names(s,"select r.id"+from+"where case when "+condition+" then 1 else 0 end = 1 order by r.id",row[1],all),condition);
+                if(value.equals("''")) {
+                    String others=op.equals("=")?joined?"bob,amy":"bob,amy,none":"[]";
+                    assertEquals(others,names(s,"select r.id"+from+"where not ("+condition+") order by r.id",null,all),"not "+condition);
+                }
+            }
+            // Where nothing was joined there is no name, so null is not equal to it either.
+            assertEquals(java.util.Collections.emptyList(),s.createQuery("select r.id"+from+"where e.name = :n and r.counter < 0",Long.class).setParameter("n",null).list());
+            assertEquals(3L,((Number)s.createQuery("select sum(case when r.name <> :n then 1 else 0 end)"+from,Long.class).setParameter("n","bob").first()).longValue());
+        } finally { s.close(); }
+    }
+    private static String names(Session s,String query,String parameter,Record[] all) {
+        com.codename1.orm.session.JpqlQuery<Long> q=s.createQuery(query,Long.class);if(parameter!=null) q.setParameter("n",parameter);
+        StringBuilder names=new StringBuilder();
+        for(Long id:q.list()) for(Record r:all) if(r.id==id) names.append(names.length()==0?"":",").append(r.name.length()==0?"[]":r.name);
+        return names.toString();
+    }
+
     /// Oracle keeps the '' of a required name as NULL, and `<>` still finds it: also in an
     /// entity a LEFT JOIN found, while where it found none there is no name at all.
     @Test void anEmptyNameOfAJoinedEntityDiffersOnOracle() throws Exception {

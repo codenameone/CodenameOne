@@ -1259,52 +1259,73 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                             + session.orderValue(right.sql, sqlKind(right, left.temporal)) + ")", Attribute.BOOLEAN, left, right);
                 }
                 if (session.oracle()) {
-                    // Oracle stores '' as NULL, so `x <> ''` is never true and
-                    // `x = ''` never matches there; the empty string IS the null.
-                    Expr column = emptyText(right) ? left : emptyText(left) ? right : null;
-                    if (column != null) {
-                        return node("(" + column.sql + ("=".equals(op) ? " IS NULL)" : " IS NOT NULL)"),
-                                Attribute.BOOLEAN, column);
-                    }
-                    // A bound "" reaches Oracle as NULL too, so a text parameter
-                    // compares null-aware: "" matches the '' Oracle keeps as
-                    // NULL. On Oracle a null and an empty parameter are therefore
-                    // the same value, as they are in VARCHAR2 itself. Each
-                    // repeated marker binds the same value again (bind rendering
-                    // handles every occurrence separately).
-                    // A parameter's own kind is only known from the side it is
-                    // compared with, so the text side decides.
-                    if (left.entity == null && right.entity == null
-                            && !left.temporal && !right.temporal
-                            && (left.kind == Attribute.TEXT && right.parameter != null
-                                || right.kind == Attribute.TEXT && left.parameter != null)) {
-                        Expr text = left.kind == Attribute.TEXT && right.parameter != null ? left : right;
-                        // The column first, whichever side it was written on.
-                        String l = text.sql;
-                        String r = SessionImpl.sameInstance(text, left) ? right.sql : left.sql;
-                        // `<> 'bob'` keeps a NULL row only on a REQUIRED text
-                        // attribute, where NULL can only be the stored ''. A
-                        // nullable column's NULL may be a real null, which every
-                        // engine leaves out of `<>`; there the row is left out.
-                        // So is the NULL of an outer join that found nothing,
-                        // unlike that of an entity it did find.
-                        String empty = text.nonNull ? "" : null;
-                        if (empty == null && text.query != null && text.field != null && rowsOf(text.query)
-                                && text.sql.equals(text.query.column(text.field))) {
-                            String present = text.query.present(text.field);
-                            empty = present == null ? null : " AND " + present;
-                        }
-                        String sql = "=".equals(op)
-                                ? "(" + l + " = " + r + " OR (" + l + " IS NULL AND " + r + " IS NULL))"
-                                : "(" + l + " <> " + r
-                                        + (empty == null ? "" : " OR (" + l + " IS NULL AND " + r + " IS NOT NULL" + empty + ")")
-                                        + " OR (" + l + " IS NOT NULL AND " + r + " IS NULL))";
-                        return node(sql, Attribute.BOOLEAN, left, right);
+                    Expr compared = oracleText(left, op, right);
+                    if (compared != null) {
+                        return compared;
                     }
                 }
                 return binary(left, op, right, Attribute.BOOLEAN);
             }
             return left;
+        }
+        /// `=` or `<>` on a text of Oracle's, which stores '' as NULL; null where a
+        /// plain comparison answers as every engine does.
+        private Expr oracleText(Expr left, String op, Expr right) {
+            boolean equal = "=".equals(op);
+            boolean emptyRight = emptyText(right);
+            if (emptyRight || emptyText(left)) {
+                // `x <> ''` is never true and `x = ''` never matches there; the
+                // empty string IS the null.
+                Expr column = emptyRight ? left : right;
+                String key = absentKey(column);
+                // `k = k` is unknown, neither true nor false, where a LEFT JOIN
+                // found no entity: so is a comparison with a text that is not there.
+                return node("(" + column.sql + (equal ? " IS NULL" + (key == null ? "" : " AND " + key + " = " + key)
+                        : " IS NOT NULL" + (key == null ? "" : " OR " + key + " <> " + key)) + ")",
+                        Attribute.BOOLEAN, column);
+            }
+            if (left.entity != null || right.entity != null || left.temporal || right.temporal) {
+                return null;
+            }
+            // The column first, whichever side it was written on. A parameter's
+            // own kind is only known from the side it is compared with, so the
+            // text side decides.
+            boolean columnLeft = left.kind == Attribute.TEXT && left.parameter == null
+                    && (!left.literal || right.parameter != null);
+            Expr text = columnLeft ? left : right;
+            Expr value = columnLeft ? right : left;
+            boolean literal = value.literal && value.literalValue instanceof String;
+            if (text.kind != Attribute.TEXT || text.literal && literal || value.parameter == null && !literal) {
+                return null;
+            }
+            String l = text.sql;
+            String r = value.sql;
+            String key = absentKey(text);
+            String found = key == null ? "" : " AND " + key + " IS NOT NULL";
+            // `<> 'bob'` keeps a NULL row only on a REQUIRED text attribute, where
+            // NULL can only be the stored ''. A nullable column's NULL may be a
+            // real null, which every engine leaves out of `<>`; there the row is
+            // left out. So is the NULL of a LEFT JOIN that found nothing.
+            boolean empty = text.nonNull || rowColumn(text) && text.query.required(text.field);
+            if (literal) {
+                return equal || !empty ? null
+                        : node("(" + l + " <> " + r + " OR (" + l + " IS NULL" + found + "))", Attribute.BOOLEAN, left, right);
+            }
+            // A bound "" reaches Oracle as NULL too, so a text parameter compares
+            // null-aware: "" matches the '' Oracle keeps as NULL. On Oracle a null
+            // and an empty parameter are therefore the same value, as they are in
+            // VARCHAR2 itself. Each repeated marker binds the same value again
+            // (bind rendering handles every occurrence separately).
+            return node(equal ? "(" + l + " = " + r + " OR (" + l + " IS NULL AND " + r + " IS NULL" + found + "))"
+                    : "(" + l + " <> " + r + (empty ? " OR (" + l + " IS NULL AND " + r + " IS NOT NULL" + found + ")" : "")
+                            + " OR (" + l + " IS NOT NULL AND " + r + " IS NULL))", Attribute.BOOLEAN, left, right);
+        }
+        /// Whether the expression is a column as it is, whose entity's key may be named here.
+        private boolean rowColumn(Expr e) {
+            return e.query != null && e.field != null && e.sql.equals(e.query.column(e.field)) && rowsOf(e.query);
+        }
+        private String absentKey(Expr e) {
+            return rowColumn(e) ? e.query.absentKey(e.field) : null;
         }
         private boolean emptyText(Expr e) {
             return e.literal && "".equals(e.literalValue);
