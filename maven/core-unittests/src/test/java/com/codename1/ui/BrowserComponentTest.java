@@ -1,3 +1,25 @@
+/*
+ * Copyright (c) 2025, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
 package com.codename1.ui;
 
 import com.codename1.junit.FormTest;
@@ -6,12 +28,14 @@ import com.codename1.junit.UITestBase;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.events.BrowserNavigationCallback;
+import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.plaf.Style;
 import com.codename1.util.SuccessCallback;
 
 import java.lang.reflect.Field;
 import java.net.URLEncoder;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.Hashtable;
 import java.util.List;
@@ -160,6 +184,33 @@ public class BrowserComponentTest extends UITestBase {
         Field field = instance.getClass().getDeclaredField(name);
         field.setAccessible(true);
         return (T) field.get(instance);
+    }
+
+    @FormTest
+    void messageListenerLeavesAndReturnsWithTheComponent() {
+        implementation.setBrowserMessageListenerSupported(true);
+        assertEquals(Arrays.asList("install", "uninstall", "install"), listenerCallsAcrossReplacement());
+    }
+
+    @FormTest
+    void portWithoutMessageListenerIsNotAskedForOneAgain() {
+        // Its callback was added to the page, which would get a second one.
+        assertEquals(Arrays.asList("install", "uninstall"), listenerCallsAcrossReplacement());
+    }
+
+    private List<String> listenerCallsAcrossReplacement() {
+        implementation.setBrowserComponent(new DummyPeerComponent());
+        BrowserComponent browser = new BrowserComponent();
+        Form form = new Form(new BorderLayout());
+        form.add(BorderLayout.CENTER, browser);
+        form.show();
+        flushSerialCalls();
+        browser.fireWebEvent(BrowserComponent.onStart, new ActionEvent("https://example.com"));
+        flushSerialCalls();
+        form.removeComponent(browser);
+        form.add(BorderLayout.CENTER, browser);
+        flushSerialCalls();
+        return implementation.getBrowserMessageListenerCalls();
     }
 
     private static class DummyPeerComponent extends PeerComponent {

@@ -130,6 +130,21 @@ class JavaScriptBuildHintsTest {
                 opts.toString());
     }
 
+    /// The icon every new project starts with says nothing about the application.
+    @Test
+    void theIconOfTheProjectTemplateIsNotALogo() throws Exception {
+        byte[] template = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("..", "cn1app-archetype",
+                "src", "main", "resources", "archetype-resources", "common", "icon.png"));
+        BuildRequest r = request();
+        r.setIcon(template);
+        assertFalse(JavaScriptBuildHints.translatorOptions(r).toString().contains("splash.logo"));
+
+        r = request("javascript.splash.logo", "_icons/icon-192.png");
+        r.setIcon(template);
+        assertTrue(JavaScriptBuildHints.translatorOptions(r)
+                .contains("-Dcodename1.javascript.splash.logo=_icons/icon-192.png"));
+    }
+
     @Test
     void noHintsShipsOnlyTheLegacyPair() {
         assertEquals(set("iOS7Theme", "android_holo_light"), ship(request()));

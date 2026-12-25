@@ -262,6 +262,8 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/g
 .Localization formatting/parsing and information
 image::img/l10n-manager.png[Localization formatting/parsing and information,scaledwidth=20%]
 
+Date pickers show month names in the platform's language. To use your own, add keys to the resource bundle: `MONTH_LONGNAME_MARCH` for the full name and `MONTH_SHORTNAME_MARCH` for the short one, with the English name of the month at the end. Names of days are English unless the bundle has `WEEKDAY_LONGNAME_MONDAY` and `WEEKDAY_SHORTNAME_MONDAY`. A `SimpleDateFormat` you create doesn't look at the bundle by itself. Pass it with `format.getDateFormatSymbols().setResourceBundle(UIManager.getInstance().getResourceBundle())`.
+
 ==== Currencies
 
 A price is often in a currency other than the user's own. A store that sells in euros still has to show those euros the way a user in America, Japan or Brazil writes money. `L10NManager` answers both halves of that: which currency the user has, and how their locale writes an amount of any currency. Each port formats with the platform's own currency support, so the placement of the symbol, the spacing and the separators match the rest of the device:

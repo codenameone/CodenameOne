@@ -95,5 +95,5 @@ TerminalTransport |  | com.codename1.payment.terminal.TerminalTransport | How a 
 VivaTerminal |  | com.codename1.payment.terminal.viva.VivaTerminal | A Viva.com card terminal, driven through Viva's Cloud Terminal API. | 
 WalletExtension |  | com.codename1.payment.WalletExtension | Publishes card data to the Apple Wallet issuer-provisioning extension so users can add the issuer's cards to Apple Wallet from inside the Wallet app ("From apps on your iPhone"). | 
 WalletPassEntry |  | com.codename1.payment.WalletPassEntry | A card entry published to the Apple Wallet issuer-provisioning extension through WalletExtension. | 
-WestpayTerminal |  | com.codename1.payment.terminal.westpay.WestpayTerminal | A Westpay payment terminal on the local network, through Westpay's nexo HTTPS interface: JSON nexo Retailer 3.1 messages posted to https://:8443/nexo, each answered in its HTTP response. | 
+WestpayTerminal |  | com.codename1.payment.terminal.westpay.WestpayTerminal | A Westpay payment terminal on the local network, through Westpay's nexo HTTPS interface: JSON nexo Retailer 3.1 messages posted to https://<terminal>:8443/nexo, each answered in its HTTP response. | 
 ZvtTerminal |  | com.codename1.payment.terminal.zvt.ZvtTerminal | A card terminal that speaks ZVT, the till protocol of the German-speaking markets, over a serial cable, USB or the local network. | 

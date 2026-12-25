@@ -64,8 +64,8 @@ import com.codename1.messaging.Message;
 import com.codename1.printing.PrintResult;
 import com.codename1.printing.PrintResultListener;
 import com.codename1.push.PushCallback;
+import com.codename1.teavm.ext.localforage.FileStore;
 import com.codename1.teavm.ext.localforage.LocalForage;
-import com.codename1.teavm.ext.localforage.LocalForage.ItemSavedListener;
 import com.codename1.teavm.ext.usermedia.PhotoCapture;
 import com.codename1.teavm.geom.JSAffineTransform;
 import com.codename1.teavm.geom.JSMatrix4;
@@ -126,6 +126,7 @@ import com.codename1.ui.util.ImageIO;
 import com.codename1.ui.util.Resources;
 import com.codename1.ui.util.UITimer;
 import com.codename1.util.AsyncResource;
+import com.codename1.util.Bidi;
 import com.codename1.util.EasyThread;
 import com.codename1.util.FailureCallback;
 import com.codename1.util.StringUtil;
@@ -1140,17 +1141,202 @@ public class HTML5Implementation extends CodenameOneImplementation {
             NativeOverlay o = (NativeOverlay)c.getNativeOverlay();
             o.updateNativeEditorText(text);
         }
-        if (!(c.getNativeOverlay() instanceof SelectionTextOverlay)) {
-            // The legacy editor is a transparent <input> over the canvas, and the hint
-            // (nativeEditorPaintsHint() is false) is painted on the canvas beneath it.
-            // TextArea.setText() skips its own repaint while native editing, so without
-            // this the hint painted for the empty field stays under the typed text.
-            c.repaint();
-        }
     }
     
     
     
+    /**
+     * The hint of a field whose text is in a browser control.
+     *
+     * <p>The control is in the page and Java is in a worker. A hint on the canvas below the
+     * control therefore stayed under the typed letters until the input event had reached the
+     * worker, the model had changed and a repaint had come back. Here the browser shows the
+     * hint and drops it itself, in the frame that shows the first letter: it is the control's
+     * {@code placeholder}, in the hint label's colour and font (the
+     * {@code --cn1-hint-*} properties, see style.css).</p>
+     *
+     * <p>A placeholder is a line of text at the place of the typed text. A hint label that is
+     * more than that -- it has an icon or a decoration, or its own padding or alignment puts
+     * it elsewhere -- is drawn into a small canvas instead. That "picture" follows the control
+     * directly in the document, and style.css shows it only while
+     * the control matches {@code :placeholder-shown}, so it goes away just as early.</p>
+     */
+    private final class EditorHint {
+        private final HTMLInputElement editor;
+        private String placeholder;
+        private String color = "transparent";
+        private String font;
+        private String appliedCss;
+        private HTMLElement picture;
+        // Keeps the surface of the canvas in the page: it is released with its image.
+        private Image pictureImage;
+        private String pictureKey;
+        private String pictureCss;
+
+        EditorHint(HTMLInputElement editor) {
+            this.editor = editor;
+        }
+
+        /**
+         * @param textLeft space between the control's left edge and its text, in device pixels
+         * @param textRight the same on the right
+         * @param textTop the same above
+         * @param textBottom the same below
+         * @param onCanvas the canvas paints this field, hint included; the browser must not
+         * @param box CSS that puts an element on the field's bounds
+         * @param batched whether CSS travels with the frame being painted
+         */
+        void update(TextArea ta, int textLeft, int textRight, int textTop, int textBottom,
+                boolean onCanvas, String box, boolean batched) {
+            Label hint = Accessor.getNativeEditorHint(ta);
+            String text = hint == null || hint.getText() == null ? "" : hint.getText();
+            boolean empty = hint == null || text.length() == 0 && hint.getIcon() == null;
+            boolean fits = !empty && fitsPlaceholder(ta, hint, text, textLeft, textRight, textTop, textBottom);
+            // An icon without text still needs a placeholder for :placeholder-shown to match.
+            String shown = empty ? "" : text.length() == 0 ? " " : text;
+            if (!shown.equals(placeholder)) {
+                if (placeholder != null || shown.length() > 0) editor.setPlaceholder(shown);
+                placeholder = shown;
+            }
+            color = "transparent";
+            font = null;
+            if (fits) {
+                Style style = hint.getStyle();
+                font = resolveNativeFont(style.getFont().getNativeFont()).getScaledCSS();
+                if (!onCanvas) {
+                    color = HTML5Graphics.colorWithAlpha((style.getFgAlpha() << 24) | (style.getFgColor() & 0xffffff));
+                }
+            }
+            if (empty || fits || onCanvas) {
+                hidePicture(batched);
+            } else {
+                showPicture(ta, hint, box, batched);
+            }
+        }
+
+        /** The style.css properties of the placeholder, for a control whose whole CSS is written at once. */
+        String css() {
+            return "--cn1-hint-color:" + color + ";" + (font == null ? "" : "--cn1-hint-font:" + font + ";");
+        }
+
+        /** The same for a control whose CSS properties are written one by one. */
+        void applyCss() {
+            String css = css();
+            if (css.equals(appliedCss)) return;
+            appliedCss = css;
+            editor.getStyle().setProperty("--cn1-hint-color", color);
+            editor.getStyle().setProperty("--cn1-hint-font", font == null ? "inherit" : font);
+        }
+
+        private boolean fitsPlaceholder(TextArea ta, Label hint, String text,
+                int textLeft, int textRight, int textTop, int textBottom) {
+            Style style = hint.getStyle();
+            Font f = style.getFont();
+            if (hint.getIcon() != null || style.getTextDecoration() != 0 || Accessor.isBitmapFont(f)
+                    || hint.getBadgeText() != null || text.indexOf('\n') >= 0) {
+                return false;
+            }
+            int align = DefaultLookAndFeel.reverseAlignForBidi(hint, style.getAlignment());
+            if (align != DefaultLookAndFeel.reverseAlignForBidi(ta, ta.getStyle().getAlignment())
+                    || hint.isRTL() != "rtl".equals(editorDirection(ta))) {
+                return false;
+            }
+            // Within one CSS pixel the two are the same place.
+            int tolerance = Math.max(1, unscaleCoord(1));
+            int left = style.getPadding(hint.isRTL(), Component.LEFT);
+            int right = style.getPadding(hint.isRTL(), Component.RIGHT);
+            if (align == Component.CENTER ? Math.abs(left - right - textLeft + textRight) > 2 * tolerance
+                    : align == Component.RIGHT ? Math.abs(right - textRight) > tolerance
+                    : Math.abs(left - textLeft) > tolerance) {
+                return false;
+            }
+            int top = style.getPadding(Component.TOP), bottom = style.getPadding(Component.BOTTOM);
+            // A label centres its line, whatever its vertical alignment; TOP keeps it one line high
+            // (Component.paintHint).
+            int height = f.getHeight();
+            int y = hint.getVerticalAlignment() == Component.TOP ? top
+                    : top + (ta.getHeight() - top - bottom - height) / 2;
+            if (!ta.isSingleLineTextArea()) {
+                // A textarea starts at its top padding and wraps; the hint label is one line.
+                return Math.abs(y - textTop) <= tolerance
+                        && f.stringWidth(text) <= ta.getWidth() - textLeft - textRight;
+            }
+            // An input centres its line between its paddings.
+            return Math.abs(2 * y + height - textTop - ta.getHeight() + textBottom) <= 2 * tolerance;
+        }
+
+        private void showPicture(TextArea ta, Label hint, String box, boolean batched) {
+            int w = ta.getWidth(), h = ta.getHeight();
+            if (w <= 0 || h <= 0) {
+                hidePicture(batched);
+                return;
+            }
+            Style style = hint.getStyle();
+            Image icon = hint.getIcon();
+            String key = w + "|" + h + "|" + style.getFgColor() + "|" + style.getFgAlpha()
+                    + "|" + resolveNativeFont(style.getFont().getNativeFont()).getScaledCSS()
+                    + "|" + style.getTextDecoration() + "|" + style.getAlignment() + "|" + hint.getVerticalAlignment()
+                    + "|" + style.getPadding(Component.TOP) + "|" + style.getPadding(Component.LEFT)
+                    + "|" + style.getPadding(Component.BOTTOM) + "|" + style.getPadding(Component.RIGHT)
+                    + "|" + hint.isRTL() + "|" + hint.getTextPosition() + "|" + hint.getGap()
+                    + "|" + (icon == null ? "" : System.identityHashCode(icon) + "," + icon.isAnimation() + "," + icon.getWidth() + "," + icon.getHeight())
+                    + "|" + hint.getBadgeText() + "|" + hint.getText();
+            if (!key.equals(pictureKey)) {
+                Image image = Image.createImage(w, h, 0);
+                hint.setX(0);
+                hint.setY(0);
+                hint.setWidth(w);
+                hint.setHeight(hint.getVerticalAlignment() == Component.TOP ? hint.getPreferredH() : h);
+                hint.paint(image.getGraphics());
+                HTMLElement next = (HTMLElement) doc().createElement("span");
+                next.setAttribute("class", "cn1-editor-hint");
+                next.setAttribute("aria-hidden", "true");
+                attachImageToElement((NativeImage) image.getImage(), next,
+                        scaleCoord((double) w) + "px", scaleCoord((double) h) + "px");
+                // Directly after the control, which is where style.css looks for it. The one
+                // it replaces stops matching at that moment.
+                editor.getParentNode().insertBefore(next, editor.getNextSibling());
+                removePicture();
+                picture = next;
+                pictureImage = image;
+                pictureKey = key;
+                pictureCss = null;
+            }
+            String css = box + "visibility:visible;";
+            if (!css.equals(pictureCss)) {
+                writePictureCss(css, batched);
+                pictureCss = css;
+            }
+        }
+
+        /** Has an icon that changes its pixels (a GIF, an image still loading) drawn again. */
+        void invalidateAnimatedPicture(TextArea ta) {
+            if (pictureKey == null || ta.getText().length() > 0) return;
+            Image icon = ta.getHintIcon();
+            if (icon != null && icon.isAnimation()) pictureKey = null;
+        }
+
+        void hidePicture(boolean batched) {
+            if (pictureCss != null) {
+                writePictureCss("", batched);
+                pictureCss = null;
+            }
+        }
+
+        private void writePictureCss(String css, boolean batched) {
+            if (batched) graphics.recordTextLayerOp(SurfaceCommandRecorder.OP_TEXT_RUN_CSS, picture, null, css);
+            else picture.getStyle().setCssText(css);
+        }
+
+        void removePicture() {
+            if (picture != null && picture.getParentNode() != null) picture.getParentNode().removeChild(picture);
+            picture = null;
+            pictureImage = null;
+            pictureKey = null;
+            pictureCss = null;
+        }
+    }
+
     // Persistent native controls are required for selection to begin in the browser's
     // original event dispatch. Creating an editor after a worker round trip loses
     // the first drag, right click and mobile long press.
@@ -1298,6 +1484,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
         int paintedPass = -1;
         int coverLeft, coverTop, coverRight, coverBottom;
         final boolean singleLine;
+        final EditorHint hint;
         String lastValue;
         String lastCss;
         Boolean lastReadOnly;
@@ -1318,6 +1505,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             el.setAttribute("data-cn1-native-selection", "true");
             el.setAttribute("data-cn1-single-line", ta.isSingleLineTextArea() ? "true" : "false");
             el.setAttribute("data-cn1-enter-next", isPhoneOrTablet_() ? "true" : "false");
+            hint = new EditorHint(el);
             el.setTabIndex(-1); // updated with visibility and CN1 focusability
             updateConstraints();
             el.getStyle().setProperty("display", "none");
@@ -1379,10 +1567,13 @@ public class HTML5Implementation extends CodenameOneImplementation {
                             el.blur();
                             Accessor.moveFocusByTab(form, key.isShiftKey());
                             Component next = form.getFocused();
-                            if (next == null) return;
-                            if (next.getNativeOverlay() instanceof SelectionTextOverlay) {
-                                SelectionTextOverlay overlay = (SelectionTextOverlay) next.getNativeOverlay();
-                                if (overlay.visible) overlay.el.focus();
+                            if (next != null && next.getNativeOverlay() instanceof SelectionTextOverlay
+                                    && ((SelectionTextOverlay) next.getNativeOverlay()).visible) {
+                                HTMLInputElement editor = ((SelectionTextOverlay) next.getNativeOverlay()).el;
+                                editor.focus();
+                                _fieldSwitched(editor);
+                            } else {
+                                releaseHeldKeys(editingSessionCount);
                             }
                         }
                     });
@@ -1493,7 +1684,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             String name = ta.getName() == null ? "" : ta.getName();
             if (lastConstraint != ta.getConstraint() || (override == null ? lastAutocomplete != null : !override.equals(lastAutocomplete))
                     || !name.equals(lastName)) {
-                applyTextInputConstraints(el, ta, singleLine, true);
+                applyTextInputConstraints(el, ta, singleLine);
                 lastConstraint = ta.getConstraint();
                 lastAutocomplete = override;
                 lastName = name;
@@ -1501,8 +1692,8 @@ public class HTML5Implementation extends CodenameOneImplementation {
         }
 
         private boolean acceptsInput(String value) {
-            // A text input preserves arbitrary programmatic NUMERIC values, unlike
-            // type=number. Validate both DOM edits and canvas initiating characters.
+            // The browser refuses what a NUMERIC field does not take, except from an input
+            // method. Validate those edits and canvas initiating characters.
             if ((ta.getConstraint() & 0xffff) == TextArea.NUMERIC && !value.equals(ta.getText())) {
                 for (int i = 0; i < value.length(); i++) {
                     char ch = value.charAt(i);
@@ -1522,24 +1713,26 @@ public class HTML5Implementation extends CodenameOneImplementation {
         }
 
         private void commit(String value, boolean completingSession) {
+            // What the browser holds, whatever becomes of it here: every write below is made
+            // against this value.
+            lastValue = value;
             if (!completingSession && (!ta.isEditable() || !ta.isEnabled())) return;
             // A lone sign is an unfinished numeric draft. Clear it on completion
             // before validation, including when input already copied it to the model.
             if (completingSession && (ta.getConstraint() & 0xffff) == TextArea.NUMERIC
                     && "-".equals(value)) {
                 value = "";
-                el.setValue(value);
+                writeValue(value, true);
             }
             if (!acceptsInput(value)) {
-                el.setValue(ta.getText());
+                writeValue(ta.getText(), true);
                 return;
             }
             browserEdit = true;
             try {
-                lastValue = value;
                 if (!value.equals(ta.getText())) {
                     ta.setText(value);
-                    ta.repaint(); // Native editing otherwise skips hint/alignment painting.
+                    ta.repaint(); // Native editing otherwise skips painting and alignment.
                 }
             } finally {
                 browserEdit = false;
@@ -1550,10 +1743,19 @@ public class HTML5Implementation extends CodenameOneImplementation {
         void updateNativeEditorText(String value) {
             if (value == null) value = "";
             if (!value.equals(lastValue)) {
-                el.setValue(value);
-                lastValue = value;
-                ta.repaint(); // Hints still belong to the canvas beneath this editor.
+                writeValue(value, browserEdit);
+                ta.repaint(); // The canvas shows the text after a readback took it over.
             }
+        }
+
+        /**
+         * @param rewrite whether value is another form of what the user typed, made while it was
+         *     taken in. Letters typed since then belong behind it. A text the app sets by itself
+         *     replaces whatever is there.
+         */
+        private void writeValue(String value, boolean rewrite) {
+            el.cn1ReplaceValue(lastValue, value, rewrite);
+            lastValue = value;
         }
 
         void recordPaintContext() {
@@ -1627,9 +1829,17 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     lastCss = null;
                     lastScrollY = Integer.MIN_VALUE;
                 }
+                hint.hidePicture(true);
+                // What it showed is the canvas's to paint now. That goes by itself only when the
+                // component is what changed: a browser that joins the form, or leaves it, says
+                // nothing to a text elsewhere on the page.
+                if (wasVisible) ta.repaint();
                 return;
             }
-            if (el.getParentNode() == null) selectionEditorContainer.appendChild(el);
+            if (el.getParentNode() == null) {
+                hint.removePicture(); // It has to follow the control, wherever that goes.
+                selectionEditorContainer.appendChild(el);
+            }
             updateConstraints();
             Style style = ta.getStyle();
             NativeFont font = resolveNativeFont(style.getFont().getNativeFont());
@@ -1651,24 +1861,25 @@ public class HTML5Implementation extends CodenameOneImplementation {
             int wrappingGap = singleLine ? 0 : Accessor.getNativeTextWrappingGap(ta);
             if (ta.isRTL()) paddingLeft += wrappingGap;
             else paddingRight += wrappingGap;
-            int alignment = DefaultLookAndFeel.reverseAlignForBidi(ta, style.getAlignment());
             // Readback requires glyphs on the canvas. Keep the transparent control
             // for browser selection, caret and editing without painting text twice.
             String textColor = textLayerDisabledByReadback ? "transparent"
                     : HTML5Graphics.colorWithAlpha((style.getFgAlpha() << 24) | (style.getFgColor() & 0xffffff));
+            String box = "left:" + scaleCoord(x) + "px;top:" + scaleCoord(y)
+                    + "px;width:" + scaleCoord(ta.getWidth()) + "px;height:" + scaleCoord(ta.getHeight())
+                    + "px;clip-path:inset(" + scaleCoord(top - y) + "px " + scaleCoord(x + ta.getWidth() - right)
+                    + "px " + scaleCoord(y + ta.getHeight() - bottom) + "px " + scaleCoord(left - x) + "px);";
+            hint.update(ta, paddingLeft, paddingRight, pt, pb, textLayerDisabledByReadback,
+                    "z-index:2147483644;" + box, true);
             String css = "position:absolute;box-sizing:border-box;border:0;margin:0;outline:0;resize:none;"
                     + "background:transparent;overflow:hidden;pointer-events:auto;user-select:text;cursor:text;"
-                    + "z-index:2147483644;display:block;left:" + scaleCoord(x) + "px;top:" + scaleCoord(y)
-                    + "px;width:" + scaleCoord(ta.getWidth()) + "px;height:" + scaleCoord(ta.getHeight())
-                    + "px;padding:" + scaleCoord(pt) + "px " + scaleCoord(paddingRight)
+                    + "z-index:2147483644;display:block;" + box
+                    + "padding:" + scaleCoord(pt) + "px " + scaleCoord(paddingRight)
                     + "px " + scaleCoord(pb) + "px " + scaleCoord(paddingLeft)
                     + "px;font:" + font.getScaledCSS() + ";line-height:" + scaleCoord(font.fontHeight() + ta.getRowsGap())
                     + "px;color:" + textColor + ";caret-color:" + HTML5Graphics.color(style.getFgColor())
-                    + ";direction:" + (ta.isRTL() ? "rtl" : "ltr")
-                    + ";text-align:" + (alignment == Component.CENTER ? "center"
-                        : alignment == Component.RIGHT ? "right" : "left")
-                    + ";clip-path:inset(" + scaleCoord(top - y) + "px " + scaleCoord(x + ta.getWidth() - right)
-                    + "px " + scaleCoord(y + ta.getHeight() - bottom) + "px " + scaleCoord(left - x) + "px);";
+                    + ";direction:" + editorDirection(ta)
+                    + ";text-align:" + editorTextAlign(ta) + ";" + hint.css();
             if (!css.equals(lastCss)) {
                 graphics.recordTextLayerOp(SurfaceCommandRecorder.OP_TEXT_RUN_CSS, el, null, css);
                 lastCss = css;
@@ -1715,6 +1926,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             ta.removeDataChangedListener(changes);
             ta.removeFocusListener(focus);
             selectionTextOverlays.remove(this);
+            hint.removePicture();
             if (el.getParentNode() != null) el.getParentNode().removeChild(el);
         }
     }
@@ -1725,9 +1937,11 @@ public class HTML5Implementation extends CodenameOneImplementation {
         DataChangedListener dataChangedListener;
         boolean donePressed;
         Thread monitorThread;
+        EditorHint hint;
 
         @Override
         void uninstall() {
+            hint.removePicture();
             super.uninstall();
             if (focusListener != null) {
                 ta.removeFocusListener(focusListener);
@@ -1777,6 +1991,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             }
             
             el = inputEl;
+            hint = new EditorHint(inputEl);
                 
             inputEl.setAttribute("class", "cn1-edit-string");
             inputEl.getStyle().setProperty("outline", "none");  // for chrome
@@ -1841,7 +2056,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     Font f = ta.getSelectedStyle().getFont();
                     if (f != null) {
                         NativeFont nf = (NativeFont)f.getNativeFont();
-                        inputEl.getStyle().setProperty("font",nf.getScaledCSS());
+                        setEditorFont(inputEl, nf, ta);
                     }
                     inputEl.setValue(ta.getText());
                     
@@ -1891,7 +2106,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                             Font f = ta.getSelectedStyle().getFont();
                             if (f != null) {
                                 NativeFont nf = (NativeFont)f.getNativeFont();
-                                inputEl.getStyle().setProperty("font",nf.getScaledCSS());
+                                setEditorFont(inputEl, nf, ta);
                             }
                             inputEl.setValue(ta.getText());
                             if (!ta.hasFocus()) {
@@ -2021,6 +2236,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             s.setProperty("height", scaleCoord((double)cmp.getHeight())+"px");
             s.setProperty("border", "none");
             s.setProperty("margin", "0");
+            updateLegacyHint(hint, ta, paddingLeft, paddingRight, paddingTop, paddingBottom);
         }
         
         
@@ -2048,9 +2264,54 @@ public class HTML5Implementation extends CodenameOneImplementation {
      */
     private boolean pendingFrameClears;
 
+    // drawString() is not told whose text it draws, and the direction belongs to the component.
+    private static Component paintedComponent;
+
+    /**
+     * Whether a string about to be drawn is a right-to-left line: it has right-to-left
+     * characters and its component is right-to-left.
+     *
+     * <p>Core passes strings in logical order and the browser orders the characters, but only
+     * the direction of the line tells it where punctuation and words of the other direction
+     * go. Text without right-to-left characters, such as a phone number, is drawn as before,
+     * and as on the other platforms.</p>
+     *
+     * @param str the string to draw
+     * @return true to draw it with the direction rtl
+     */
+    public static boolean readsRightToLeft(String str) {
+        Component c = paintedComponent;
+        boolean rtl = c == null ? UIManager.getInstance().getLookAndFeel().isRTL() : c.isRTL();
+        return rtl && str != null && !Bidi.isLeftToRight(str, false);
+    }
+
+    /**
+     * The CSS direction of the native editor of a field. It is that of the component, except
+     * where the constraint asks for text that is never right-to-left: a line that is would
+     * show the sign of "+972 3-555" or "-5" on the wrong side.
+     */
+    private static String editorDirection(TextArea ta) {
+        switch (ta.getConstraint() & 0xffff) {
+            case TextArea.NUMERIC:
+            case TextArea.DECIMAL:
+            case TextArea.PHONENUMBER:
+            case TextArea.EMAILADDR:
+            case TextArea.URL:
+                return "ltr";
+            default:
+                return ta.isRTL() ? "rtl" : "ltr";
+        }
+    }
+
+    private static String editorTextAlign(TextArea ta) {
+        int alignment = DefaultLookAndFeel.reverseAlignForBidi(ta, ta.getStyle().getAlignment());
+        return alignment == Component.CENTER ? "center" : alignment == Component.RIGHT ? "right" : "left";
+    }
+
     @Override
     public void beforeComponentPaint(Component c, Graphics g) {
         super.beforeComponentPaint(c, g);
+        paintedComponent = c;
         if (!paintCoversScreen && c instanceof Form && isDisplayGraphics(g)
                 && graphics.getClipX() <= 0 && graphics.getClipY() <= 0
                 && graphics.getClipX() + graphics.getClipWidth() >= displayWidth
@@ -2085,6 +2346,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             NativeOverlay no = (NativeOverlay)overlay;
             if (no instanceof SelectionTextOverlay) {
                 if (isDisplayGraphics(g)) {
+                    ((SelectionTextOverlay) no).hint.invalidateAnimatedPicture((TextArea) c);
                     // Keep this decision until the next display paint. At flush time
                     // the parent may already have restored its graphics state.
                     ((SelectionTextOverlay) no).recordPaintContext();
@@ -2151,6 +2413,8 @@ public class HTML5Implementation extends CodenameOneImplementation {
     @Override
     public void afterComponentPaint(Component c, Graphics g) {
         super.afterComponentPaint(c, g);
+        // A container goes on painting, its glass pane for example, after its children.
+        paintedComponent = c.getParent();
         if (textLayer != null && isDisplayGraphics(g)) {
             // The display graphics reports its clip in absolute coordinates, which is the space
             // component bounds are in. Graphics.getClipX() subtracts the current translation, so
@@ -2308,7 +2572,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
     @JSBody(params={"evt"}, script="return ''+evt.detail")
     private static native String getEventDetailString(Event evt);
     
-    @JSBody(params={"evt"}, script="if (evt.code){return evt.code}else{return 0}")
+    @JSBody(params={"evt"}, script="return evt.code | 0")
     private static native int getEventCode(Event evt);
 
     @JSBody(params={"message", "code"}, script="return new CustomEvent('cn1outbox', {detail:message, code:code});")
@@ -2514,13 +2778,15 @@ public class HTML5Implementation extends CodenameOneImplementation {
         defaultFont = (NativeFont)createFont(Font.FACE_SYSTEM, Font.STYLE_PLAIN, Font.SIZE_MEDIUM);
         graphics = new BufferedGraphics(this, getDisplayWidth(), getDisplayHeight());
         
-        // Normalize browser locale
+        // Normalize browser locale. A browser may name a language alone ("de"): that is its
+        // user's language as much as "de-DE" is, only the country is unknown.
         String blang = getBrowserLanguage();
-        if (blang == null || blang.indexOf("-") == -1) {
+        if (blang == null || blang.length() == 0) {
             blang = "en-US";
         }
-        String lang = blang.substring(0, blang.indexOf("-"));
-        String country = blang.substring(blang.indexOf("-")+1);
+        int dash = blang.indexOf("-");
+        String lang = dash < 0 ? blang : blang.substring(0, dash);
+        String country = dash < 0 ? "" : blang.substring(dash + 1);
         Locale.setDefault(new Locale(lang, country));
         final Display disp = Display.getInstance();
         String browserTz = null;
@@ -2847,17 +3113,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 // ``mouseDown=true`` already set at handler entry — see comment
                 // at top. Don't unset/re-set here; doing so opens the same
                 // every-other-half-drop race we just closed.
-                callSerially(new Runnable() {
-                    public void run() {
-                        
-                        if (isEditing && editingSessionCount == sessionAtPress){
-                            finishTextEditing();
-                        } 
-                    }
-                });
                 lastMouseEvent = me;
                 installBacksideHooksInUserInteraction();
-                nativeCallSerially(new Runnable() {
+                final Runnable dispatchPress = new Runnable() {
                     public void run() {
                         try {
                             applyMouseMetadata(me);
@@ -2866,7 +3124,38 @@ public class HTML5Implementation extends CodenameOneImplementation {
                             completePressInFlight(press);
                         }
                     }
-                });
+                };
+                if (sessionAtPress == -1) {
+                    nativeCallSerially(dispatchPress);
+                } else {
+                    // The edit ends before the framework hears of the press. The press moves the
+                    // focus, and a field that is still edited then fires its action event with the
+                    // text from before the edit, and once more when the edit does end.
+                    callSerially(new Runnable() {
+                        @Override
+                        public void run() {
+                            final Form pressed = getCurrentForm();
+                            if (isEditing && editingSessionCount == sessionAtPress) {
+                                finishTextEditing();
+                            }
+                            // Behind the end of the edit, which is a serial call as well. It is not
+                            // run right here: the keys typed last are still on their way to the
+                            // framework, and would open the editor again once the edit is over.
+                            callSerially(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (getCurrentForm() == pressed) {
+                                        nativeCallSerially(dispatchPress);
+                                    } else {
+                                        // The end of the edit opened a dialog, say about the text.
+                                        // This press was not meant for a button of it.
+                                        completePressInFlight(press);
+                                    }
+                                }
+                            });
+                        }
+                    });
+                }
                 // No context menu from here: the browser raises contextmenu for the same click
                 // (and for Ctrl+click on a Mac), and contextListener answers that. Calling it here
                 // too showed the menu twice, and the second showing tore down the first's pane.
@@ -2889,6 +3178,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     CancelableEvent cevt = (CancelableEvent)evt;
                     nativeEventListener.handleEvent(evt);
                     if (cevt.isDefaultPrevented()) {
+                        releaseHeldKeys(editingSessionCount);
                         return;
                     }
                 }
@@ -2908,10 +3198,12 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 if (pointerState.isTouchDown()) {
                     debugLog("[mouseUp] touchIsDown");
                     releaseMouseDown(press);
+                    releaseHeldKeys(editingSessionCount);
                     return;
                 }
 
                 if (!pointerState.isMouseDown()) {
+                    releaseHeldKeys(editingSessionCount);
                     return;
                 }
                 releaseMouseDown(press);
@@ -2924,7 +3216,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     public void run() {
                         nativeCallSerially(new Runnable() {
                             public void run() {
+                                int session = editingSessionCount;
                                 HTML5Implementation.this.pointerReleased(new int[]{x}, new int[]{y});
+                                releaseHeldKeys(session);
                             }
                         });
                         callSerially(new Runnable() {
@@ -3298,6 +3592,25 @@ public class HTML5Implementation extends CodenameOneImplementation {
             }, false);
         }
         */
+        // The page loads a font of its own to paint with. A hint drawn before that is there in
+        // another font, and nothing about the field changes when it arrives.
+        window.addEventListener("cn1fontloaded", new EventListener() {
+            @Override
+            public void handleEvent(Event evt) {
+                callSerially(new Runnable() {
+                    @Override
+                    public void run() {
+                        for (SelectionTextOverlay overlay : selectionTextOverlays) {
+                            if (overlay.hint.pictureKey != null) {
+                                overlay.hint.pictureKey = null;
+                                overlay.ta.repaint();
+                            }
+                        }
+                    }
+                });
+            }
+        }, false);
+
         /*
         window.addEventListener("touchstart", new EventListener() {
 
@@ -3515,6 +3828,17 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     return;
                 }
                 final KeyEvent kevt = (KeyEvent) evt;
+                if (editorConsumedEnter && (kevt.getKeyCode() == 10 || kevt.getKeyCode() == 13)) {
+                    // The Enter that ends an edit. Its keyup is dropped below, so the framework took
+                    // the key for one that is held down and repeated it: a DataGrid, which has the
+                    // focus by then, opened the same cell again.
+                    if (kevt.isRepeat() || kevt.getTimeStamp() == editorEnterTime) {
+                        return;
+                    }
+                    // Another press: the first one's keyup went elsewhere, as it does with Cmd held
+                    // or when the done listener opens a window.
+                    editorConsumedEnter = false;
+                }
                 JavaScriptKeyboardInteractionAdapter.handleKeyDown(new JavaScriptKeyboardInteractionAdapter.EditingState() {
                     @Override
                     public boolean isEditing() {
@@ -4617,33 +4941,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             textLayer.suspendIntoFrame(context);
         }
         graphics.flush();
-        // The batch is on its way, so the sources it blits can be collected again.
-        blitSourcesInFlight.clear();
         return true;
-    }
-
-    /**
-     * Images whose surface a recorded blit refers to, held until the batch carrying it has been
-     * shipped.
-     *
-     * <p>A blit records a surface id, not the image. An image drawn into and blitted within one
-     * paint -- which is what a component rendering through a fresh mutable image every frame
-     * does -- is unreachable the moment that paint returns, so its finalizer can tell the host
-     * to release the surface while the batch that blits it is still waiting to be replayed. The
-     * result is a blank where the image should be. Holding the image until the batch is on its
-     * way closes that window.</p>
-     */
-    private final List<Object> blitSourcesInFlight = new ArrayList<Object>();
-
-    /**
-     * Keeps a blit's source image alive until the batch referring to it has been shipped.
-     *
-     * @param source the image whose surface a recorded blit refers to
-     */
-    void retainBlitSource(Object source) {
-        if (source != null) {
-            blitSourcesInFlight.add(source);
-        }
     }
 
     private void scheduleAnimationFrame() {
@@ -5347,6 +5645,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
         HTML5WebAuthn.install();
         // OAuth sign-in in a popup, answered by the oauth-redirect.html page.
         HTML5SystemBrowser.install();
+        com.codename1.system.AppUpdates.setProvider(new HTML5AppUpdates());
         // The companion browser extension, when there is one. Started here rather than on first
         // use: a tap in the extension's popup may be what opened this tab.
         HTML5ExtensionBridge.install();
@@ -7025,15 +7324,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
         FileSystemStorage fs = FileSystemStorage.getInstance();
         String imagePath = generateUniqueImagePath(fs, "photo", "png");
         try {
-
-            OutputStream fos = fs.openOutputStream(imagePath);
-            Blob blob = BlobUtil.canvasToBlob(photo, "image/png", 100);
-
-            InputStream blobInput = BlobUtil.openInputStream(blob);
-            Util.copy(blobInput, fos);
-            Util.cleanup(blobInput);
-            Util.cleanup(fos);
-
+            BlobUtil.copyToFile(BlobUtil.canvasToBlob(photo, "image/png", 100), imagePath);
         } catch (IOException ex){
             //Log.e(ex);
             consoleLog("Error in capturePhoto");
@@ -7152,8 +7443,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
     // still reaches the window listener -- on the worker runtime the editor cannot stop the
     // event in time -- and TextArea.keyReleased read that Enter as a click on the focused field
     // and reopened its editor, after done had already closed the field's dialog. The window
-    // keyup listener drops that one keyup.
+    // listeners drop that key from its keydown to its keyup.
     private boolean editorConsumedEnter;
+    private double editorEnterTime;
     private boolean tabNext, tabPrev;
     
     private int vkbHeight;
@@ -7179,6 +7471,55 @@ public class HTML5Implementation extends CodenameOneImplementation {
         });
     }
     
+    /**
+     * Ends what browser_bridge.js starts when a click or Tab leaves a field: it holds the keys
+     * typed from then on, because the next editor can open only after this one has closed in
+     * the worker. They go to the given editor now, and to the canvas without one. Does nothing
+     * when no keys are held.
+     */
+    private native static void _fieldSwitched(HTMLInputElement editor);
+
+    /**
+     * The component Tab moves to from a field that was edited. After the last field that is,
+     * on a desktop, the next component of any kind, and then the first one again.
+     */
+    private Component tabFrom(Form form, Component field, boolean backwards) {
+        Component next = backwards ? form.getPreviousComponent(field) : form.getNextComponent(field);
+        if (next == null && isDesktop()) {
+            Accessor.moveFocusByTab(form, backwards);
+            next = form.getFocused();
+        }
+        return next == field ? null : next;
+    }
+
+    /**
+     * Gives the held keys back when a click or Tab did not open an editor.
+     *
+     * @param session the editing session count before it. An editor that opened since has
+     *     already taken the keys, and may have been left by another click.
+     */
+    private void releaseHeldKeys(int session) {
+        // The release of the click may still wait in the event queue, and a field may be asked
+        // to start editing in a serial call of its own. Each step runs after what is queued now.
+        releaseHeldKeys(session, 2);
+    }
+
+    private void releaseHeldKeys(final int session, final int steps) {
+        Display.getInstance().callSerially(new Runnable() {
+            @Override
+            public void run() {
+                if (editingSessionCount != session) {
+                    return;
+                }
+                if (steps > 0) {
+                    releaseHeldKeys(session, steps - 1);
+                } else {
+                    _fieldSwitched(isEditing ? currentInputField : null);
+                }
+            }
+        });
+    }
+
     private SelectionTextOverlay currentSelectionEditor() {
         Object overlay = currentEditingField == null ? null : currentEditingField.getNativeOverlay();
         if (overlay instanceof SelectionTextOverlay && currentInputField == ((SelectionTextOverlay) overlay).el) {
@@ -7223,8 +7564,33 @@ public class HTML5Implementation extends CodenameOneImplementation {
     
     @Override
     public boolean nativeEditorPaintsHint() {
-        // Keep themed hint text and icons on the canvas beneath the transparent editor.
-        return false;
+        // Every editor of this port has an EditorHint.
+        return true;
+    }
+
+    private void updateLegacyHint(EditorHint hint, TextArea ta, int left, int right, int top, int bottom) {
+        hint.update(ta, left, right, top, bottom, false, "z-index:1000;left:"
+                + scaleCoord((double) (ta.getAbsoluteX() + ta.getScrollX())) + "px;top:"
+                + scaleCoord((double) (ta.getAbsoluteY() + ta.getScrollY())) + "px;width:"
+                + scaleCoord((double) ta.getWidth()) + "px;height:"
+                + scaleCoord((double) ta.getHeight()) + "px;", false);
+        hint.applyCss();
+    }
+
+    /** The hint of the editor that editString() shows. */
+    private EditorHint legacyHint;
+
+    private void updateLegacyHint(HTMLInputElement editor, TextArea ta) {
+        if (legacyHint == null || legacyHint.editor != editor) {
+            if (legacyHint != null) legacyHint.removePicture();
+            legacyHint = new EditorHint(editor);
+            // The control is used again for one field after another.
+            editor.setPlaceholder("");
+        }
+        Style style = ta.getStyle();
+        updateLegacyHint(legacyHint, ta, style.getPadding(ta.isRTL(), Component.LEFT),
+                style.getPadding(ta.isRTL(), Component.RIGHT),
+                style.getPadding(Component.TOP), style.getPadding(Component.BOTTOM));
     }
 
     @Override
@@ -7320,6 +7686,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 lastEditorWidth = newWidth;
                 lastEditorHeight = newHeight;
             }
+            if (legacyHint != null && legacyHint.editor == inputEl) updateLegacyHint(inputEl, ta);
         }
     }
     
@@ -7677,6 +8044,20 @@ public class HTML5Implementation extends CodenameOneImplementation {
     }
 
     private NativePicker activePicker;
+
+    /// The `<select>` of the native picker `c` has open, or null. Focus belongs there while
+    /// it is open: a blur closes the list as cancelled. `c` is the Picker itself, or the
+    /// container it leads -- a row with a label, which takes the focus for its lead.
+    static HTMLElement openPickerElement(Component c) {
+        HTML5Implementation impl = getInstance();
+        NativePicker picker = impl == null ? null : impl.activePicker;
+        if (picker == null || c == null) {
+            return null;
+        }
+        boolean owner = picker.source == c
+                || c instanceof Container && ((Container) c).getLeadComponent() == picker.source;
+        return owner ? picker.el : null;
+    }
     
     @Override
     public Object showNativePicker(int type, Component source, Object currentValue, Object data) {
@@ -7691,6 +8072,14 @@ public class HTML5Implementation extends CodenameOneImplementation {
             return activePicker.show();
         } finally {
             activePicker = null;
+            if (semanticOverlay != null) {
+                // The list held DOM focus, and removing it left focus on the page body: Tab
+                // started over from the top and a screen reader lost its place. The overlay's
+                // next update then focuses the Picker's element again, after a choice and after
+                // a cancel alike -- unless the list closed because the user focused something
+                // else, which keeps focus (test-javascript-composited-rendering.mjs, picker screen).
+                semanticOverlay.focusReleased();
+            }
         }
         
     }
@@ -7706,6 +8095,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
     private HTMLInputElement inputEl;
     private String text;
     private Runnable editingCompleteCallback;
+    // The end of a session that was asked to finish. It is a serial call, so the release of the
+    // same click can be handled, and ask for the next session, before it has run.
+    private Runnable queuedCompletion;
     private final Map<Form, HTMLInputElement> legacyEditorPaddingOwners = new HashMap<Form, HTMLInputElement>();
 
     private void restoreLegacyEditorPadding(Form form, HTMLInputElement owner) {
@@ -7754,10 +8146,6 @@ public class HTML5Implementation extends CodenameOneImplementation {
      * @return the resolved input type, "text" for anything without one of its own
      */
     static String applyTextInputConstraints(HTMLElement inputEl, TextArea ta, boolean singleLine) {
-        return applyTextInputConstraints(inputEl, ta, singleLine, false);
-    }
-
-    private static String applyTextInputConstraints(HTMLElement inputEl, TextArea ta, boolean singleLine, boolean persistent) {
         int constraint = ta.getConstraint();
         int base = constraint & 0xffff;
         boolean password = (constraint & TextArea.PASSWORD) != 0;
@@ -7769,10 +8157,6 @@ public class HTML5Implementation extends CodenameOneImplementation {
             resolvedType = "password";
         } else if (base == TextArea.EMAILADDR) {
             resolvedType = "email";
-        } else if (base == TextArea.NUMERIC && !persistent) {
-            // Persistent controls also render the model while unfocused. Constraints
-            // are enforced on user input; type=number would erase nonnumeric model text.
-            resolvedType = "number";
         } else if (base == TextArea.PHONENUMBER) {
             resolvedType = "tel";
         } else if (base == TextArea.URL) {
@@ -7783,6 +8167,14 @@ public class HTML5Implementation extends CodenameOneImplementation {
         } else {
             // A textarea has no type attribute, and callers treat "text" as the plain case.
             resolvedType = "text";
+        }
+        // Not type=number: the mouse wheel changes the value of a focused one, and it erases
+        // text of the application that is not a number. browser_bridge.js refuses letters in
+        // a field with this attribute, and inputmode below asks for the numeric keypad.
+        if (singleLine && !password && base == TextArea.NUMERIC) {
+            inputEl.setAttribute(ATTRIBUTE_NUMERIC, "true");
+        } else {
+            inputEl.removeAttribute(ATTRIBUTE_NUMERIC);
         }
 
         String inputMode = null;
@@ -7842,6 +8234,20 @@ public class HTML5Implementation extends CodenameOneImplementation {
         return resolvedType;
     }
 
+    private static final String ATTRIBUTE_NUMERIC = "data-cn1-numeric";
+
+    /**
+     * The text a field was given by typing. A sign without digits is not a number yet, so an
+     * application that parses the text of a NUMERIC field gets an empty string for it.
+     *
+     * @param el the native field
+     * @param value the text the native field shows
+     * @return the text for the component
+     */
+    static String typedText(HTMLElement el, String value) {
+        return "-".equals(value) && el.getAttribute(ATTRIBUTE_NUMERIC) != null ? "" : value;
+    }
+
     private static boolean isEditingInitiatingCharacter(int keycode) {
         return keycode > 47 && keycode < 58 || keycode == 32 || keycode == 13
                 || keycode > 64 && keycode < 91 || keycode > 95 && keycode < 112
@@ -7870,6 +8276,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 overlayEl.updateNativeEditorText(ta.getText());
             }
             overlayEl.el.focus();
+            _fieldSwitched(overlayEl.el);
             return;
         }
         if (usePreemptiveNativeTextFieldApproach() && preemptiveFocusTextField == null) {
@@ -7877,10 +8284,14 @@ public class HTML5Implementation extends CodenameOneImplementation {
             // event.  If it isn't set up, then we won't proceed.
             return;
         }
-        if (isEditing) {
+        Form shown = getCurrentForm();
+        // Both sessions may use the same native field: the old one has to read it and let go of
+        // it before this one writes to it.
+        boolean completed = completeQueuedEdit();
+        if (isEditing || completed && getCurrentForm() != shown) {
             return;
         }
-        text = origText;
+        text = completed && cmp instanceof TextArea ? ((TextArea) cmp).getText() : origText;
         isEditing=true;
         editingSessionCount++;
         
@@ -7907,6 +8318,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     // remove it due to bug in Chrome
                     // https://github.com/shannah/cn1-teavm-port/issues/31
                     inputEl.getStyle().setProperty("display", "none");
+                    if (legacyHint != null) legacyHint.removePicture();
                     if ("password".equalsIgnoreCase(inputEl.getAttribute("type"))) {
                         inputEl.setAttribute("type", "text");
                     }
@@ -7921,7 +8333,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 if (tabNext) {
                     Form f = Display.getInstance().getCurrent();
                     if (f != null) {
-                        Component focused = f.getNextComponent(cmp);
+                        Component focused = tabFrom(f, cmp, false);
                         
                         if (focused != null) {
                             if (!(focused instanceof TextArea)) {
@@ -7933,15 +8345,18 @@ public class HTML5Implementation extends CodenameOneImplementation {
                                         fFocused.requestFocus();
                                         fFocused.startEditingAsync();
                                         outputCanvas.focus();
-                                        
+                                        releaseHeldKeys(editingSessionCount);
                                     }
                                 });
                                 
                             } else {
                                 focused.requestFocus();
                                 focused.startEditingAsync();
+                                releaseHeldKeys(editingSessionCount);
                             }
                             
+                        } else {
+                            _fieldSwitched(null);
                         }
 
                     }
@@ -7949,7 +8364,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     Form f = Display.getInstance().getCurrent();
                     if (f != null) {
 
-                        Component focused = f.getPreviousComponent(cmp);
+                        Component focused = tabFrom(f, cmp, true);
                         
                         if (focused != null) {
                             if (!(focused instanceof TextArea)) {
@@ -7961,13 +8376,16 @@ public class HTML5Implementation extends CodenameOneImplementation {
                                         fFocused.requestFocus();
                                         fFocused.startEditingAsync();
                                         outputCanvas.focus();
-                                        
+                                        releaseHeldKeys(editingSessionCount);
                                     }
                                 });
                             } else {
                                 focused.requestFocus();
                                 focused.startEditingAsync();
+                                releaseHeldKeys(editingSessionCount);
                             }
+                        } else {
+                            _fieldSwitched(null);
                         }
 
                     }
@@ -8035,6 +8453,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                                     evt.stopPropagation();
                                     if (kevt.getKeyCode() == 10 || kevt.getKeyCode() == 13) {
                                         editorConsumedEnter = true;
+                                        editorEnterTime = kevt.getTimeStamp();
                                     }
                                     nativeCallSerially(new Runnable() {
                                         public void run() {
@@ -8101,8 +8520,10 @@ public class HTML5Implementation extends CodenameOneImplementation {
             inputEl.getStyle().setProperty("display", "block");
             
             inputEl.setAttribute("maxlength", maxSize+"");
-            inputEl.getStyle().setProperty("font", resolveNativeFont(cmp.getStyle().getFont().getNativeFont()).getScaledCSS());
+            setEditorFont(inputEl, resolveNativeFont(cmp.getStyle().getFont().getNativeFont()), ta);
             inputEl.getStyle().setProperty("color", HTML5Graphics.color(cmp.getStyle().getFgColor()));
+            inputEl.getStyle().setProperty("direction", editorDirection(ta));
+            inputEl.getStyle().setProperty("text-align", editorTextAlign(ta));
 
             final Style taStyle = ta.getStyle();
             Font font = taStyle.getFont();
@@ -8130,6 +8551,11 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 paddingTop = taStyle.getPadding(false, Component.TOP);
             }
 
+            // Where the canvas puts the text, and so the hint.
+            int alignment = DefaultLookAndFeel.reverseAlignForBidi(ta, taStyle.getAlignment());
+            inputEl.getStyle().setProperty("direction", ta.isRTL() ? "rtl" : "ltr");
+            inputEl.getStyle().setProperty("text-align", alignment == Component.CENTER ? "center"
+                    : alignment == Component.RIGHT ? "right" : "left");
             inputEl.getStyle().setProperty("padding-top", scaleCoord((double)paddingTop)+"px");
             inputEl.getStyle().setProperty("padding-left", scaleCoord((double)paddingLeft)+"px");
             inputEl.getStyle().setProperty("padding-bottom", scaleCoord((double)paddingBottom)+"px");
@@ -8193,6 +8619,8 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     ta.requestFocus();
                 }
             }
+            // After the focus change: a floating label takes the hint over with it.
+            updateLegacyHint(inputEl, ta);
             
             final HTMLInputElement focusedInputEl = inputEl;
             final FocusListener focusListener = new FocusListener() {
@@ -8209,7 +8637,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     // same click; the callback is queued, and a button whose action reads the
                     // field (a sign-in form's "Sign in") could fire first and read the model
                     // as it was before anything was typed.
-                    String value = focusedInputEl.getValue();
+                    String value = typedText(focusedInputEl, focusedInputEl.getValue());
                     if (value != null && !value.equals(ta.getText())) {
                         ta.setText(value);
                     }
@@ -8226,7 +8654,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 @Override
                 public void dataChanged(int i, int i1) {
                     String val = ta.getText();
-                    if (val != null && !val.equals(el.getValue())) {
+                    if (val != null && !val.equals(typedText(el, el.getValue()))) {
                         //lastCN1InputTime = System.currentTimeMillis();
                         el.setValue(val);
                         finishTextEditing();
@@ -8364,6 +8792,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             // On iOS the user has to click the field twice for now.... once
             // to make it visible, and a second time to focus it.
             inputEl.focus();
+            _fieldSwitched(inputEl);
             
             // This is where we block the EDT and wait for the editing lock to be
             // released.
@@ -8396,7 +8825,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                         // A delayed completion belongs to this session, even if a new
                         // editor has already replaced the shared inputEl reference.
                         if (inputEl != finalInputEl) {
-                            String completedText = finalInputEl.getValue();
+                            String completedText = typedText(finalInputEl, finalInputEl.getValue());
                             ta.setText(completedText);
                             finalInputEl.getStyle().setProperty("display", "none");
                             Display.getInstance().onEditingComplete(ta, completedText);
@@ -8416,7 +8845,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                         }
 
                         //if (lastHTMLInputTime > lastCN1InputTime) {
-                            text = finalInputEl.getValue();
+                            text = typedText(finalInputEl, finalInputEl.getValue());
                         //} else {
                         //    text = ta.getText();
                         //}
@@ -8540,9 +8969,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
                         // The CN1 text field should have focus.
                         ta.requestFocus();
                     }
-                    String val = el.getValue();
+                    String val = typedText(el, el.getValue());
                     if (val != null && !val.equals(ta.getText())) {
-                        ta.setText(el.getValue());
+                        ta.setText(val);
                     }
                 }
             });
@@ -8574,13 +9003,34 @@ public class HTML5Implementation extends CodenameOneImplementation {
         }
         if (!useNativeOverlaysForTextFields()) {
             if (editingCompleteCallback != null) {
-                Display.getInstance().callSerially(editingCompleteCallback);
+                queuedCompletion = editingCompleteCallback;
                 editingCompleteCallback = null;
-            } else {
+                Display.getInstance().callSerially(new Runnable() {
+                    @Override
+                    public void run() {
+                        completeQueuedEdit();
+                    }
+                });
+            } else if (queuedCompletion == null) {
                 isEditing=false;
             }
         }
         
+    }
+
+    /**
+     * Runs the queued end of an editing session, unless the next session already did.
+     *
+     * @return false when there was none
+     */
+    private boolean completeQueuedEdit() {
+        Runnable completion = queuedCompletion;
+        queuedCompletion = null;
+        if (completion == null) {
+            return false;
+        }
+        completion.run();
+        return true;
     }
     
     /**
@@ -10348,7 +10798,8 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     try {
                         fos = FileSystemStorage.getInstance().openOutputStream(fileName);
                         imageIO.save(cn1Im, fos, ImageIO.FORMAT_PNG, 1f);
-                        
+                        // The file is stored here; a failure must not end in onSuccess.
+                        fos.close();
                     } catch (final IOException ex) {
                         Display.getInstance().callSerially(new Runnable() {
                             public void run() {
@@ -10739,10 +11190,11 @@ public class HTML5Implementation extends CodenameOneImplementation {
         ctx.setShadowOffsetY(y + offsetY - parkY);
         ctx.setShadowBlur(Math.max(0, blurRadius + spreadRadius));
         if (src.img != null && src.loaded) {
+            ((SurfaceCommandRecorder)ctx).retain(src);
             ctx.drawImage(src.img, parkX, parkY);
         } else if (src.mutableGraphics != null) {
             src.mutableGraphics.flush();
-            retainBlitSource(src);
+            ((SurfaceCommandRecorder)ctx).retain(src);
             ((SurfaceCommandRecorder)ctx).blitSurface(src.mutableGraphics.getSurfaceId(), parkX, parkY, -1, -1);
         }
         ctx.restore();
@@ -11421,6 +11873,15 @@ public class HTML5Implementation extends CodenameOneImplementation {
         return g(graphics).getFontDescent(resolveNativeFont(nativeFont));
     }
 
+    /// Gives the element that edits a text area the font and the rows of the text under it. The
+    /// font shorthand has a line height of its own, so the row's is written after it.
+    private static void setEditorFont(HTMLElement el, NativeFont font, TextArea ta) {
+        el.getStyle().setProperty("font", font.getScaledCSS());
+        if (!ta.isSingleLineTextArea()) {
+            el.getStyle().setProperty("line-height", scaleCoord((double) (font.fontHeight() + ta.getRowsGap())) + "px");
+        }
+    }
+
     // Font.getDefaultFont() initially wraps null. Null is the platform's default
     // font, including during native-theme initialization before a theme sets one.
     // Android's ComboBox material icon measures it during startup (#5943).
@@ -11790,21 +12251,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
         if (isDirectory(file)) {
             throw new IOException("Failed to open output stream for "+file+" because it is a directory.");
         }
-        return LocalForage.getInstance().openOutputStream(wrapFile(file), new ItemSavedListener(){
-
-            @Override
-            public void onSave(LocalForage.ItemSavedEvent evt) {
-                FileInfo finfo = createFileInfo(evt.getSize(), System.currentTimeMillis());
-                try {
-                    LocalForage.getInstance().setItem(evt.getKey()+".cn1fileinfo", finfo);
-                } catch (IOException ex) {
-                    //Log.e(ex);
-                    consoleLog("Error onSave in localForage");
-                    consoleLog(ex.getMessage());
-                }
-            }
-            
-        });
+        return FileStore.getInstance().openOutputStream(wrapFile(file));
     }
     
 
@@ -11909,6 +12356,11 @@ public class HTML5Implementation extends CodenameOneImplementation {
     @Override
     public OutputStream createStorageOutputStream(String name) throws IOException {
         return JavaScriptStorageAdapter.createStorageOutputStream(createStorageBackend(), name);
+    }
+
+    @Override
+    public boolean abandonStorageWrite(String name, OutputStream writing) {
+        return LocalForage.abandon(writing);
     }
 
     @Override
@@ -12023,9 +12475,8 @@ public class HTML5Implementation extends CodenameOneImplementation {
         String wrapped = stripTrailingSlash(wrapFile(directory))+"/";
         try {
             List<String> out = new ArrayList<>();
-            String[] keys = getLocalForage().keys();
-            for (String key : keys){
-                if (!key.startsWith(wrapped) || key.endsWith(".cn1fileinfo")) {
+            for (String key : FileStore.getInstance().keys()) {
+                if (!key.startsWith(wrapped)) {
                     continue;
                 }
                 String fileName = key;
@@ -12066,7 +12517,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
         String wrapped = stripTrailingSlash(wrapFile(directory))+".cn1dir";
         if (!this.exists(directory)) {
             try {
-                LocalForage.getInstance().setItem(wrapped, "");
+                FileStore.getInstance().markDirectory(wrapped);
             } catch (IOException ex) {
                 //Log.e(ex);
                 consoleLog("error in mkdir");
@@ -12104,7 +12555,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             }
             try {
                 consoleLog("Attempting to delete directory "+file+" - wrapped=>" + wrapped);
-                LocalForage.getInstance().removeItem(wrapped+".cn1dir"); // actually delete the entry
+                FileStore.getInstance().remove(wrapped+".cn1dir"); // actually delete the entry
             } catch (IOException ex) {
                 consoleLog("Error in deleteFile");
                 consoleLog(ex.getMessage());
@@ -12113,10 +12564,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
         }
         
         try {
-            LocalForage lf = LocalForage.getInstance();
-            
-           lf.removeItem(wrapped);
-           lf.removeItem(wrapped+".cn1fileinfo");
+            FileStore.getInstance().remove(wrapped);
         } catch (IOException ex) {
             consoleLog("Error in deleteFile");
             consoleLog(ex.getMessage());
@@ -12134,29 +12582,6 @@ public class HTML5Implementation extends CodenameOneImplementation {
         
     }
 
-    /**
-     * Schema for info object that stores info about a file in the file system.
-     * These are stored as javascript objects under the name <filename>.cn1fileinfo
-     * in the same directory as <filename>.
-     */
-    private static interface FileInfo extends JSObject {
-        @JSProperty
-        public double getFileLength();
-        
-        @JSProperty
-        public double getLastModified();
-        
-        @JSProperty
-        public void setFileLength(double len);
-        
-        @JSProperty
-        public void setLastModified(double timestamp);
-    }
-    
-    
-    @JSBody(params={"fileLength", "lastModified"}, script="return {fileLength: fileLength, lastModified: lastModified}")
-    private static native FileInfo createFileInfo(double len, double modified);
-    
     @JSBody(params={"blob"}, script="window.cn1TmpFiles = window.cn1TmpFiles || []; return window.cn1TmpFiles.push(blob)-1;")
     private native static int createTempFile_(Blob blob);
     
@@ -12203,36 +12628,32 @@ public class HTML5Implementation extends CodenameOneImplementation {
         deleteTempFile_(index);
     }
     
-    /**
-     * Gets the FileInfo object for a given file.  Returns a file info object
-     * with -1 length and -1 mod time if there was an error retrieving the info.
-     * @param file The full path tot he file to get the info for.
-     * @return 
-     */
-    private FileInfo getFileInfo(String file) {
-        if (isTempFile(file)) {
-            Blob b = getTempFile(file);
-            if (b == null) {
-                return createFileInfo(-1,-1);
-            }
-            return createFileInfo(b.getSize(), -1);
-        }
-        if (isDirectory(file)) {
-            return getFileInfo(stripTrailingSlash(file)+".cn1dir");
-        }
-        String wrapped = stripTrailingSlash(wrapFile(file));
-        try {
-            return (FileInfo) LocalForage.getInstance().getItem(wrapped+".cn1fileinfo");
-        } catch (IOException ex) {
-             //Log.e(ex);
-             return createFileInfo(-1, -1);
-        }
-    }
-    
+    // Like java.io.File on the other ports, 0 for a file that is not there.
     @Override
     public long getFileLength(String file) {
-        return (long) getFileInfo(file).getFileLength();
-        
+        if (isTempFile(file)) {
+            Blob b = getTempFile(file);
+            return b == null ? 0 : b.getSize();
+        }
+        try {
+            return FileStore.getInstance().length(stripTrailingSlash(wrapFile(file)));
+        } catch (IOException ex) {
+            Log.e(ex);
+            return 0;
+        }
+    }
+
+    @Override
+    public long getFileLastModified(String file) {
+        if (isTempFile(file)) {
+            return 0;
+        }
+        try {
+            return FileStore.getInstance().lastModified(stripTrailingSlash(wrapFile(file)));
+        } catch (IOException ex) {
+            Log.e(ex);
+            return 0;
+        }
     }
 
     @Override
@@ -12244,61 +12665,28 @@ public class HTML5Implementation extends CodenameOneImplementation {
             }
             return BlobUtil.openInputStream(b);
         }
-        String wrapped = stripTrailingSlash(wrapFile(file));
-        if (!exists(file)) {
-            throw new IOException("Failed to open input stream for file "+file+" because it does not exist.");
+        return BlobUtil.openInputStream(readFile(file), "application/octet-stream");
+    }
+
+    private Uint8Array readFile(String file) throws IOException {
+        Uint8Array data = isDirectory(file) ? null
+                : FileStore.getInstance().read(stripTrailingSlash(wrapFile(file)));
+        if (data == null) {
+            throw new IOException("Failed to open input stream for file "+file+" because it "
+                    + (isDirectory(file) ? "is a directory." : "does not exist."));
         }
-        
-        if (isDirectory(file)) {
-            throw new IOException("Failed to open input stream for file "+file+" because it is a directory.");
-        }
-        
-        return LocalForage.getInstance().openInputStream(wrapped);
+        return data;
     }
     
-    // Runs in a Web Worker where `window` is a partial shim without built-in
-    // constructors (Blob/Uint8Array); `window[type]` was undefined and the
-    // instanceof threw. Resolve off the real worker global and guard it.
-    @JSBody(params={"o", "type"}, script="var t=(typeof globalThis!=='undefined'?globalThis:self)[type]; return (typeof t==='function')?(o instanceof t):false;")
-    private static native boolean instanceOf(JSObject o, String type);
-    
-    
     private Blob openFileAsBlob(String file) throws IOException {
-        
-        if (!exists(file)) {
-            throw new IOException("Failed to open input stream for file "+file+" because it does not exist.");
-        }
-        
-        if (isDirectory(file)) {
-            throw new IOException("Failed to open input stream for file "+file+" because it is a directory.");
-        }
-        
-        JSObject obj = null;
         if (isTempFile(file)) {
-            obj = getTempFile(file);
-        } else {
-            String wrapped = stripTrailingSlash(wrapFile(file));
-            obj = LocalForage.getInstance().getItem(wrapped);
-        }
-        if (instanceOf(obj, "Blob")) {
-            return (Blob)obj;
-        } else if (instanceOf(obj, "Uint8Array")) {
-            return BlobUtil.createBlob((Uint8Array)obj, "application/octet-stream");
-        } else {
-            // Files written via openOutputStream are stored in LocalForage's
-            // serialized byte form (e.g. a "b:<base64>" string), not as a live
-            // Blob/Uint8Array. Recover the bytes through the input-stream path
-            // (the same one openFileInputStream uses) and wrap them so e.g.
-            // Image.createImage(capturedPhotoPath) works.
-            InputStream in = null;
-            try {
-                in = openFileInputStream(file);
-                byte[] data = com.codename1.io.Util.readInputStream(in);
-                return BlobUtil.createBlob(data, "application/octet-stream");
-            } finally {
-                com.codename1.io.Util.cleanup(in);
+            Blob b = getTempFile(file);
+            if (b == null) {
+                throw new IOException("Failed to find temp file "+file);
             }
+            return b;
         }
+        return BlobUtil.createBlob(readFile(file), "application/octet-stream");
     }
 
     private static String stripTrailingSlash(String path) {
@@ -12315,7 +12703,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
         try {
             String wrapped = stripTrailingSlash(wrapFile(file));
             
-            return LocalForage.getInstance().getItem(wrapped+".cn1dir") != null;
+            return FileStore.getInstance().exists(wrapped+".cn1dir");
         } catch (IOException ex) {
             //Log.e(ex);
             return false;
@@ -12332,8 +12720,8 @@ public class HTML5Implementation extends CodenameOneImplementation {
         }
         try {
             String wrapped = stripTrailingSlash(wrapFile(file));
-            return LocalForage.getInstance().getItem(wrapped) != null
-                    || LocalForage.getInstance().getItem(wrapped + ".cn1dir") != null;
+            return FileStore.getInstance().exists(wrapped)
+                    || FileStore.getInstance().exists(wrapped + ".cn1dir");
         } catch (IOException ex) {
             return false;
         }
@@ -12398,28 +12786,17 @@ public class HTML5Implementation extends CodenameOneImplementation {
         
         
         
-        FileInfo finfo = getFileInfo(file);
-        LocalForage forage = LocalForage.getInstance();
         try {
             
             if (isDirectory) {
                 // We need to rename all of the children of directories explicitly
-                // because the localforage database stores each file in its own row with full path.
+                // because the file store keeps each file in its own row with full path.
                 for (String child : listFiles(file)) {
                     rename(file + "/" + child, newName + "/" + child, false);
                 }
             }
             
-            JSObject contents = forage.getItem(wrappedInput);
-            forage.setItem(wrappedOutput, contents);
-            if (!isDirectory) {
-                forage.setItem(wrappedOutput+".cn1fileinfo", finfo);
-            }
-            forage.removeItem(wrappedInput);
-            if (!isDirectory) {
-                forage.removeItem(wrappedInput+".cn1fileinfo");
-            }
-            
+            FileStore.getInstance().rename(wrappedInput, wrappedOutput);
         } catch (IOException ex) {
             //Log.e(ex);
             consoleLog("Error in rename");
@@ -12494,6 +12871,23 @@ public class HTML5Implementation extends CodenameOneImplementation {
     @JSBody(params={}, script="return navigator.language || navigator.browserLanguage")
     private static native String getBrowserLanguage();
     
+    // The language tag the browser accepts for a locale: with its country, else the language
+    // alone, else the browser's own. Intl throws for a tag that is malformed, and "de-" is one.
+    @JSBody(params={"language", "country"}, script="var tags = [language + '-' + country, language];"
+            + "for (var i = 0; i < tags.length; i++) {"
+            + " try { return Intl.getCanonicalLocales(tags[i])[0]; } catch (e) { }"
+            + "} return Intl.DateTimeFormat().resolvedOptions().locale;")
+    private static native String toLanguageTag(String language, String country);
+
+    // The twelve month names of a language, each on its own line, as they stand alone: many
+    // languages decline a month inside a date. The calendar is named because a Persian or a Saudi
+    // locale defaults to its own, whose months are not the ones a java.util.Date is asked about.
+    @JSBody(params={"tag", "style"}, script="var names = [], format = new Intl.DateTimeFormat("
+            + "tag, {month: style, calendar: 'gregory', timeZone: 'UTC'});"
+            + "for (var i = 0; i < 12; i++) { names.push(format.format(new Date(Date.UTC(2001, i, 15)))); }"
+            + "return names.join('\\n');")
+    private static native String monthNames(String tag, String style);
+
     @JSBody(params={}, script="try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch(e) { return null; }")
     private static native String detectTimezone();
    
@@ -12572,29 +12966,47 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     return fmt;
                 }
                 
+                // What the browser said about the current locale. A date with a month in it asks
+                // for a name each time it is drawn.
+                private Locale knownLocale;
+                private String languageTag;
+                private String[] longMonths;
+                private String[] shortMonths;
+
                 @Override
                 public String getLongMonthName(Date date) {
-                    // The ParparVM Java API in vm/JavaAPI/src/java/text/SimpleDateFormat.java
-                    // only exposes the no-arg and single-String constructors; the
-                    // `(String, Locale)` overload isn't present in the minimal runtime
-                    // and trying to use it produces a ReferenceError at worker runtime.
-                    // Locale-sensitivity for month names flows through the getLocaleStr()
-                    // path above via JSDateFormat, so dropping the locale here only
-                    // affects the month-name fallback (English labels, matching the
-                    // default locale everywhere these tests run).
-                    java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("MMMM");
-                    return fmt.format(date);
+                    String tag = getLocaleStr();
+                    if (longMonths == null) {
+                        longMonths = Util.split(monthNames(tag, "long"), "\n");
+                    }
+                    return longMonths[monthOf(date)];
                 }
 
                 @Override
                 public String getShortMonthName(Date date) {
-                    java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("MMM");
-                    return fmt.format(date);
+                    String tag = getLocaleStr();
+                    if (shortMonths == null) {
+                        shortMonths = Util.split(monthNames(tag, "short"), "\n");
+                    }
+                    return shortMonths[monthOf(date)];
                 }
-                
+
+                private int monthOf(Date date) {
+                    java.util.Calendar c = java.util.Calendar.getInstance();
+                    c.setTime(date);
+                    return c.get(java.util.Calendar.MONTH);
+                }
+
                 private String getLocaleStr() {
+                    // The application's locale once it called setLocale, else the browser's.
                     Locale l = Locale.getDefault();
-                    return l.getLanguage()+"-"+l.getCountry();
+                    if (!l.equals(knownLocale)) {
+                        languageTag = toLanguageTag(l.getLanguage(), l.getCountry());
+                        longMonths = null;
+                        shortMonths = null;
+                        knownLocale = l;
+                    }
+                    return languageTag;
                 }
                 
                 public double parseDouble(String localeFormattedDecimal) {
@@ -13105,6 +13517,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
     private native static String getBuildVersion_();
     
     private boolean bundleStamped;
+    private boolean bundleUnversioned;
 
     /// True when the page carries the build's own version stamp rather than the AppVersion
     /// fallback getBuildVersion() answers without one.
@@ -13118,6 +13531,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
             buildVersion = getBuildVersion_();
             bundleStamped = buildVersion != null && buildVersion.length() > 0
                     && buildVersion.indexOf('{') == -1;
+            // A blank stamp is a host that gives every build an address of its own, where a query
+            // would only keep a cache in front of it from sharing the files.
+            bundleUnversioned = buildVersion != null && buildVersion.length() == 0;
             if (!bundleStamped) {
                 buildVersion = null;
             }
@@ -13565,8 +13981,16 @@ public class HTML5Implementation extends CodenameOneImplementation {
     private int historyEntriesPushed;
 
     @Override
+    public void componentRemoved(Component c) {
+        super.componentRemoved(c);
+        // Under a dialog a component leaves its form without being deinitialized again.
+        HTML5Peer.removeUncovered(getCurrentForm());
+    }
+
+    @Override
     public void setCurrentForm(Form f) {
         super.setCurrentForm(f);
+        HTML5Peer.removeUncovered(f);
         if (desktopChrome != null && f != null && !(f instanceof com.codename1.ui.Dialog)) {
             desktopChrome.setTitle(getNativeWindowTitle(f));
         }
@@ -13701,7 +14125,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 if (url.indexOf(':') == -1 && !url.startsWith("/") && !url.startsWith("#")) {
                     url = url + "?v=" + getBuildVersion();
                 }
-            } else if (url.indexOf("assets/") == 0) {
+            } else if (!bundleUnversioned && url.indexOf("assets/") == 0) {
                 url = url + "?v=" + getBuildVersion();
             }
         }
@@ -14215,6 +14639,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             JavaScriptNativeImageAdapter.draw(imageModel, new JavaScriptNativeImageAdapter.DrawTarget() {
                 @Override
                 public void drawLoadedImage(int drawX, int drawY, int drawWidth, int drawHeight) {
+                    ((SurfaceCommandRecorder)ctx).retain(NativeImage.this);
                     renderingBackend.drawLoadedImage(ctx, img, drawX, drawY, drawWidth, drawHeight);
                 }
 
@@ -14224,7 +14649,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     // (so the host has its pixels) then record a blit by id onto
                     // the target surface. No canvas host-ref crosses.
                     mutableGraphics.flush();
-                    retainBlitSource(NativeImage.this);
+                    ((SurfaceCommandRecorder)ctx).retain(NativeImage.this);
                     ((SurfaceCommandRecorder)ctx).blitSurface(mutableGraphics.getSurfaceId(), drawX, drawY, drawWidth, drawHeight);
                 }
             }, x, y, width, height);
@@ -14285,12 +14710,13 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 float[] matrix, float cornerRadius, float amount) {
             switch (JavaScriptNativeImageAdapter.resolveSurfaceKind(imageModel)) {
                 case LOADED_IMAGE:
+                    recorder.retain(NativeImage.this);
                     recorder.colorMatrixSelfRegion(x, y, w, h, matrix, cornerRadius, amount,
                             SurfaceCommandRecorder.COLOR_MATRIX_MASK_IMAGE, 0, img);
                     break;
                 case MUTABLE_SURFACE:
                     mutableGraphics.flush();
-                    retainBlitSource(NativeImage.this);
+                    recorder.retain(NativeImage.this);
                     recorder.colorMatrixSelfRegion(x, y, w, h, matrix, cornerRadius, amount,
                             SurfaceCommandRecorder.COLOR_MATRIX_MASK_SURFACE,
                             mutableGraphics.getSurfaceId(), null);
@@ -15525,10 +15951,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             public void run() {
                 String b64;
                 try {
-                    // Read the document bytes through the file system input stream,
-                    // which recovers binary data even when LocalForage round-trips
-                    // it as an array-like (the host<->worker bridge drops the
-                    // Uint8Array type). The bytes are base64'd and handed to the
+                    // The bytes are base64'd and handed to the
                     // main thread, which builds the Blob + object URL + print
                     // iframe there -- a worker-created blob: URL would be invalid
                     // in the main-thread iframe.

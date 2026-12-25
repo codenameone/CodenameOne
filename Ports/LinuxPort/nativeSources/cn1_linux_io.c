@@ -139,6 +139,8 @@ JAVA_VOID com_codename1_impl_linux_LinuxNative_sleepMillis___int(CODENAME_ONE_TH
 JAVA_VOID com_codename1_impl_linux_LinuxNative_exitProcess___int(CODENAME_ONE_THREAD_STATE, JAVA_INT code) {
     fflush(stderr);
     fflush(stdout);
+    /* _exit runs no atexit handler, so the collector's diagnostic lines are flushed here. */
+    cn1GcFlushDiagnostics();
     _exit((int) code);
 }
 

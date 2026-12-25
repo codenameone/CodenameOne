@@ -150,7 +150,7 @@ jobs:
       # which is why two setup steps rather than one.
       - uses: actions/setup-java@v4
         with:
-          distribution: temurin
+          distribution: zulu
           java-version: '21'
           # Match the Windows 11 font inventory used by native reference capture.
           # Java 8 and the simulator native libraries run through x64 emulation there.
@@ -162,8 +162,7 @@ jobs:
         run: echo "path=$JAVA_HOME" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v4
         with:
-          # Temurin 8 has no macOS ARM64 build; Zulu provides native Java 8.
-          distribution: ${{ matrix.platform == 'macos' && 'zulu' || 'temurin' }}
+          distribution: zulu
           java-version: '8'
           architecture: ${{ matrix.platform == 'windows' && 'x64' || '' }}
 

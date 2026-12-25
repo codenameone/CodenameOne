@@ -1,8 +1,8 @@
 [[design-import]]
 == Design Import
 
-Design Import turns a design into a Codename One form. Point it at a Figma file, by its link or
-as a `.fig` file, or at a Sketch (`.sketch`), Photoshop (`.psd`) or SVG file, and it writes three
+Design Import turns a design into a Codename One form. Point it at the link of a Figma file, or
+at a Sketch (`.sketch`), Photoshop (`.psd`) or SVG file, and it writes three
 things:
 
 * a `Form` subclass that builds the screen, split into a generated base class and a subclass
@@ -138,6 +138,34 @@ one frame as tall as the page, named `Phone` and `Desktop`. A tall page becomes 
 and grid containers keep their direction, gap and padding, and elements with fixed or sticky positioning
 are marked as such, so the layout follows the prototype's own CSS rather than a guess from positions.
 Images the page loads from the web aren't fetched; local images and inline SVG are imported.
+
+=== A whole design as a playable prototype
+
+An import turns one screen into a form. To try out an idea you want every screen, linked, in
+something people can tap through. One command does that, and builds the result for the browser:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/design-import.sh[tag=design-import-bash-005,indent=0]
+----
+
+Any design the wizard opens works. If you have no design yet, the quickest way to make one is a
+folder of plain HTML pages that link to each other, one page for each screen.
+
+* The import runs without a window. Every frame that looks like a phone screen becomes a form in the
+  `prototype.week` package, and an app class, `PrototypeWeek`, links them.
+* A Figma interaction that opens another frame, and an `href` from one HTML page to another, become
+  taps. Where the design draws no link, names decide: a tab called *Home* opens the screen called
+  *Home*, and a back arrow goes back. A screen that still leads nowhere gets a tap on its main button.
+* Every tap is printed with where it came from, and so are the screens no tap leads to.
+* A links file adds the taps the design doesn't draw. Pass it with `-Dcn1.design.links`. Each entry
+  names the screen, what to tap, and the screen it opens; `"to": "back"` returns to the previous one.
+* `launchpad/prototypes/week` receives the browser build as `app.zip` and a picture of every screen
+  in `shots`.
+
+Two prototypes sit side by side in one project, because everything the import writes carries the
+prototype's name. That makes it cheap to try the same idea two ways. <<launch-sites>>
+shows how to put them on a launch page and find out which one people want.
 
 === The workbench
 

@@ -17,8 +17,8 @@ ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIE
 ENV PATH=/root/.cargo/bin:/usr/local/go/bin:$PATH JAVA_HOME=/opt/jdk
 RUN cargo install oha --version 1.10.0 --locked -q
 RUN python3 -m venv /opt/py && /opt/py/bin/pip install -q fastapi==0.120.0 uvicorn==0.38.0
-# One JDK for every JVM arm: Temurin 25 (Micronaut 5 needs class file 69), also the build JDK.
-RUN mkdir -p /opt/jdk && curl -sSL "https://api.adoptium.net/v3/binary/latest/25/ga/linux/aarch64/jdk/hotspot/normal/eclipse" \
+# One JDK for every JVM arm: Zulu 25 (Micronaut 5 needs class file 69), also the build JDK.
+RUN mkdir -p /opt/jdk && curl -sSL "https://cdn.azul.com/zulu/bin/zulu25.38.201-ca-jdk25.0.5.1-linux_aarch64.tar.gz" \
         | tar xz -C /opt/jdk --strip-components=1
 # The servers one directory at a time and the scripts last, so editing a script
 # does not rebuild every server (CI caches these layers).

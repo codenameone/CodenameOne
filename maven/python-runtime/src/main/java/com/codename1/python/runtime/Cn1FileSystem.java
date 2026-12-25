@@ -54,14 +54,44 @@ public final class Cn1FileSystem extends PyFileSystem {
 
     @Override
     public String home() {
-        String h = fs().getAppHomePath();
-        if (h.startsWith(SCHEME)) {
-            h = h.substring(SCHEME.length());
+        String url = fs().getAppHomePath();
+        return homeOf(url, fs().toNativePath(url));
+    }
+
+    /// The directory Python's working directory starts in, for the
+    /// application home `appHomeUrl`, which the port reads as the native path
+    /// `nativeHome`. It is rooted, as `os.path.abspath` writes a path, so a
+    /// relative name opens in it.
+    static String homeOf(String appHomeUrl, String nativeHome) {
+        String h = appHomeUrl.startsWith(SCHEME) ? appHomeUrl.substring(SCHEME.length()) : appHomeUrl;
+        if (!h.startsWith("/")) {
+            // Not every home URL strips to a path. The simulator's is the alias
+            // file://home/, which left the relative "home", and a desktop
+            // application's is file:/Users/..., with one slash; either way a
+            // relative name was then rooted at the top of the host's disk
+            // (/home/notes.txt). The port knows the directory it names.
+            h = rootedNativePath(nativeHome);
         }
         while (h.length() > 1 && h.endsWith("/")) {
             h = h.substring(0, h.length() - 1);
         }
         return h;
+    }
+
+    /// `path`, a native path, in the rooted form Python's paths take here:
+    /// `/` separators, and a drive path behind a `/` (`/C:/Users/me`), which
+    /// `url` makes the `file:///C:/...` URL the Windows ports read as that
+    /// drive.
+    static String rootedNativePath(String path) {
+        String p = path.replace('\\', '/');
+        if (p.length() >= 2 && p.charAt(1) == ':' && isAsciiLetter(p.charAt(0))) {
+            return "/" + p;
+        }
+        return p;
+    }
+
+    private static boolean isAsciiLetter(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
     }
 
     @Override

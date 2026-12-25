@@ -76,6 +76,23 @@ run_gradle "$APP" classes cn1Css > "$WORKDIR/design-build.log" 2>&1 \
 find "$APP/src" \( -name 'SheetForm*' -o -name 'sheet*' -o -name 'newguibuilderpropertysheet*' \) -exec rm -f {} +
 sed -i.bak '/SheetForm.css/d' "$APP/src/main/css/theme.css" && rm -f "$APP/src/main/css/theme.css.bak"
 
+# The launch page prototype runs the import, then the browser build with the prototype's class as
+# the main class, then keeps the result. Checked on the task graph, and on the import alone; the
+# Maven goal's own test (scripts/launchpad-prototype/test.sh) builds and plays one.
+run_gradle "$APP" cn1LaunchpadPrototype -Pcn1.design="$DESIGN" -Pcn1.prototype=sheet --dry-run > "$WORKDIR/prototype-graph.log" 2>&1 \
+  || { cat "$WORKDIR/prototype-graph.log"; fail "cn1LaunchpadPrototype --dry-run"; }
+python3 - "$WORKDIR/prototype-graph.log" <<'EOF' || { cat "$WORKDIR/prototype-graph.log"; fail "the prototype's tasks are out of order"; }
+import sys
+ran = [l.split()[0] for l in open(sys.argv[1]) if l.startswith(":")]
+at = [ran.index(t) for t in (":cn1ImportPrototype", ":compileJava", ":buildJavascriptPrototype", ":cn1LaunchpadPrototype")]
+sys.exit(at != sorted(at) or at[0] != 0)
+EOF
+if run_gradle "$APP" cn1ImportPrototype -Pcn1.prototype=nothere > "$WORKDIR/prototype-missing.log" 2>&1; then
+  fail "a prototype with neither a design nor a class was accepted"
+fi
+grep -q "There is no $PKG.PrototypeNothere to build" "$WORKDIR/prototype-missing.log" \
+  || { cat "$WORKDIR/prototype-missing.log"; fail "the failure does not name the missing class"; }
+
 run_gradle "$APP" generateNativeInterfaces > "$WORKDIR/ni.log" 2>&1 || { cat "$WORKDIR/ni.log"; fail "generateNativeInterfaces"; }
 ANDROID_IMPL="$APP/src/android/java/$PKG_PATH/GreeterImpl.java"
 IOS_IMPL="$APP/src/ios/objectivec/com_acme_gradleapp_GreeterImpl.m"

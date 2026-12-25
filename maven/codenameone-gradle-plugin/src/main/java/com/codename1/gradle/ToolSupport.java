@@ -160,6 +160,22 @@ final class ToolSupport {
                 "Scaffolds cn1-metadata, the store listing text and screenshots (-Pstore, -Plocale).");
         registerMetadata(project, layout, "cn1MetadataPush", true,
                 "Sends cn1-metadata to the build cloud; the next store submission applies it.");
+        project.getTasks().register("cn1LaunchpadPublish", com.codename1.gradle.tasks.LaunchpadPublishTask.class, t -> {
+            t.setGroup(AppSupport.GROUP);
+            t.setDescription("Sends launchpad/site.json to the build cloud as a launch site (-Plive=true publishes).");
+            t.getSiteFile().set(project.getProviders().gradleProperty("siteFile").map(project::file)
+                    .orElse(new File(layout.projectDir(), com.codename1.maven.LaunchpadPublisher.SITE_FILE)));
+            t.getTitle().set(project.provider(() -> AppSettings.read(layout.settingsFile())
+                    .getProperty("codename1.displayName")));
+            t.getPackageName().set(project.provider(() -> AppSettings.read(layout.settingsFile())
+                    .getProperty("codename1.packageName")));
+            // A bare -Plive is an empty string; it means true, as a bare -Dlive does for Maven.
+            t.getLive().set(project.getProviders().gradleProperty("live")
+                    .map(v -> v.trim().isEmpty() || Boolean.parseBoolean(v.trim())));
+            t.getToken().set(project.getProviders().gradleProperty("token"));
+            t.getBaseUrl().set(project.getProviders().gradleProperty("baseUrl"));
+            t.getOutputs().upToDateWhen(x -> false);
+        });
         registerAso(project, layout, "cn1AsoTrack", true,
                 "Tracks store search keywords and competitors in the build cloud (-Pterms, -Pcompetitors).");
         registerAso(project, layout, "cn1AsoReport", false,

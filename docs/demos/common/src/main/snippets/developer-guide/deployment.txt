@@ -108,7 +108,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '17', cache: maven }
+        with: { distribution: zulu, java-version: '17', cache: maven }
       - run: sudo apt-get update && sudo apt-get install -y clang libssl-dev libnghttp2-dev libcurl4-openssl-dev
       - run: ./mvnw -B -pl backend -Dcodename1.platform=backend cn1:backend-webapp
       - run: ./mvnw -B -pl backend -Dcodename1.platform=backend cn1:backend-package

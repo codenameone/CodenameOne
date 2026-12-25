@@ -88,6 +88,24 @@ export async function checkRenderedPage(page, url, expectedCount) {
   if (failures.length) throw new Error(JSON.stringify(failures));
 }
 
+// Every generated page imports Mermaid from the CDN. Asking for the same files again for each of
+// a few hundred pages made the result depend on the network for minutes, so each is fetched once.
+export function fetchOnce() {
+  const files = new Map();
+  return async route => {
+    const url = route.request().url();
+    if (!files.has(url)) {
+      const response = await route.fetch();
+      const file = { status: response.status(), headers: response.headers(), body: await response.body() };
+      // The body is decoded already, and an error is asked for again.
+      for (const name of ["content-encoding", "content-length", "transfer-encoding"]) delete file.headers[name];
+      if (!response.ok()) return route.fulfill(file);
+      files.set(url, file);
+    }
+    return route.fulfill(files.get(url));
+  };
+}
+
 export async function serveSite(root) {
   const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".woff2": "font/woff2" };
   const server = http.createServer((req, res) => {
@@ -128,9 +146,11 @@ async function main(args) {
       try {
         const page = await browser.newPage();
         // Avoid loading site analytics, discussion widgets or remote demo content.
+        const cdn = fetchOnce();
         await page.route("**/*", route => {
           const url = new URL(route.request().url());
-          return url.hostname === "127.0.0.1" || url.hostname === "cdn.jsdelivr.net" ? route.continue() : route.abort();
+          if (url.hostname === "cdn.jsdelivr.net") return cdn(route).catch(() => route.abort().catch(() => {}));
+          return url.hostname === "127.0.0.1" ? route.continue() : route.abort();
         });
         await page.setContent(`<script type="module">import mermaid from "${MERMAID_URL}"; mermaid.initialize({startOnLoad:false,securityLevel:"loose"}); window.__mermaid=mermaid;</script><div id="fixture"></div>`);
         await page.waitForFunction(() => window.__mermaid, null, { timeout: 30000 });
@@ -151,10 +171,9 @@ async function main(args) {
         }
         for (const item of renderedFiles) {
           const relative = path.relative(site, item.file).split(path.sep).map(encodeURIComponent).join("/");
-          // Every generated page imports Mermaid from the CDN again, so over a
-          // few hundred pages one slow fetch times a page out. Retry a timeout
-          // once; a render error is reported the first time, and a page that
-          // times out twice still fails.
+          // The first fetch of a CDN file can be slow. Retry a timeout once; a
+          // render error is reported the first time, and a page that times out
+          // twice still fails.
           let attempt = 0;
           for (;;) {
             try { await checkRenderedPage(page, `${served.base}/${relative}`, item.count); break; }

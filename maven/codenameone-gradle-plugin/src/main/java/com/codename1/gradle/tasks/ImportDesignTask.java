@@ -36,7 +36,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
-/// `gradle importDesign [-Pcn1.design=designs/login.fig] [-Pcn1.design.class=LoginForm]
+/// `gradle importDesign [-Pcn1.design=designs/login.sketch] [-Pcn1.design.class=LoginForm]
 /// [-Pcn1.design.frame="Page 1/Login"] [-Pcn1.design.package=com.acme] [-Pcn1.design.gui=true]`:
 /// the Gradle twin of `cn1:import-design`. With no design, or with `cn1.design.gui`, it opens
 /// the import wizard in a window. Forks `codenameone-design-import`, which the `cn1DesignImport`
@@ -85,24 +85,7 @@ public abstract class ImportDesignTask extends Cn1Task {
         File dir = getProjectDirectory().get().getAsFile();
         boolean named = getDesign().isPresent() && getDesign().get().length() > 0;
         final boolean window = !named || "true".equals(getGui().getOrNull());
-        String design = null;
-        if (named) {
-            String d = getDesign().get().trim();
-            if (d.startsWith("https://") && d.contains("figma.com/") || d.startsWith("figma.com/")
-                    || d.startsWith("www.figma.com/")) {
-                // A Figma link, passed on as written; the token comes from FIGMA_TOKEN.
-                design = d;
-            } else {
-                File f = new File(d);
-                if (!f.isAbsolute()) {
-                    f = new File(dir, d);
-                }
-                if (!f.isFile()) {
-                    throw new GradleException("No design at " + f);
-                }
-                design = f.getAbsolutePath();
-            }
-        }
+        String design = named ? designFile(dir, getDesign().get()) : null;
         String pkg = getPackageName().getOrNull();
         if (pkg == null) {
             pkg = effectiveSettings().getProperty("codename1.packageName");
@@ -165,6 +148,24 @@ public abstract class ImportDesignTask extends Cn1Task {
         } else if (status != 0) {
             throw new GradleException("Design Import failed (exit status " + status + "); see above.");
         }
+    }
+
+    /// The design the tool is given: a Figma link as it was written (the token comes from
+    /// FIGMA_TOKEN), or the absolute path of a file or of a folder of HTML pages.
+    static String designFile(File dir, String given) {
+        String d = given.trim();
+        if (d.startsWith("https://") && d.contains("figma.com/") || d.startsWith("figma.com/")
+                || d.startsWith("www.figma.com/")) {
+            return d;
+        }
+        File f = new File(d);
+        if (!f.isAbsolute()) {
+            f = new File(dir, d);
+        }
+        if (!f.exists()) {
+            throw new GradleException("No design at " + f);
+        }
+        return f.getAbsolutePath();
     }
 
     /// `preferred` when nothing listens on it, else a free port the system picks.

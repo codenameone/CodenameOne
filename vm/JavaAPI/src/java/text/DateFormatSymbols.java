@@ -25,7 +25,7 @@ package java.text;
 import java.util.Hashtable;
 import java.util.TimeZone;
 
-public class DateFormatSymbols implements Cloneable {
+public class DateFormatSymbols implements Cloneable, java.io.Serializable {
 	static final int ZONE_ID = 0;
 	static final int ZONE_LONGNAME = 1;
 	static final int ZONE_SHORTNAME = 2;

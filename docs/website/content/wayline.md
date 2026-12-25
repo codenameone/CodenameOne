@@ -11,7 +11,7 @@ Wayline is a complete, full-stack ride-hailing application in Java: rider and dr
 
 **[Start the Wayline tutorial](/blog/create-an-uber-clone-in-1-minute/)** · **[Generate your project](/initializr/)** · **[Browse the source](https://github.com/codenameone/CodenameOne/tree/master/scripts/wayline)**
 
-In the Initializr, choose **Wayline**, set your application name and package, and generate the project. The application source is licensed under [MIT-0](https://github.com/codenameone/CodenameOne/blob/master/scripts/wayline/LICENSE): you can modify it, use it commercially and keep your changes private without royalties.
+In the Initializr, choose the **Ride hailing** card (Wayline), set the main class and package, and generate the project. The application source is licensed under [MIT-0](https://github.com/codenameone/CodenameOne/blob/master/scripts/wayline/LICENSE): you can modify it, use it commercially and keep your changes private without royalties.
 
 ## What comes with the application?
 

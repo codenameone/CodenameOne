@@ -124,6 +124,18 @@ public final class ServerSocket {
         return readIntoThreadBufferImpl(fd, capacity);
     }
 
+    /// Leaves the buffer [#readIntoThreadBuffer] last answered with whoever holds it:
+    /// this thread's next read uses another. It goes back, on this same thread, through
+    /// [#returnThreadBuffer].
+    public static void keepThreadBuffer() {
+        keepThreadBufferImpl();
+    }
+
+    /// Takes back a buffer [#keepThreadBuffer] left with a caller that is done with it.
+    public static void returnThreadBuffer(byte[] buffer) {
+        returnThreadBufferImpl(buffer);
+    }
+
     /// A reusable per-thread read buffer of at least `capacity` bytes.
     ///
     /// The same array comes back on every call for a thread, so a server that reads
@@ -269,6 +281,10 @@ public final class ServerSocket {
     /// array or hand it to code that might: the next read on this thread overwrites
     /// it, and a grow moves the storage underneath it.
     static native byte[] threadReadBufferImpl(int capacity);
+
+    static native void keepThreadBufferImpl();
+
+    static native void returnThreadBufferImpl(byte[] buffer);
 
     static native byte[] readIntoThreadBufferImpl(int fd, int capacity);
 

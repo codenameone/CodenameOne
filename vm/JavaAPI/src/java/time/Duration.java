@@ -35,7 +35,7 @@ import java.util.List;
 ///
 /// Arithmetic is exact: a result longer than a `Duration` holds throws
 /// `ArithmeticException` rather than wrapping around, as the JDK's does.
-public final class Duration implements TemporalAmount, Comparable<Duration> {
+public final class Duration implements TemporalAmount, Comparable<Duration>, java.io.Serializable {
     /// A duration of zero.
     public static final Duration ZERO = new Duration(0L, 0);
 

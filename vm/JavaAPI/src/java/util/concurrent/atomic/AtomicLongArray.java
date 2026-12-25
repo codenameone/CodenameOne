@@ -26,7 +26,7 @@ package java.util.concurrent.atomic;
 ///
 /// Every access goes through this class, so one lock per array makes each operation
 /// atomic, the way [AtomicLong] does it.
-public class AtomicLongArray {
+public class AtomicLongArray implements java.io.Serializable {
     private final Object lock = new Object();
     private final long[] array;
 

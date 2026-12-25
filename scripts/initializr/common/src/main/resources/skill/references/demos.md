@@ -18,11 +18,15 @@ pattern.** Copy the shape, not the domain.
   files at `https://raw.githubusercontent.com/codenameone/CodenameOne/master/scripts/<demo>/<path>`.
 - **Eleven of the demos also have a Python edition** (Bastion, Dash, Fieldline, Ledge,
   Lingo, Papercut, Parley, Plaza, Skirmish, Slate, Tells): the same project with the app
-  written in Python (`scripts/<demo>/python`, run by `common/src/main/python`) and, for all
-  but Plaza, the server in Python too (`scripts/<demo>/python-backend`, Flask or FastAPI).
-  `shared` and the Java `backend` are the Java template's own. The Initializr offers them
-  under "Complete app with its server (Python)" and `cn1 new --template <demo>` creates
-  one. `scripts/python-template.py <demo> <dir>` assembles the same project from the source.
+  written in Python (`scripts/<demo>/python`, run by `common/src/main/python`) and the
+  server in Python too (`scripts/<demo>/python-backend`, Flask, under FastAPI where it has live sockets).
+  `shared` and the Java `backend` are the Java template's own. The Initializr shows them
+  once Python is the chosen language, and both it and `cn1 new --template <demo>`
+  create them. `scripts/python-template.py <demo> <dir>` assembles the same project from the source.
+  Where the release offers it, what they create is a pip project instead: `pyproject.toml`
+  and `src/` for the app, `server/` (a `pyproject.toml` of its own) for the Python server,
+  and the shared Java in `shared/`, which `cn1` compiles into both. `cn1 run` in `server/`
+  starts the server and `cn1 run` at the top the app; there is no `pom.xml` or `run.sh`.
 - Each demo has an implementor's guide in the developer guide
   (`docs/developer-guide/<Demo>-Implementors-Guide.asciidoc` in the same repository).
   It explains *why* the code is laid out the way it is -- read it before making a

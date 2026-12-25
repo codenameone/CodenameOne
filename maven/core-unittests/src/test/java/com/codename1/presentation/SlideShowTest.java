@@ -32,6 +32,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Navigating a slide show.
+///
+/// A test that shows a form is a `@FormTest`, never a plain `@Test`: a plain one runs on
+/// the test runner's thread, where `Form.show()` only queues the show for the EDT, and the
+/// EDT then initializes, lays out and animates the form while the test is still changing it.
 class SlideShowTest extends UITestBase {
     @FormTest
     void clicksPlayBuildsThenAdvanceAndSkipHiddenSlides() {

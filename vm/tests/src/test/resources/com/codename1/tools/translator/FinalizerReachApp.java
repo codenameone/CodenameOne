@@ -30,6 +30,13 @@
  * then reads poison instead of the value it was built with and counts it as BAD. With the
  * deferral, the Payload survives the cycle that finds the Holder dead, the finalizer reads
  * intact values, and the Holder is reclaimed later without being finalized twice.</p>
+ *
+ * <p>Whether the inline sweep reaches a page-heap Payload before its Holder depends on the
+ * order pages were retired in, so a faulted run could miss the defect five times running
+ * (it did, on an arm64 runner). Every eighth Holder therefore also owns an array too large
+ * for the page heap, and the sweep frees legacy blocks before it walks a single page: with
+ * finalizers inline, every such Holder swept in the cycle that freed its array reads
+ * reclaimed memory, whatever the page order.</p>
  */
 public class FinalizerReachApp {
     // The Holder also reaches a second Payload through a WeakReference that only it holds.
@@ -38,6 +45,8 @@ public class FinalizerReachApp {
     // the intact object, never a reclaimed slot.
     static final int ROUNDS = 400;
     static final int PER_ROUND = 500;
+    // Longs, so the array is past CN1_BIBOP_MAX_OBJECT (2048 bytes) and lives on the legacy heap.
+    static final int BIG = 300;
     static final byte[] seen = new byte[ROUNDS * PER_ROUND];
     static int finalized;
     static int bad;
@@ -55,6 +64,7 @@ public class FinalizerReachApp {
         Payload p;
         // Raw: ParparVM's java.lang.ref.WeakReference is not generic.
         java.lang.ref.WeakReference weak;
+        long[] big;
 
         protected void finalize() {
             synchronized (FinalizerReachApp.class) {
@@ -69,6 +79,11 @@ public class FinalizerReachApp {
                 }
                 Payload r = weak == null ? null : (Payload) weak.get();
                 if (r != null && (r.v != -expect || r.w != expect)) {
+                    bad++;
+                }
+                long[] b = big;
+                // The length first: a reclaimed block's is poison, and indexing by it would throw.
+                if (b != null && (b.length != BIG || b[0] != expect || b[BIG - 1] != ~expect)) {
                     bad++;
                 }
             }
@@ -91,6 +106,11 @@ public class FinalizerReachApp {
                 side.v = -p.v;
                 side.w = p.v;
                 h.weak = new java.lang.ref.WeakReference(side);
+                if ((i & 7) == 0) {
+                    h.big = new long[BIG];
+                    h.big[0] = p.v;
+                    h.big[BIG - 1] = ~p.v;
+                }
                 checksum += h.p.v;
                 if ((i & 63) == 0) {
                     keep = h;

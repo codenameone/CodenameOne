@@ -59,10 +59,15 @@ jobs:
     # library. Keep both ARC modes and both AdMob link destinations.
     needs: select
     if: ${{ github.event.pull_request.draft != true && ((needs.select.outputs.libraries != '' || needs.select.outputs.link == 'true')) }}
-    runs-on: xcode-27
+    runs-on: macos-15
+    env:
+      # Off the scarce xcode-27 image: Xcode 26 on macos-15 (see
+      # .github/actions/select-xcode).
+      CN1_XCODE_MAJOR: '26'
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v6
+      - uses: ./.github/actions/select-xcode
       - uses: actions/setup-java@v5
         if: needs.select.outputs.link == 'true'
         with:

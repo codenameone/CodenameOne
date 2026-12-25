@@ -335,6 +335,8 @@ class HTML5VideoIO extends VideoIO {
                 try {
                     os = com.codename1.io.FileSystemStorage.getInstance().openOutputStream(outPath);
                     os.write(data);
+                    // The file is stored here, so a failure has to reach the caller.
+                    os.close();
                 } finally {
                     Util.cleanup(os);
                 }

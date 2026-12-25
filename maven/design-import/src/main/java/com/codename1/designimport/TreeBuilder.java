@@ -163,6 +163,8 @@ final class TreeBuilder {
         }
         d.source = n;
         d.parentToDoc = toDoc;
+        d.freeBefore = "true".equals(n.getAttribute("freeBefore"));
+        d.freeAfter = "true".equals(n.getAttribute("freeAfter"));
         commonStyle(n, d);
         return d;
     }
@@ -261,6 +263,7 @@ final class TreeBuilder {
             return d;
         }
         mergeStrokeOverlays(d);
+        collapseText(d);
         collapseWrappers(d);
         absorbBackground(d);
         if (g.getClipPath() != null && !g.isClipToFrame()) {
@@ -316,6 +319,31 @@ final class TreeBuilder {
                     break;
                 }
             }
+        }
+    }
+
+    /// An HTML paragraph or heading that paints nothing is its text: the text takes the
+    /// element's place, as wide as the element.
+    private void collapseText(DNode d) {
+        for (int i = 0; i < d.children.size(); i++) {
+            DNode c = d.children.get(i);
+            if (c.children.size() != 1 || c.background != null || c.borderColor != null || c.shadow || c.rasterize
+                    || c.source == null || c.source.getAttribute("html.text") == null) {
+                continue;
+            }
+            DNode t = c.children.get(0);
+            double right = c.right() - (t.x - c.x);
+            if (t.textAlign < 0 && right > t.right()) {
+                t.w = right - t.x;
+            }
+            t.source = c.source;
+            t.freeBefore = c.freeBefore;
+            ImportSession.Override o = session.overrides.get(c.id);
+            if (o != null) {
+                // Saved while the element was a node of its own.
+                session.override(t.id).take(o);
+            }
+            d.children.set(i, t);
         }
     }
 
@@ -461,7 +489,8 @@ final class TreeBuilder {
     }
 
     private DNode text(TextNode t, Matrix m) {
-        double[] b = t.getLocalBounds();
+        String set = t.getAttribute("html.box");
+        double[] b = set == null ? t.getLocalBounds() : numbers(set);
         if (b == null || t.getText().trim().length() == 0) {
             return null;
         }
@@ -501,8 +530,25 @@ final class TreeBuilder {
         d.textAlign = t.getAlign() == TextNode.ALIGN_CENTER ? 0 : t.getAlign() == TextNode.ALIGN_RIGHT ? 1 : -1;
         double lineHeight = d.fontSize * 1.6;
         d.multiline = d.text.indexOf('\n') >= 0 || (t.getBoxWidth() > 0 && d.h > lineHeight);
+        if (set == null) {
+            double spacing = t.getLineHeight() > 0 ? t.getLineHeight() : 1.2;
+            d.lines = d.fontSize > 0 ? (int) Math.max(1, Math.round(d.h / (d.fontSize * spacing))) : 1;
+        } else {
+            d.ink = ImportSession.dbl(t.getAttribute("html.ink"), 0) * Math.abs(m.getA());
+            d.lines = (int) ImportSession.dbl(t.getAttribute("html.lines"), 1);
+            d.multiline = d.lines > 1;
+        }
         d.role = DNode.Role.LABEL;
         return d;
+    }
+
+    private static double[] numbers(String s) {
+        String[] parts = s.split(" ");
+        double[] out = new double[parts.length];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = ImportSession.dbl(parts[i], 0);
+        }
+        return out;
     }
 
     static String clip(String s) {

@@ -7,12 +7,12 @@ It's also a study in serving a large audience from small hardware. Almost every 
 
 [only=jvm]
 --
-Plaza is a template in the Initializr, and an ordinary Codename One project with a Codename One Backend in the same Maven build: an app for Android, iOS, the desktop and the web, and a server compiled to a native binary.
+Plaza is the Initializr's *Social network* template, and an ordinary Codename One project with a Codename One Backend in the same Maven build: an app for Android, iOS, the desktop and the web, and a server compiled to a native binary.
 --
 
 [only=python]
 --
-Plaza is a template in the Initializr, and an ordinary Codename One project: an app for Android, iOS, the desktop and the web written in Python, over a Java `shared` module, and a server written in Python that's compiled to a native binary.
+Plaza is the Initializr's *Social network* template, and an ordinary Codename One project: an app for Android, iOS, the desktop and the web written in Python, over a Java `shared` module, and a server written in Python that's compiled to a native binary.
 --
 
 === Trying it

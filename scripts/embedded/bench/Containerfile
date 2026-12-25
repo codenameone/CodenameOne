@@ -16,7 +16,7 @@ ENV PATH=/root/.cargo/bin:$PATH
 # for boards are not published. The gauge then runs on a jlink'd runtime holding
 # only the modules it uses, which is how a device image ships a Java application.
 RUN mkdir -p /opt/jdk /opt/fx && cd /opt \
-    && curl -sSL -o jdk.tgz "https://api.adoptium.net/v3/binary/latest/25/ga/linux/aarch64/jdk/hotspot/normal/eclipse" \
+    && curl -sSL -o jdk.tgz "https://cdn.azul.com/zulu/bin/zulu25.38.201-ca-jdk25.0.5.1-linux_aarch64.tar.gz" \
     && tar xzf jdk.tgz -C /opt/jdk --strip-components=1 \
     && curl -sSL -o fx.zip https://download2.gluonhq.com/openjfx/26.0.2/openjfx-26.0.2_linux-aarch64_bin-sdk.zip \
     && curl -sSL -o fxmods.zip https://download2.gluonhq.com/openjfx/26.0.2/openjfx-26.0.2_linux-aarch64_bin-jmods.zip \

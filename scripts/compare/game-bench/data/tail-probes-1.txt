@@ -1,0 +1,82 @@
+# tail-probes/run.sh, first batch: the Codename One arm uncapped (threads, gc) and Bevy (threads), and the
+# no-runtime control interleaved. 'host load' is the Mac's load average before each probe; the 'load' line
+# inside a probe is the podman VM's. Compiler output from the gc builds is left out.
+### tail-probes/run.sh threads /w/cn1build/BenchGame 20000
+host load: { 39.26 62.54 73.07 }
+load 2.89 2.13 1.43 4/906 172
+RESULT {"n":20000,"frames":1568,"secs":40.010333312,"f_p50":18.0,"f_p99":112.03,"f_max":216.309527,"f_over":1062,"s_p50":2.27,"s_p99":27.76,"s_max":85.383021,"s_over":33,"pairs":12283}
+BenchGame              cpu  18947.7 ms  runq-wait      6.2 ms  slices    107
+BenchGame              cpu    675.3 ms  runq-wait     35.1 ms  slices   2603
+BenchGame              cpu     21.3 ms  runq-wait      5.2 ms  slices     62
+BenchGame              cpu      5.9 ms  runq-wait      0.1 ms  slices     17
+BenchGame              cpu      1.2 ms  runq-wait      0.0 ms  slices     15
+BenchGame              cpu      1.2 ms  runq-wait      0.0 ms  slices     13
+gmain                  cpu      0.0 ms  runq-wait      0.0 ms  slices      0
+dconf_worker           cpu      0.0 ms  runq-wait      0.0 ms  slices      0
+BenchGame              cpu      0.0 ms  runq-wait      0.0 ms  slices      0
+
+### tail-probes/run.sh threads /w/bevy-bin/bench-game 20000
+host load: { 40.36 58.87 71.09 }
+load 4.48 2.57 1.61 2/917 359
+RESULT {"n":20000,"frames":366,"secs":40.059825066,"f_p50":72.92,"f_p99":378.31,"f_max":3301.884534,"f_over":366,"s_p50":2.53,"s_p99":24.19,"s_max":28.955773,"s_over":4,"pairs":13284}
+llvmpipe-0             cpu   6145.5 ms  runq-wait   1114.5 ms  slices   4250
+llvmpipe-2             cpu   6048.1 ms  runq-wait   1344.4 ms  slices   4225
+llvmpipe-4             cpu   6030.8 ms  runq-wait   1216.0 ms  slices   4060
+llvmpipe-3             cpu   5892.9 ms  runq-wait   1263.5 ms  slices   4190
+llvmpipe-1             cpu   5886.9 ms  runq-wait   1157.8 ms  slices   3890
+llvmpipe-6             cpu   5467.4 ms  runq-wait   1214.8 ms  slices   4097
+llvmpipe-10            cpu   5394.4 ms  runq-wait   1683.5 ms  slices   4011
+llvmpipe-5             cpu   5393.5 ms  runq-wait   1370.4 ms  slices   4000
+llvmpipe-9             cpu   5322.7 ms  runq-wait   1728.1 ms  slices   3979
+llvmpipe-11            cpu   5183.2 ms  runq-wait   1742.3 ms  slices   3862
+llvmpipe-7             cpu   5045.0 ms  runq-wait   1602.6 ms  slices   4156
+llvmpipe-8             cpu   4909.1 ms  runq-wait   1753.4 ms  slices   4115
+bench-game             cpu   3653.3 ms  runq-wait    304.4 ms  slices  11296
+Compute_Task_Po        cpu    406.5 ms  runq-wait     20.6 ms  slices   1765
+
+### tail-probes/run.sh control 30 26 0
+host load: { 67.41 63.63 72.22 }
+CONTROL paint=26ms frame=0ms steps=828 reps=38 s_p50=1.40 s_p99=48.60 s_max=111.79 (thread cpu in that step 111.71 ms) s_over=52
+cpu line (steal is the 8th number): cpu  36618843 7163 18163523 502686851 2561224 6548585 2493982 0 0 0
+
+### tail-probes/run.sh control 30 12 17
+host load: { 69.01 64.75 72.30 }
+CONTROL paint=12ms frame=17ms steps=1436 reps=31 s_p50=1.29 s_p99=24.45 s_max=60.57 (thread cpu in that step 56.64 ms) s_over=31
+cpu line (steal is the 8th number): cpu  36621639 7163 18165386 502721449 2561770 6549763 2494387 0 0 0
+
+### tail-probes/run.sh control 30 26 0
+host load: { 65.83 64.44 71.88 }
+CONTROL paint=26ms frame=0ms steps=892 reps=28 s_p50=1.00 s_p99=68.96 s_max=101.58 (thread cpu in that step 51.74 ms) s_over=52
+cpu line (steal is the 8th number): cpu  36624945 7163 18167554 502755056 2562272 6551497 2495030 0 0 0
+
+### tail-probes/run.sh control 30 12 17
+host load: { 59.86 63.17 71.12 }
+CONTROL paint=12ms frame=17ms steps=1504 reps=33 s_p50=1.35 s_p99=21.88 s_max=67.95 (thread cpu in that step 44.18 ms) s_over=28
+cpu line (steal is the 8th number): cpu  36628290 7163 18169987 502788768 2562851 6553002 2495550 0 0 0
+
+### tail-probes/run.sh gc 20 1000
+host load: { 48.44 59.84 69.54 }
+RESULT {"n":1000,"frames":15064,"secs":20.001708763,"f_p50":0.83,"f_p99":11.13,"f_max":134.239815,"f_over":102,"s_p50":0.05,"s_p99":0.57,"s_max":39.29291,"s_over":4,"pairs":35}
+[GCSTALL] wallMs=20792 threads=2 threadMs=40939 threadStallMs=5 dutyPct=100.0 cyclesOnDemand=0 cyclesAfterIdle=1
+[GCSTALL] graceLegMs=0.0 sortTotalMs=0.0 sortedTotal=19 nsPerExtent=26.3
+[GCSTALL] allocRetries=0
+[GCSTALL] pendingEmptyWaits=0
+[GCSTALL] gracePagesWalked=81 gracePagesSkipped=0 graceSlotsWalked=65941 graceSlotsFresh=53109 graceMarked=49305
+[GCSTALL] extSearches=35 extHits=2 bloomRejects=1179
+[GCSTALL] rescanPasses=0 rescanUseful=0 rescanSlots=0 rescanPushes=0
+[GCSTALL] cause=nativeResume count=13266 totalMs=4 meanUs=0 p50Us=0 p99Us=0 maxUs=318
+[GCSTALL] cause=signalStop count=1 totalMs=0 meanUs=858 p50Us=512 p99Us=512 maxUs=858
+
+### tail-probes/run.sh gc 20 20000
+host load: { 81.52 71.46 72.55 }
+RESULT {"n":20000,"frames":808,"secs":20.020464567,"f_p50":16.67,"f_p99":115.83,"f_max":231.584522,"f_over":404,"s_p50":2.23,"s_p99":33.62,"s_max":97.898669,"s_over":21,"pairs":12324}
+[GCSTALL] wallMs=20528 threads=2 threadMs=40657 threadStallMs=2 dutyPct=100.0 cyclesOnDemand=0 cyclesAfterIdle=1
+[GCSTALL] graceLegMs=0.0 sortTotalMs=0.0 sortedTotal=19 nsPerExtent=26.3
+[GCSTALL] allocRetries=0
+[GCSTALL] pendingEmptyWaits=0
+[GCSTALL] gracePagesWalked=72 gracePagesSkipped=0 graceSlotsWalked=56209 graceSlotsFresh=43376 graceMarked=41518
+[GCSTALL] extSearches=35 extHits=2 bloomRejects=1185
+[GCSTALL] rescanPasses=0 rescanUseful=0 rescanSlots=0 rescanPushes=0
+[GCSTALL] cause=nativeResume count=2268 totalMs=1 meanUs=0 p50Us=0 p99Us=0 maxUs=183
+[GCSTALL] cause=signalStop count=1 totalMs=1 meanUs=1197 p50Us=1024 p99Us=1024 maxUs=1197
+

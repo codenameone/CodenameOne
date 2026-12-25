@@ -119,6 +119,32 @@ static int sqlite3_rekey(sqlite3 *db, const void *pKey, int nKey) {
 }
 #endif /* CN1_DB_CIPHER_PRESENT */
 
+/*
+ * Parking.
+ *
+ * Connections are opened SQLITE_OPEN_FULLMUTEX and an application may share one between threads,
+ * so every call below that takes the connection's mutex is made parked, not only the ones that
+ * read the file. A thread waiting for that mutex while still active is one the collector waits
+ * for -- and the holder may be inside a SQL function written in Java (the javaFunction trampoline
+ * below), which goes active for the call and can wait out a collection there. The three then wait
+ * on each other. Windows has no forced stop (CN1_GC_CAN_FORCE_STOP in cn1_globals.h), so there
+ * that is a hang for good; elsewhere the forced stop breaks it after a quarter of a second. And a
+ * step or a script that runs for long holds every collection for as long unless it is parked.
+ *
+ * The calls that read a field and take no mutex -- sqlite3_column_count,
+ * sqlite3_bind_parameter_count, sqlite3_db_handle, sqlite3_errstr -- stay active, and so do
+ * sqlite3_value_* and sqlite3_result_*, which a SQL function calls on the thread that already
+ * holds the mutex. sqlite3_changes, sqlite3_last_insert_rowid and sqlite3_get_autocommit only
+ * read a field too, but they take the mutex to do it, so they are parked like the rest.
+ * scripts/check-native-blocking-calls.py (rule 8) holds that split.
+ *
+ * Nothing Java runs inside a parked region: arguments are read out before it and Java values are
+ * made after it. Where a parked call reads a Java object's own storage -- a String's characters,
+ * a byte[] -- CN1_KEEP_ALIVE holds the object reachable past the call; the collector moves
+ * nothing, so the storage stays where it is while the object is reachable. A helper marked
+ * cn1-parked-only is called only from inside a region.
+ */
+
 /** Raises java.io.IOException with an explicit message. */
 static void cn1DbThrow(CODENAME_ONE_THREAD_STATE, const char* message) {
     JAVA_OBJECT ex = __NEW_java_io_IOException(threadStateData);
@@ -127,10 +153,19 @@ static void cn1DbThrow(CODENAME_ONE_THREAD_STATE, const char* message) {
     throwException(threadStateData, ex);
 }
 
+/** Copies the connection's last error message out, parked: sqlite3_errmsg takes the mutex. */
+static void cn1DbErrmsgCopy(CODENAME_ONE_THREAD_STATE, sqlite3* db, char* out, size_t size) {
+    CN1_PARKED_TS(threadStateData, {
+        const char* m = db != NULL ? sqlite3_errmsg(db) : NULL;
+        snprintf(out, size, "%s", m != NULL ? m : "unknown SQLite error");
+    });
+}
+
 /** Raises java.io.IOException carrying the connection's last error message. */
 static void cn1DbThrowSqlite(CODENAME_ONE_THREAD_STATE, sqlite3* db, const char* context) {
-    char buffer[512];
-    const char* detail = db != NULL ? sqlite3_errmsg(db) : "unknown SQLite error";
+    char detail[512];
+    char buffer[640];
+    cn1DbErrmsgCopy(threadStateData, db, detail, sizeof(detail));
     snprintf(buffer, sizeof(buffer), "%s: %s", context, detail);
     cn1DbThrow(threadStateData, buffer);
 }
@@ -141,7 +176,7 @@ static void cn1DbThrowSqlite(CODENAME_ONE_THREAD_STATE, sqlite3* db, const char*
  * Without this the engine would use its own cipher scheme, and the resulting file could not be
  * opened on any other Codename One platform.
  */
-static int cn1DbApplyCipherProfile(sqlite3* db) {
+static int cn1DbApplyCipherProfile(sqlite3* db) { // cn1-parked-only: two sqlite3_exec calls
     if (sqlite3_exec(db, "PRAGMA cipher = 'sqlcipher'", NULL, NULL, NULL) != SQLITE_OK) {
         return SQLITE_ERROR;
     }
@@ -149,7 +184,7 @@ static int cn1DbApplyCipherProfile(sqlite3* db) {
 }
 
 /** Confirms a key actually decrypts the database; SQLCipher applies keys lazily. */
-static int cn1DbProbeKey(sqlite3* db) {
+static int cn1DbProbeKey(sqlite3* db) { // cn1-parked-only: reads the file
     return sqlite3_exec(db, "SELECT count(*) FROM sqlite_master", NULL, NULL, NULL);
 }
 
@@ -181,21 +216,39 @@ static JAVA_OBJECT cn1DbBlobToByteArray(CODENAME_ONE_THREAD_STATE, const void* b
     return arr;
 }
 
-/** Binds a java.lang.String read in place: no byte[] is made for it. Latin-1 storage that is all
- * ASCII is already UTF-8; other Latin-1 storage is encoded into a temporary buffer; UTF-16
- * storage goes to sqlite3_bind_text16, in the machine's byte order, which is what that call
- * reads. SQLITE_TRANSIENT has SQLite copy the text, so nothing here outlives the call. An empty
- * string binds a non-null pointer: a null one would be SQL NULL. */
-/** Binds a String and answers SQLite's code; the throwing form below checks it. */
-static int cn1DbBindStringStatus(sqlite3_stmt* stmt, JAVA_INT index, JAVA_OBJECT value) {
+/*
+ * A parameter as SQLite will be handed it, read out of its Java value before the parked bind:
+ * reading a box goes through a generated Java call, which must not run parked. `p` is the Java
+ * object's own storage, or `owned`: a UTF-8 encoding made for Latin-1 text that is not all ASCII,
+ * or a copy made by cn1DbOwnSlot, freed after the bind.
+ */
+typedef struct {
+    int kind;
+    sqlite3_int64 i;
+    double d;
+    const void* p;
     int n;
-    int rc;
-    if (value == JAVA_NULL) {
-        return sqlite3_bind_null(stmt, index);
-    }
-    n = ((struct obj__java_lang_String*)value)->java_lang_String_count;
+    unsigned char* owned;
+} cn1DbSlot;
+#define CN1_DB_SLOT_NULL 0
+#define CN1_DB_SLOT_INT64 1
+#define CN1_DB_SLOT_DOUBLE 2
+#define CN1_DB_SLOT_TEXT 3
+#define CN1_DB_SLOT_TEXT16 4
+#define CN1_DB_SLOT_BLOB 5
+
+/** A java.lang.String as a slot, read in place: no byte[] is made for it. Latin-1 storage that is
+ * all ASCII is already UTF-8; other Latin-1 storage is encoded into a buffer of the slot's own;
+ * UTF-16 storage goes to sqlite3_bind_text16, in the machine's byte order, which is what that
+ * call reads. An empty string is a non-null pointer: a null one would be SQL NULL. SQLITE_OK, or
+ * SQLITE_NOMEM when the buffer cannot be made. */
+static int cn1DbStringSlot(JAVA_OBJECT value, cn1DbSlot* s) {
+    int n = ((struct obj__java_lang_String*)value)->java_lang_String_count;
+    s->owned = NULL;
+    s->kind = CN1_DB_SLOT_TEXT;
     if (n == 0) {
-        rc = sqlite3_bind_text(stmt, index, "", 0, SQLITE_TRANSIENT);
+        s->p = "";
+        s->n = 0;
     } else if (cn1StrIsLatin1(value)) {
         const unsigned char* p = (const unsigned char*)cn1StrChars(value);
         int i = 0;
@@ -203,7 +256,8 @@ static int cn1DbBindStringStatus(sqlite3_stmt* stmt, JAVA_INT index, JAVA_OBJECT
             i++;
         }
         if (i == n) {
-            rc = sqlite3_bind_text(stmt, index, (const char*)p, n, SQLITE_TRANSIENT);
+            s->p = p;
+            s->n = n;
         } else {
             unsigned char* out = (unsigned char*)malloc((size_t)n * 2);
             int o = i;
@@ -219,54 +273,148 @@ static int cn1DbBindStringStatus(sqlite3_stmt* stmt, JAVA_INT index, JAVA_OBJECT
                     out[o++] = (unsigned char)(0x80 | (p[i] & 0x3F));
                 }
             }
-            rc = sqlite3_bind_text(stmt, index, (const char*)out, o, SQLITE_TRANSIENT);
-            free(out);
+            s->owned = out;
+            s->p = out;
+            s->n = o;
         }
     } else {
-        rc = sqlite3_bind_text16(stmt, index, cn1StrChars(value), n * 2, SQLITE_TRANSIENT);
+        s->kind = CN1_DB_SLOT_TEXT16;
+        s->p = cn1StrChars(value);
+        s->n = n * 2;
     }
+    return SQLITE_OK;
+}
+
+/** Binds one slot. SQLITE_TRANSIENT has SQLite copy the value inside the call, so nothing the
+ * slot points at is read after it. */
+static int cn1DbBindSlot(sqlite3_stmt* stmt, int index, const cn1DbSlot* s) { // cn1-parked-only: every sqlite3_bind_* takes the mutex
+    switch (s->kind) {
+        case CN1_DB_SLOT_NULL:
+            return sqlite3_bind_null(stmt, index);
+        case CN1_DB_SLOT_INT64:
+            return sqlite3_bind_int64(stmt, index, s->i);
+        case CN1_DB_SLOT_DOUBLE:
+            return sqlite3_bind_double(stmt, index, s->d);
+        case CN1_DB_SLOT_TEXT:
+            return sqlite3_bind_text(stmt, index, (const char*)s->p, s->n, SQLITE_TRANSIENT);
+        case CN1_DB_SLOT_TEXT16:
+            return sqlite3_bind_text16(stmt, index, s->p, s->n, SQLITE_TRANSIENT);
+        default:
+            return sqlite3_bind_blob(stmt, index, s->p, s->n, SQLITE_TRANSIENT);
+    }
+}
+
+/** Binds a String, parked, and answers SQLite's code; the throwing form below checks it. */
+static int cn1DbBindStringStatus(CODENAME_ONE_THREAD_STATE, sqlite3_stmt* stmt, JAVA_INT index, JAVA_OBJECT value) {
+    cn1DbSlot s;
+    int rc;
+    if (value == JAVA_NULL) {
+        s.kind = CN1_DB_SLOT_NULL;
+        s.owned = NULL;
+    } else {
+        rc = cn1DbStringSlot(value, &s);
+        if (rc != SQLITE_OK) {
+            return rc;
+        }
+    }
+    CN1_PARKED_TS(threadStateData, rc = cn1DbBindSlot(stmt, index, &s));
+    free(s.owned);
+    CN1_KEEP_ALIVE(value);
     return rc;
 }
 
 static void cn1DbBindString(CODENAME_ONE_THREAD_STATE, sqlite3_stmt* stmt, JAVA_INT index, JAVA_OBJECT value) {
-    cn1DbCheckBind(threadStateData, stmt, cn1DbBindStringStatus(stmt, index, value), index);
+    cn1DbCheckBind(threadStateData, stmt, cn1DbBindStringStatus(threadStateData, stmt, index, value), index);
 }
 
-/** Binds every element of `params` by its type and answers SQLite's code: SQLITE_OK, an engine
- * failure, or CN1_DB_BIND_UNHANDLED for a type bound only on the Java side (Short, Boolean,
- * anything that is bound by its toString), so the caller can take that path instead. The array
- * is read in place. A box is read through its own accessor, which knows whether it is a tagged
- * immediate; a String is any of its class twins. */
+/** Parameters a run reads into slots on the stack before it takes them from the heap. */
+#define CN1_DB_STACK_SLOTS 16
+
+/* Whether a parked thread's native stack is a root: with the conservative roots, a slot on
+ * the stack that points into a Java object's storage keeps that object (an interior pointer
+ * resolves to its base). Without them nothing on a native stack is a root. */
+#ifdef CN1_CONSERVATIVE_GC_ROOTS
+#define CN1_DB_STACK_IS_ROOT 1
+#else
+#define CN1_DB_STACK_IS_ROOT 0
+#endif
+
+/** Moves the bytes of a text or blob slot that point into a Java object's storage into a buffer
+ * of the slot's own. A slot the collector cannot see is no root, so its object's storage could be
+ * swept during the parked bind once nothing else holds the object: an element of a caller's
+ * array that another thread replaced. SQLITE_OK, or SQLITE_NOMEM. */
+static int cn1DbOwnSlot(cn1DbSlot* s) {
+    unsigned char* out;
+    if ((s->kind != CN1_DB_SLOT_TEXT && s->kind != CN1_DB_SLOT_TEXT16 && s->kind != CN1_DB_SLOT_BLOB)
+            || s->owned != NULL || s->n == 0) {
+        return SQLITE_OK;
+    }
+    out = (unsigned char*)malloc((size_t)s->n);
+    if (out == NULL) {
+        return SQLITE_NOMEM;
+    }
+    memcpy(out, s->p, (size_t)s->n);
+    s->owned = out;
+    s->p = out;
+    return SQLITE_OK;
+}
+
+/** Reads every element of `params` into a slot by its type, active, and answers SQLITE_OK,
+ * SQLITE_NOMEM, or CN1_DB_BIND_UNHANDLED for a type bound only on the Java side (Short, Boolean,
+ * anything that is bound by its toString), so the caller can take that path instead; nothing is
+ * bound either way. The array is read in place. A box is read through its own accessor, which
+ * knows whether it is a tagged immediate; a String is any of its class twins. Every slot's
+ * `owned` is set first, so cn1DbFreeSlots may follow whatever this answers. With `copy`, text and
+ * blobs are copied out of their objects (cn1DbOwnSlot): for slots that are not a root. */
 #define CN1_DB_BIND_UNHANDLED (-2)
-static int cn1DbBindAll(CODENAME_ONE_THREAD_STATE, sqlite3_stmt* stmt, JAVA_OBJECT params) {
-    JAVA_ARRAY arr = (JAVA_ARRAY)params;
-    JAVA_OBJECT* items = (JAVA_OBJECT*)CN1_ARRAY_DATA(arr);
-    int n = arr->length;
+static int cn1DbReadParams(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT params, cn1DbSlot* slots, int n, int copy) {
+    JAVA_OBJECT* items = (JAVA_OBJECT*)CN1_ARRAY_DATA((JAVA_ARRAY)params);
     int i;
     for (i = 0; i < n; i++) {
+        slots[i].owned = NULL;
+    }
+    for (i = 0; i < n; i++) {
         JAVA_OBJECT v = items[i];
-        int rc;
+        cn1DbSlot* s = &slots[i];
         struct clazz* cls;
         if (v == JAVA_NULL) {
-            rc = sqlite3_bind_null(stmt, i + 1);
-        } else {
-            cls = CN1_CLASS_OF(v);
-            if (cn1IsStringClass(cls)) {
-                rc = cn1DbBindStringStatus(stmt, i + 1, v);
-            } else if (cls == &class__java_lang_Long) {
-                rc = sqlite3_bind_int64(stmt, i + 1, java_lang_Long_cn1Value___R_long(threadStateData, v));
-            } else if (cls == &class__java_lang_Double) {
-                rc = sqlite3_bind_double(stmt, i + 1, java_lang_Double_cn1Value___R_double(threadStateData, v));
-            } else if (cls == &class__java_lang_Integer) {
-                rc = sqlite3_bind_int64(stmt, i + 1, java_lang_Integer_cn1Value___R_int(threadStateData, v));
-            } else if (cls == &class_array1__JAVA_BYTE) {
-                JAVA_ARRAY b = (JAVA_ARRAY)v;
-                rc = sqlite3_bind_blob(stmt, i + 1, b->length > 0 ? CN1_ARRAY_DATA(b) : (const void*)"",
-                        b->length, SQLITE_TRANSIENT);
-            } else {
-                return CN1_DB_BIND_UNHANDLED;
-            }
+            s->kind = CN1_DB_SLOT_NULL;
+            continue;
         }
+        cls = CN1_CLASS_OF(v);
+        if (cn1IsStringClass(cls)) {
+            if (cn1DbStringSlot(v, s) != SQLITE_OK) {
+                return SQLITE_NOMEM;
+            }
+        } else if (cls == &class__java_lang_Long) {
+            s->kind = CN1_DB_SLOT_INT64;
+            s->i = java_lang_Long_cn1Value___R_long(threadStateData, v);
+        } else if (cls == &class__java_lang_Double) {
+            s->kind = CN1_DB_SLOT_DOUBLE;
+            s->d = java_lang_Double_cn1Value___R_double(threadStateData, v);
+        } else if (cls == &class__java_lang_Integer) {
+            s->kind = CN1_DB_SLOT_INT64;
+            s->i = java_lang_Integer_cn1Value___R_int(threadStateData, v);
+        } else if (cls == &class_array1__JAVA_BYTE) {
+            JAVA_ARRAY b = (JAVA_ARRAY)v;
+            s->kind = CN1_DB_SLOT_BLOB;
+            s->p = b->length > 0 ? CN1_ARRAY_DATA(b) : (const void*)"";
+            s->n = b->length;
+        } else {
+            return CN1_DB_BIND_UNHANDLED;
+        }
+        if (copy && cn1DbOwnSlot(s) != SQLITE_OK) {
+            return SQLITE_NOMEM;
+        }
+    }
+    return SQLITE_OK;
+}
+
+/** Binds the slots in order, stopping at the first failure. */
+static int cn1DbBindSlots(sqlite3_stmt* stmt, const cn1DbSlot* slots, int n) { // cn1-parked-only: binds
+    int i;
+    for (i = 0; i < n; i++) {
+        int rc = cn1DbBindSlot(stmt, i + 1, &slots[i]);
         if (rc != SQLITE_OK) {
             return rc;
         }
@@ -274,55 +422,151 @@ static int cn1DbBindAll(CODENAME_ONE_THREAD_STATE, sqlite3_stmt* stmt, JAVA_OBJE
     return SQLITE_OK;
 }
 
+static void cn1DbFreeSlots(cn1DbSlot* slots, int n) {
+    int i;
+    for (i = 0; i < n; i++) {
+        free(slots[i].owned);
+    }
+}
+
 /** A text column as a java.lang.String, decoded from the engine's UTF-8 straight into the
- * string: no byte[] is made for it. Null for SQL NULL. */
+ * string: no byte[] is made for it. Null for SQL NULL. The engine's bytes stay valid after the
+ * parked read, until the statement is stepped, reset or finalized. */
 static JAVA_OBJECT cn1DbColString(CODENAME_ONE_THREAD_STATE, sqlite3_stmt* stmt, JAVA_INT col) {
-    const unsigned char* text;
-    int length;
-    if (sqlite3_column_type(stmt, col) == SQLITE_NULL) {
+    const unsigned char* text = NULL;
+    int length = 0;
+    int type;
+    CN1_PARKED_TS(threadStateData, {
+        type = sqlite3_column_type(stmt, col);
+        if (type != SQLITE_NULL) {
+            text = sqlite3_column_text(stmt, col);
+            length = sqlite3_column_bytes(stmt, col);
+        }
+    });
+    if (type == SQLITE_NULL) {
         return JAVA_NULL;
     }
-    text = sqlite3_column_text(stmt, col);
-    length = sqlite3_column_bytes(stmt, col);
     return newStringFromUtf8Len(threadStateData, text != NULL ? (const char*)text : "", length);
+}
+
+/* One column of the current row as the engine stores it, read parked. The bytes of a text or a
+ * blob stay valid after the read, until the statement is stepped, reset or finalized. */
+typedef struct {
+    int type;
+    sqlite3_int64 i;
+    double d;
+    const void* p;
+    int n;
+} cn1DbCell;
+
+/** Columns read per parked region by cn1DbRowValues: a stack buffer, so a row allocates nothing
+ * but its values whatever its width. */
+#define CN1_DB_ROW_CHUNK 16
+
+static void cn1DbReadCells(sqlite3_stmt* stmt, int from, int count, cn1DbCell* cells) { // cn1-parked-only: every sqlite3_column_* call but _count takes the mutex
+    int k;
+    for (k = 0; k < count; k++) {
+        cn1DbCell* c = &cells[k];
+        int col = from + k;
+        c->type = sqlite3_column_type(stmt, col);
+        switch (c->type) {
+            case SQLITE_NULL:
+                break;
+            case SQLITE_INTEGER:
+                c->i = sqlite3_column_int64(stmt, col);
+                break;
+            case SQLITE_FLOAT:
+                c->d = sqlite3_column_double(stmt, col);
+                break;
+            case SQLITE_BLOB:
+                c->p = sqlite3_column_blob(stmt, col);
+                c->n = sqlite3_column_bytes(stmt, col);
+                break;
+            default:
+                /* sqlite3_column_bytes must follow the _text call: it reports the length of the
+                 * value as that call converted it. */
+                c->p = sqlite3_column_text(stmt, col);
+                c->n = sqlite3_column_bytes(stmt, col);
+                break;
+        }
+    }
 }
 
 /** Every column of the current row into `out` as Database.getValue reads each -- null, Long,
  * Double, String or byte[] by storage class -- written straight into the caller's array: no
  * call per column and nothing allocated but the values (a Long or Double that fits a tagged
- * word allocates nothing either). False, writing nothing, when the array is too short. */
+ * word allocates nothing either). The columns are read parked a chunk at a time and the values
+ * made after each chunk. False, writing nothing, when the array is too short. */
 static JAVA_BOOLEAN cn1DbRowValues(CODENAME_ONE_THREAD_STATE, sqlite3_stmt* stmt, JAVA_OBJECT out) {
     JAVA_ARRAY arr = (JAVA_ARRAY)out;
+    cn1DbCell cells[CN1_DB_ROW_CHUNK];
     int n = sqlite3_column_count(stmt);
-    int i;
+    int from;
     if (out == JAVA_NULL || arr->length < n) {
         return JAVA_FALSE;
     }
-    for (i = 0; i < n; i++) {
-        JAVA_OBJECT v;
-        switch (sqlite3_column_type(stmt, i)) {
-            case SQLITE_NULL:
-                v = JAVA_NULL;
-                break;
-            case SQLITE_INTEGER:
-                v = java_lang_Long_valueOf___long_R_java_lang_Long(threadStateData, sqlite3_column_int64(stmt, i));
-                break;
-            case SQLITE_FLOAT:
-                v = java_lang_Double_valueOf___double_R_java_lang_Double(threadStateData, sqlite3_column_double(stmt, i));
-                break;
-            case SQLITE_BLOB: {
-                const void* bytes = sqlite3_column_blob(stmt, i);
-                v = cn1DbBlobToByteArray(threadStateData, bytes, sqlite3_column_bytes(stmt, i));
-                break;
+    for (from = 0; from < n; from += CN1_DB_ROW_CHUNK) {
+        int count = n - from < CN1_DB_ROW_CHUNK ? n - from : CN1_DB_ROW_CHUNK;
+        int k;
+        CN1_PARKED_TS(threadStateData, cn1DbReadCells(stmt, from, count, cells));
+        for (k = 0; k < count; k++) {
+            const cn1DbCell* c = &cells[k];
+            JAVA_OBJECT v;
+            switch (c->type) {
+                case SQLITE_NULL:
+                    v = JAVA_NULL;
+                    break;
+                case SQLITE_INTEGER:
+                    v = java_lang_Long_valueOf___long_R_java_lang_Long(threadStateData, c->i);
+                    break;
+                case SQLITE_FLOAT:
+                    v = java_lang_Double_valueOf___double_R_java_lang_Double(threadStateData, c->d);
+                    break;
+                case SQLITE_BLOB:
+                    v = cn1DbBlobToByteArray(threadStateData, c->p, c->n);
+                    break;
+                default:
+                    v = newStringFromUtf8Len(threadStateData,
+                            c->p != NULL ? (const char*)c->p : "", c->n);
+                    break;
             }
-            default:
-                v = cn1DbColString(threadStateData, stmt, i);
-                break;
+            CN1_WRITE_BARRIER(out, v);
+            ((JAVA_ARRAY_OBJECT*)CN1_ARRAY_DATA(arr))[from + k] = v;
         }
-        CN1_WRITE_BARRIER(out, v);
-        ((JAVA_ARRAY_OBJECT*)CN1_ARRAY_DATA(arr))[i] = v;
     }
     return JAVA_TRUE;
+}
+
+/** The SQLCipher profile, the key and the probe that confirms it, in one parked region. A null key
+ * (stringToUTF8 of a null String) is no key, as it is to sqlite3_rekey. */
+static int cn1DbApplyKey(sqlite3* db, const char* k) { // cn1-parked-only: sqlite3_exec and sqlite3_key
+    int rc = cn1DbApplyCipherProfile(db);
+    if (rc != SQLITE_OK) {
+        return SQLITE_ERROR;
+    }
+    rc = sqlite3_key(db, k, k == NULL ? 0 : (int)strlen(k));
+    if (rc != SQLITE_OK) {
+        return rc;
+    }
+    return cn1DbProbeKey(db);
+}
+
+/** A column's storage class, read parked: sqlite3_column_type takes the mutex. */
+static int cn1DbColumnType(CODENAME_ONE_THREAD_STATE, sqlite3_stmt* stmt, int col) {
+    int type;
+    CN1_PARKED_TS(threadStateData, type = sqlite3_column_type(stmt, col));
+    return type;
+}
+
+/** A malloc'd copy of a C string, or NULL when there is no memory; made inside a parked region,
+ * so it touches nothing Java. */
+static char* cn1DbStrdup(const char* text) {
+    size_t length = strlen(text);
+    char* copy = (char*)malloc(length + 1);
+    if (copy != NULL) {
+        memcpy(copy, text, length + 1);
+    }
+    return copy;
 }
 
 #endif /* CN1_DB_ENGINE_PRESENT */
@@ -451,6 +695,14 @@ static int cn1DbFileRemove(const char* utf8) {
  * function does that reaches stringToUTF8 rewrites this thread's buffer -- or frees it for a
  * larger one -- under the statements sqlite3_exec has not reached yet. The source buffer is used
  * only if the copy cannot be made.
+ *
+ * The free after sqlite3_exec is not unwind-protected, and does not need to be: no Java exception
+ * may unwind out of a SQL function. A throw is a longjmp to the nearest Java handler, which here
+ * is above sqlite3_exec, so it would skip SQLite's own frames and leave the statement half run and
+ * the connection's mutex held -- a broken connection, beside which the copy is the least of what
+ * leaks. SqlFunctionBridge.call is what guarantees it: it turns every failure, a throwing
+ * getMessage included, into an error result before returning. Registering the copy for cleanup
+ * on unwind would only hide a violation of that rule.
  */
 static int cn1DbExecScript(CODENAME_ONE_THREAD_STATE, sqlite3* db, JAVA_OBJECT sql, char** err) {
     const char* utf8 = stringToUTF8(threadStateData, sql);
@@ -463,14 +715,17 @@ static int cn1DbExecScript(CODENAME_ONE_THREAD_STATE, sqlite3* db, JAVA_OBJECT s
             memcpy(script, utf8, length + 1);
         }
     }
-    rc = sqlite3_exec(db, script != NULL ? script : utf8, NULL, NULL, err);
+    CN1_PARKED_TS(threadStateData, rc = sqlite3_exec(db, script != NULL ? script : utf8, NULL, NULL, err));
     free(script);
     return rc;
 }
 #define CN1_DB_DEFINE_NATIVES(PREFIX)                                                              \
                                                                                                    \
 JAVA_BOOLEAN PREFIX##_sqlDbExists___java_lang_String(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT path) { \
-    return cn1DbFileExists(stringToUTF8(threadStateData, path)) ? JAVA_TRUE : JAVA_FALSE;           \
+    const char* target = stringToUTF8(threadStateData, path);                                       \
+    int exists;                                                                                     \
+    CN1_PARKED_TS(threadStateData, exists = cn1DbFileExists(target));                               \
+    return exists ? JAVA_TRUE : JAVA_FALSE;                                                         \
 }                                                                                                   \
 JAVA_BOOLEAN PREFIX##_sqlDbExists___java_lang_String_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT path) { \
     return PREFIX##_sqlDbExists___java_lang_String(threadStateData, path);                          \
@@ -478,15 +733,22 @@ JAVA_BOOLEAN PREFIX##_sqlDbExists___java_lang_String_R_boolean(CODENAME_ONE_THRE
                                                                                                    \
 JAVA_VOID PREFIX##_sqlDbDelete___java_lang_String(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT path) {    \
     const char* target = stringToUTF8(threadStateData, path);                                       \
+    int failed;                                                                                     \
+    int error = 0;                                                                                  \
+    /* errno is read inside the region: the resume can sleep, and a sleep may set it. */            \
+    CN1_PARKED_TS(threadStateData, {                                                                \
+        failed = cn1DbFileRemove(target) != 0;                                                      \
+        error = errno;                                                                              \
+    });                                                                                             \
     /* Deleting what is not there is the documented no-op. Any other failure -- a read-only file, \
      * or a Windows handle still open on it -- has to be reported, or delete() returns and the    \
      * database is still sitting there. */                                                         \
-    if (cn1DbFileRemove(target) != 0 && errno != ENOENT) {                                          \
+    if (failed && error != ENOENT) {                                                                \
         char cn1DbDeleteMessage[512];                                                               \
         char cn1DbDeleteReason[128];                                                                \
         snprintf(cn1DbDeleteMessage, sizeof(cn1DbDeleteMessage),                                    \
                 "The database %s could not be deleted: %s", target,                                 \
-                cn1DbErrorText(errno, cn1DbDeleteReason, sizeof(cn1DbDeleteReason)));               \
+                cn1DbErrorText(error, cn1DbDeleteReason, sizeof(cn1DbDeleteReason)));               \
         cn1DbThrow(threadStateData, cn1DbDeleteMessage);                                            \
     }                                                                                               \
 }                                                                                                   \
@@ -494,18 +756,23 @@ JAVA_VOID PREFIX##_sqlDbDelete___java_lang_String(CODENAME_ONE_THREAD_STATE, JAV
 JAVA_LONG PREFIX##_sqlDbOpen___java_lang_String(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT path) {      \
     sqlite3* db = NULL;                                                                             \
     const char* p = stringToUTF8(threadStateData, path);                                            \
-    int rc = sqlite3_open_v2(p, &db,                                                                \
-            SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, NULL);              \
-    if (rc != SQLITE_OK) {                                                                          \
-        /* Copy the message out and close before raising. throwException longjmps, so anything    \
-         * after it never runs -- and SQLite hands back a usable handle even on a failed open,    \
-         * which then leaks once per caught failure. */                                            \
-        char cn1DbOpenMessage[512];                                                                 \
-        snprintf(cn1DbOpenMessage, sizeof(cn1DbOpenMessage), "Failed to open the database: %s",     \
-                db != NULL ? sqlite3_errmsg(db) : "unknown SQLite error");                          \
-        if (db != NULL) {                                                                           \
-            sqlite3_close_v2(db);                                                                   \
+    char cn1DbOpenMessage[512];                                                                     \
+    int rc;                                                                                         \
+    /* On a failure the message is copied out and the handle closed in the same region, before      \
+     * raising. throwException longjmps, so anything after it never runs -- and SQLite hands back   \
+     * a usable handle even on a failed open, which then leaks once per caught failure. */          \
+    CN1_PARKED_TS(threadStateData, {                                                                \
+        rc = sqlite3_open_v2(p, &db,                                                                \
+                SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, NULL);          \
+        if (rc != SQLITE_OK) {                                                                      \
+            snprintf(cn1DbOpenMessage, sizeof(cn1DbOpenMessage), "Failed to open the database: %s", \
+                    db != NULL ? sqlite3_errmsg(db) : "unknown SQLite error");                      \
+            if (db != NULL) {                                                                       \
+                sqlite3_close_v2(db);                                                               \
+            }                                                                                       \
         }                                                                                           \
+    });                                                                                             \
+    if (rc != SQLITE_OK) {                                                                          \
         cn1DbThrow(threadStateData, cn1DbOpenMessage);                                               \
         return 0;                                                                                   \
     }                                                                                               \
@@ -517,15 +784,10 @@ JAVA_LONG PREFIX##_sqlDbOpen___java_lang_String_R_long(CODENAME_ONE_THREAD_STATE
                                                                                                    \
 JAVA_BOOLEAN PREFIX##_sqlDbApplyKey___long_java_lang_String(CODENAME_ONE_THREAD_STATE, JAVA_LONG dbPeer, JAVA_OBJECT key) { \
     sqlite3* db = (sqlite3*)(intptr_t)dbPeer;                                                       \
-    const char* k;                                                                                  \
-    if (cn1DbApplyCipherProfile(db) != SQLITE_OK) {                                                 \
-        return JAVA_FALSE;                                                                          \
-    }                                                                                               \
-    k = stringToUTF8(threadStateData, key);                                                         \
-    if (sqlite3_key(db, k, (int)strlen(k)) != SQLITE_OK) {                                          \
-        return JAVA_FALSE;                                                                          \
-    }                                                                                               \
-    return cn1DbProbeKey(db) == SQLITE_OK ? JAVA_TRUE : JAVA_FALSE;                                 \
+    const char* k = stringToUTF8(threadStateData, key);                                             \
+    int rc;                                                                                         \
+    CN1_PARKED_TS(threadStateData, rc = cn1DbApplyKey(db, k));                                      \
+    return rc == SQLITE_OK ? JAVA_TRUE : JAVA_FALSE;                                                \
 }                                                                                                   \
 JAVA_BOOLEAN PREFIX##_sqlDbApplyKey___long_java_lang_String_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_LONG dbPeer, JAVA_OBJECT key) { \
     return PREFIX##_sqlDbApplyKey___long_java_lang_String(threadStateData, dbPeer, key);            \
@@ -535,17 +797,10 @@ JAVA_BOOLEAN PREFIX##_sqlDbApplyKey___long_java_lang_String_R_boolean(CODENAME_O
  * decrypt the file (SQLITE_NOTADB) from a corrupt image or a read error, which no key repairs. */  \
 JAVA_INT PREFIX##_sqlDbApplyKeyStatus___long_java_lang_String(CODENAME_ONE_THREAD_STATE, JAVA_LONG dbPeer, JAVA_OBJECT key) { \
     sqlite3* db = (sqlite3*)(intptr_t)dbPeer;                                                       \
-    const char* k;                                                                                  \
+    const char* k = stringToUTF8(threadStateData, key);                                             \
     int rc;                                                                                         \
-    if (cn1DbApplyCipherProfile(db) != SQLITE_OK) {                                                 \
-        return SQLITE_ERROR;                                                                        \
-    }                                                                                               \
-    k = stringToUTF8(threadStateData, key);                                                         \
-    rc = sqlite3_key(db, k, (int)strlen(k));                                                        \
-    if (rc != SQLITE_OK) {                                                                          \
-        return rc;                                                                                  \
-    }                                                                                               \
-    return cn1DbProbeKey(db);                                                                       \
+    CN1_PARKED_TS(threadStateData, rc = cn1DbApplyKey(db, k));                                      \
+    return rc;                                                                                      \
 }                                                                                                   \
 JAVA_INT PREFIX##_sqlDbApplyKeyStatus___long_java_lang_String_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG dbPeer, JAVA_OBJECT key) { \
     return PREFIX##_sqlDbApplyKeyStatus___long_java_lang_String(threadStateData, dbPeer, key);      \
@@ -553,16 +808,18 @@ JAVA_INT PREFIX##_sqlDbApplyKeyStatus___long_java_lang_String_R_int(CODENAME_ONE
                                                                                                    \
 JAVA_VOID PREFIX##_sqlDbRekey___long_java_lang_String(CODENAME_ONE_THREAD_STATE, JAVA_LONG dbPeer, JAVA_OBJECT key) { \
     sqlite3* db = (sqlite3*)(intptr_t)dbPeer;                                                       \
-    int rc;                                                                                         \
-    if (cn1DbApplyCipherProfile(db) != SQLITE_OK) {                                                 \
+    const char* k = key == JAVA_NULL ? NULL : stringToUTF8(threadStateData, key);                   \
+    int profile;                                                                                    \
+    int rc = SQLITE_OK;                                                                             \
+    CN1_PARKED_TS(threadStateData, {                                                                \
+        profile = cn1DbApplyCipherProfile(db);                                                      \
+        if (profile == SQLITE_OK) {                                                                 \
+            rc = sqlite3_rekey(db, k, k == NULL ? 0 : (int)strlen(k));                              \
+        }                                                                                           \
+    });                                                                                             \
+    if (profile != SQLITE_OK) {                                                                     \
         cn1DbThrow(threadStateData, "This build does not support encrypted databases");             \
         return;                                                                                     \
-    }                                                                                               \
-    if (key == JAVA_NULL) {                                                                         \
-        rc = sqlite3_rekey(db, NULL, 0);                                                            \
-    } else {                                                                                        \
-        const char* k = stringToUTF8(threadStateData, key);                                         \
-        rc = sqlite3_rekey(db, k, (int)strlen(k));                                                  \
     }                                                                                               \
     if (rc != SQLITE_OK) {                                                                          \
         cn1DbThrowSqlite(threadStateData, db, "Failed to change the database key");                 \
@@ -584,23 +841,33 @@ JAVA_BOOLEAN PREFIX##_sqlDbIsCipherAvailable___R_boolean(CODENAME_ONE_THREAD_STA
                                                                                                    \
 JAVA_VOID PREFIX##_sqlDbClose___long(CODENAME_ONE_THREAD_STATE, JAVA_LONG dbPeer) {                 \
     if (dbPeer != 0) {                                                                              \
-        sqlite3_close_v2((sqlite3*)(intptr_t)dbPeer);                                               \
+        CN1_PARKED_TS(threadStateData, sqlite3_close_v2((sqlite3*)(intptr_t)dbPeer));               \
     }                                                                                               \
 }                                                                                                   \
                                                                                                    \
 JAVA_BOOLEAN PREFIX##_sqlDbInTransaction___long(CODENAME_ONE_THREAD_STATE, JAVA_LONG dbPeer) {      \
     /* The engine's own answer, which is the only reliable one after a script failed partway:     \
      * SQLite stops at the failing statement, and nothing outside can see which one that was. */  \
-    return sqlite3_get_autocommit((sqlite3*)(intptr_t)dbPeer) ? JAVA_FALSE : JAVA_TRUE;           \
+    /* sqlite3_get_autocommit takes the connection's mutex, like sqlite3_changes and                \
+     * sqlite3_last_insert_rowid below, although each only reads a field. */                        \
+    int autocommit;                                                                                 \
+    CN1_PARKED_TS(threadStateData, autocommit = sqlite3_get_autocommit((sqlite3*)(intptr_t)dbPeer));\
+    return autocommit ? JAVA_FALSE : JAVA_TRUE;                                                     \
 }                                                                                                   \
 JAVA_BOOLEAN PREFIX##_sqlDbInTransaction___long_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_LONG dbPeer) { \
     return PREFIX##_sqlDbInTransaction___long(threadStateData, dbPeer);                             \
 }                                                                                                   \
 JAVA_LONG PREFIX##_sqlDbChanges___long_R_long(CODENAME_ONE_THREAD_STATE, JAVA_LONG dbPeer) {        \
-    return (JAVA_LONG)sqlite3_changes((sqlite3*)(intptr_t)dbPeer);                                  \
+    JAVA_LONG changes;                                                                              \
+    CN1_PARKED_TS(threadStateData,                                                                  \
+                  changes = (JAVA_LONG)sqlite3_changes((sqlite3*)(intptr_t)dbPeer));                \
+    return changes;                                                                                 \
 }                                                                                                   \
 JAVA_LONG PREFIX##_sqlDbLastInsertRowid___long_R_long(CODENAME_ONE_THREAD_STATE, JAVA_LONG dbPeer) { \
-    return (JAVA_LONG)sqlite3_last_insert_rowid((sqlite3*)(intptr_t)dbPeer);                        \
+    JAVA_LONG rowid;                                                                                \
+    CN1_PARKED_TS(threadStateData,                                                                  \
+                  rowid = (JAVA_LONG)sqlite3_last_insert_rowid((sqlite3*)(intptr_t)dbPeer));        \
+    return rowid;                                                                                   \
 }                                                                                                   \
                                                                                                    \
 JAVA_VOID PREFIX##_sqlDbExecScript___long_java_lang_String(CODENAME_ONE_THREAD_STATE, JAVA_LONG dbPeer, JAVA_OBJECT sql) { \
@@ -619,7 +886,10 @@ JAVA_VOID PREFIX##_sqlDbExecScript___long_java_lang_String(CODENAME_ONE_THREAD_S
 JAVA_LONG PREFIX##_sqlStmtPrepare___long_java_lang_String(CODENAME_ONE_THREAD_STATE, JAVA_LONG dbPeer, JAVA_OBJECT sql) { \
     sqlite3* db = (sqlite3*)(intptr_t)dbPeer;                                                       \
     sqlite3_stmt* stmt = NULL;                                                                      \
-    if (sqlite3_prepare_v2(db, stringToUTF8(threadStateData, sql), -1, &stmt, NULL) != SQLITE_OK) { \
+    const char* text = stringToUTF8(threadStateData, sql);                                          \
+    int rc;                                                                                         \
+    CN1_PARKED_TS(threadStateData, rc = sqlite3_prepare_v2(db, text, -1, &stmt, NULL));             \
+    if (rc != SQLITE_OK) {                                                                          \
         cn1DbThrowSqlite(threadStateData, db, "Failed to compile the statement");                   \
         return 0;                                                                                   \
     }                                                                                               \
@@ -637,59 +907,73 @@ JAVA_INT PREFIX##_sqlStmtParameterCount___long_R_int(CODENAME_ONE_THREAD_STATE, 
 }                                                                                                   \
                                                                                                    \
 JAVA_VOID PREFIX##_sqlStmtBindNull___long_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG stmtPeer, JAVA_INT index) { \
-    cn1DbCheckBind(threadStateData, (sqlite3_stmt*)(intptr_t)stmtPeer,                              \
-            sqlite3_bind_null((sqlite3_stmt*)(intptr_t)stmtPeer, index), index);                    \
+    sqlite3_stmt* stmt = (sqlite3_stmt*)(intptr_t)stmtPeer;                                         \
+    int rc;                                                                                         \
+    CN1_PARKED_TS(threadStateData, rc = sqlite3_bind_null(stmt, index));                            \
+    cn1DbCheckBind(threadStateData, stmt, rc, index);                                               \
 }                                                                                                   \
                                                                                                    \
 JAVA_VOID PREFIX##_sqlStmtBindText___long_int_byte_1ARRAY(CODENAME_ONE_THREAD_STATE, JAVA_LONG stmtPeer, JAVA_INT index, JAVA_OBJECT value) { \
     sqlite3_stmt* stmt = (sqlite3_stmt*)(intptr_t)stmtPeer;                                         \
-    JAVA_ARRAY arr;                                                                                 \
+    const char* text;                                                                               \
+    int length;                                                                                     \
+    int rc;                                                                                         \
     if (value == JAVA_NULL) {                                                                       \
-        cn1DbCheckBind(threadStateData, stmt, sqlite3_bind_null(stmt, index), index);                \
+        CN1_PARKED_TS(threadStateData, rc = sqlite3_bind_null(stmt, index));                        \
+        cn1DbCheckBind(threadStateData, stmt, rc, index);                                           \
         return;                                                                                     \
     }                                                                                               \
     /* The caller encodes, and the length is the array's rather than "up to the first zero byte": \
      * a Java string may hold a zero character and SQLite stores it, so measuring with strlen       \
-     * would drop that character and everything after it. */                                        \
-    arr = (JAVA_ARRAY)value;                                                                        \
-    /* An empty array has no storage behind it -- allocArray leaves data at 0 when the length is  \
+     * would drop that character and everything after it.                                           \
+     * An empty array has no storage behind it -- allocArray leaves data at 0 when the length is    \
      * zero -- and sqlite3_bind_text binds SQL NULL for a null pointer whatever length it is      \
      * given. So "" would arrive as NULL: read back as null, and rejected outright by a NOT NULL  \
      * column. Any non-null pointer with a length of zero is an empty string to SQLite. */        \
-    cn1DbCheckBind(threadStateData, stmt,                                                           \
-            sqlite3_bind_text(stmt, index,                                                          \
-                    arr->length > 0 ? (const char*)CN1_ARRAY_DATA(arr) : "", arr->length,                     \
-                    SQLITE_TRANSIENT), index);                                                      \
+    length = ((JAVA_ARRAY)value)->length;                                                           \
+    text = length > 0 ? (const char*)CN1_ARRAY_DATA((JAVA_ARRAY)value) : "";                        \
+    CN1_PARKED_TS(threadStateData, rc = sqlite3_bind_text(stmt, index, text, length, SQLITE_TRANSIENT)); \
+    CN1_KEEP_ALIVE(value);                                                                          \
+    cn1DbCheckBind(threadStateData, stmt, rc, index);                                               \
 }                                                                                                   \
                                                                                                    \
 JAVA_VOID PREFIX##_sqlStmtBindBlob___long_int_byte_1ARRAY(CODENAME_ONE_THREAD_STATE, JAVA_LONG stmtPeer, JAVA_INT index, JAVA_OBJECT value) { \
     sqlite3_stmt* stmt = (sqlite3_stmt*)(intptr_t)stmtPeer;                                         \
-    JAVA_ARRAY arr;                                                                                 \
+    const void* bytes;                                                                              \
+    int length;                                                                                     \
+    int rc;                                                                                         \
     if (value == JAVA_NULL) {                                                                       \
-        cn1DbCheckBind(threadStateData, stmt, sqlite3_bind_null(stmt, index), index);                \
+        CN1_PARKED_TS(threadStateData, rc = sqlite3_bind_null(stmt, index));                        \
+        cn1DbCheckBind(threadStateData, stmt, rc, index);                                           \
         return;                                                                                     \
     }                                                                                               \
-    arr = (JAVA_ARRAY)value;                                                                        \
     /* Same as the text bind above: a zero length array carries a null pointer, and that is how   \
      * SQL NULL is spelled to sqlite3_bind_blob. An empty blob is a pointer that is not null. */   \
-    cn1DbCheckBind(threadStateData, stmt,                                                           \
-            sqlite3_bind_blob(stmt, index, arr->length > 0 ? CN1_ARRAY_DATA(arr) : (const void*)"",           \
-                    arr->length, SQLITE_TRANSIENT), index);                                         \
+    length = ((JAVA_ARRAY)value)->length;                                                           \
+    bytes = length > 0 ? CN1_ARRAY_DATA((JAVA_ARRAY)value) : (const void*)"";                       \
+    CN1_PARKED_TS(threadStateData, rc = sqlite3_bind_blob(stmt, index, bytes, length, SQLITE_TRANSIENT)); \
+    CN1_KEEP_ALIVE(value);                                                                          \
+    cn1DbCheckBind(threadStateData, stmt, rc, index);                                               \
 }                                                                                                   \
                                                                                                    \
 JAVA_VOID PREFIX##_sqlStmtBindLong___long_int_long(CODENAME_ONE_THREAD_STATE, JAVA_LONG stmtPeer, JAVA_INT index, JAVA_LONG value) { \
-    cn1DbCheckBind(threadStateData, (sqlite3_stmt*)(intptr_t)stmtPeer,                              \
-            sqlite3_bind_int64((sqlite3_stmt*)(intptr_t)stmtPeer, index, value), index);            \
+    sqlite3_stmt* stmt = (sqlite3_stmt*)(intptr_t)stmtPeer;                                         \
+    int rc;                                                                                         \
+    CN1_PARKED_TS(threadStateData, rc = sqlite3_bind_int64(stmt, index, value));                    \
+    cn1DbCheckBind(threadStateData, stmt, rc, index);                                               \
 }                                                                                                   \
                                                                                                    \
 JAVA_VOID PREFIX##_sqlStmtBindDouble___long_int_double(CODENAME_ONE_THREAD_STATE, JAVA_LONG stmtPeer, JAVA_INT index, JAVA_DOUBLE value) { \
-    cn1DbCheckBind(threadStateData, (sqlite3_stmt*)(intptr_t)stmtPeer,                              \
-            sqlite3_bind_double((sqlite3_stmt*)(intptr_t)stmtPeer, index, value), index);           \
+    sqlite3_stmt* stmt = (sqlite3_stmt*)(intptr_t)stmtPeer;                                         \
+    int rc;                                                                                         \
+    CN1_PARKED_TS(threadStateData, rc = sqlite3_bind_double(stmt, index, value));                   \
+    cn1DbCheckBind(threadStateData, stmt, rc, index);                                               \
 }                                                                                                   \
                                                                                                    \
 JAVA_BOOLEAN PREFIX##_sqlStmtStep___long(CODENAME_ONE_THREAD_STATE, JAVA_LONG stmtPeer) {           \
     sqlite3_stmt* stmt = (sqlite3_stmt*)(intptr_t)stmtPeer;                                         \
-    int rc = sqlite3_step(stmt);                                                                    \
+    int rc;                                                                                         \
+    CN1_PARKED_TS(threadStateData, rc = sqlite3_step(stmt));                                        \
     if (rc == SQLITE_ROW) {                                                                         \
         return JAVA_TRUE;                                                                           \
     }                                                                                               \
@@ -703,12 +987,12 @@ JAVA_BOOLEAN PREFIX##_sqlStmtStep___long_R_boolean(CODENAME_ONE_THREAD_STATE, JA
 }                                                                                                   \
                                                                                                    \
 JAVA_VOID PREFIX##_sqlStmtReset___long(CODENAME_ONE_THREAD_STATE, JAVA_LONG stmtPeer) {             \
-    sqlite3_reset((sqlite3_stmt*)(intptr_t)stmtPeer);                                               \
+    CN1_PARKED_TS(threadStateData, sqlite3_reset((sqlite3_stmt*)(intptr_t)stmtPeer));               \
 }                                                                                                   \
                                                                                                    \
 JAVA_VOID PREFIX##_sqlStmtFinalize___long(CODENAME_ONE_THREAD_STATE, JAVA_LONG stmtPeer) {          \
     if (stmtPeer != 0) {                                                                            \
-        sqlite3_finalize((sqlite3_stmt*)(intptr_t)stmtPeer);                                        \
+        CN1_PARKED_TS(threadStateData, sqlite3_finalize((sqlite3_stmt*)(intptr_t)stmtPeer));        \
     }                                                                                               \
 }                                                                                                   \
                                                                                                    \
@@ -716,9 +1000,11 @@ JAVA_VOID PREFIX##_sqlStmtExecuteAndFinalize___long(CODENAME_ONE_THREAD_STATE, J
     sqlite3_stmt* stmt = (sqlite3_stmt*)(intptr_t)stmtPeer;                                         \
     sqlite3* db = sqlite3_db_handle(stmt);                                                          \
     int rc;                                                                                         \
-    while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {                                               \
-    }                                                                                               \
-    sqlite3_finalize(stmt);                                                                         \
+    CN1_PARKED_TS(threadStateData, {                                                                \
+        while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {                                           \
+        }                                                                                           \
+        sqlite3_finalize(stmt);                                                                     \
+    });                                                                                             \
     if (rc != SQLITE_DONE) {                                                                        \
         cn1DbThrowSqlite(threadStateData, db, "Failed to execute the statement");                   \
     }                                                                                               \
@@ -733,8 +1019,10 @@ JAVA_INT PREFIX##_sqlColCount___long_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG 
                                                                                                    \
 JAVA_OBJECT PREFIX##_sqlColName___long_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG stmtPeer, JAVA_INT col) { \
     /* UTF-8 bytes, decoded by the caller, for the reason given on sqlColText: an identifier is as  \
-     * free to be non-ASCII as a value is. */                                                       \
-    const char* name = sqlite3_column_name((sqlite3_stmt*)(intptr_t)stmtPeer, col);                 \
+     * free to be non-ASCII as a value is. The engine's copy of the name lives as long as the       \
+     * statement does. */                                                                           \
+    const char* name;                                                                               \
+    CN1_PARKED_TS(threadStateData, name = sqlite3_column_name((sqlite3_stmt*)(intptr_t)stmtPeer, col)); \
     if (name == NULL) {                                                                             \
         return JAVA_NULL;                                                                           \
     }                                                                                               \
@@ -745,7 +1033,7 @@ JAVA_OBJECT PREFIX##_sqlColName___long_int_R_byte_1ARRAY(CODENAME_ONE_THREAD_STA
 }                                                                                                   \
                                                                                                    \
 JAVA_BOOLEAN PREFIX##_sqlColIsNull___long_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG stmtPeer, JAVA_INT col) { \
-    return sqlite3_column_type((sqlite3_stmt*)(intptr_t)stmtPeer, col) == SQLITE_NULL               \
+    return cn1DbColumnType(threadStateData, (sqlite3_stmt*)(intptr_t)stmtPeer, col) == SQLITE_NULL  \
             ? JAVA_TRUE : JAVA_FALSE;                                                               \
 }                                                                                                   \
 JAVA_BOOLEAN PREFIX##_sqlColIsNull___long_int_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_LONG stmtPeer, JAVA_INT col) { \
@@ -753,29 +1041,35 @@ JAVA_BOOLEAN PREFIX##_sqlColIsNull___long_int_R_boolean(CODENAME_ONE_THREAD_STAT
 }                                                                                                   \
 /* The Database.COLUMN_* constant for a value's storage class. */                                  \
 JAVA_INT PREFIX##_sqlColType___long_int_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG stmtPeer, JAVA_INT col) {\
-    switch (sqlite3_column_type((sqlite3_stmt*)(intptr_t)stmtPeer, col)) {                         \
+    switch (cn1DbColumnType(threadStateData, (sqlite3_stmt*)(intptr_t)stmtPeer, col)) {             \
         case SQLITE_NULL: return 0;                                                                \
         case SQLITE_INTEGER: return 1;                                                             \
         case SQLITE_FLOAT: return 2;                                                               \
         case SQLITE_TEXT: return 3;                                                                \
         case SQLITE_BLOB: return 4;                                                                \
         default: return -1;                                                                        \
-    }                                                                                              \
-}                                                                                                  \
+    }                                                                                               \
+}                                                                                                   \
                                                                                                    \
 JAVA_OBJECT PREFIX##_sqlColText___long_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG stmtPeer, JAVA_INT col) { \
     sqlite3_stmt* stmt = (sqlite3_stmt*)(intptr_t)stmtPeer;                                         \
-    const void* text;                                                                               \
-    int length;                                                                                     \
-    if (sqlite3_column_type(stmt, col) == SQLITE_NULL) {                                            \
-        return JAVA_NULL;                                                                           \
-    }                                                                                               \
+    const void* text = NULL;                                                                        \
+    int length = 0;                                                                                 \
+    int type;                                                                                       \
     /* Handed back as the engine's own UTF-8 bytes, for the caller to decode. The conversions the   \
      * VM offers here widen one byte to one character, which is not UTF-8, and a C string would     \
      * also end at an embedded zero byte. sqlite3_column_bytes must follow the _text call: it       \
      * reports the length of the value as that call converted it. */                                \
-    text = sqlite3_column_text(stmt, col);                                                          \
-    length = sqlite3_column_bytes(stmt, col);                                                       \
+    CN1_PARKED_TS(threadStateData, {                                                                \
+        type = sqlite3_column_type(stmt, col);                                                      \
+        if (type != SQLITE_NULL) {                                                                  \
+            text = sqlite3_column_text(stmt, col);                                                  \
+            length = sqlite3_column_bytes(stmt, col);                                               \
+        }                                                                                           \
+    });                                                                                             \
+    if (type == SQLITE_NULL) {                                                                      \
+        return JAVA_NULL;                                                                           \
+    }                                                                                               \
     return cn1DbBlobToByteArray(threadStateData, text, length);                                     \
 }                                                                                                   \
 JAVA_OBJECT PREFIX##_sqlColText___long_int_R_byte_1ARRAY(CODENAME_ONE_THREAD_STATE, JAVA_LONG stmtPeer, JAVA_INT col) { \
@@ -796,61 +1090,114 @@ JAVA_BOOLEAN PREFIX##_sqlRowValues___long_java_lang_Object_1ARRAY_R_boolean(CODE
  * keeps its locals in memory on every call; a caller on a hot path checks a code instead.     \
  * The message of a failure is read afterwards, from the connection. */                        \
 JAVA_INT PREFIX##_sqlStmtStepStatus___long_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG stmtPeer) { \
-    return sqlite3_step((sqlite3_stmt*)(intptr_t)stmtPeer);                                         \
+    int rc;                                                                                         \
+    CN1_PARKED_TS(threadStateData, rc = sqlite3_step((sqlite3_stmt*)(intptr_t)stmtPeer));           \
+    return rc;                                                                                      \
 }                                                                                                   \
 /* Binds `params`, steps the statement to its end, discarding any rows, and resets it: one     \
- * update run in one call. 0 when it ran; -3 when the statement takes another number of        \
- * parameters; CN1_DB_BIND_UNHANDLED when a parameter is bound only on the Java side (nothing  \
- * ran); otherwise SQLite's code, its message on the connection. When it ran, `counts`, if  \
- * not null, receives the changes and the last row id, written in place. */                    \
+ * update run in one call, and one parked region. 0 when it ran; -3 when the statement takes        \
+ * another number of parameters; CN1_DB_BIND_UNHANDLED when a parameter is bound only on the        \
+ * Java side (nothing is bound and nothing ran); otherwise SQLite's code, its message on the        \
+ * connection. When it ran, `counts`, if not null, receives the changes and the last row id,        \
+ * written in place. The parameters are read out before the region, since reading a box is a        \
+ * Java call. `params` does not keep its elements: another thread may replace one during the        \
+ * parked bind, and the old one is then reachable only from its slot. A String's or a byte[]'s      \
+ * storage is therefore bound where it lies only from slots on this stack, a root while parked;     \
+ * slots taken from the heap, or a build whose stacks are no root, bind copies. */                  \
 JAVA_INT PREFIX##_sqlStmtRunStatus___long_java_lang_Object_1ARRAY_long_1ARRAY_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG stmtPeer, JAVA_OBJECT params, JAVA_OBJECT counts) { \
     sqlite3_stmt* stmt = (sqlite3_stmt*)(intptr_t)stmtPeer;                                         \
+    cn1DbSlot stackSlots[CN1_DB_STACK_SLOTS];                                                       \
+    cn1DbSlot* slots = stackSlots;                                                                  \
+    int n = ((JAVA_ARRAY)params)->length;                                                           \
     int rc;                                                                                         \
-    if (sqlite3_bind_parameter_count(stmt) != ((JAVA_ARRAY)params)->length) {                       \
+    JAVA_BOOLEAN wantCounts = counts != JAVA_NULL && ((JAVA_ARRAY)counts)->length >= 2;             \
+    JAVA_LONG changes = 0;                                                                          \
+    JAVA_LONG rowid = 0;                                                                            \
+    if (sqlite3_bind_parameter_count(stmt) != n) {                                                  \
         return -3;                                                                                  \
     }                                                                                               \
-    rc = cn1DbBindAll(threadStateData, stmt, params);                                               \
-    if (rc != SQLITE_OK) {                                                                          \
-        return rc;                                                                                  \
+    if (n > CN1_DB_STACK_SLOTS) {                                                                   \
+        slots = (cn1DbSlot*)malloc((size_t)n * sizeof(cn1DbSlot));                                  \
+        if (slots == NULL) {                                                                        \
+            return SQLITE_NOMEM;                                                                    \
+        }                                                                                           \
     }                                                                                               \
-    do {                                                                                            \
-        rc = sqlite3_step(stmt);                                                                    \
-    } while (rc == SQLITE_ROW);                                                                     \
-    sqlite3_reset(stmt);                                                                            \
+    rc = cn1DbReadParams(threadStateData, params, slots, n,                                         \
+            slots != stackSlots || !CN1_DB_STACK_IS_ROOT);                                          \
+    if (rc == SQLITE_OK) {                                                                          \
+        CN1_PARKED_TS(threadStateData, {                                                            \
+            rc = cn1DbBindSlots(stmt, slots, n);                                                    \
+            if (rc == SQLITE_OK) {                                                                  \
+                do {                                                                                \
+                    rc = sqlite3_step(stmt);                                                        \
+                } while (rc == SQLITE_ROW);                                                         \
+                sqlite3_reset(stmt);                                                                \
+                if (rc == SQLITE_DONE && wantCounts) {                                              \
+                    sqlite3* db = sqlite3_db_handle(stmt);                                          \
+                    changes = (JAVA_LONG)sqlite3_changes(db);                                       \
+                    rowid = (JAVA_LONG)sqlite3_last_insert_rowid(db);                               \
+                }                                                                                   \
+            }                                                                                       \
+        });                                                                                         \
+    }                                                                                               \
+    cn1DbFreeSlots(slots, n);                                                                       \
+    if (slots != stackSlots) {                                                                      \
+        free(slots);                                                                                \
+    }                                                                                               \
+    CN1_KEEP_ALIVE(params);                                                                         \
     if (rc != SQLITE_DONE) {                                                                        \
         return rc;                                                                                  \
     }                                                                                               \
-    if (counts != JAVA_NULL && ((JAVA_ARRAY)counts)->length >= 2) {                                 \
-        sqlite3* db = sqlite3_db_handle(stmt);                                                      \
+    if (wantCounts) {                                                                               \
         JAVA_ARRAY_LONG* out = (JAVA_ARRAY_LONG*)CN1_ARRAY_DATA((JAVA_ARRAY)counts);                \
-        out[0] = sqlite3_changes(db);                                                               \
-        out[1] = sqlite3_last_insert_rowid(db);                                                     \
+        out[0] = changes;                                                                           \
+        out[1] = rowid;                                                                             \
     }                                                                                               \
     return 0;                                                                                       \
 }                                                                                                   \
 JAVA_LONG PREFIX##_sqlStmtPrepareStatus___long_java_lang_String_R_long(CODENAME_ONE_THREAD_STATE, JAVA_LONG dbPeer, JAVA_OBJECT sql) { \
     sqlite3_stmt* stmt = NULL;                                                                      \
-    if (sqlite3_prepare_v2((sqlite3*)(intptr_t)dbPeer, stringToUTF8(threadStateData, sql), -1, &stmt, NULL) != SQLITE_OK) { \
+    const char* text = stringToUTF8(threadStateData, sql);                                          \
+    int rc;                                                                                         \
+    CN1_PARKED_TS(threadStateData, rc = sqlite3_prepare_v2((sqlite3*)(intptr_t)dbPeer, text, -1, &stmt, NULL)); \
+    if (rc != SQLITE_OK) {                                                                          \
         return 0;                                                                                   \
     }                                                                                               \
     return (JAVA_LONG)(intptr_t)stmt;                                                               \
 }                                                                                                   \
 JAVA_INT PREFIX##_sqlStmtFinalizeStatus___long_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG stmtPeer) { \
-    return stmtPeer == 0 ? SQLITE_OK : sqlite3_finalize((sqlite3_stmt*)(intptr_t)stmtPeer);        \
+    int rc = SQLITE_OK;                                                                             \
+    if (stmtPeer != 0) {                                                                            \
+        CN1_PARKED_TS(threadStateData, rc = sqlite3_finalize((sqlite3_stmt*)(intptr_t)stmtPeer));   \
+    }                                                                                               \
+    return rc;                                                                                      \
 }                                                                                                   \
 JAVA_OBJECT PREFIX##_sqlDbErrorText___long_R_java_lang_String(CODENAME_ONE_THREAD_STATE, JAVA_LONG dbPeer) { \
-    const char* text = sqlite3_errmsg((sqlite3*)(intptr_t)dbPeer);                                  \
-    return newStringFromUtf8Len(threadStateData, text, (int)strlen(text));                          \
+    /* Copied whole rather than into a fixed buffer, which could cut a UTF-8 sequence in two. */    \
+    char* text = NULL;                                                                              \
+    JAVA_OBJECT result;                                                                             \
+    CN1_PARKED_TS(threadStateData, text = cn1DbStrdup(sqlite3_errmsg((sqlite3*)(intptr_t)dbPeer))); \
+    if (text == NULL) {                                                                             \
+        return newStringFromCString(threadStateData, "out of memory");                              \
+    }                                                                                               \
+    result = newStringFromUtf8Len(threadStateData, text, (int)strlen(text));                        \
+    free(text);                                                                                     \
+    return result;                                                                                  \
 }                                                                                                   \
 JAVA_OBJECT PREFIX##_sqlColNameString___long_int_R_java_lang_String(CODENAME_ONE_THREAD_STATE, JAVA_LONG stmtPeer, JAVA_INT col) { \
-    const char* name = sqlite3_column_name((sqlite3_stmt*)(intptr_t)stmtPeer, col);                 \
+    const char* name;                                                                               \
+    CN1_PARKED_TS(threadStateData, name = sqlite3_column_name((sqlite3_stmt*)(intptr_t)stmtPeer, col)); \
     return name == NULL ? JAVA_NULL : newStringFromUtf8Len(threadStateData, name, (int)strlen(name)); \
 }                                                                                                   \
                                                                                                    \
 JAVA_OBJECT PREFIX##_sqlColBlob___long_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG stmtPeer, JAVA_INT col) { \
     sqlite3_stmt* stmt = (sqlite3_stmt*)(intptr_t)stmtPeer;                                         \
-    const void* bytes = sqlite3_column_blob(stmt, col);                                             \
-    int length = sqlite3_column_bytes(stmt, col);                                                   \
+    const void* bytes;                                                                              \
+    int length;                                                                                     \
+    CN1_PARKED_TS(threadStateData, {                                                                \
+        bytes = sqlite3_column_blob(stmt, col);                                                     \
+        length = sqlite3_column_bytes(stmt, col);                                                   \
+    });                                                                                             \
     return cn1DbBlobToByteArray(threadStateData, bytes, length);                                    \
 }                                                                                                   \
 JAVA_OBJECT PREFIX##_sqlColBlob___long_int_R_byte_1ARRAY(CODENAME_ONE_THREAD_STATE, JAVA_LONG stmtPeer, JAVA_INT col) { \
@@ -858,17 +1205,21 @@ JAVA_OBJECT PREFIX##_sqlColBlob___long_int_R_byte_1ARRAY(CODENAME_ONE_THREAD_STA
 }                                                                                                   \
                                                                                                    \
 JAVA_DOUBLE PREFIX##_sqlColDouble___long_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG stmtPeer, JAVA_INT col) { \
-    return sqlite3_column_double((sqlite3_stmt*)(intptr_t)stmtPeer, col);                           \
+    double value;                                                                                   \
+    CN1_PARKED_TS(threadStateData, value = sqlite3_column_double((sqlite3_stmt*)(intptr_t)stmtPeer, col)); \
+    return value;                                                                                   \
 }                                                                                                   \
 JAVA_DOUBLE PREFIX##_sqlColDouble___long_int_R_double(CODENAME_ONE_THREAD_STATE, JAVA_LONG stmtPeer, JAVA_INT col) { \
-    return sqlite3_column_double((sqlite3_stmt*)(intptr_t)stmtPeer, col);                           \
+    return PREFIX##_sqlColDouble___long_int(threadStateData, stmtPeer, col);                        \
 }                                                                                                   \
                                                                                                    \
 JAVA_LONG PREFIX##_sqlColLong___long_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG stmtPeer, JAVA_INT col) { \
-    return sqlite3_column_int64((sqlite3_stmt*)(intptr_t)stmtPeer, col);                            \
+    sqlite3_int64 value;                                                                            \
+    CN1_PARKED_TS(threadStateData, value = sqlite3_column_int64((sqlite3_stmt*)(intptr_t)stmtPeer, col)); \
+    return value;                                                                                   \
 }                                                                                                   \
 JAVA_LONG PREFIX##_sqlColLong___long_int_R_long(CODENAME_ONE_THREAD_STATE, JAVA_LONG stmtPeer, JAVA_INT col) { \
-    return sqlite3_column_int64((sqlite3_stmt*)(intptr_t)stmtPeer, col);                            \
+    return PREFIX##_sqlColLong___long_int(threadStateData, stmtPeer, col);                          \
 }
 
 
@@ -882,56 +1233,78 @@ JAVA_LONG PREFIX##_sqlColLong___long_int_R_long(CODENAME_ONE_THREAD_STATE, JAVA_
 #define CN1_DB_DEFINE_FUNCTION_NATIVES(PREFIX, CALLBACK) \
 extern JAVA_VOID CALLBACK(CODENAME_ONE_THREAD_STATE, JAVA_LONG ctx, JAVA_INT id, JAVA_INT argc, JAVA_LONG argv); \
 static void PREFIX##_javaFunction(sqlite3_context* c, int argc, sqlite3_value** v) { \
-    CALLBACK(getThreadLocalData(), (JAVA_LONG)(intptr_t)c, (JAVA_INT)(intptr_t)sqlite3_user_data(c), \
+    struct ThreadLocalData* ts = getThreadLocalData();                                              \
+    JAVA_BOOLEAN parked = !ts->threadActive;                                                        \
+    /* Too deep to be sure SqlFunctionBridge.call can report what the function throws: reported     \
+     * here instead, with no Java run (see cn1JavaCallbackHasRoom). */                               \
+    if (!cn1JavaCallbackHasRoom(ts)) {                                                              \
+        sqlite3_result_error(c, "SQL function called too deep in the stack", -1);                  \
+        return;                                                                                     \
+    }                                                                                               \
+    /* Called inside a parked step or script: the Java call runs active, and the thread parks       \
+     * again for the rest of the step. The connection's mutex stays held throughout, which is       \
+     * safe only because every other thread that wants it waits parked. A virtual thread could be   \
+     * switched off its carrier at the resume with the mutex held, and another one on that carrier  \
+     * would then enter the recursive mutex as its owner; only the backend spawns virtual threads   \
+     * (cn1_backend_server.c), and it has its own binding, cn1_backend_db.c. */                     \
+    if (parked) {                                                                                   \
+        CN1_RESUME_THREAD_TS(ts); /* cn1-parking-helper: inside a parked step; the Java call runs active */ \
+    }                                                                                               \
+    CALLBACK(ts, (JAVA_LONG)(intptr_t)c, (JAVA_INT)(intptr_t)sqlite3_user_data(c),                  \
             argc, (JAVA_LONG)(intptr_t)v); \
-} \
+    if (parked) {                                                                                   \
+        CN1_YIELD_THREAD_TS(ts); /* cn1-parking-helper: parks again for the rest of the step */     \
+    }                                                                                               \
+}                                                                                                   \
 JAVA_INT PREFIX##_sqlDbCreateFunction___long_byte_1ARRAY_int_int_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG dbPeer, JAVA_OBJECT name, JAVA_INT argc, JAVA_INT id) { \
     JAVA_ARRAY arr = (JAVA_ARRAY)name; \
     char buf[256]; \
     int n = arr->length < 255 ? arr->length : 255; \
+    int rc;                                                                                         \
     memcpy(buf, CN1_ARRAY_DATA(arr), n); \
     buf[n] = 0; \
-    return sqlite3_create_function_v2((sqlite3*)(intptr_t)dbPeer, buf, argc, SQLITE_UTF8, \
-            (void*)(intptr_t)id, id < 0 ? NULL : PREFIX##_javaFunction, NULL, NULL, NULL); \
-} \
+    CN1_PARKED_TS(threadStateData, rc = sqlite3_create_function_v2((sqlite3*)(intptr_t)dbPeer, buf, argc, \
+            SQLITE_UTF8, (void*)(intptr_t)id, id < 0 ? NULL : PREFIX##_javaFunction, NULL, NULL, NULL)); \
+    return rc;                                                                                      \
+}                                                                                                   \
 JAVA_INT PREFIX##_sqlValueType___long_int_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG argv, JAVA_INT i) { \
     return sqlite3_value_type(((sqlite3_value**)(intptr_t)argv)[i]); \
-} \
+}                                                                                                   \
 JAVA_LONG PREFIX##_sqlValueLong___long_int_R_long(CODENAME_ONE_THREAD_STATE, JAVA_LONG argv, JAVA_INT i) { \
     return (JAVA_LONG)sqlite3_value_int64(((sqlite3_value**)(intptr_t)argv)[i]); \
-} \
+}                                                                                                   \
 JAVA_DOUBLE PREFIX##_sqlValueDouble___long_int_R_double(CODENAME_ONE_THREAD_STATE, JAVA_LONG argv, JAVA_INT i) { \
     return sqlite3_value_double(((sqlite3_value**)(intptr_t)argv)[i]); \
-} \
+}                                                                                                   \
 JAVA_OBJECT PREFIX##_sqlValueText___long_int_R_byte_1ARRAY(CODENAME_ONE_THREAD_STATE, JAVA_LONG argv, JAVA_INT i) { \
     sqlite3_value* v = ((sqlite3_value**)(intptr_t)argv)[i]; \
     const unsigned char* t = sqlite3_value_text(v); \
     return cn1DbBlobToByteArray(threadStateData, t, t == NULL ? 0 : sqlite3_value_bytes(v)); \
-} \
+}                                                                                                   \
 JAVA_OBJECT PREFIX##_sqlValueBlob___long_int_R_byte_1ARRAY(CODENAME_ONE_THREAD_STATE, JAVA_LONG argv, JAVA_INT i) { \
     sqlite3_value* v = ((sqlite3_value**)(intptr_t)argv)[i]; \
     const void* b = sqlite3_value_blob(v); \
     return cn1DbBlobToByteArray(threadStateData, b, b == NULL ? 0 : sqlite3_value_bytes(v)); \
-} \
+}                                                                                                   \
 JAVA_VOID PREFIX##_sqlResultNull___long(CODENAME_ONE_THREAD_STATE, JAVA_LONG ctx) { \
     sqlite3_result_null((sqlite3_context*)(intptr_t)ctx); \
-} \
+}                                                                                                   \
 JAVA_VOID PREFIX##_sqlResultLong___long_long(CODENAME_ONE_THREAD_STATE, JAVA_LONG ctx, JAVA_LONG v) { \
     sqlite3_result_int64((sqlite3_context*)(intptr_t)ctx, (sqlite3_int64)v); \
-} \
+}                                                                                                   \
 JAVA_VOID PREFIX##_sqlResultDouble___long_double(CODENAME_ONE_THREAD_STATE, JAVA_LONG ctx, JAVA_DOUBLE v) { \
     sqlite3_result_double((sqlite3_context*)(intptr_t)ctx, v); \
-} \
+}                                                                                                   \
 JAVA_VOID PREFIX##_sqlResultText___long_byte_1ARRAY(CODENAME_ONE_THREAD_STATE, JAVA_LONG ctx, JAVA_OBJECT v) { \
     JAVA_ARRAY arr = (JAVA_ARRAY)v; \
     sqlite3_result_text((sqlite3_context*)(intptr_t)ctx, arr->length > 0 ? (const char*)CN1_ARRAY_DATA(arr) : "", \
             arr->length, SQLITE_TRANSIENT); \
-} \
+}                                                                                                   \
 JAVA_VOID PREFIX##_sqlResultBlob___long_byte_1ARRAY(CODENAME_ONE_THREAD_STATE, JAVA_LONG ctx, JAVA_OBJECT v) { \
     JAVA_ARRAY arr = (JAVA_ARRAY)v; \
     sqlite3_result_blob((sqlite3_context*)(intptr_t)ctx, arr->length > 0 ? CN1_ARRAY_DATA(arr) : (const void*)"", \
             arr->length, SQLITE_TRANSIENT); \
-} \
+}                                                                                                   \
 JAVA_VOID PREFIX##_sqlResultError___long_byte_1ARRAY(CODENAME_ONE_THREAD_STATE, JAVA_LONG ctx, JAVA_OBJECT v) { \
     JAVA_ARRAY arr = (JAVA_ARRAY)v; \
     sqlite3_result_error((sqlite3_context*)(intptr_t)ctx, (const char*)CN1_ARRAY_DATA(arr), arr->length); \

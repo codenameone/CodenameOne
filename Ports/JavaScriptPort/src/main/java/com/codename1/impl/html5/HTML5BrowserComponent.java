@@ -52,7 +52,6 @@ import com.codename1.html5.js.browser.Window;
 import com.codename1.html5.js.dom.CSSStyleDeclaration;
 import com.codename1.html5.js.dom.Event;
 import com.codename1.html5.js.dom.EventListener;
-import com.codename1.html5.js.dom.MessageEvent;
 import com.codename1.html5.js.dom.MouseEvent;
 import com.codename1.html5.js.dom.HTMLDocument;
 import com.codename1.html5.js.dom.HTMLElement;
@@ -74,34 +73,15 @@ public class HTML5BrowserComponent extends HTML5Peer {
     private ArrayList<String> proxyHistory;
     private int proxyHistoryPos = -1;
     private boolean doNotAddToHistory = false;
-    private EventListener<MessageEvent> messageListener = new EventListener<MessageEvent>() {
+    // The last content the application set: the HTML of setPage(), or null for the "src" of
+    // setURL(). Written HTML is not part of the element, so it has to be written again when
+    // the iframe returns to the document.
+    private String page;
+    private String pageBaseUrl;
+    // True while the iframe is out of the document and its page is therefore gone.
+    private boolean pageLost;
+    private MessageCallback messageCallback;
 
-
-        @Override
-        public void handleEvent(final MessageEvent e) {
-            // Original code only forwarded the message when
-            // ``getEventSource(e) == iframe.getContentWindow()``. On the worker-
-            // based ParparVM port those are two different worker-side wrappers
-            // for the same window (the comparison is always false), so onMessage
-            // never fired at all. The worker cannot reliably compare window
-            // identity, so instead forward any message that carries a source
-            // (i.e. came from a posting window such as our iframe). Apps that
-            // host multiple frames disambiguate in their own onMessage handler.
-            if (getEventSource(e) != null) {
-                final String data = e.getDataAsString();
-                HTML5Implementation.callSerially(new Runnable() {
-                    public void run() {
-                        parent.fireWebEvent(BrowserComponent.onMessage, new ActionEvent(data));
-                    }
-                });
-            }
-        }
-
-    };
-    
-    @JSBody(params="evt", script="return evt.source")
-    private native static JSObject getEventSource(Event evt);
-    
     @JSBody(params={"type", "bubbles", "cancelable"}, script="return new CustomEvent(type, {bubbles:bubbles, cancelable:cancelable})")
     private native static CustomEvent newCustomEvent(String type, boolean bubbles, boolean cancelable);
     
@@ -112,11 +92,21 @@ public class HTML5BrowserComponent extends HTML5Peer {
     public native static Event copyWheelEvent(Event event, HTMLIFrameElement iframe, int x, int y);
 
     
-    @JSBody(params={"iframe", "message", "targetOrigin"}, script="iframe.contentWindow.postMessage(message, targetOrigin);")
+    @JSFunctor
+    interface MessageCallback extends JSObject {
+        void messageReceived(String data);
+    }
+
+    // These three are implemented by port.js through main-thread host calls. They must not be
+    // @JSBody: that code runs in the worker, where the iframe has no contentWindow to post to
+    // or to compare the source of a message with.
     private native static void _postMessage(HTMLIFrameElement iframe, String message, String targetOrigin);
-    
-    
-    
+
+    // Delivers the messages posted by the page of this iframe, and no others.
+    private native static void _installMessageListener(HTMLIFrameElement iframe, MessageCallback callback);
+
+    private native static void _uninstallMessageListener(HTMLIFrameElement iframe);
+
     public void postMessage(String message, String targetOrigin) {
         if (iframe != null) {
             _postMessage(iframe, message, targetOrigin);
@@ -130,18 +120,61 @@ public class HTML5BrowserComponent extends HTML5Peer {
         }
         if (!messageListenerInstalled) {
             messageListenerInstalled = true;
-            //HTML5Implementation._log("Installing message listener");
-            Window.current().addEventListener("message", messageListener, false);
+            if (messageCallback == null) {
+                messageCallback = new MessageCallback() {
+                    @Override
+                    public void messageReceived(final String data) {
+                        HTML5Implementation.callSerially(new Runnable() {
+                            @Override
+                            public void run() {
+                                parent.fireWebEvent(BrowserComponent.onMessage, new ActionEvent(data));
+                            }
+                        });
+                    }
+                };
+            }
+            _installMessageListener(iframe, messageCallback);
         }
             
     }
     
+    // Called when the component is deinitialized. A page that stays in the document, under a
+    // dialog for example, keeps running and its messages still belong to the component, as on
+    // the other platforms. The listener then goes when the iframe does.
     public void uninstallMessageListener() {
+        if (!staysInDocument()) {
+            removeMessageListener();
+        }
+    }
+
+    private void removeMessageListener() {
         if (messageListenerInstalled) {
             messageListenerInstalled = false;
-            Window.current().removeEventListener("message", messageListener, false);
+            _uninstallMessageListener(iframe);
         }
-        
+    }
+
+    @Override
+    boolean losesStateWhenRemoved() {
+        return iframe != null;
+    }
+
+    @Override
+    void removeFromDocument() {
+        super.removeFromDocument();
+        if (iframe != null) {
+            pageLost = true;
+            removeMessageListener();
+        }
+    }
+
+    @Override
+    protected void layoutPeer() {
+        // Laying out a form that is not shown must not put the iframe back into the document:
+        // initComponent() does that, and brings back its page.
+        if (!pageLost) {
+            super.layoutPeer();
+        }
     }
 
     
@@ -521,6 +554,7 @@ public class HTML5BrowserComponent extends HTML5Peer {
         if (iframe == null) {
             return;
         }
+        page = null;
         if (Boolean.TRUE.equals(parent.getClientProperty("javascript.useProxy")) ) {
             useProxy = true;
         } else {
@@ -569,6 +603,8 @@ public class HTML5BrowserComponent extends HTML5Peer {
             });
         } else {
             iframe.setAttribute("src", url);
+            // An iframe with a "srcdoc" ignores its "src"; see setPage().
+            iframe.removeAttribute("srcdoc");
         }
     }
     
@@ -615,6 +651,11 @@ public class HTML5BrowserComponent extends HTML5Peer {
         if (!documentContains(el)) {
             Log.p("Not added to document yet.  Appending...");
             uninstallFrameListeners();
+            if (pageLost && page != null) {
+                // The page set last wins over an earlier URL or page, which would load now.
+                iframe.removeAttribute("src");
+                iframe.removeAttribute("srcdoc");
+            }
             if (isFirefox()) {
                 // For some unknown reason firefox won't deliver events to the iframe properly
                 // if it is a child of the container.  We need to add it to the body itself.
@@ -625,6 +666,13 @@ public class HTML5BrowserComponent extends HTML5Peer {
             }
             isAdded = true;
             installFrameListeners();
+            if (pageLost) {
+                pageLost = false;
+                layoutPeer();
+                if (page != null) {
+                    setPage(page, pageBaseUrl);
+                }
+            }
         } else {
             Log.p("Iframe was alreday added to document. not appending");
         }
@@ -647,7 +695,15 @@ public class HTML5BrowserComponent extends HTML5Peer {
         if (iframe == null) {
             return;
         }
-        if (!supportsSrcdocAttribute) {
+        page = content;
+        pageBaseUrl = baseUrl;
+        if (pageLost) {
+            // There is no document to write to. initComponent() writes the page.
+            return;
+        }
+        // The browser does not let us write into the document of another origin, but the element
+        // is ours and can replace that document.
+        if (!supportsSrcdocAttribute && !isCORSRestricted(iframe)) {
             DocumentExt doc = (DocumentExt)iframe.getContentWindow().getDocument();
             doc.open("text/htmlreplace");
             doc.write(content);

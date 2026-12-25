@@ -130,7 +130,7 @@ Choose *New program* and fill in:
   Approving uses the App Store Connect API key from your store credentials, so
   store that key first.
 * *Google Play opt-in link* -- for Android testers, the testing link of your
-  closed or open track (`https://play.google.com/apps/testing/...`).
+  closed or open track (`+https://play.google.com/apps/testing/...+`).
 
 image::img/beta-console-editor.png[The program editor with the store fields and the Who can sign up options,scaledwidth=90%]
 
@@ -212,6 +212,332 @@ completed signup, never by opening it. Requests from one network are rate limite
 and automated form filling is detected and answered as if it worked. Disposable
 email domains are refused, and a program stops accepting requests when 2,000 are
 waiting for review.
+
+[[launch-sites]]
+=== Launch sites and waitlists
+
+Before there is a build to test, there is an idea to validate. Launchpad hosts
+a launch page for the app at `cloud.codenameone.com/launch/<slug>` for
+free, and turns interest into a queue of confirmed people you can invite into a
+beta program. It covers what dedicated waitlist services offer and links each
+step to the rest of the platform:
+
+* *A playable prototype.* The page shows the idea in a phone, and a tap starts
+  it: a small app made from your design in one command. There's no product to
+  finish first. Without a prototype, screenshots do the job.
+* *A waitlist with double opt-in.* Visitors leave an address and confirm it from
+  a mail, and only confirmed addresses count. The page shares the beta signup
+  page's abuse protection and sets no cookie.
+* *Referrals.* Every subscriber gets a private page with a
+  referral link, share buttons and reward tiers. A friend who confirms moves the
+  referrer up the queue; a signup from the referrer's own network doesn't.
+* *A/B variants.* Up to four variants beside the base page, each with a weight
+  and its own prototype, screenshots, headline, description or blocks. The
+  report shows how many people saw, tried and joined each one, so two ideas can
+  compete before either is built.
+* *Ideas and votes.* Visitors suggest features and vote on the ones you accept.
+* *Into the beta.* Link a beta program and invite the front of the confirmed
+  queue. iPhone testers are added to TestFlight. Android testers get the
+  Google Play opt-in link, so the program's testing track must accept them.
+* *Analytics, webhooks and export.* With the app's package name set, signups,
+  confirmations and referrals arrive as events in the app's analytics. A webhook
+  receives every confirmed signup, signed with HMAC-SHA256, and the whole list
+  exports as CSV.
+
+A site is content rather than markup: a title, a theme, a list of blocks (hero,
+features, prototype, screenshots, waitlist, rewards, leaderboard, ideas, questions and more),
+custom signup questions, reward tiers and variants. An AI agent connected to the
+BuildCloud MCP server builds one in minutes through the
+`/api/v2/console/launchpad` endpoints. It starts as a draft you can preview,
+and going live, editing a live page, showing a visitor's idea,
+inviting testers and exporting addresses all wait for your approval. The Codename One agent skill's `references/launchpad.md` is the
+walkthrough the agent follows.
+
+The site can also live in the project, next to the code it advertises.
+`mvn cn1:launchpad-publish` (`gradle cn1LaunchpadPublish`) writes a starter
+`launchpad/site.json` the first time. After that, each run creates or updates
+the site with that slug, uploads the prototypes and pictures it names, and
+prints its preview link. Add `-Dlive=true`
+(`-Plive=true`) to publish it. Once a site is live, a run would change the
+public page at once, so the goal refuses it without `-Dlive=true`. The
+console's *Launch sites* page shows the report, the ideas waiting for review,
+the export and the beta invites.
+
+==== Speed and abuse rules
+
+A live site without variants is the same page for every visitor, so
+Cloudflare's edge serves it, and an edit reaches visitors within a minute
+and a half. The preview link always shows the latest content. A site with
+variants is never cached at the edge, because each visitor gets their own
+version. Prototypes and pictures are always served from the edge. A page
+costs a visitor its text and one picture of the prototype; the prototype itself
+is downloaded when they tap it. The page still sets no cookie.
+
+Each plan has its own limits:
+
+[cols="2,1,2,2",options="header"]
+|===
+|Plan |Sites |Uploads, all sites together |A site's list by import
+
+|Free |5 |20 MB |5,000 addresses
+|Basic |10 |60 MB |20,000 addresses
+|Pro |25 |200 MB |50,000 addresses
+|Enterprise |50 |500 MB |50,000 addresses
+|===
+
+A prototype takes about 3 MB. People who sign up on the page themselves aren't
+limited. An upload that no version of the page shows is deleted after a week, or
+earlier to make room for a new one. On the free plan, a page that isn't live and
+hasn't changed for 30 days loses its uploads. `cn1:launchpad-publish` sends
+them again.
+
+Launchpad is free, so it guards against being used for spam or phishing:
+
+* Content is screened when a site is saved, and only an account with a
+  confirmed email address can publish one or upload to it.
+* A prototype runs sealed off. It has no network, no access to the launch
+  page, no cookies or storage, and it can't open windows or submit forms. It
+  opens only on its launch page.
+* Every page, a draft's preview included, links to a report form. Codename
+  One staff review the reports, and enough of them take down a page with
+  fewer than 100 confirmed signups, unless staff marked it trusted, until
+  staff have looked. A page taken
+  down answers with HTTP status 410 Gone and stays as it was until support
+  has reviewed it: its owner can't edit, publish or delete it, export its
+  subscribers or invite them to the beta. A page with reports waiting for
+  review can be closed but not deleted.
+* Confirmation mail has daily limits per recipient, per site and per
+  organization. A site whose mail is seldom confirmed stops sending. A
+  visitor turned away by a limit is asked to try again later.
+* You can remove any subscriber, or block an address or a whole domain. A
+  block covers every launch site and beta program of the organization. A
+  blocked address that signs up again is told it worked and never gets a mail.
+
+==== Tutorial: Customize a launch site
+
+This walk-through builds the launch site of a planner app called Orbit, one
+change at a time. Each step is an edit to `launchpad/site.json` followed by
+`mvn cn1:launchpad-publish`, which updates the draft and prints its preview
+link. Use the slug of a draft: once the site is published, the goal
+changes it only with `-Dlive=true`. Every fragment after the first goes inside
+the file's `spec` object; the goal names any other key it finds beside `slug`,
+`spec` and `betaProgramId` and doesn't send it. An agent makes the same edits
+through `PUT /api/v2/console/launchpad/sites/{id}`.
+
+===== Step 1: The smallest site
+
+A site needs a slug, a title and some blocks. A hero and a waitlist form are
+enough to start collecting addresses. The slug is the page's address and no
+two accounts can share one, so use your app's name rather than `orbit`; a
+slug another account holds is refused with "That address is taken":
+
+[source,json]
+----
+include::../demos/common/src/main/snippets/developer-guide/launchpad-tutorial.json[tag=launchpad-tutorial-json-001,indent=0]
+----
+
+The theme defaults to `auto`, which is light or dark as the visitor's system is
+set, and the accent to `blue`. The footer credit can be
+turned off with `"branding": false`; the footer's "Report this page" link stays.
+
+.The smallest launch site: a hero and a waitlist form
+image::img/launchpad-step1-minimal.png[A light launch page with a headline and an email form,scaledwidth=70%]
+
+===== Step 2: Theme, accent and features
+
+`theme` is one of `auto`, `light`, `dark`, `midnight`, `paper` or `sunset`, and
+`accent` one of `blue`, `violet`, `green`, `orange`, `pink` or `teal`. A
+`features` block lists items, each with a title and a body:
+
+[source,json]
+----
+include::../demos/common/src/main/snippets/developer-guide/launchpad-tutorial.json[tag=launchpad-tutorial-json-002,indent=0]
+----
+
+.The dark theme with a teal accent and a features block
+image::img/launchpad-step2-theme.png[A dark launch page with three feature cards,scaledwidth=70%]
+
+===== Step 3: Put a playable prototype on the page
+
+A headline says what the idea is. A prototype lets people feel it. Start from a
+design that holds the idea's screens: a Figma link, a Sketch, PSD or SVG file,
+or a folder of plain HTML pages that link to each other:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/launchpad-tutorial.sh[tag=launchpad-tutorial-bash-001,indent=0]
+----
+
+Every screen becomes a form, and every link in the design becomes a tap: a
+Figma interaction, or an `href` between HTML pages. The app they make is built
+for the browser. Everything lands in `launchpad/prototypes/week`:
+
+* `app.zip`: the prototype, about 2.5 MB
+* `shots`: a picture of every screen
+* `prototype.json`: the screens and the taps between them
+
+Name the prototype in `site.json`. The page shows its first screen in a phone
+beside the headline, and a tap on *Try it* starts it. On a real phone it fills
+the screen. `launchDate` adds a badge above the headline:
+
+[source,json]
+----
+include::../demos/common/src/main/snippets/developer-guide/launchpad-tutorial.json[tag=launchpad-tutorial-json-003,indent=0]
+----
+
+.The prototype beside the headline; a tap starts it
+image::img/launchpad-step3-prototype.png[A launch page with a phone beside the headline showing a planner prototype and a Try it button,scaledwidth=70%]
+
+The forms are ordinary source in your project: `PrototypeWeek` is the app and
+its screens are in the `prototype.week` package. Edit them, then build again
+without the design:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/launchpad-tutorial.sh[tag=launchpad-tutorial-bash-002,indent=0]
+----
+
+You can also skip the design and write `PrototypeWeek` by hand, as a
+`Lifecycle` that shows a form. Taps the design doesn't draw go in a file passed
+as `-Dcn1.design.links`:
+
+[source,json]
+----
+include::../demos/common/src/main/snippets/developer-guide/launchpad-tutorial.json[tag=launchpad-tutorial-json-006,indent=0]
+----
+
+===== Screenshots, with or without a prototype
+
+`screenshots` lists up to ten pictures, as PNG, JPEG, or WebP files. They become a row
+of phones under the headline. The prototype's own pictures are a good start,
+and any other picture works, including the framed marketing images made for the
+store listing. Paths are relative to `site.json`, and large pictures are
+scaled down before they're sent:
+
+[source,json]
+----
+include::../demos/common/src/main/snippets/developer-guide/launchpad-tutorial.json[tag=launchpad-tutorial-json-007,indent=0]
+----
+
+.Screenshots with captions
+image::img/launchpad-step3-screenshots.png[A row of phone screenshots with captions on a launch page,scaledwidth=70%]
+
+The console does the same without a project. Open the site, and under
+*Prototypes and screenshots* upload pictures or an `app.zip`, then choose the
+version of the page that shows each one.
+
+===== Step 4: Questions, rewards, a leaderboard and ideas
+
+`fields` adds signup questions (`text`, `select` or `checkbox`), and every
+answer is a column in the CSV export. `rewards` are referral milestones. The
+`rewards`, `leaderboard` and `suggestions` blocks show them on the page, and
+`faq` holds questions with answers:
+
+[source,json]
+----
+include::../demos/common/src/main/snippets/developer-guide/launchpad-tutorial.json[tag=launchpad-tutorial-json-004,indent=0]
+----
+
+Each confirmed referral moves the referrer up `referralJump` places. The
+leaderboard masks addresses. An idea appears only after you accept it in the
+console, and each visitor gets one vote.
+
+A new list is short, and a page that says so puts people off. The leaderboard,
+the number of people waiting (the `stats` block) and each subscriber's place in
+line therefore appear only once 50 people have confirmed. Set `showPlaceFrom` to
+another number to change that: `1` shows them from the first confirmation, as in
+the pictures here, and `0` never shows them. The preview of a draft says which
+of them are held back.
+
+.Rewards, the leaderboard and accepted ideas after a few real signups
+image::img/launchpad-step4-community.png[Reward tiers above a referral leaderboard and an idea board with votes,scaledwidth=70%]
+
+Every block adapts to a phone screen:
+
+.The same site at phone width
+image::img/launchpad-step4-phone.png[The launch site in a narrow phone layout,scaledwidth=30%]
+
+===== Step 5: Test a second idea
+
+A launch page exists to find out whether the idea is right, so compare the idea,
+not the color of a button. Make a second prototype from a second design:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/launchpad-tutorial.sh[tag=launchpad-tutorial-bash-003,indent=0]
+----
+
+A variant replaces the prototype, the screenshots, the title, the description or
+the blocks for a share of the visitors, and keeps the rest of the page. An
+empty value, `"prototype": ""`, shows none, which tests whether a prototype
+helps at all. Here variant `b` gets half the traffic, with its own prototype
+and headline:
+
+[source,json]
+----
+include::../demos/common/src/main/snippets/developer-guide/launchpad-tutorial.json[tag=launchpad-tutorial-json-005,indent=0]
+----
+
+The base page is variant `a`. Add `&v=b` to the preview link to see the
+variant. The variant is picked from the visitor's network address, so a visitor
+sees the same one on every visit from that network, and the page sets no cookie
+for it.
+
+.Variant b sells the other idea
+image::img/launchpad-step5-variant-b.png[The launch page with a different headline and a different prototype,scaledwidth=70%]
+
+The report counts, for each variant, the people who saw it, tried the prototype,
+joined and confirmed. Many tries and few signups means the idea draws people
+and the prototype loses them. With few tries, the first screen doesn't say
+enough.
+
+===== Step 6: What a subscriber sees
+
+The signup mail links to a confirmation page. Confirming takes a press of the
+button, so a mail scanner that opens the link doesn't sign anyone up:
+
+.The confirmation page
+image::img/launchpad-step6-confirm.png[A page asking the visitor to confirm their email address,scaledwidth=50%]
+
+After confirming, the subscriber gets a private page with their referral link,
+share buttons and the rewards they have reached, and with their place in line
+once the list is long enough to show it:
+
+.A subscriber's page after two friends joined through their link
+image::img/launchpad-step6-status.png[Place in line with a referral link and an unlocked reward,scaledwidth=50%]
+
+===== Step 7: Embed the form elsewhere
+
+`/launch/orbit/embed` is the signup form alone. It's the one Launchpad page
+another site may show in an iframe:
+
+[source,html]
+----
+include::../demos/javascript/src/main/snippets/developer-guide/launchpad-tutorial.html[tag=launchpad-tutorial-html-001,indent=0]
+----
+
+.The embeddable form
+image::img/launchpad-step7-embed.png[The signup form with no other page content,scaledwidth=45%]
+
+===== Step 8: Run it from the console
+
+Publish with `mvn cn1:launchpad-publish -Dlive=true`, or from the *Launch
+sites* page of the console:
+
+.Launch sites in the console
+image::img/launchpad-console-sites.png[The console listing a launch site with a form to create another,scaledwidth=80%]
+
+*Manage* opens the site. From there you publish it or pause it, export the list,
+invite the front of the queue into a linked beta program and read the A/B
+report. Upload prototypes and screenshots, add a version to compare, and choose
+which version shows each upload. Further down, accept or decline ideas and edit
+the content as JSON:
+
+.Managing a site: the A/B report and what each version shows
+image::img/launchpad-console-detail.png[The site page with an A/B table and two prototypes assigned to versions A and B,scaledwidth=80%]
+
+Read the report only after a few hundred views per variant. To keep the
+winner, copy its content into the base spec and remove the variants.
 
 === Metadata as code
 

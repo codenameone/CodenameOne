@@ -22,6 +22,9 @@
  */
 package com.codename1.ui.accessibility;
 
+import com.codename1.components.SpanLabel;
+import com.codename1.components.Switch;
+import com.codename1.io.Util;
 import com.codename1.junit.UITestBase;
 import com.codename1.junit.FormTest;
 import com.codename1.ui.Button;
@@ -378,7 +381,8 @@ class AccessibilitySemanticsTest extends UITestBase {
         summary.setEditable(false);
         summary.setLabelForComponent(caption);
         AccessibilityNodeSnapshot labelled = find(AccessibilityInspector.snapshot(form), summary);
-        assertEquals(AccessibilityRole.STATIC_TEXT, labelled.getRole());
+        // read-only, but a text area all the same: its text can be selected and scrolled
+        assertEquals(AccessibilityRole.TEXT_FIELD, labelled.getRole());
         assertEquals("Summary", labelled.getLabel(), "labelled text is named by its label");
         assertEquals("Sales doubled", labelled.getValue(), "and still says what it says");
     }
@@ -482,6 +486,63 @@ class AccessibilitySemanticsTest extends UITestBase {
                 assertNull(n.getAction(AccessibilityAction.DISMISS), "a chip that cannot be removed says so");
             }
         }
+    }
+
+    @FormTest
+    void aSwitchReportsItsStateAndActivatesLikeATap() {
+        Form form = form();
+        Switch reminders = place(form, new Switch(), 0, 0, 100, 40);
+        form.show();                    // only the form on display is animated
+        reminders.setAccessibilityText("Reminders");
+        final int[] events = {0};
+        reminders.addActionListener(e -> events[0]++);
+
+        AccessibilityNodeSnapshot off = find(AccessibilityInspector.snapshot(form), reminders);
+        assertEquals(AccessibilityRole.SWITCH, off.getRole());
+        assertEquals(AccessibilityCheckedState.UNCHECKED, off.getChecked());
+
+        reminders.setValue(true);
+        assertEquals(AccessibilityCheckedState.CHECKED,
+                find(AccessibilityInspector.snapshot(form), reminders).getChecked());
+        assertEquals(0, events[0], "setValue is not a user action");
+
+        assertTrue(off.getAction(AccessibilityAction.ACTIVATE).perform(reminders, null));
+        // The thumb slides first. This test runs on the EDT, which has to be let go
+        // for the slide to be animated.
+        long limit = System.currentTimeMillis() + 3000;
+        while (reminders.isValue() && System.currentTimeMillis() < limit) {
+            Display.getInstance().invokeAndBlock(() -> Util.sleep(10));
+        }
+        assertFalse(reminders.isValue());
+        assertEquals(1, events[0]);
+        assertEquals(AccessibilityCheckedState.UNCHECKED,
+                find(AccessibilityInspector.snapshot(form), reminders).getChecked());
+
+        reminders.setEnabled(false);
+        assertFalse(off.getAction(AccessibilityAction.ACTIVATE).perform(reminders, null));
+        reminders.getSemantics().setChecked(AccessibilityCheckedState.MIXED);
+        assertEquals(AccessibilityCheckedState.MIXED,
+                find(AccessibilityInspector.snapshot(form), reminders).getChecked());
+    }
+
+    @FormTest
+    void wrappedLabelTextIsStaticTextAndNotAnEditableField() {
+        Form form = form();
+        SpanLabel paragraph = place(form, new SpanLabel("A paragraph that is only read."), 0, 0, 200, 80);
+        TextArea readOnly = place(form, new TextArea("Terms"), 0, 90, 200, 40);
+        readOnly.setEditable(false);
+        TextArea editable = place(form, new TextArea("Notes"), 0, 140, 200, 40);
+
+        AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(form);
+        AccessibilityNodeSnapshot text = find(tree, paragraph.getTextComponent());
+        assertEquals(AccessibilityRole.STATIC_TEXT, text.getRole());
+        assertEquals("A paragraph that is only read.", text.getLabel());
+        assertNull(text.getReadOnly());
+        assertNull(text.getMultiline());
+        assertNull(text.getAction(AccessibilityAction.SET_TEXT));
+        // A read-only text area is still a field: its text can be selected and scrolled.
+        assertEquals(AccessibilityRole.TEXT_FIELD, find(tree, readOnly).getRole());
+        assertEquals(AccessibilityRole.TEXT_FIELD, find(tree, editable).getRole());
     }
 
     @FormTest

@@ -351,11 +351,11 @@ public class BoxLayout extends Layout {
 
                     x += stl.getMarginLeftNoRTL();
 
-                    if (x >= cmpRight && !parent.isScrollableX()) {
+                    if (x - initX >= cmpRight && !parent.isScrollableX()) {
                         cmpW = 0;
                     } else {
-                        if (x + cmpW - ps.getPaddingLeftNoRTL() > cmpRight) {
-                            cmpW = cmpRight - x - stl.getMarginRightNoRTL();
+                        if (x - initX + cmpW > cmpRight) {
+                            cmpW = cmpRight - (x - initX) - stl.getMarginRightNoRTL();
                         }
                     }
                     cmp.setWidth(cmpW);
@@ -375,11 +375,11 @@ public class BoxLayout extends Layout {
 
                     x += stl.getMarginLeftNoRTL();
 
-                    if (x >= cmpRight && !parent.isScrollableX()) {
+                    if (x - initX >= cmpRight && !parent.isScrollableX()) {
                         cmpW = 0;
                     } else {
-                        if (x + cmpW - ps.getPaddingLeftNoRTL() > cmpRight) {
-                            cmpW = cmpRight - x - stl.getMarginRightNoRTL();
+                        if (x - initX + cmpW > cmpRight) {
+                            cmpW = cmpRight - (x - initX) - stl.getMarginRightNoRTL();
                         }
                     }
                     cmp.setWidth(cmpW);

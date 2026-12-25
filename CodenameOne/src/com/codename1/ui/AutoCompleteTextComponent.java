@@ -48,14 +48,8 @@ public class AutoCompleteTextComponent extends TextComponent {
     public AutoCompleteTextComponent(ListModel<String> listModel, final AutoCompleteFilter customFilter) {
         field = new AutoCompleteTextField(listModel) {
             @Override
-            void paintHint(Graphics g) {
-                if (isFocusAnimation()) {
-                    if (!hasFocus()) {
-                        super.paintHint(g);
-                    }
-                } else {
-                    super.paintHint(g);
-                }
+            boolean isHintPainted() {
+                return !isFocusAnimation() || !hasFocus();
             }
 
             @Override

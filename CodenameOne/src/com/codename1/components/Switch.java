@@ -31,6 +31,7 @@ import com.codename1.ui.Image;
 import com.codename1.ui.ImageFactory;
 import com.codename1.ui.ReleasableComponent;
 import com.codename1.ui.TopLevelContainer;
+import com.codename1.ui.accessibility.AccessibilityManager;
 import com.codename1.ui.animations.Animation;
 import com.codename1.ui.animations.Motion;
 import com.codename1.ui.events.ActionEvent;
@@ -1283,6 +1284,7 @@ public class Switch extends Component implements ActionSource, ReleasableCompone
         this.value = value;
         if (oldValue != value) {
             fireChangeEvent();
+            accessibilityChanged(AccessibilityManager.CHANGE_STATE);
         }
         if (fireEvent && oldValue != value) {
             fireActionEvent();

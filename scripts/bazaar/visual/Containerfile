@@ -1,4 +1,4 @@
-FROM docker.io/library/eclipse-temurin:17
+FROM docker.io/azul/zulu-openjdk:17
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     xvfb xauth libxtst6 libxi6 libxrender1 libxext6 libgtk-3-0 fonts-dejavu fonts-roboto maven curl ffmpeg \

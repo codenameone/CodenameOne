@@ -22,6 +22,7 @@
  */
 package com.codename1.ui.accessibility;
 
+import com.codename1.components.Switch;
 import com.codename1.ui.Button;
 import com.codename1.ui.CheckBox;
 import com.codename1.ui.Component;
@@ -1186,6 +1187,10 @@ public final class AccessibilityManager {
         if (component instanceof Button && !hasAction(builder.actions, AccessibilityAction.ACTIVATE)) {
             builder.actions.add(new AccessibilityAction(AccessibilityAction.ACTIVATE, null, ActivateHandler.INSTANCE));
         }
+        if (component instanceof Switch && !hasAction(builder.actions, AccessibilityAction.ACTIVATE)) {
+            builder.actions.add(
+                    new AccessibilityAction(AccessibilityAction.ACTIVATE, null, SwitchActivateHandler.INSTANCE));
+        }
         if (component instanceof Slider) {
             final Slider slider = (Slider) component;
             if (slider.isEditable() && !hasAction(builder.actions, AccessibilityAction.INCREMENT)) {
@@ -1232,7 +1237,7 @@ public final class AccessibilityManager {
                 }
             }
         }
-        if (component instanceof TextArea) {
+        if (component instanceof TextArea && !isLabelText(component)) {
             final TextArea text = (TextArea) component;
             if (!hasAction(builder.actions, AccessibilityAction.FOCUS)) {
                 builder.actions.add(new AccessibilityAction(AccessibilityAction.FOCUS, null, FocusHandler.INSTANCE));
@@ -1284,6 +1289,9 @@ public final class AccessibilityManager {
             }
             return ((Button) component).isToggle() ? AccessibilityRole.TOGGLE_BUTTON : AccessibilityRole.BUTTON;
         }
+        if (component instanceof Switch) {
+            return AccessibilityRole.SWITCH;
+        }
         if (component instanceof Slider) {
             return ((Slider) component).isEditable() ? AccessibilityRole.SLIDER : AccessibilityRole.PROGRESS_BAR;
         }
@@ -1291,9 +1299,7 @@ public final class AccessibilityManager {
             return AccessibilityRole.TEXT_FIELD;
         }
         if (component instanceof TextArea) {
-            // A text area no one can type into is text to read -- every SpanLabel is one -- and
-            // was announced as an edit box. A read-only TextField is still a field.
-            return ((TextArea) component).isEditable() ? AccessibilityRole.TEXT_FIELD : AccessibilityRole.STATIC_TEXT;
+            return isLabelText(component) ? AccessibilityRole.STATIC_TEXT : AccessibilityRole.TEXT_FIELD;
         }
         if (component instanceof com.codename1.ui.ComboBox) {
             // a closed picker showing one choice, not a list of them
@@ -1317,6 +1323,13 @@ public final class AccessibilityManager {
         return AccessibilityRole.NONE;
     }
 
+    /// A text area that only shows text for another component, such as the one inside
+    /// a SpanLabel or a SpanButton: it wraps text a Label can't, and nobody types in it.
+    private static boolean isLabelText(Component component) {
+        return component instanceof TextArea && !(component instanceof TextField)
+                && ((TextArea) component).isActAsLabel() && !((TextArea) component).isEditable();
+    }
+
     @SuppressWarnings("PMD.CompareObjectsWithEquals")
     private boolean isTabButton(Button button) {
         Container parent = button.getParent();
@@ -1337,6 +1350,10 @@ public final class AccessibilityManager {
         if (component instanceof CheckBox || component instanceof RadioButton) {
             return ((Button) component).isSelected() ? AccessibilityCheckedState.CHECKED
                                                      : AccessibilityCheckedState.UNCHECKED;
+        }
+        if (component instanceof Switch) {
+            return ((Switch) component).isValue() ? AccessibilityCheckedState.CHECKED
+                                                  : AccessibilityCheckedState.UNCHECKED;
         }
         return AccessibilityCheckedState.UNSPECIFIED;
     }
@@ -1414,6 +1431,9 @@ public final class AccessibilityManager {
         }
         if (!(component instanceof TextArea)) {
             applyLabelledText(component, builder);
+            return;
+        }
+        if (isLabelText(component)) {
             return;
         }
         TextArea text = (TextArea) component;
@@ -1678,6 +1698,24 @@ public final class AccessibilityManager {
             }
             source.pointerReleased(source.getAbsoluteX() + source.getWidth() / 2,
                     source.getAbsoluteY() + source.getHeight() / 2);
+            return true;
+        }
+    }
+
+    /// Toggles a Switch the way a tap does, so its animation runs and its action
+    /// listeners hear of the change: setValue() alone fires the change listeners only.
+    private static final class SwitchActivateHandler implements AccessibilityAction.Handler {
+        private static final SwitchActivateHandler INSTANCE = new SwitchActivateHandler();
+
+        @Override
+        public boolean perform(Component source, Object argument) {
+            if (!source.isEnabled()) {
+                return false;
+            }
+            int x = source.getAbsoluteX() + source.getWidth() / 2;
+            int y = source.getAbsoluteY() + source.getHeight() / 2;
+            source.pointerPressed(x, y);
+            source.pointerReleased(x, y);
             return true;
         }
     }

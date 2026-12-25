@@ -58,7 +58,7 @@ jobs:
         uses: actions/setup-java@v5
         with:
           java-version: '8'
-          distribution: 'temurin'
+          distribution: 'zulu'
           cache: 'maven'
       - name: Use Google's copy of Maven Central first
         uses: ./.github/actions/maven-central-mirror
@@ -118,7 +118,7 @@ jobs:
         uses: actions/setup-java@v5
         with:
           java-version: '21'
-          distribution: 'temurin'
+          distribution: 'zulu'
       - name: Use Google's copy of Maven Central first
         uses: ./.github/actions/maven-central-mirror
       - run: echo "BENCH_JDK21_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
@@ -126,11 +126,10 @@ jobs:
         uses: actions/setup-java@v5
         with:
           java-version: '17'
-          distribution: 'temurin'
+          distribution: 'zulu'
       - name: Use Google's copy of Maven Central first
         uses: ./.github/actions/maven-central-mirror
       - run: echo "JAVA17_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
-      # Zulu: Temurin publishes no JDK 8 for Apple silicon.
       - name: Set up JDK 8
         uses: actions/setup-java@v5
         with:
@@ -215,7 +214,7 @@ jobs:
         uses: actions/setup-java@v5
         with:
           java-version: '21'
-          distribution: 'temurin'
+          distribution: 'zulu'
       - name: Use Google's copy of Maven Central first
         uses: ./.github/actions/maven-central-mirror
       - run: echo "BENCH_JDK21_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
@@ -223,7 +222,7 @@ jobs:
         uses: actions/setup-java@v5
         with:
           java-version: '17'
-          distribution: 'temurin'
+          distribution: 'zulu'
       - name: Use Google's copy of Maven Central first
         uses: ./.github/actions/maven-central-mirror
       - run: echo "JAVA17_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
@@ -231,7 +230,7 @@ jobs:
         uses: actions/setup-java@v5
         with:
           java-version: '8'
-          distribution: 'temurin'
+          distribution: 'zulu'
           cache: 'maven'
       - name: Use Google's copy of Maven Central first
         uses: ./.github/actions/maven-central-mirror

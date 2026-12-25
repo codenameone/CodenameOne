@@ -52,8 +52,17 @@ public class ScalarAllocInit extends Instruction {
     // Non-null once the preceding argument expressions have been folded in.
     private Instruction[] argOps;
 
+    // false for a PUTFIELD on a scalar-replaced local (BytecodeMethod.srRewriteFieldReads),
+    // which is the same pop-into-member store with one member; only the comment differs.
+    private final boolean init;
+
     public ScalarAllocInit(int structId, String[] members, char[] quals) {
+        this(structId, members, quals, true);
+    }
+
+    public ScalarAllocInit(int structId, String[] members, char[] quals, boolean init) {
         super(-1);
+        this.init = init;
         this.structId = structId;
         this.members = members;
         this.quals = quals;
@@ -119,7 +128,8 @@ public class ScalarAllocInit extends Instruction {
 
     @Override
     public void appendInstruction(StringBuilder b) {
-        b.append("    /* scalar-replaced <init> -> __cn1sr_").append(structId).append(" */\n");
+        b.append(init ? "    /* scalar-replaced <init> -> __cn1sr_" : "    /* scalar-replaced PUTFIELD -> __cn1sr_")
+                .append(structId).append(" */\n");
         if (argOps != null) {
             for (int p = 0; p < members.length; p++) {
                 StringBuilder expr = new StringBuilder();

@@ -356,7 +356,7 @@ Using `MediaLibrary` makes the build declare what it needs. On iOS that's the `N
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=app-updates,indent=0]
 ----
 
-On Android the build adds the Google Play in-app update library, and `startUpdate` shows the Play update flow. Pass `true` for an immediate update that blocks the app until it's installed. On iOS the check asks the App Store lookup service for the version published under the bundle ID, and `startUpdate` opens the store page.
+On Android the build adds the Google Play in-app update library, and `startUpdate` shows the Play update flow. Pass `true` for an immediate update that blocks the app until it's installed. On iOS the check asks the App Store lookup service for the version published under the bundle ID, and `startUpdate` opens the store page. A web app has no store: the check looks for a new version on the app's own server, and `startUpdate` loads it, as described in <<web-app-updates,Switching to a new version>>.
 
 ===== Update levels
 

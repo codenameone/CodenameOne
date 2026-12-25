@@ -85,7 +85,7 @@ cells:
   ui.model:
     v: Controls reach the native platform APIs through handlers; the architecture page describes the control layer
       consuming native APIs directly
-    r: loss
+    r: win
     src: https://learn.microsoft.com/dotnet/maui/what-is-maui
     at: 2026-12-16
   ui.stability:

@@ -26,6 +26,7 @@ import com.codename1.backend.Backend;
 import com.codename1.backend.Config;
 import com.codename1.backend.Database;
 import com.codename1.backend.HttpServer;
+import com.codename1.backend.TestPorts;
 import com.codename1.backend.Tracing;
 import com.codename1.backend.Web;
 
@@ -1129,11 +1130,6 @@ class OtlpTracerTest {
     }
 
     private static int freePort() throws IOException {
-        java.net.ServerSocket probe = new java.net.ServerSocket(0);
-        try {
-            return probe.getLocalPort();
-        } finally {
-            probe.close();
-        }
+        return TestPorts.free();
     }
 }

@@ -1,7 +1,15 @@
 {{- $s := .s -}}
+{{- /* The complete apps, as a row that scrolls sideways. It scrolls by touch, wheel and keyboard
+       without JavaScript; cn1-site.js adds the arrow buttons. */ -}}
 <section class="cn1-v2-section cn1-home-templates"{{ with $s.id }} id="{{ . }}"{{ end }}>
   {{ partial "home/intro.html" $s.intro }}
-  <div class="cn1-home-templates__grid">
+  <div class="cn1-carousel" data-cn1-carousel>
+    <div class="cn1-carousel__nav" hidden>
+      <span>{{ len $s.items }} complete applications</span>
+      <button type="button" data-dir="-1" aria-label="Previous applications">&larr;</button>
+      <button type="button" data-dir="1" aria-label="More applications">&rarr;</button>
+    </div>
+    <div class="cn1-carousel__track" tabindex="0" role="group" aria-label="Complete applications">
     {{- range $s.items }}
     <article class="cn1-home-template">
       <a class="cn1-home-template__screen" href="{{ .href }}" data-cn1-conversion="{{ .event }}" aria-label="{{ .label }}">
@@ -20,5 +28,6 @@
       </div>
     </article>
     {{- end }}
+    </div>
   </div>
 </section>

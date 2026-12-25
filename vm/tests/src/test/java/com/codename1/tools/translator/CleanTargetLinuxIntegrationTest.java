@@ -89,11 +89,29 @@ class CleanTargetLinuxIntegrationTest {
                 CleanTargetIntegrationTest.annotationBootstrapLines(
                         CleanTargetIntegrationTest.helloCommonClasses()) +
                 "        com.codename1.ui.plaf.UIManager.initFirstTheme(\"/theme\");\n" +
-                "        TestReporting.setInstance(new Cn1ssDeviceRunnerReporter());\n" +
+                // When the suite is done the process ends the way an application that quits
+                // ends: System.exit from the event dispatch thread, while this main thread is
+                // still pumping GTK. The harness requires status 0. Nothing else in CI exits a
+                // Linux application that way, and a race between exit's teardown and the pump
+                // crashed every such app after its last frame, unseen. The exit is queued from
+                // testExecutionFinished, which finishSuite calls once the last test has
+                // completed: runSuite only schedules the first test and returns, and the suite
+                // advances through EDT callbacks and timers, so an exit queued when runSuite
+                // returned would end the process with the tests still running.
+                "        TestReporting.setInstance(new Cn1ssDeviceRunnerReporter() {\n" +
+                "            public void testExecutionFinished(String suiteName) {\n" +
+                "                try {\n" +
+                "                    super.testExecutionFinished(suiteName);\n" +
+                "                } finally {\n" +
+                "                    com.codename1.ui.CN.callSerially(new Runnable() {\n" +
+                "                        public void run() { System.exit(0); }\n" +
+                "                    });\n" +
+                "                }\n" +
+                "            }\n" +
+                "        });\n" +
                 "        Cn1ssDeviceRunner.addTest(new com.codenameone.examples.hellocodenameone.tests.KotlinUiTest());\n" +
-                // runSuite blocks polling each test off the EDT; the main thread owns
-                // the GTK pump (runMainEventLoop) so the EDT is woken to lay out, paint
-                // and emit each screenshot over the cn1ss WebSocket.
+                // The main thread owns the GTK pump (runMainEventLoop), which wakes the EDT to
+                // lay out, paint and emit each screenshot over the cn1ss WebSocket.
                 "        new Thread(new Runnable() {\n" +
                 "            public void run() { new Cn1ssDeviceRunner().runSuite(); }\n" +
                 "        }, \"CN1SS-Runner\").start();\n" +
@@ -485,6 +503,11 @@ class CleanTargetLinuxIntegrationTest {
                     break;
                 }
                 if (!app.isAlive()) {
+                    // The launcher exits right after the suite finishes, so the process can
+                    // be gone before the reader has handed over its last lines. Let the
+                    // reader reach end of stream before calling this an early exit.
+                    areader.join(10_000);
+                    if (finished.get()) { break; }
                     // The suite intermittently DIES mid-run with no output (the
                     // tee cuts mid-line): surface the exit status -- 128+N means
                     // signal N (e.g. 139 = SIGSEGV) -- instead of burning the
@@ -511,6 +534,13 @@ class CleanTargetLinuxIntegrationTest {
                 Thread.sleep(3000);
             }
             pngs = CleanTargetIntegrationTest.countPngFiles(outDir);
+            // A finished suite exits by itself (see linuxHelloLauncherSource); how it
+            // exits is asserted below, after the capture is copied out.
+            Integer exitStatus = null;
+            if (finished.get() && app.waitFor(60, TimeUnit.SECONDS)) {
+                exitStatus = app.exitValue();
+                System.out.println("CN1SS:HARNESS: suite process exited with status " + exitStatus);
+            }
             if (!finished.get() && app.isAlive()) {
                 // The suite is still running and has stopped saying anything. The
                 // post-mortem in the workflow only fires on a core file, so a HANG --
@@ -553,6 +583,20 @@ class CleanTargetLinuxIntegrationTest {
                     + " suiteFinished=" + finished.get()
                     + " stoppedIn=" + (lastStarted.get() == null ? "<none>" : lastStarted.get())
                     + "\n" + serverLog);
+            // 128+N is signal N: 139 is a SIGSEGV during exit's teardown, after the
+            // last screenshot, which no screenshot comparison can see.
+            if (finished.get()) {
+                // The loop can end on the screenshot window just before the marker arrives;
+                // the marker then lands while the capture is copied, after the wait above
+                // was skipped. Take the status here too, or a clean exit reads as null.
+                if (exitStatus == null && app.waitFor(60, TimeUnit.SECONDS)) {
+                    exitStatus = app.exitValue();
+                    System.out.println("CN1SS:HARNESS: suite process exited with status " + exitStatus);
+                }
+                assertEquals(Integer.valueOf(0), exitStatus,
+                        "the suite finished but System.exit(0) from the EDT did not end the process"
+                        + " with status 0 (null: still running 60 s later)");
+            }
 
             System.out.println("CN1_HELLO_SUITE_PNGS=" + pngs);
         } finally {

@@ -87,6 +87,9 @@ class ExtensionPagesTest {
         assertFalse(popup.contains("cn1-pwa.js"), popup);
         assertFalse(new File(app, "cn1-pwa.js").exists());
         assertFalse(popup.contains("?v="), popup);
+        // The packaging prefetched what the worker imports; an extension page has no HTTP cache.
+        assertTrue(versioned.contains("<link rel=\"prefetch\" href=\"translated_app.js?v="), versioned);
+        assertFalse(popup.contains("rel=\"prefetch\""), popup);
         assertTrue(popup.contains("<link rel=\"stylesheet\" href=\"style.css\">"), popup);
         assertTrue(popup.contains("<script src=\"inline-1.js\"></script>"), popup);
         assertEquals("var inline = 1;", read(new File(app, "inline-1.js")));

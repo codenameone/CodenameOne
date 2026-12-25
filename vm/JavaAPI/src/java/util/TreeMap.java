@@ -30,7 +30,7 @@ package java.util;
  * @since 1.2
  */
 public class TreeMap<K, V> extends AbstractMap<K, V> implements
-        NavigableMap<K, V> {
+        NavigableMap<K, V>, java.io.Serializable {
     private static final long serialVersionUID = 919286545866124006L;
 
     transient int size;

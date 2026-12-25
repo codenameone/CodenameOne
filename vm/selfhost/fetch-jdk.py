@@ -8,10 +8,11 @@ JAVA_HOME and PATH for every later step of a job that is not about JDK 25 at all
 macOS job's screenshot run, a Windows job's JDK 21 suite. This leaves the environment
 alone: the caller exports the printed home as JDK_25_HOME and nothing else changes.
 
-Temurin from Adoptium first; Microsoft's build of OpenJDK when Adoptium has no build for
-the platform or cannot be reached.
+Azul Zulu first; Microsoft's build of OpenJDK when Azul has no build for the platform or
+cannot be reached. (Adoptium, which this used before, no longer serves downloads.)
 """
 import io
+import json
 import os
 from pathlib import Path
 import platform
@@ -30,9 +31,24 @@ def target():
     return system, arch
 
 
+def azul_url(version, system, arch):
+    azul_os = {'linux': 'linux-glibc', 'mac': 'macos', 'windows': 'windows'}[system]
+    ext = 'zip' if system == 'windows' else 'tar.gz'
+    query = ('https://api.azul.com/metadata/v1/zulu/packages/?java_version=%s&os=%s&arch=%s'
+             '&archive_type=%s&java_package_type=jdk&javafx_bundled=false&crac_supported=false'
+             '&latest=true&release_status=ga&availability_types=CA&page_size=20'
+             % (version, azul_os, arch, ext))
+    packages = json.loads(download(query))
+    if not packages:
+        raise RuntimeError('Azul lists no JDK %s for %s-%s' % (version, system, arch))
+    return max(packages, key=lambda p: (p['java_version'], p['distro_version']))['download_url']
+
+
 def urls(version, system, arch):
-    yield ('https://api.adoptium.net/v3/binary/latest/%s/ga/%s/%s/jdk/hotspot/normal/eclipse'
-           % (version, system, arch))
+    try:
+        yield azul_url(version, system, arch)
+    except Exception as error:   # fall through to Microsoft's build
+        print('fetch-jdk: %s' % error, file=sys.stderr)
     ms_os = {'linux': 'linux', 'mac': 'macOS', 'windows': 'windows'}[system]
     ext = 'zip' if system == 'windows' else 'tar.gz'
     yield 'https://aka.ms/download-jdk/microsoft-jdk-%s-%s-%s.%s' % (version, ms_os, arch, ext)

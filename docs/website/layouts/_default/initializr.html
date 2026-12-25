@@ -1,18 +1,34 @@
 {{- define "main" }}
 <section class="cn1-initializr-page">
   <div class="cn1-initializr-shell" id="cn1-initializr-shell">
-    <div class="cn1-initializr-loader" id="cn1-initializr-loader" aria-live="polite">
-      <img class="icon" src="/initializr-app/icon.png" alt="Initializr icon" />
-      <div class="cn1-loader-ring"></div>
-      <div class="cn1-loader-progress">
+    <div class="cn1-initializr-loader" id="cn1-initializr-loader" role="status">
+      <svg class="cn1-loader-mark" viewBox="0 0 100 100" aria-hidden="true">
+        <defs>
+          <linearGradient id="cn1-loader-mark-fill" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0" stop-color="#1f5fff"/>
+            <stop offset="1" stop-color="#4aa8ff"/>
+          </linearGradient>
+        </defs>
+        <g class="cn1-loader-mark-turn">
+          <g transform="rotate(-30 50 50)" fill="none" stroke="url(#cn1-loader-mark-fill)" stroke-width="16">
+            <path class="cn1-loader-mark-body" pathLength="100" stroke-linejoin="round" d="M43 22 H38 Q22 22 22 38 V62 Q22 78 38 78 H62 Q78 78 78 62"/>
+            <path class="cn1-loader-mark-corner" stroke-linejoin="miter" d="M49 22 H78 V56"/>
+          </g>
+        </g>
+      </svg>
+      <p class="cn1-loader-label">Loading the Initializr</p>
+      <div class="cn1-loader-progress" aria-hidden="true">
         <div class="cn1-loader-progress-bar"></div>
       </div>
-      <p class="cn1-loader-label">Loading Initializr...</p>
+      <p class="cn1-loader-fact" id="cn1-initializr-fact" aria-live="off">This page is a Codename One app: Java, compiled to run in your browser.</p>
     </div>
+    <!-- The script below sets src once it has told the app's loading screen which theme
+         the site is in. The directory, not index.html: Cloudflare Pages answers
+         /initializr-app/index.html with two redirects before it serves anything. -->
     <iframe
             id="cn1-initializr-frame"
             class="cn1-initializr-frame"
-            src="/initializr-app/index.html"
+            data-src="/initializr-app/"
             title="Codename One Initializr"
             loading="eager">
     </iframe>
@@ -86,20 +102,56 @@ body.cn1-initializr-dark {
       radial-gradient(720px 360px at 100% 100%, rgba(52, 168, 196, 0.24), rgba(52, 168, 196, 0) 65%);
   }
 
-  .cn1-initializr-loader .icon {
-    width: 110px;
-    height: auto;
-    border-radius: 18px;
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.25);
+  /* The brand mark assembles: the body draws itself, the corner piece snaps
+     into place, and the whole mark turns a quarter before it starts again. */
+  .cn1-loader-mark {
+    width: 112px;
+    height: 112px;
+    overflow: visible;
+    filter: drop-shadow(0 10px 22px rgba(31, 95, 255, 0.35));
   }
 
-  .cn1-loader-ring {
-    width: 46px;
-    height: 46px;
-    border-radius: 50%;
-    border: 3px solid rgba(49, 105, 230, 0.25);
-    border-top-color: #3169e6;
-    animation: cn1-spin 0.9s linear infinite;
+  .cn1-loader-mark-turn {
+    transform-origin: 50px 50px;
+    animation: cn1-mark-turn 2.4s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+  }
+
+  .cn1-loader-mark-body {
+    stroke-dasharray: 100;
+    animation: cn1-mark-draw 2.4s ease-in-out infinite;
+  }
+
+  .cn1-loader-mark-corner {
+    animation: cn1-mark-snap 2.4s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+  }
+
+  @keyframes cn1-mark-draw {
+    0% { stroke-dashoffset: 100; }
+    35%, 100% { stroke-dashoffset: 0; }
+  }
+
+  @keyframes cn1-mark-snap {
+    0%, 30% { opacity: 0; transform: translate(14px, -14px); }
+    48%, 100% { opacity: 1; transform: translate(0, 0); }
+  }
+
+  @keyframes cn1-mark-turn {
+    0%, 62% { transform: rotate(0deg); }
+    92%, 100% { transform: rotate(90deg); }
+  }
+
+  .cn1-loader-fact {
+    margin: 0;
+    max-width: min(420px, 82vw);
+    min-height: 2.8em;
+    font-size: 0.9rem;
+    line-height: 1.4;
+    opacity: 0.72;
+    transition: opacity 260ms ease;
+  }
+
+  .cn1-loader-fact.swap {
+    opacity: 0;
   }
 
   .cn1-loader-progress {
@@ -122,8 +174,9 @@ body.cn1-initializr-dark {
 
   .cn1-loader-label {
     margin: 0;
-    font-size: 0.95rem;
-    opacity: 0.88;
+    font-size: 1.05rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
   }
 
 .cn1-initializr-frame {
@@ -133,10 +186,6 @@ body.cn1-initializr-dark {
     height: 100%;
     border: 0;
     background: var(--cn1-initializr-bg);
-  }
-
-  @keyframes cn1-spin {
-    to { transform: rotate(360deg); }
   }
 
   @keyframes cn1-shimmer {
@@ -156,6 +205,26 @@ body.cn1-initializr-page-body .main {
   height: calc(100dvh - var(--cn1-initializr-header-height, 76px));
   overflow: hidden;
 }
+
+  /* Last, so it wins over the rules above at the same specificity. */
+  @media (prefers-reduced-motion: reduce) {
+    .cn1-loader-mark-turn,
+    .cn1-loader-mark-body,
+    .cn1-loader-mark-corner,
+    .cn1-loader-progress-bar {
+      animation: none;
+    }
+    .cn1-loader-mark-body {
+      stroke-dashoffset: 0;
+    }
+    .cn1-loader-progress-bar {
+      width: 100%;
+      opacity: 0.6;
+    }
+    .cn1-loader-fact {
+      transition: none;
+    }
+  }
 </style>
 
 {{- $cn1InitializrBeacon := resources.Get "js/cn1-initializr-beacon.js" | minify | fingerprint }}
@@ -190,6 +259,15 @@ body.cn1-initializr-page-body .main {
       dark = body.classList.contains("dark") || !!(mediaQuery && mediaQuery.matches);
     }
     body.classList.toggle("cn1-initializr-dark", dark);
+    // The app is on this origin, so it shares this storage. Its own loading
+    // screen reads this key before it paints (the javascript.splash.* hints
+    // make it follow the key); without it, a visitor who chose the dark site
+    // on a light OS got a white screen while the app started.
+    try {
+      localStorage.setItem("cn1.splashAppearance", dark ? "dark" : "light");
+    } catch (e) {
+      // Storage blocked: the app's loading screen follows the OS instead.
+    }
   }
 
   body.classList.add("cn1-initializr-page-body");
@@ -215,17 +293,51 @@ body.cn1-initializr-page-body .main {
 
   if (frame && loader) {
     var loaderHidden = false;
+    var factTimer = 0;
     var hideLoader = function () {
       if (loaderHidden) {
         return;
       }
       loaderHidden = true;
+      if (factTimer) {
+        window.clearInterval(factTimer);
+      }
       loader.classList.add("done");
     };
 
-    frame.addEventListener("load", function () {
-      window.setTimeout(hideLoader, 8000);
-    });
+    // Something to read while the app downloads. Every line has to stay true
+    // of Codename One as shipped; nothing here is a promise.
+    var facts = [
+      "This page is a Codename One app: Java, compiled to run in your browser.",
+      "One codebase builds iOS, Android, desktop and web apps.",
+      "iOS builds translate your bytecode to C, then compile it with Xcode.",
+      "Cloud builds sign and package iOS apps without a Mac.",
+      "The simulator restyles the running app as you save its CSS.",
+      "Java and Kotlin projects build with Maven or Gradle, so any Java IDE opens them."
+    ];
+    var factEl = document.getElementById("cn1-initializr-fact");
+    var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (factEl && !reduceMotion) {
+      var factIndex = 0;
+      factTimer = window.setInterval(function () {
+        factEl.classList.add("swap");
+        window.setTimeout(function () {
+          factIndex = (factIndex + 1) % facts.length;
+          factEl.textContent = facts[factIndex];
+          factEl.classList.remove("swap");
+        }, 280);
+      }, 3600);
+    }
+
+    // The loader stays until the app has painted its first, already themed
+    // form ("cn1-initializr-ui-ready"). It used to give up eight seconds after
+    // the frame's document loaded, which on a slow connection uncovered the
+    // app's own loading screen half way through. "cn1-app-ready" is the port's
+    // generic signal that a form is up: if the Initializr's own message never
+    // follows it, the form is still better than a loader. The last timer only
+    // keeps a broken load from hiding behind an endless animation.
+    frame.src = frame.getAttribute("data-src");
+    window.setTimeout(hideLoader, 60000);
 
     window.addEventListener("message", function (evt) {
       if (evt.source !== frame.contentWindow || !evt.data) {
@@ -235,6 +347,8 @@ body.cn1-initializr-page-body .main {
         window.requestAnimationFrame(function () {
           hideLoader();
         });
+      } else if (evt.data.type === "cn1-app-ready") {
+        window.setTimeout(hideLoader, 2000);
       } else if (evt.data.type === "cn1-initializr-project-downloaded") {
         // Two independent reports per download; neither may block the other.
         // The beacon is anonymous (a hash of the package name), so it is not

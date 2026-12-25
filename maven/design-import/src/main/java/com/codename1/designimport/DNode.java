@@ -56,6 +56,8 @@ public final class DNode {
     public String name;
     /// The design layer this node came from; null for a node the structure stage made.
     public ArtNode source;
+    /// The layer whose own layout this one has been given; null when none has been asked yet.
+    ArtNode flow;
     /// The transform from the source layer's parent to document space.
     public Matrix parentToDoc;
     public double x;
@@ -74,10 +76,18 @@ public final class DNode {
     public Layout layout = Layout.NONE;
     public boolean layoutLocked;
     public double gap;
+    /// True once the user set the distance between the children: nothing measures it again.
+    boolean gapLocked;
     /// top, right, bottom, left.
     public double[] padding = new double[4];
+    /// Where the frame whose layout this has taken over begins, from the left, and ends, from the
+    /// right: the frame's own padding comes after that.
+    double insetLeft;
+    double insetRight;
     public int columns;
     public Align align = Align.LEFT;
+    /// True once the user set the side this is at.
+    boolean alignLocked;
     /// Left offset inside the parent's padding, for a LEFT aligned child.
     public double indent;
     /// For a child of a horizontal box: true when it takes the remaining width.
@@ -91,6 +101,20 @@ public final class DNode {
     /// For a BorderLayout: the CENTER child is centred on the whole container, as a title bar
     /// centres its title whatever sits beside it.
     public boolean centerAbsolute;
+    /// For a box: the children together sit in the middle of it, along its axis.
+    public boolean centerMain;
+    /// Whether this scrolls when the window is lower than it: a screen's content, or one of
+    /// the panes that share its width.
+    public boolean scrolls;
+    /// For a grid: the design keeps these columns at any width, a row of equal parts.
+    public boolean fixedColumns;
+    /// The free height of the parent column is above this child, or below the last child of
+    /// this one: what the design pins to the bottom or centres stays there at any height.
+    public boolean freeBefore;
+    public boolean freeAfter;
+    /// The padding above and below its children that a column of a design tool has there. What was
+    /// measured may have free height in it.
+    double[] ownPadding;
 
     public String text;
     public Integer background;
@@ -109,6 +133,10 @@ public final class DNode {
     public int textAlign = -1;
     public boolean multiline;
     public boolean shadow;
+    /// The width of the words themselves, for a text whose box is wider than they are; else 0.
+    public double ink;
+    /// How many lines the design breaks the text into.
+    public int lines = 1;
 
     /// Rendered as an image rather than built from components.
     public boolean rasterize;

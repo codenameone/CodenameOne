@@ -21,7 +21,7 @@ to a predictable path for the comparison tool to read.
 
 ## Importing a whole screen: Design Import
 
-When the user has a design for a whole screen -- a Figma link or `.fig` file, a Sketch file, a
+When the user has a design for a whole screen -- a Figma link, a Sketch file, a
 PSD, an SVG, or a React/HTML prototype -- use **Design Import**, not the starter tools below. It
 writes a form (a generated base class plus a subclass the user owns), the form's stylesheet and
 a unit test into the project.
@@ -35,8 +35,8 @@ or spacing -- those come from the design file.
 `design.png` to `target/design-import`, Gradle `build/design-import`):
 
 ```bash
-./mvnw cn1:import-design -Dcn1.design=designs/login.fig -Dcn1.design.class=LoginForm
-# Gradle: ./gradlew importDesign -Pcn1.design=designs/login.fig -Pcn1.design.class=LoginForm
+./mvnw cn1:import-design -Dcn1.design=designs/login.sketch -Dcn1.design.class=LoginForm
+# Gradle: ./gradlew importDesign -Pcn1.design=designs/login.sketch -Pcn1.design.class=LoginForm
 # Figma link: -Dcn1.design=https://www.figma.com/design/KEY/... with FIGMA_TOKEN in the environment
 # A frame other than the most screen-like one: -Dcn1.design.frame="Page 1/Login"
 ```
@@ -47,8 +47,8 @@ one when that is taken, or `-Dcn1.design.mcp.port=N`), and writes the port to
 `target/cn1-design-import.port` (Gradle `build/cn1-design-import.port`) while it is open:
 
 ```bash
-./mvnw cn1:import-design -Dcn1.design=designs/login.fig -Dcn1.design.gui=true &
-# Gradle: ./gradlew importDesign -Pcn1.design=designs/login.fig -Pcn1.design.gui=true &
+./mvnw cn1:import-design -Dcn1.design=designs/login.sketch -Dcn1.design.gui=true &
+# Gradle: ./gradlew importDesign -Pcn1.design=designs/login.sketch -Pcn1.design.gui=true &
 S=.agent-skills/codename-one/tools/Sim.java
 java $S --design-import tools                     # retry for a few seconds while the window opens
 java $S --design-import call designimport_issues '{}'

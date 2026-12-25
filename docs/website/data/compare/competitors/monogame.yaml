@@ -95,11 +95,11 @@ edge:
 - claim: Unity 2D projects come along. cn1:import-unity-project brings a Unity project's Assets in; its C# scripts, scenes
     and prefabs are compiled to Java classes at build time, with no reflection at run time.
   src: ev:doc-unity-interop
-- claim: Measured on a 2D game benchmark against libGDX, Godot (in GDScript and C#) and Bevy, Codename One used the least memory (46 to 71 MB
-    PSS) and the least disk (8.6 MB). MonoGame was not in that run.
+- claim: Measured on a 2D game benchmark against libGDX, Godot (C#) and Bevy, Codename One used the least memory (37 to 43 MB
+    PSS) and the least disk (7.1 MB). MonoGame was not in that run.
   src: ev:game-bench-2026-12
 abstract: |-
-  MonoGame is a C# framework for creating games for desktop PC, mobile and video game console targets. Codename One writes games in Java, Kotlin or Python and builds them for the same phones and desktops, and also for the web, Apple Watch, Wear OS, Apple TV and Android TV, none of which MonoGame's README names. MonoGame keeps the consoles, which Codename One does not target.
+  MonoGame is a C# framework for creating games for desktop PC, mobile and video game console targets. Codename One writes games in Java, Kotlin or Python and builds them for the same phones and desktops, and also for the web, Apple Watch, Wear OS, Apple TV and Android TV, none of which MonoGame's README names. MonoGame keeps the retail consoles, which Codename One doesn't reach yet.
 
   A game framework covers the game. Codename One is an application framework with a game layer: the same project builds the menus, the store screens and the server behind them, for phones, the web, desktops, watches, TV and embedded Linux.
 story:
@@ -107,12 +107,12 @@ story:
     body: |-
       MonoGame and Codename One both build for iOS, Android, Windows, macOS and Linux. MonoGame's README platform list names no web or browser target, and no watch or TV target. Codename One compiles the same game to JavaScript for the browser and builds it for Apple Watch, Wear OS, Apple TV and Android TV.
 
-      Consoles go the other way. MonoGame supports PlayStation 4 and 5, Xbox and Nintendo Switch 1 and 2 for registered developers, and Codename One has no console targets.
+      Consoles go the other way. MonoGame supports PlayStation 4 and 5, Xbox and Nintendo Switch 1 and 2 for registered developers, so a MonoGame game can ship on a console today. Codename One reaches the Steam Deck and the Steam Machine, which run Linux, with its native Linux build and Steam upload, and builds Xbox packages for Developer Mode, which is for testing, not a store. It has no retail PlayStation, Xbox or Nintendo target yet. Those need each platform holder's licensed SDK. Codename One will add them as soon as it is given that access, and because of those licences they won't be open source or part of the Free plan.
 
       MonoGame is a C# framework and names no Python API. Codename One game code is Java, Kotlin or Python.
   - title: What has been measured, and what has not
     body: |-
-      No MonoGame measurement exists here. The 2D game benchmark Codename One ran compared it with libGDX, Godot (in GDScript and C#) and Bevy, without MonoGame. Taken as a statement about Codename One only, the results are these: across 1,000 to 20,000 moving entities its memory was the lowest of the four at **46 to 71 MB** PSS, its unpacked size on disk was the lowest at 8.6 MB, and its slowest simulation step in a minute measured 8.94 ms at 5,000 entities and 26.32 ms at 20,000, a figure that ranged from 9 to 111 ms between rounds.
+      No MonoGame measurement exists here. The 2D game benchmark Codename One ran compared it with libGDX, Godot (C#) and Bevy, without MonoGame. Taken as a statement about Codename One only, the results are these: across 1,000 to 20,000 moving entities its memory was the lowest of the four at **37 to 43 MB** PSS, its unpacked size on disk was the lowest at 7.1 MB, and its median simulation step was the quickest, on a busy host, 0.03 ms at 1,000 entities and 1.40 ms at 20,000, though its slowest step in a minute, 149 ms at 20,000, was not.
   - title: Unity 2D projects come along
     body: |-
       Work already done in Unity 2D is not lost either. `cn1:import-unity-project` imports a Unity 2D project's Assets, compiling its C# scripts, scenes and prefabs to Java classes when the app is built, with no run-time reflection. Its physics, tilemaps, animation and particles are compiled from the assets into code as well, and scene files are never parsed on the device.

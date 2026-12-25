@@ -151,7 +151,7 @@ final class LiveSink implements Sink {
                     break;
                 default: {
                     Image img = image(n);
-                    c = img == null ? new Label() : new Label(img);
+                    c = img != null ? new Label(img) : bare(n) ? new Container() : new Label();
                 }
             }
         }
@@ -165,6 +165,12 @@ final class LiveSink implements Sink {
         c.setName(n.id);
         byNode.put(n.id, c);
         return c;
+    }
+
+    /// Whether a leaf is a painted shape with nothing in it: a stripe, a dot, a swatch.
+    static boolean bare(DNode n) {
+        return n.children.isEmpty() && n.text == null && n.imageName == null && !n.rasterize
+                && (n.role == DNode.Role.CONTAINER || n.role == DNode.Role.CARD || n.role == DNode.Role.LIST_ITEM);
     }
 
     /// Whether a check box's picture is just its box: an empty outlined square, about as tall
@@ -274,7 +280,7 @@ final class LiveSink implements Sink {
     static Layout layout(DNode n, int columns) {
         switch (n.layout) {
             case BOX_X:
-                return n.centerCross ? BoxLayout.xCenter() : new BoxLayout(BoxLayout.X_AXIS);
+                return n.centerMain ? BoxLayout.xCenter() : BoxLayout.x();
             case BORDER: {
                 BorderLayout b = new BorderLayout();
                 if (n.centerAbsolute) {
@@ -289,7 +295,7 @@ final class LiveSink implements Sink {
             case FLOW:
                 return new FlowLayout();
             default:
-                return new BoxLayout(BoxLayout.Y_AXIS);
+                return n.centerMain ? BoxLayout.yCenter() : BoxLayout.y();
         }
     }
 
@@ -309,8 +315,8 @@ final class LiveSink implements Sink {
                 c.getAllStyles().setBackgroundType(Style.BACKGROUND_IMAGE_SCALED_FILL);
             }
         }
-        if (n.role == DNode.Role.SCREEN || "CENTER".equals(n.slot) && n.layout == DNode.Layout.BOX_Y) {
-            c.setScrollableY(session.scrollable && n.layout == DNode.Layout.BOX_Y);
+        if (n.scrolls) {
+            c.setScrollableY(session.scrollable);
         }
         if (n.scrollX) {
             c.setScrollableX(true);
@@ -327,8 +333,8 @@ final class LiveSink implements Sink {
         Component c = (Component) child;
         Component added = c;
         if (wrap != 0) {
-            Container w = new Container(new FlowLayout(wrap == 2 ? Component.CENTER : wrap == 3 ? Component.RIGHT
-                    : Component.LEFT));
+            Container w = new Container(wrap == 4 ? BoxLayout.yCenter() : wrap == 5 ? BoxLayout.y()
+                    : new FlowLayout(wrap == 2 ? Component.CENTER : wrap == 3 ? Component.RIGHT : Component.LEFT));
             w.setUIID("Container");
             w.add(c);
             added = w;

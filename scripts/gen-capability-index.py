@@ -83,10 +83,17 @@ def read(path):
         return f.read()
 
 
+def _escape_angles(code):
+    return code.replace("<", "&lt;").replace(">", "&gt;")
+
+
 def clean_doc(lines):
     """Joins doc-comment lines into plain text and returns its first sentence."""
     text = " ".join(l.strip() for l in lines)
-    text = re.sub(r"\{@(?:link|linkplain|code)\s+([^}]*)\}", r"\1", text)
+    # Code keeps its angle brackets (`/launch/<slug>`, `List<String>`): they are escaped before
+    # HTML tags are stripped, and html.unescape below turns them back.
+    text = re.sub(r"\{@(?:link|linkplain|code)\s+([^}]*)\}", lambda m: _escape_angles(m.group(1)), text)
+    text = re.sub(r"`[^`]*`", lambda m: _escape_angles(m.group(0)), text)
     text = re.sub(r"<[^>]+>", "", text)
     text = re.sub(r"\[([^\]]+)\]\[[^\]]*\]", r"\1", text)   # [label][ref]
     text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)     # [label](url)

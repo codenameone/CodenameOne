@@ -26,6 +26,7 @@ import com.codename1.components.SpanLabel;
 import com.codename1.system.Lifecycle;
 import com.codename1.ui.Button;
 import com.codename1.ui.ComboBox;
+import com.codename1.ui.Container;
 import com.codename1.ui.Dialog;
 import com.codename1.ui.Display;
 import com.codename1.ui.FontImage;
@@ -69,12 +70,17 @@ public class CompositedApp extends Lifecycle {
     /// A string Picker left exactly as an application gets it: nothing forces the lightweight
     /// popup, so on this port it takes the native path and puts a `<select>` on the page. Kept
     /// off the default screen, whose layout the scrolling checks measure.
+    ///
+    /// The button ahead of it takes focus first, so the click that opens the Picker also moves
+    /// focus onto it, as on any form with more than one control. That focus change used to
+    /// close the list as soon as it opened.
+    ///
+    /// The second Picker leads a row with a label, the way a settings row is built. The row
+    /// takes the focus for it, so a press on the label focuses the row rather than the Picker.
     private void showPicker() {
         Form form = new Form("Picker", BoxLayout.y());
-        Picker picker = new Picker();
-        picker.setType(Display.PICKER_TYPE_STRINGS);
-        picker.setStrings("One", "Two", "Three");
-        picker.setSelectedString("One");
+        form.add(new Button("Elsewhere"));
+        Picker picker = stringPicker("One", "Two", "Three");
         Label picked = new Label("Picked nothing");
         picker.addActionListener(e -> {
             picked.setText("Picked " + picker.getSelectedString());
@@ -82,7 +88,25 @@ public class CompositedApp extends Lifecycle {
         });
         form.add(picker);
         form.add(picked);
+        Picker size = stringPicker("Small", "Medium", "Large");
+        Label sized = new Label("Measured nothing");
+        size.addActionListener(e -> {
+            sized.setText("Measured " + size.getSelectedString());
+            form.revalidate();
+        });
+        Container row = BoxLayout.encloseX(new Label("Size"), size);
+        row.setLeadComponent(size);
+        form.add(row);
+        form.add(sized);
         form.show();
+    }
+
+    private static Picker stringPicker(String... strings) {
+        Picker picker = new Picker();
+        picker.setType(Display.PICKER_TYPE_STRINGS);
+        picker.setStrings(strings);
+        picker.setSelectedString(strings[0]);
+        return picker;
     }
 
     /// A ComboBox for the keyboard checks: its popup is a list, which the accessibility tree

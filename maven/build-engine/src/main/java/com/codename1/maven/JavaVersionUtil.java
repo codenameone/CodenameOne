@@ -96,8 +96,8 @@ public final class JavaVersionUtil {
             msg.append(" at ").append(javaHome);
         }
         msg.append(".\n\n");
-        msg.append("Install JDK ").append(minimumMajorVersion).append(" or newer (e.g. Eclipse Temurin\n")
-                .append("from https://adoptium.net), point JAVA_HOME at it, and re-run this goal.\n");
+        msg.append("Install JDK ").append(minimumMajorVersion).append(" or newer (e.g. Azul Zulu from\n")
+                .append("https://www.azul.com/downloads/?package=jdk), point JAVA_HOME at it, and re-run this goal.\n");
         throw new BuildFailureException(msg.toString());
     }
 }

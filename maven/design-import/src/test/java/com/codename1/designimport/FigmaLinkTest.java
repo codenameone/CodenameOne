@@ -60,6 +60,28 @@ class FigmaLinkTest {
         assertTrue(String.valueOf(err).contains("Personal access tokens"), String.valueOf(err));
     }
 
+    /// What "Save local copy" writes in Figma: a ZIP, and in older versions what is in it alone.
+    @Test
+    void aLocalCopySaysToUseTheLink() throws Exception {
+        java.io.ByteArrayOutputStream zip = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.ZipOutputStream out = new java.util.zip.ZipOutputStream(zip)) {
+            for (String name : new String[] {"canvas.fig", "thumbnail.png", "meta.json"}) {
+                out.putNextEntry(new java.util.zip.ZipEntry(name));
+                out.write("fig-kiwi".getBytes("UTF-8"));
+                out.closeEntry();
+            }
+        }
+        for (byte[] file : new byte[][] {zip.toByteArray(), "fig-kiwi\u0001\u0002".getBytes("UTF-8")}) {
+            java.util.Map<String, Object> a = new java.util.LinkedHashMap<String, Object>();
+            a.put("base64", com.codename1.util.Base64.encodeNoNewline(file));
+            a.put("name", "week.fig");
+            String err = String.valueOf(new DesignImportService().call("open", a).get("error"));
+            assertTrue(err.contains("Copy link") && err.contains("FIGMA_TOKEN"), err);
+        }
+        assertFalse(DesignImportService.isFigmaCopy("{}".getBytes("UTF-8")));
+        assertFalse(DesignImportService.isFigmaCopy(new byte[0]));
+    }
+
     @Test
     void aKeyIsAsciiOnly() {
         assertEquals("Ab", DesignImportService.figmaKey("https://www.figma.com/design/Ab\u00e9cd/Kit"));

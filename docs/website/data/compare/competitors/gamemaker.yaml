@@ -92,11 +92,11 @@ edge:
 - claim: Unity 2D projects come along. cn1:import-unity-project brings a Unity project's Assets in; its C# scripts, scenes
     and prefabs are compiled to Java classes at build time, with no reflection at run time.
   src: ev:doc-unity-interop
-- claim: Measured on a 2D game benchmark against libGDX, Godot (in GDScript and C#) and Bevy, Codename One used the least memory (46 to 71 MB
-    PSS) and the least disk (8.6 MB). GameMaker was not in that run.
+- claim: Measured on a 2D game benchmark against libGDX, Godot (C#) and Bevy, Codename One used the least memory (37 to 43 MB
+    PSS) and the least disk (7.1 MB). GameMaker was not in that run.
   src: ev:game-bench-2026-12
 abstract: |-
-  GameMaker is a 2D game engine with its own editor, the GML scripting language and a visual scripting option, exporting to desktop, mobile, web and consoles. Codename One writes games in Java, Kotlin or Python and builds them for the same phones, desktops and browsers, plus Apple Watch and Wear OS. GameMaker keeps the consoles, which Codename One does not target.
+  GameMaker is a 2D game engine with its own editor, the GML scripting language and a visual scripting option, exporting to desktop, mobile, web and consoles. Codename One writes games in Java, Kotlin or Python and builds them for the same phones, desktops and browsers, plus Apple Watch and Wear OS. GameMaker keeps the retail consoles, which Codename One doesn't reach yet.
 
   GameMaker's scope is the game. Codename One's is wider: an application framework that has a game layer, where one project builds the menus and the store screens, and the server behind them, for phones, the web, desktops, watches, TV and embedded Linux.
 story:
@@ -106,10 +106,10 @@ story:
 
       Codename One game code is Java, Kotlin or Python. The source sits in your own repository and builds with Maven or Gradle, locally or on BuildCloud, and the people who can work on it are the people who already know those languages.
 
-      On reach, both cover iOS, Android, the web, Windows, macOS and Linux. GameMaker exports to Xbox Series X|S, PS5 and Nintendo Switch on its Enterprise tier, and Codename One has no console targets. Codename One builds for Apple Watch and Wear OS, which GameMaker does not target.
+      On reach, both cover iOS, Android, the web, Windows, macOS and Linux. GameMaker exports to Xbox Series X|S, PS5 and Nintendo Switch on its Enterprise tier, so a GameMaker game can ship on a console today. Codename One reaches the Steam Deck and the Steam Machine, which run Linux, with its native Linux build and Steam upload, and builds Xbox packages for Developer Mode, which is for testing, not a store. It has no retail PlayStation, Xbox or Nintendo target yet. Those need each platform holder's licensed SDK. Codename One will add them as soon as it is given that access, and because of those licences they won't be open source or part of the Free plan. Codename One builds for Apple Watch and Wear OS, which GameMaker does not target.
   - title: What has been measured, and what has not
     body: |-
-      GameMaker has not been measured by us. It was absent from Codename One's 2D game benchmark, which ran against libGDX, Godot (in GDScript and C#) and Bevy. That run still describes Codename One on its own terms: of the four it used the least memory, **46 to 71 MB** PSS with 1,000 to 20,000 moving entities, and the least disk at 8.6 MB unpacked. The slowest simulation step it took in a minute was 8.94 ms with 5,000 entities and 26.32 ms with 20,000, a figure that ranged from 9 to 111 ms between rounds.
+      GameMaker has not been measured by us. It was absent from Codename One's 2D game benchmark, which ran against libGDX, Godot (C#) and Bevy. That run still describes Codename One on its own terms: of the four it used the least memory, **37 to 43 MB** PSS with 1,000 to 20,000 moving entities, and the least disk at 7.1 MB unpacked. Its median simulation step was the quickest, on a busy host, 0.03 ms with 1,000 entities and 1.40 ms with 20,000, though the slowest step it took in a minute was not: 149 ms with 20,000.
   - title: Unity 2D projects come along
     body: |-
       There is also a path for games that already exist as Unity 2D projects. Run `cn1:import-unity-project` and the project's Assets are brought in; C# scripts, scenes and prefabs turn into Java classes at build time, and nothing uses reflection at run time. Physics, tilemaps, animation and particles are compiled into code from the assets, so no scene files are parsed on the device.

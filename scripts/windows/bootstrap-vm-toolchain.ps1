@@ -15,7 +15,7 @@
 #     directly with --wait, which actually lays the components down (the
 #     Chocolatey workload package's --add passthrough is unreliable and can
 #     report success without installing anything).
-#   * CMake / Ninja / Maven / Temurin JDK 17 on PATH via Chocolatey.
+#   * CMake / Ninja / Maven / Azul Zulu JDK 17 on PATH via Chocolatey.
 # clang-cl needs the MSVC CRT + Windows SDK to link, which is why the C++ Build
 # Tools are required. The host is Windows on ARM (Apple Silicon + Parallels), so
 # the C/C++ toolchain is installed for ARM64; CMake/Ninja/Maven/JDK only
@@ -76,13 +76,13 @@ if ($p.ExitCode -notin 0, 3010, 1641) {
 Write-Host "VC++ components installed (bootstrapper exit $($p.ExitCode))."
 
 # --- Stand-alone CMake / Ninja / Maven / JDK 17 ---------------------------
-Write-Host 'Installing CMake, Ninja, Maven, Temurin JDK 17...'
-choco install cmake ninja maven temurin17 -y --no-progress
+Write-Host 'Installing CMake, Ninja, Maven, Zulu JDK 17...'
+choco install cmake ninja maven zulu17 -y --no-progress
 
 # --- JDK env vars (CompilerHelper reads JDK_*_HOME on Windows) ------------
-$adoptium = 'C:\Program Files\Eclipse Adoptium'
-if (Test-Path $adoptium) {
-    $jdk17 = Get-ChildItem $adoptium -Directory -Filter 'jdk-17*' | Select-Object -First 1
+$zulu = 'C:\Program Files\Zulu'
+if (Test-Path $zulu) {
+    $jdk17 = Get-ChildItem $zulu -Directory -Filter 'zulu-17*' | Select-Object -First 1
     if ($jdk17) {
         [Environment]::SetEnvironmentVariable('JDK_17_HOME', $jdk17.FullName, 'Machine')
         [Environment]::SetEnvironmentVariable('JAVA_HOME', $jdk17.FullName, 'Machine')

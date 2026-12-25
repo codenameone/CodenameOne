@@ -1,0 +1,337 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="666" viewBox="0 0 900 666" font-family="Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="20.0" y="26.0" font-size="17" text-anchor="start" fill="#202124" font-weight="bold">What ships with the framework, and what you go looking for</text>
+<rect x="20.0" y="40.0" width="12.0" height="12.0" fill="#1a73e8"/>
+<text x="38.0" y="51.0" font-size="12" text-anchor="start" fill="#202124">Built in</text>
+<rect x="180.0" y="40.0" width="12.0" height="12.0" fill="#8ab4f8"/>
+<text x="198.0" y="51.0" font-size="12" text-anchor="start" fill="#202124">Official package</text>
+<rect x="340.0" y="40.0" width="12.0" height="12.0" fill="#fde293"/>
+<text x="358.0" y="51.0" font-size="12" text-anchor="start" fill="#202124">Write it per platform</text>
+<rect x="500.0" y="40.0" width="12.0" height="12.0" fill="#f6c7a5"/>
+<text x="518.0" y="51.0" font-size="12" text-anchor="start" fill="#202124">Third party only</text>
+<rect x="660.0" y="40.0" width="12.0" height="12.0" fill="#eceff1"/>
+<text x="678.0" y="51.0" font-size="12" text-anchor="start" fill="#202124">None</text>
+<text transform="translate(370,128) rotate(-40)" font-size="11" fill="#202124">Codename One</text>
+<text transform="translate(418,128) rotate(-40)" font-size="11" fill="#202124">Flutter</text>
+<text transform="translate(466,128) rotate(-40)" font-size="11" fill="#202124">React Native</text>
+<text transform="translate(514,128) rotate(-40)" font-size="11" fill="#202124">.NET MAUI</text>
+<text transform="translate(562,128) rotate(-40)" font-size="11" fill="#202124">Avalonia UI</text>
+<text transform="translate(610,128) rotate(-40)" font-size="11" fill="#202124">Uno</text>
+<text transform="translate(658,128) rotate(-40)" font-size="11" fill="#202124">KMP</text>
+<text transform="translate(706,128) rotate(-40)" font-size="11" fill="#202124">Qt</text>
+<text transform="translate(754,128) rotate(-40)" font-size="11" fill="#202124">Electron</text>
+<text transform="translate(802,128) rotate(-40)" font-size="11" fill="#202124">Tauri</text>
+<text transform="translate(850,128) rotate(-40)" font-size="11" fill="#202124">Ionic</text>
+<text x="342.0" y="149.0" font-size="11" text-anchor="end" fill="#202124">3D scenes</text>
+<rect x="350.0" y="136.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="398.0" y="136.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="446.0" y="136.0" width="46.0" height="18.0" fill="#8ab4f8"/>
+<rect x="494.0" y="136.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="542.0" y="136.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="590.0" y="136.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="638.0" y="136.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="686.0" y="136.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="734.0" y="136.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="782.0" y="136.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="830.0" y="136.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<text x="342.0" y="169.0" font-size="11" text-anchor="end" fill="#202124">Spatial and surround sound</text>
+<rect x="350.0" y="156.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="398.0" y="156.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="446.0" y="156.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="494.0" y="156.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="542.0" y="156.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="590.0" y="156.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="638.0" y="156.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="686.0" y="156.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="734.0" y="156.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="782.0" y="156.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="830.0" y="156.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<text x="342.0" y="189.0" font-size="11" text-anchor="end" fill="#202124">Camera preview and photo capture</text>
+<rect x="350.0" y="176.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="398.0" y="176.0" width="46.0" height="18.0" fill="#8ab4f8"/>
+<rect x="446.0" y="176.0" width="46.0" height="18.0" fill="#8ab4f8"/>
+<rect x="494.0" y="176.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="542.0" y="176.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="590.0" y="176.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="638.0" y="176.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="686.0" y="176.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="734.0" y="176.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="782.0" y="176.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="830.0" y="176.0" width="46.0" height="18.0" fill="#8ab4f8"/>
+<text x="342.0" y="209.0" font-size="11" text-anchor="end" fill="#202124">Video recording</text>
+<rect x="350.0" y="196.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="398.0" y="196.0" width="46.0" height="18.0" fill="#8ab4f8"/>
+<rect x="446.0" y="196.0" width="46.0" height="18.0" fill="#8ab4f8"/>
+<rect x="494.0" y="196.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="542.0" y="196.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="590.0" y="196.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="638.0" y="196.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="686.0" y="196.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="734.0" y="196.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="782.0" y="196.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="830.0" y="196.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<text x="342.0" y="229.0" font-size="11" text-anchor="end" fill="#202124">Video editing</text>
+<rect x="350.0" y="216.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="398.0" y="216.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="446.0" y="216.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="494.0" y="216.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="542.0" y="216.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="590.0" y="216.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="638.0" y="216.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="686.0" y="216.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="734.0" y="216.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="782.0" y="216.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="830.0" y="216.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<text x="342.0" y="249.0" font-size="11" text-anchor="end" fill="#202124">Motion sensors</text>
+<rect x="350.0" y="236.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="398.0" y="236.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="446.0" y="236.0" width="46.0" height="18.0" fill="#8ab4f8"/>
+<rect x="494.0" y="236.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="542.0" y="236.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="590.0" y="236.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="638.0" y="236.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="686.0" y="236.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="734.0" y="236.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="782.0" y="236.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="830.0" y="236.0" width="46.0" height="18.0" fill="#8ab4f8"/>
+<text x="342.0" y="269.0" font-size="11" text-anchor="end" fill="#202124">Bluetooth LE</text>
+<rect x="350.0" y="256.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="398.0" y="256.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="446.0" y="256.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="494.0" y="256.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="542.0" y="256.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="590.0" y="256.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="638.0" y="256.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="686.0" y="256.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="734.0" y="256.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="782.0" y="256.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="830.0" y="256.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<text x="342.0" y="289.0" font-size="11" text-anchor="end" fill="#202124">NFC</text>
+<rect x="350.0" y="276.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="398.0" y="276.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="446.0" y="276.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="494.0" y="276.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="542.0" y="276.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="590.0" y="276.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="638.0" y="276.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="686.0" y="276.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="734.0" y="276.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="782.0" y="276.0" width="46.0" height="18.0" fill="#8ab4f8"/>
+<rect x="830.0" y="276.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<text x="342.0" y="309.0" font-size="11" text-anchor="end" fill="#202124">Card payment terminals and POS hardware</text>
+<rect x="350.0" y="296.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="398.0" y="296.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="446.0" y="296.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="494.0" y="296.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="542.0" y="296.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="590.0" y="296.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="638.0" y="296.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="686.0" y="296.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="734.0" y="296.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="782.0" y="296.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="830.0" y="296.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<text x="342.0" y="329.0" font-size="11" text-anchor="end" fill="#202124">Ultra-wideband ranging</text>
+<rect x="350.0" y="316.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="398.0" y="316.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="446.0" y="316.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="494.0" y="316.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="542.0" y="316.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="590.0" y="316.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="638.0" y="316.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="686.0" y="316.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="734.0" y="316.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="782.0" y="316.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="830.0" y="316.0" width="46.0" height="18.0" fill="#eceff1"/>
+<text x="342.0" y="349.0" font-size="11" text-anchor="end" fill="#202124">Health data</text>
+<rect x="350.0" y="336.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="398.0" y="336.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="446.0" y="336.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="494.0" y="336.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="542.0" y="336.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="590.0" y="336.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="638.0" y="336.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="686.0" y="336.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="734.0" y="336.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="782.0" y="336.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="830.0" y="336.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<text x="342.0" y="369.0" font-size="11" text-anchor="end" fill="#202124">CarPlay and Android Auto</text>
+<rect x="350.0" y="356.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="398.0" y="356.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="446.0" y="356.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="494.0" y="356.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="542.0" y="356.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="590.0" y="356.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="638.0" y="356.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="686.0" y="356.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="734.0" y="356.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="782.0" y="356.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="830.0" y="356.0" width="46.0" height="18.0" fill="#eceff1"/>
+<text x="342.0" y="389.0" font-size="11" text-anchor="end" fill="#202124">Smart home accessories</text>
+<rect x="350.0" y="376.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="398.0" y="376.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="446.0" y="376.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="494.0" y="376.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="542.0" y="376.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="590.0" y="376.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="638.0" y="376.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="686.0" y="376.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="734.0" y="376.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="782.0" y="376.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="830.0" y="376.0" width="46.0" height="18.0" fill="#eceff1"/>
+<text x="342.0" y="409.0" font-size="11" text-anchor="end" fill="#202124">LLM clients</text>
+<rect x="350.0" y="396.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="398.0" y="396.0" width="46.0" height="18.0" fill="#8ab4f8"/>
+<rect x="446.0" y="396.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="494.0" y="396.0" width="46.0" height="18.0" fill="#8ab4f8"/>
+<rect x="542.0" y="396.0" width="46.0" height="18.0" fill="#8ab4f8"/>
+<rect x="590.0" y="396.0" width="46.0" height="18.0" fill="#8ab4f8"/>
+<rect x="638.0" y="396.0" width="46.0" height="18.0" fill="#8ab4f8"/>
+<rect x="686.0" y="396.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="734.0" y="396.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="782.0" y="396.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="830.0" y="396.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<text x="342.0" y="429.0" font-size="11" text-anchor="end" fill="#202124">On-device vision</text>
+<rect x="350.0" y="416.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="398.0" y="416.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="446.0" y="416.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="494.0" y="416.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="542.0" y="416.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="590.0" y="416.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="638.0" y="416.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="686.0" y="416.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="734.0" y="416.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="782.0" y="416.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="830.0" y="416.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<text x="342.0" y="449.0" font-size="11" text-anchor="end" fill="#202124">PDF create, view and sign</text>
+<rect x="350.0" y="436.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="398.0" y="436.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="446.0" y="436.0" width="46.0" height="18.0" fill="#8ab4f8"/>
+<rect x="494.0" y="436.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="542.0" y="436.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="590.0" y="436.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="638.0" y="436.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="686.0" y="436.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="734.0" y="436.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="782.0" y="436.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="830.0" y="436.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<text x="342.0" y="469.0" font-size="11" text-anchor="end" fill="#202124">Spreadsheet with formulas, XLSX and ODS files</text>
+<rect x="350.0" y="456.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="398.0" y="456.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="446.0" y="456.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="494.0" y="456.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="542.0" y="456.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="590.0" y="456.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="638.0" y="456.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="686.0" y="456.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="734.0" y="456.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="782.0" y="456.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="830.0" y="456.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<text x="342.0" y="489.0" font-size="11" text-anchor="end" fill="#202124">Rich text editing and word processing</text>
+<rect x="350.0" y="476.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="398.0" y="476.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="446.0" y="476.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="494.0" y="476.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="542.0" y="476.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="590.0" y="476.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="638.0" y="476.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="686.0" y="476.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="734.0" y="476.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="782.0" y="476.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="830.0" y="476.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<text x="342.0" y="509.0" font-size="11" text-anchor="end" fill="#202124">Charts</text>
+<rect x="350.0" y="496.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="398.0" y="496.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="446.0" y="496.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="494.0" y="496.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="542.0" y="496.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="590.0" y="496.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="638.0" y="496.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="686.0" y="496.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="734.0" y="496.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="782.0" y="496.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="830.0" y="496.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<text x="342.0" y="529.0" font-size="11" text-anchor="end" fill="#202124">Maps</text>
+<rect x="350.0" y="516.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="398.0" y="516.0" width="46.0" height="18.0" fill="#8ab4f8"/>
+<rect x="446.0" y="516.0" width="46.0" height="18.0" fill="#8ab4f8"/>
+<rect x="494.0" y="516.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="542.0" y="516.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="590.0" y="516.0" width="46.0" height="18.0" fill="#8ab4f8"/>
+<rect x="638.0" y="516.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="686.0" y="516.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="734.0" y="516.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="782.0" y="516.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="830.0" y="516.0" width="46.0" height="18.0" fill="#8ab4f8"/>
+<text x="342.0" y="549.0" font-size="11" text-anchor="end" fill="#202124">Kanban board</text>
+<rect x="350.0" y="536.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="398.0" y="536.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="446.0" y="536.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="494.0" y="536.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="542.0" y="536.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="590.0" y="536.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="638.0" y="536.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="686.0" y="536.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="734.0" y="536.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="782.0" y="536.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="830.0" y="536.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<text x="342.0" y="569.0" font-size="11" text-anchor="end" fill="#202124">Node graph editor with automatic layout</text>
+<rect x="350.0" y="556.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="398.0" y="556.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="446.0" y="556.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="494.0" y="556.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="542.0" y="556.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="590.0" y="556.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="638.0" y="556.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="686.0" y="556.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="734.0" y="556.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="782.0" y="556.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="830.0" y="556.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<text x="342.0" y="589.0" font-size="11" text-anchor="end" fill="#202124">App attestation</text>
+<rect x="350.0" y="576.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="398.0" y="576.0" width="46.0" height="18.0" fill="#8ab4f8"/>
+<rect x="446.0" y="576.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="494.0" y="576.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="542.0" y="576.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="590.0" y="576.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="638.0" y="576.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="686.0" y="576.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="734.0" y="576.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="782.0" y="576.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="830.0" y="576.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<text x="342.0" y="609.0" font-size="11" text-anchor="end" fill="#202124">Certificate pinning</text>
+<rect x="350.0" y="596.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="398.0" y="596.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="446.0" y="596.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="494.0" y="596.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="542.0" y="596.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="590.0" y="596.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="638.0" y="596.0" width="46.0" height="18.0" fill="#8ab4f8"/>
+<rect x="686.0" y="596.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="734.0" y="596.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="782.0" y="596.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="830.0" y="596.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<text x="342.0" y="629.0" font-size="11" text-anchor="end" fill="#202124">Secure storage</text>
+<rect x="350.0" y="616.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="398.0" y="616.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="446.0" y="616.0" width="46.0" height="18.0" fill="#8ab4f8"/>
+<rect x="494.0" y="616.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="542.0" y="616.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="590.0" y="616.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="638.0" y="616.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="686.0" y="616.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="734.0" y="616.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="782.0" y="616.0" width="46.0" height="18.0" fill="#8ab4f8"/>
+<rect x="830.0" y="616.0" width="46.0" height="18.0" fill="#8ab4f8"/>
+<text x="342.0" y="649.0" font-size="11" text-anchor="end" fill="#202124">Passkeys</text>
+<rect x="350.0" y="636.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="398.0" y="636.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="446.0" y="636.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+<rect x="494.0" y="636.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="542.0" y="636.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="590.0" y="636.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="638.0" y="636.0" width="46.0" height="18.0" fill="#fde293"/>
+<rect x="686.0" y="636.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="734.0" y="636.0" width="46.0" height="18.0" fill="#1a73e8"/>
+<rect x="782.0" y="636.0" width="46.0" height="18.0" fill="#eceff1"/>
+<rect x="830.0" y="636.0" width="46.0" height="18.0" fill="#f6c7a5"/>
+</svg>

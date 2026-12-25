@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/setup-java@v5
         with:
-          distribution: temurin
+          distribution: zulu
           java-version: '8'
           cache: maven
       - name: Use Google's copy of Maven Central first
@@ -50,7 +50,7 @@ jobs:
           bash $GITHUB_WORKSPACE/scripts/ci/retry.sh mvn -B -f maven/pom.xml -pl parparvm -am -DskipTests -Dmaven.javadoc.skip=true package
       - uses: actions/setup-java@v5
         with:
-          distribution: temurin
+          distribution: zulu
           java-version: '17'
           cache: maven
       - name: Use Google's copy of Maven Central first

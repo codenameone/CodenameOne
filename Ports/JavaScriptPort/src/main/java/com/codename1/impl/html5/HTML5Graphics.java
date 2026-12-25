@@ -270,6 +270,18 @@ public class HTML5Graphics {
         // Issue #5263.
         if (clipEmpty) { return; }
         imageTransformRenderAdapter.drawImage((NativeImage)img, x, y);
+        letGoOfLarger((NativeImage)img);
+    }
+
+    // The recorded draw holds its picture until the batch is sent, which for a mutable image is
+    // when it is first shown. A gallery that prepares its thumbnails up front would hold every
+    // photo until then, so a draw from a picture larger than this surface is sent at once. Only
+    // one that is known to be decoded: the page skips a draw from one that is not. The screen has
+    // its own drawImage (BufferedGraphics), so a frame is never sent in parts.
+    private void letGoOfLarger(NativeImage img) {
+        if (img.loaded && (long)img.getWidth() * img.getHeight() > (long)canvasWidth * canvasHeight) {
+            flush();
+        }
     }
 
     
@@ -381,6 +393,7 @@ public class HTML5Graphics {
     public void drawImage(Object img, int x, int y, int w, int h) {
         if (clipEmpty) { return; }
         imageTransformRenderAdapter.drawImage((NativeImage)img, x, y, w, h);
+        letGoOfLarger((NativeImage)img);
     }
 
     

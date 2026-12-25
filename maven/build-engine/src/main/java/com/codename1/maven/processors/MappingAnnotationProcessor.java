@@ -819,7 +819,7 @@ public final class MappingAnnotationProcessor extends AbstractAnnotationProcesso
                 return;
             case BYTE_ARRAY:
                 sb.append("        com.codename1.mapping.Mappers.appendJsonString(out, ")
-                  .append(read).append(" == null ? null : com.codename1.util.Base64.encode(")
+                  .append(read).append(" == null ? null : com.codename1.util.Base64.encodeNoNewline(")
                   .append(read).append("));\n");
                 return;
             case PROPERTY:
@@ -920,7 +920,7 @@ public final class MappingAnnotationProcessor extends AbstractAnnotationProcesso
                 return;
             case BYTE_ARRAY:
                 sb.append("        m.put(").append(key).append(", ").append(read)
-                        .append(" == null ? null : com.codename1.util.Base64.encode(").append(read).append("));\n");
+                        .append(" == null ? null : com.codename1.util.Base64.encodeNoNewline(").append(read).append("));\n");
                 return;
             case ENUM:
                 sb.append("        m.put(").append(key).append(", ").append(read)
@@ -1360,7 +1360,7 @@ public final class MappingAnnotationProcessor extends AbstractAnnotationProcesso
             case DATE:
                 sb.append(read).append(" == null ? null : String.valueOf(").append(read).append(".getTime())"); break;
             case BYTE_ARRAY:
-                sb.append(read).append(" == null ? null : com.codename1.util.Base64.encode(").append(read).append(")"); break;
+                sb.append(read).append(" == null ? null : com.codename1.util.Base64.encodeNoNewline(").append(read).append(")"); break;
             case PROPERTY:
                 sb.append(read).append(".get() == null ? null : ");
                 String elem = f.kind.elementBinaryName;

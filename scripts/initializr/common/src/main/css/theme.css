@@ -165,15 +165,19 @@ InitializrRootDark {
     background-color: #071B4D;
 }
 
+/* The bottom padding is space at the end of each scroll, so its last lines can be
+   scrolled clear of the chat launcher the website floats over the page's
+   bottom-right corner (about 21 mm with its margin). Nothing measures or moves
+   for the launcher. */
 InitializrColumn {
     background-color: transparent;
-    padding: 0;
+    padding: 0 0 22mm 0;
     margin: 0;
 }
 
 InitializrColumnDark {
     background-color: transparent;
-    padding: 0;
+    padding: 0 0 22mm 0;
     margin: 0;
 }
 
@@ -206,19 +210,17 @@ InitializrWordmarkDark {
 
 /* ---------- Hero ---------- */
 InitializrHero {
-    background-color: #FFFFFF;
-    border: 2px solid #D2D9E6;
-    border-radius: 1mm;
-    padding: 3mm 2.8mm;
-    margin: 1.1mm;
+    background-color: transparent;
+    border: none;
+    padding: 2.4mm 1.6mm 1.6mm 1.6mm;
+    margin: 0;
 }
 
 InitializrHeroDark {
-    background-color: #102B66;
-    border: 2px solid #2F508F;
-    border-radius: 1mm;
-    padding: 3mm 2.8mm;
-    margin: 1.1mm;
+    background-color: transparent;
+    border: none;
+    padding: 2.4mm 1.6mm 1.6mm 1.6mm;
+    margin: 0;
 }
 
 InitializrHeroTitle {
@@ -250,52 +252,6 @@ InitializrHeroSubtitleDark {
     color: #A8B8DA;
     font-family: "Inter";
     font-size: 2.8mm;
-    padding: 0;
-}
-
-InitializrPill {
-    background-color: #E8F0FF;
-    border: none;
-    border-radius: 2mm;
-    padding: 0.8mm 2.4mm;
-}
-
-InitializrPillDark {
-    background-color: #15336B;
-    border: none;
-    border-radius: 2mm;
-    padding: 0.8mm 2.4mm;
-}
-
-InitializrPillDot {
-    background-color: transparent;
-    color: #4D86FF;
-    border: none;
-    padding: 0;
-    margin: 0 0.6mm 0 0;
-}
-
-InitializrPillDotDark {
-    background-color: transparent;
-    color: #4D86FF;
-    border: none;
-    padding: 0;
-    margin: 0 0.6mm 0 0;
-}
-
-InitializrPillText {
-    background-color: transparent;
-    color: #2F6BFF;
-    font-family: "Inter Bold";
-    font-size: 2.2mm;
-    padding: 0;
-}
-
-InitializrPillTextDark {
-    background-color: transparent;
-    color: #6FA0FF;
-    font-family: "Inter Bold";
-    font-size: 2.2mm;
     padding: 0;
 }
 
@@ -346,22 +302,6 @@ InitializrPanelTitleDark {
     padding: 0;
 }
 
-InitializrPanelSubtitle {
-    background-color: transparent;
-    color: #7F8AA3;
-    font-family: "Inter";
-    font-size: 2.6mm;
-    padding: 0 0 0 1.6mm;
-}
-
-InitializrPanelSubtitleDark {
-    background-color: transparent;
-    color: #A8B8DA;
-    font-family: "Inter";
-    font-size: 2.6mm;
-    padding: 0 0 0 1.6mm;
-}
-
 InitializrPanelChevron {
     cn1-derive: Button;
     color: #A0A8BA;
@@ -390,23 +330,6 @@ InitializrPanelBodyDark {
     background-color: transparent;
     border-top: 2px solid #20407D;
     padding: 1.6mm 2.8mm 2.6mm 2.8mm;
-}
-
-/* ---------- Section title (Essentials, non-collapsible) ---------- */
-InitializrSectionTitle {
-    background-color: transparent;
-    color: #112247;
-    font-family: "Inter SemiBold";
-    font-size: 3.3mm;
-    padding: 0 0 1.2mm 0;
-}
-
-InitializrSectionTitleDark {
-    background-color: transparent;
-    color: #F5F8FF;
-    font-family: "Inter SemiBold";
-    font-size: 3.3mm;
-    padding: 0 0 1.2mm 0;
 }
 
 /* ---------- Fields ---------- */
@@ -651,13 +574,13 @@ InitializrHelpPopupBodyDark {
 /* ---------- Generate bar + primary button ---------- */
 InitializrGenerateBar {
     background-color: #F3F4F7;
-    border-top: 2px solid #D2D9E6;
+    border-bottom: 2px solid #D2D9E6;
     padding: 1.8mm 2.4mm;
 }
 
 InitializrGenerateBarDark {
     background-color: #071B4D;
-    border-top: 2px solid #20407D;
+    border-bottom: 2px solid #20407D;
     padding: 1.8mm 2.4mm;
 }
 
@@ -909,6 +832,20 @@ InitializrLiveTitleDark {
     background-color: transparent;
 }
 
+/* The empty Python app's preview has a label and a text field too. */
+InitializrLiveLabelDark {
+    cn1-derive: Label;
+    color: #F5F8FF;
+    background-color: transparent;
+}
+
+InitializrLiveTextFieldDark {
+    cn1-derive: TextField;
+    color: #F5F8FF;
+    background-color: #102B66;
+    border: 1px solid #2F508F;
+}
+
 InitializrLiveMenuDark {
     cn1-derive: Command;
     color: #F5F8FF;
@@ -996,4 +933,213 @@ InitializrLiveButtonDarkOrangeRound.pressed, InitializrLiveButtonDarkOrangeSquar
     color: #ffffff;
     background-color: #2F6BFF;
     border: 1px solid #2F6BFF;
+}
+
+/* ---------- Step numbers ---------- */
+InitializrStepNumber {
+    background-color: #E8EEFF;
+    color: #2F6BFF;
+    font-family: "Inter Bold";
+    font-size: 2.6mm;
+    border-radius: 1.6mm;
+    padding: 0.6mm 1.6mm;
+    margin: 0 1.6mm 0 0;
+    text-align: center;
+}
+
+InitializrStepNumberDark {
+    background-color: #1B3D85;
+    color: #BFD3FF;
+    font-family: "Inter Bold";
+    font-size: 2.6mm;
+    border-radius: 1.6mm;
+    padding: 0.6mm 1.6mm;
+    margin: 0 1.6mm 0 0;
+    text-align: center;
+}
+
+/* ---------- The preview beside the form, on a wide page ---------- */
+InitializrAside {
+    background-color: transparent;
+    padding: 0 0 22mm 0;
+    margin: 0;
+}
+
+InitializrAsideDark {
+    background-color: transparent;
+    padding: 0 0 22mm 0;
+    margin: 0;
+}
+
+/* ---------- Starting point cards ---------- */
+InitializrTemplateCard {
+    background-color: #FFFFFF;
+    border: 2px solid #D2D9E6;
+    border-radius: 1mm;
+    padding: 1.8mm;
+    margin: 0.6mm;
+}
+
+InitializrTemplateCardSelected {
+    background-color: #EEF3FF;
+    border: 2px solid #2F6BFF;
+    border-radius: 1mm;
+    padding: 1.8mm;
+    margin: 0.6mm;
+}
+
+InitializrTemplateCardDisabled {
+    background-color: #F6F7FA;
+    border: 2px solid #D2D9E6;
+    border-radius: 1mm;
+    padding: 1.8mm;
+    margin: 0.6mm;
+}
+
+InitializrTemplateCardDark {
+    background-color: #0E2A61;
+    border: 2px solid #3A5694;
+    border-radius: 1mm;
+    padding: 1.8mm;
+    margin: 0.6mm;
+}
+
+InitializrTemplateCardSelectedDark {
+    background-color: #173A80;
+    border: 2px solid #4D86FF;
+    border-radius: 1mm;
+    padding: 1.8mm;
+    margin: 0.6mm;
+}
+
+InitializrTemplateCardDisabledDark {
+    background-color: #0B2459;
+    border: 2px solid #2F508F;
+    border-radius: 1mm;
+    padding: 1.8mm;
+    margin: 0.6mm;
+}
+
+InitializrCardIcon {
+    background-color: transparent;
+    padding: 0 1.8mm 0 0;
+    margin: 0;
+}
+
+InitializrCardIconDark {
+    background-color: transparent;
+    padding: 0 1.8mm 0 0;
+    margin: 0;
+}
+
+InitializrCardTitle {
+    background-color: transparent;
+    color: #112247;
+    font-family: "Inter SemiBold";
+    font-size: 2.8mm;
+    border: none;
+    padding: 0 0 0.4mm 0;
+    margin: 0;
+    text-align: left;
+}
+
+InitializrCardTitleDark {
+    background-color: transparent;
+    color: #F5F8FF;
+    font-family: "Inter SemiBold";
+    font-size: 2.8mm;
+    border: none;
+    padding: 0 0 0.4mm 0;
+    margin: 0;
+    text-align: left;
+}
+
+InitializrCardText {
+    background-color: transparent;
+    color: #5B6680;
+    font-family: "Inter";
+    font-size: 2.3mm;
+    padding: 0;
+    margin: 0;
+}
+
+InitializrCardTextDark {
+    background-color: transparent;
+    color: #A8B8DA;
+    font-family: "Inter";
+    font-size: 2.3mm;
+    padding: 0;
+    margin: 0;
+}
+
+InitializrCardTitleMuted {
+    background-color: transparent;
+    color: #9AA3B8;
+    font-family: "Inter SemiBold";
+    font-size: 2.8mm;
+    border: none;
+    padding: 0 0 0.4mm 0;
+    margin: 0;
+    text-align: left;
+}
+
+InitializrCardTitleMutedDark {
+    background-color: transparent;
+    color: #6F82AC;
+    font-family: "Inter SemiBold";
+    font-size: 2.8mm;
+    border: none;
+    padding: 0 0 0.4mm 0;
+    margin: 0;
+    text-align: left;
+}
+
+InitializrCardTextMuted {
+    background-color: transparent;
+    color: #A9B1C3;
+    font-family: "Inter";
+    font-size: 2.3mm;
+    padding: 0;
+    margin: 0;
+}
+
+InitializrCardTextMutedDark {
+    background-color: transparent;
+    color: #5F729C;
+    font-family: "Inter";
+    font-size: 2.3mm;
+    padding: 0;
+    margin: 0;
+}
+
+InitializrTemplateCard.selected {
+    background-color: #FFFFFF;
+    border: 2px solid #2F6BFF;
+    border-radius: 1mm;
+    padding: 1.8mm;
+    margin: 0.6mm;
+}
+
+InitializrTemplateCardSelected.selected {
+    background-color: #EEF3FF;
+    border: 2px solid #174FD8;
+    border-radius: 1mm;
+    padding: 1.8mm;
+    margin: 0.6mm;
+}
+
+InitializrTemplateCardDark.selected {
+    background-color: #0E2A61;
+    border: 2px solid #4D86FF;
+    border-radius: 1mm;
+    padding: 1.8mm;
+    margin: 0.6mm;
+}
+
+InitializrTemplateCardSelectedDark.selected {
+    background-color: #173A80;
+    border: 2px solid #9DBBFF;
+    border-radius: 1mm;
+    padding: 1.8mm;
+    margin: 0.6mm;
 }

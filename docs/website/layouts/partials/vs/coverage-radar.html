@@ -1,17 +1,17 @@
 {{- /* Coverage radars, shown on every page (after the measurement radar where there is one): nothing here is measured. Each corner is
        a grid row whose value is sourced in the competitor's file (cells) and in dimensions.yaml
        (Codename One's cn1 value). A value is scored by its FIRST word only: No/Not is 0; Community,
-       Partial, Via, Preview, Third-party, Beta or Through is 0.5; anything else is 1. Words later in
+       Partial, Via, Preview, Third-party (or "Third party"), Beta or Through is 0.5; anything else is 1. Words later in
        the sentence never change the score. A row the competitor's file does not state is left off rather than
        guessed. Context: dict "c" (competitor data) "name" "view" (row ids the page shows, or nil). */ -}}
 {{- $c := .c }}{{ $view := .view }}{{ $name := .name }}
 {{- $dims := dict }}{{ range hugo.Data.compare.dimensions.dimensions }}{{ $dims = merge $dims (dict .id .) }}{{ end }}
 {{- $sets := slice
-  (dict "title" "Where it runs" "rows" (slice "reach.ios" "reach.android" "reach.web" "reach.windows" "reach.macos" "reach.linux" "reach.watch" "reach.tv" "reach.embedded" "reach.embedded_windows" "reach.server" "reach.browser_ext")
-        "short" (dict "reach.ios" "iOS" "reach.android" "Android" "reach.web" "Web" "reach.windows" "Windows" "reach.macos" "macOS" "reach.linux" "Linux" "reach.watch" "Watch" "reach.tv" "TV" "reach.embedded" "Embedded Linux" "reach.embedded_windows" "Embedded Windows" "reach.server" "Server, same language" "reach.browser_ext" "Browser extension"))
+  (dict "title" "Where it runs" "rows" (slice "reach.ios" "reach.android" "reach.web" "reach.windows" "reach.macos" "reach.linux" "reach.watch" "reach.tv" "reach.console" "reach.embedded" "reach.embedded_windows" "reach.server" "reach.browser_ext")
+        "short" (dict "reach.ios" "iOS" "reach.android" "Android" "reach.web" "Web" "reach.windows" "Windows" "reach.macos" "macOS" "reach.linux" "Linux" "reach.watch" "Watch" "reach.tv" "TV" "reach.console" "Consoles" "reach.embedded" "Embedded Linux" "reach.embedded_windows" "Embedded Windows" "reach.server" "Server, same language" "reach.browser_ext" "Browser extension"))
   (dict "title" "What comes with it" "rows" (slice "build.ios_without_mac" "build.cloud" "dev.simulator" "dev.reload" "test.screenshot" "lang.python" "ui.native_embed" "migrate.import" "backend.shared_code" "dev.ai")
         "short" (dict "build.ios_without_mac" "iOS build without a Mac" "build.cloud" "Hosted builds" "dev.simulator" "Simulator of every target" "dev.reload" "Live reload" "test.screenshot" "Screenshot tests" "lang.python" "Python apps" "ui.native_embed" "Embeds native views" "migrate.import" "Imports existing apps" "backend.shared_code" "Full stack, one language" "dev.ai" "AI tooling")) -}}
-{{- $half := slice "community" "partial" "via" "preview" "previews" "third-party" "beta" "through" -}}
+{{- $half := slice "community" "partial" "via" "preview" "previews" "third-party" "third" "beta" "through" -}}
 {{- if .only }}{{ $keep := slice }}{{ range $sets }}{{ if in $.only .title }}{{ $keep = $keep | append . }}{{ end }}{{ end }}{{ $sets = $keep }}{{ end }}
 {{- $drawn := 0 }}
 {{- range $set := $sets }}

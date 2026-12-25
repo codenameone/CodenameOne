@@ -84,7 +84,7 @@ cells:
   ui.model:
     v: 'OS native GUI toolkit: each Toga backend wraps the platform''s own toolkit (the page says OS native and does not
       name the widgets)'
-    r: loss
+    r: win
     src: https://github.com/beeware/toga
     at: 2026-12-16
   ui.stability:

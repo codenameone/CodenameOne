@@ -131,6 +131,18 @@ int  cn1VirtualThreadYieldReason(struct cn1VirtualThread* vt);
  */
 int cn1VirtualThreadYieldIfVirtual(void);
 
+/*
+ * TIME SLICES. At the head of a loop that calls, allocates or holds another loop, a
+ * backend build asks whether some virtual thread's turn has lasted too long: one load
+ * of a flag that is almost never set. cn1VtSliceEnd, in the backend's natives, then
+ * decides whether that turn is this one. See LoopParking.sliceHeads for which loops.
+ */
+extern int cn1VtSliceOver;
+void cn1VtSliceEnd(void);
+#define CN1_VT_SLICE_POLL() do { \
+        if(__builtin_expect(__atomic_load_n(&cn1VtSliceOver, __ATOMIC_RELAXED), 0)) { cn1VtSliceEnd(); } \
+    } while(0)
+
 /**
  * PINNING: whether the current virtual thread holds a monitor, and so must not
  * give up its host.
@@ -163,6 +175,30 @@ extern void (*cn1VirtualThreadNapHook)(void* threadStateData, long long untilMil
  * runs fn inline. A hook, not a direct call: the translator's natives must link
  * without the backend's native sources. */
 extern void (*cn1VirtualThreadOffloadHook)(void (*fn)(void* arg), void* arg);
+
+/*
+ * STAYING ON THE HOST WITHOUT KEEPING THE COLLECTOR OUT.
+ *
+ * The collector waits for the host and for the virtual thread on it, each through a state of
+ * its own, and nothing a virtual thread runs looks at the host's. If one of them does not
+ * stop, after 250 ms and 50 ms, the collector skips its sweep: nothing is freed until that
+ * thread is done, and in a process short of memory whoever allocates waits for it, on every
+ * host. When the thread is itself waiting for one of those -- for a monitor whose holder needs
+ * memory -- none of them goes on again.
+ *
+ * So whatever keeps a virtual thread on its host for long goes through one of these two.
+ * Neither switches: a caller may hold a monitor, or be where its turn must not end. Both leave
+ * the two thread states as they found them.
+ */
+/* Runs wait(arg), which may block and must not touch Java, with both of them stopped as far as
+ * the collector is concerned. On any other thread it only runs it. */
+void cn1VirtualThreadWaitStopped(void (*wait)(void* arg), void* arg);
+/* For a computation: stops for a collection that is asking for either, now and then. */
+void cn1VirtualThreadLetCollectorIn(void);
+/* The virtual thread's half of the first; the rest is in nativeMethods.m. */
+void cn1VirtualThreadStopInPlace(void (*wait)(void* arg), void* arg);
+/* The calling thread is a host, and this is its state. */
+void cn1VirtualThreadHostState(void* threadStateData);
 
 /* The running virtual thread's nap backoff for Object.wait (ms), or 0 off one. */
 int* cn1VirtualThreadWaitNap(void);
@@ -282,7 +318,9 @@ void cn1VirtualThreadGcScanEnd(void);
  * Lets the collector recognise that a stopped OS thread's stack pointer is not
  * in the OS thread's stack at all, because it is currently running a virtual
  * thread. Without this the existing bounds check simply fails and the thread is
- * skipped in silence, which loses every root it holds.
+ * skipped in silence, which loses every root it holds. `addr` is the stack
+ * pointer of a stopped thread: one found that is not in the snapshot could
+ * otherwise be freed under the caller.
  */
 struct cn1VirtualThread* cn1VirtualThreadForStackAddress(void* addr, int count,
                                                          struct cn1VirtualThread** snapshot);
@@ -318,6 +356,7 @@ void cn1VirtualThreadStackBounds(struct cn1VirtualThread* co, void** low, void**
 struct cn1VirtualThread;
 
 static inline int   cn1VirtualThreadYieldIfVirtual(void) { return 0; }
+#define CN1_VT_SLICE_POLL() do { } while(0)
 static inline int   cn1VirtualThreadPinned(void) { return 0; }
 static inline int*  cn1VirtualThreadWaitNap(void) { return 0; }
 static inline void** cn1VirtualThreadWaitNapObject(void) { return 0; }
@@ -343,6 +382,8 @@ static inline int   cn1VirtualThreadIsRunning(struct cn1VirtualThread* co) { (vo
  */
 static inline int   cn1VirtualThreadGcClaim(struct cn1VirtualThread* co) { (void)co; return 0; }
 static inline void  cn1VirtualThreadGcStopIfVirtual(void) { }
+static inline void  cn1VirtualThreadLetCollectorIn(void) { }
+static inline void  cn1VirtualThreadWaitStopped(void (*wait)(void* arg), void* arg) { wait(arg); }
 static inline void  cn1VirtualThreadGcRelease(struct cn1VirtualThread* co) { (void)co; }
 static inline void  cn1VirtualThreadSpinHint(void) { }
 static inline void  cn1VirtualThreadStackBounds(struct cn1VirtualThread* co, void** lo, void** hi) {

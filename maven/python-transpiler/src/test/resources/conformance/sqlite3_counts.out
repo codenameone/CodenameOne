@@ -1,0 +1,95 @@
+connected 0
+ddl 0
+with -1 False 2
+trigger 1 4
+cascade 1 9
+script 11
+fetchall after an insert []
+closed: Cannot operate on a closed database.
+== mode legacy
+insert 0 True
+(1,) 1 None 1
+insert 0 True
+(2,) 1 None 1
+two 0 (3,) 0 (4,) 2 None 2
+update 0 4 4
+none 0 True []
+iterated [(1,), (2,)]
+executemany: bad parameter or other API misuse
+after -1 True [] True
+rows (5,)
+one set 0 True
+(5,) 1 None 1
+last set's rows 0 [(5,)] 1
+no sets 0 None
+plain 2 None []
+== mode False
+insert 0 True
+(1,) 1 None 1
+insert 0 True
+(2,) 1 None 1
+two 0 (3,) 0 (4,) 2 None 2
+update 0 4 4
+none 0 True []
+iterated [(1,), (2,)]
+executemany: bad parameter or other API misuse
+after -1 True [] True
+rows (5,)
+one set 0 True
+(5,) 1 None 1
+last set's rows 0 [(5,)] 1
+no sets 0 None
+plain 2 None []
+== mode True
+insert 0 True
+(1,) 1 None 1
+insert 0 True
+(2,) 1 None 1
+two 0 (3,) 0 (4,) 2 None 2
+update 0 4 4
+none 0 True []
+iterated [(1,), (2,)]
+executemany: bad parameter or other API misuse
+after -1 True [] False
+rows (5,)
+one set 0 True
+(5,) 1 None 1
+last set's rows 0 [(5,)] 1
+no sets 0 None
+plain 2 None []
+pragma user_version = 3 runs -1
+pragma user_version refused: executemany() can only execute DML statements.
+pragma main.user_version = 4 runs -1
+pragma user_version(5) runs -1
+pragma "user_version" = 6 runs -1
+pragma application_id = 7 runs -1
+pragma schema_version refused: executemany() can only execute DML statements.
+pragma journal_mode runs -1
+pragma journal_mode = memory runs -1
+pragma wal_checkpoint runs -1
+pragma incremental_vacuum runs -1
+pragma foreign_keys = ON refused: executemany() can only execute DML statements.
+pragma table_info(t) refused: executemany() can only execute DML statements.
+pragma cache_size = 100 refused: executemany() can only execute DML statements.
+pragma busy_timeout = 10 refused: executemany() can only execute DML statements.
+pragma auto_vacuum refused: executemany() can only execute DML statements.
+user_version (6,)
+one row x2 ok 1 [] 1 1 1
+one row x3 ok 1 [(2,)] 1 2 2
+one row x4 ok 2 [] 2 2 2
+one row x5 ok 2 [(3,)] 1 3 3
+two rows x2 ok 0 [(2,)] 2 2 2
+two rows x3 ok 2 [] 2 2 2
+two rows x4 ok 2 [(3,), (4,)] 2 4 4
+two rows x7 ok 4 [(5,), (6,)] 2 6 6
+an empty dict ok 1 [] 1 1 1
+a value too many ProgrammingError: Incorrect number of bindings supplied. The current statement uses 0, and there are 1 supplied. -1 [] -1 1 1
+None ProgrammingError: parameters are of unsupported type -1 [] -1 1 1
+the wrong count ProgrammingError: Incorrect number of bindings supplied. The current statement uses 2, and there are 3 supplied. -1 [] -1 1 1
+an object first DatabaseError: another row available -1 [] -1 1 1
+an object second InterfaceError: bad parameter or other API misuse -1 [] -1 1 1
+a missing name ProgrammingError: You did not supply a value for binding parameter :a. -1 [] -1 1 1
+a pragma x3 ok -1 [('memory',)] -1 0 0
+no rows x2 ok 0 [] 0 0 0
+execute None parameters are of unsupported type
+execute 5 parameters are of unsupported type

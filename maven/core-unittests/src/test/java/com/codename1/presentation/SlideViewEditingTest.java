@@ -34,6 +34,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The slide editor's commands and geometry.
+///
+/// A test that shows a form is a `@FormTest`, never a plain `@Test`: a plain one runs on
+/// the test runner's thread, where `Form.show()` only queues the show for the EDT, and the
+/// EDT then initializes, lays out and animates the form while the test is still changing it.
 class SlideViewEditingTest extends UITestBase {
     private static SlideView shown(PresentationModel m) {
         SlideView v = new SlideView(m);

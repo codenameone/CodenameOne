@@ -27,7 +27,7 @@ import java.util.HashMap;
 /**
  * Implementation class required to compile enums
  */
-public class Enum<E extends Enum<E>> implements Comparable<E> {
+public class Enum<E extends Enum<E>> implements Comparable<E>, java.io.Serializable {
 
     private final String name;
 

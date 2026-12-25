@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="272" viewBox="0 0 860 272" font-family="Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="20.0" y="26.0" font-size="17" text-anchor="start" fill="#202124" font-weight="bold">Servers: the same small service</text>
+<text x="20.0" y="60.0" font-size="13" text-anchor="start" fill="#202124" font-weight="bold">Requests per second</text>
+<text x="20.0" y="76.0" font-size="11" text-anchor="start" fill="#5f6368">higher is better, req/s</text>
+<text x="165.0" y="99.0" font-size="11" text-anchor="end" fill="#202124" font-weight="bold">Codename One</text>
+<rect x="171.0" y="86.0" width="180.0" height="17.0" fill="#1a73e8"/>
+<text x="356.0" y="99.0" font-size="11" text-anchor="start" fill="#202124" font-weight="bold">112,587</text>
+<text x="165.0" y="121.0" font-size="11" text-anchor="end" fill="#202124">Micronaut (JVM)</text>
+<rect x="171.0" y="108.0" width="88.7" height="17.0" fill="#c4c9cf"/>
+<text x="264.7" y="121.0" font-size="11" text-anchor="start" fill="#202124">55,450</text>
+<text x="165.0" y="143.0" font-size="11" text-anchor="end" fill="#202124">ASP.NET Core (JIT)</text>
+<rect x="171.0" y="130.0" width="58.6" height="17.0" fill="#c4c9cf"/>
+<text x="234.6" y="143.0" font-size="11" text-anchor="start" fill="#202124">36,674</text>
+<text x="165.0" y="165.0" font-size="11" text-anchor="end" fill="#202124">Quarkus (JVM)</text>
+<rect x="171.0" y="152.0" width="56.4" height="17.0" fill="#c4c9cf"/>
+<text x="232.4" y="165.0" font-size="11" text-anchor="start" fill="#202124">35,307</text>
+<text x="165.0" y="187.0" font-size="11" text-anchor="end" fill="#202124">Micronaut (native image)</text>
+<rect x="171.0" y="174.0" width="45.5" height="17.0" fill="#c4c9cf"/>
+<text x="221.5" y="187.0" font-size="11" text-anchor="start" fill="#202124">28,454</text>
+<text x="165.0" y="209.0" font-size="11" text-anchor="end" fill="#202124">Spring Boot (JVM)</text>
+<rect x="171.0" y="196.0" width="43.4" height="17.0" fill="#c4c9cf"/>
+<text x="219.4" y="209.0" font-size="11" text-anchor="start" fill="#202124">27,136</text>
+<text x="165.0" y="231.0" font-size="11" text-anchor="end" fill="#202124">Quarkus (native image)</text>
+<rect x="171.0" y="218.0" width="26.3" height="17.0" fill="#c4c9cf"/>
+<text x="202.3" y="231.0" font-size="11" text-anchor="start" fill="#202124">16,429</text>
+<text x="165.0" y="253.0" font-size="11" text-anchor="end" fill="#202124">Spring Boot (native image)</text>
+<rect x="171.0" y="240.0" width="21.6" height="17.0" fill="#c4c9cf"/>
+<text x="197.6" y="253.0" font-size="11" text-anchor="start" fill="#202124">13,496</text>
+<text x="450.0" y="60.0" font-size="13" text-anchor="start" fill="#202124" font-weight="bold">Idle memory</text>
+<text x="450.0" y="76.0" font-size="11" text-anchor="start" fill="#5f6368">lower is better, MB</text>
+<text x="595.0" y="99.0" font-size="11" text-anchor="end" fill="#202124" font-weight="bold">Codename One</text>
+<rect x="601.0" y="86.0" width="6.9" height="17.0" fill="#1a73e8"/>
+<text x="612.9" y="99.0" font-size="11" text-anchor="start" fill="#202124" font-weight="bold">6.2</text>
+<text x="595.0" y="121.0" font-size="11" text-anchor="end" fill="#202124">Quarkus (native image)</text>
+<rect x="601.0" y="108.0" width="42.3" height="17.0" fill="#c4c9cf"/>
+<text x="648.3" y="121.0" font-size="11" text-anchor="start" fill="#202124">38.0</text>
+<text x="595.0" y="143.0" font-size="11" text-anchor="end" fill="#202124">Micronaut (native image)</text>
+<rect x="601.0" y="130.0" width="59.7" height="17.0" fill="#c4c9cf"/>
+<text x="665.7" y="143.0" font-size="11" text-anchor="start" fill="#202124">53.6</text>
+<text x="595.0" y="165.0" font-size="11" text-anchor="end" fill="#202124">ASP.NET Core (JIT)</text>
+<rect x="601.0" y="152.0" width="82.0" height="17.0" fill="#c4c9cf"/>
+<text x="688.0" y="165.0" font-size="11" text-anchor="start" fill="#202124">73.7</text>
+<text x="595.0" y="187.0" font-size="11" text-anchor="end" fill="#202124">Spring Boot (native image)</text>
+<rect x="601.0" y="174.0" width="99.4" height="17.0" fill="#c4c9cf"/>
+<text x="705.4" y="187.0" font-size="11" text-anchor="start" fill="#202124">89.3</text>
+<text x="595.0" y="209.0" font-size="11" text-anchor="end" fill="#202124">Quarkus (JVM)</text>
+<rect x="601.0" y="196.0" width="111.2" height="17.0" fill="#c4c9cf"/>
+<text x="717.2" y="209.0" font-size="11" text-anchor="start" fill="#202124">99.9</text>
+<text x="595.0" y="231.0" font-size="11" text-anchor="end" fill="#202124">Micronaut (JVM)</text>
+<rect x="601.0" y="218.0" width="126.0" height="17.0" fill="#c4c9cf"/>
+<text x="732.0" y="231.0" font-size="11" text-anchor="start" fill="#202124">113.2</text>
+<text x="595.0" y="253.0" font-size="11" text-anchor="end" fill="#202124">Spring Boot (JVM)</text>
+<rect x="601.0" y="240.0" width="180.0" height="17.0" fill="#c4c9cf"/>
+<text x="786.0" y="253.0" font-size="11" text-anchor="start" fill="#202124">161.7</text>
+</svg>

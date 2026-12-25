@@ -31,7 +31,7 @@ Show me screenshots before you submit it to TestFlight and Google Play testing.
 2. **Interview the user once** and write `APP_SPEC.md`: screens, data, sign-in,
    brand colour, name, bundle id, target stores.
 3. **Create the project** with nothing installed first. The script finds a
-   JDK 17 or downloads Temurin 17 without admin rights, then runs the same
+   JDK 17 or downloads Azul Zulu 17 without admin rights, then runs the same
    generator as [start.codenameone.com](https://start.codenameone.com/):
 
    ```bash

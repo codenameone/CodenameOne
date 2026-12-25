@@ -1,0 +1,15 @@
+{{- /* Captures the reader switches between. Without JavaScript they are all shown, one under the
+       other; cn1-site.js turns them into tabs. The script adds the ids: the home page renders this twice. */ -}}
+<div class="cn1-tabs cn1-home-visual" data-cn1-capture-tabs>
+  <div class="cn1-tabs__list" role="tablist" aria-label="{{ .label }}" hidden>
+    {{- range $i, $t := .tabs }}
+    <button type="button" role="tab" aria-selected="{{ eq $i 0 }}"{{ if $i }} tabindex="-1"{{ end }}><small>{{ $t.eyebrow }}</small><strong>{{ $t.title }}</strong></button>
+    {{- end }}
+  </div>
+  {{- range .tabs }}
+  <div class="cn1-tabs__panel" role="tabpanel" aria-label="{{ .title }}">
+    <p>{{ .text }}</p>
+    <img src="{{ .img }}" alt="{{ .alt }}" loading="lazy"{{ with .width }} width="{{ . }}"{{ end }}{{ with .height }} height="{{ . }}"{{ end }}>
+  </div>
+  {{- end }}
+</div>

@@ -179,7 +179,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
-        with: { distribution: 'temurin', java-version: '17' }
+        with: { distribution: 'zulu', java-version: '17' }
       - name: Run CN1 tests under a virtual framebuffer
         run: xvfb-run -a ./mvnw -pl common test-compile cn1:test
         # Gradle: run: xvfb-run -a ./gradlew cn1Test

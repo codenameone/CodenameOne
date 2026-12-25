@@ -1,0 +1,30 @@
+# The review tools, shown as tabs on the home page and on /review-tools/.
+tabs:
+- eyebrow: Screens
+  title: UI diff
+  text: "Your screens before and after the change, with the CSS rule or class behind each difference. The old version comes from git, so there are no reference images to keep."
+  img: /blog/media-1225/ui-diff-screens.png
+  alt: "UI diff: a food delivery screen before and after a change, with the list of differences"
+  width: 1600
+  height: 1000
+- eyebrow: Code
+  title: Code Dashboard
+  text: "The change on one page: where it landed, how big it is, and the methods to study first."
+  img: /blog/media-1225/code-visualizer-summary.png
+  alt: "Code Dashboard: the summary of a change"
+  width: 1600
+  height: 960
+- eyebrow: Logic
+  title: Code Visualizer
+  text: "The logic of a method as a flowchart, before and after the change, next to its code. Then graphs of the classes and calls around it."
+  img: /blog/media-1204/code-visualizer-highlights.png
+  alt: "Code Visualizer: a method's flowchart before and after a change, next to its code"
+  width: 1600
+  height: 960
+- eyebrow: Data
+  title: DB Studio
+  text: "What your ORM mapping gets wrong before a user finds out: a collection loaded with every row, a column that is missing, an index nobody added."
+  img: /blog/media-1225/db-studio-findings.png
+  alt: "DB Studio: findings for a database schema"
+  width: 1440
+  height: 900

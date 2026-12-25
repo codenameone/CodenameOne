@@ -192,6 +192,67 @@ public final class IoChecks {
             Bulk.p("line", r.readLine());
             Bulk.p("ready", r.ready());
         });
+        Bulk.check("Io.aFilterStreamsFailureToCloseReachesTheCaller", () -> {
+            // 0: closing fails, 1: flushing fails, 2: both do
+            for (int kind = 0; kind < 3; kind++) {
+                final int k = kind;
+                final int[] calls = new int[2];
+                java.io.OutputStream target = new java.io.OutputStream() {
+                    @Override
+                    public void write(int b) {
+                    }
+
+                    @Override
+                    public void flush() throws IOException {
+                        calls[0]++;
+                        if (k > 0) {
+                            throw new IOException("flush");
+                        }
+                    }
+
+                    @Override
+                    public void close() throws IOException {
+                        calls[1]++;
+                        if (k != 1) {
+                            throw new IOException("close");
+                        }
+                    }
+                };
+                java.io.DataOutputStream out = new java.io.DataOutputStream(target);
+                out.writeUTF("value");
+                String told = "nothing";
+                try {
+                    out.close();
+                } catch (IOException e) {
+                    // For both, JDK 8 names close's failure and later JDKs the flush's.
+                    told = k == 2 ? "one of them" : e.getMessage();
+                }
+                out.close();
+                Bulk.p("kind" + k, told + ", flushed " + calls[0] + ", closed " + calls[1]);
+            }
+        });
+        Bulk.check("Io.anInnerStreamMayBeClosedFirst", () -> {
+            for (int kind = 0; kind < 4; kind++) {
+                java.io.ByteArrayOutputStream target = new java.io.ByteArrayOutputStream();
+                java.io.OutputStream inner = kind == 0 ? new java.io.BufferedOutputStream(target)
+                        : kind == 1 ? new java.util.zip.DeflaterOutputStream(target)
+                        : kind == 2 ? new java.util.zip.GZIPOutputStream(target)
+                        : new java.util.zip.ZipOutputStream(target);
+                if (kind == 3) {
+                    ((java.util.zip.ZipOutputStream) inner).putNextEntry(new java.util.zip.ZipEntry("a"));
+                }
+                java.io.DataOutputStream out = new java.io.DataOutputStream(inner);
+                out.writeUTF("value");
+                inner.close();
+                String told = "nothing";
+                try {
+                    out.close();
+                } catch (IOException e) {
+                    told = e.getMessage();
+                }
+                Bulk.p("inner" + kind, told + ", written " + (target.size() > 0));
+            }
+        });
         Bulk.check("Io.aBufferedInputStreamsAvailableSaturates", () -> {
             BufferedInputStream in = new BufferedInputStream(new java.io.InputStream() {
                 @Override

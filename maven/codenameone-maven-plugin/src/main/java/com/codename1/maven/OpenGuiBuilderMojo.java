@@ -173,7 +173,7 @@ public class OpenGuiBuilderMojo extends AbstractCN1Mojo {
                 + System.getProperty("java.version", String.valueOf(version)) + " ("
                 + System.getProperty("java.home") + ").\n"
                 + "Point JAVA_HOME at a JDK " + REQUIRED_JAVA_VERSION
-                + "+ installation (for example Eclipse Temurin from https://adoptium.net) and run "
+                + "+ installation (for example Azul Zulu from https://www.azul.com/downloads/?package=jdk) and run "
                 + "mvn cn1:guibuilder again.");
     }
 

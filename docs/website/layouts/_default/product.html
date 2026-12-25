@@ -1,0 +1,43 @@
+{{- /*
+  A product page: a headline that says what the reader gets, the short version
+  as cards, then one claim per section with the picture that backs it. The copy
+  is the page's front matter (params.product); the page body, when there is
+  one, renders last. Section kinds are the partials in partials/product/.
+*/ -}}
+{{- define "main" }}
+{{- $page := . -}}
+{{- $p := .Params.product -}}
+<div class="cn1-home-v2 cn1-product">
+  <section class="cn1-product-hero">
+    <div class="cn1-product-hero__copy">
+      <p class="cn1-eyebrow">{{ $p.eyebrow }}</p>
+      <h1>{{ .Title }}</h1>
+      <p class="cn1-product-hero__sub">{{ $p.sub | $page.RenderString }}</p>
+      <div class="cn1-action-row">{{ range $p.ctas }}{{ partial "cn1-cta.html" . }}{{ end }}</div>
+    </div>
+    {{ partial "product/visual.html" (dict "v" $p.visual "page" $page "eager" true) }}
+  </section>
+  <section class="cn1-product-tldr" aria-label="TL;DR">
+    <h2>TL;DR</h2>
+    <ul>
+      {{- range $p.tldr }}
+      <li><strong>{{ .big }}</strong><span>{{ .text | $page.RenderString }}</span></li>
+      {{- end }}
+    </ul>
+  </section>
+  {{- range $i, $s := $p.sections }}
+  <section class="cn1-v2-section cn1-product-section"{{ with $s.id }} id="{{ . }}"{{ end }}>
+    {{ partial (printf "product/%s.html" $s.kind) (dict "s" $s "page" $page) }}
+    {{- with $s.detail }}
+    <details class="cn1-product-detail"><summary>{{ $s.detail_title | default "All the details" }}</summary><div>{{ . | $page.RenderString (dict "display" "block") }}</div></details>
+    {{- end }}
+  </section>
+  {{- end }}
+  {{- with .Content }}<section class="cn1-v2-section cn1-product-body">{{ . }}</section>{{ end }}
+  <section class="cn1-v2-section cn1-product-final">
+    <h2>{{ $p.final.title }}</h2>
+    <p>{{ $p.final.text | $page.RenderString }}</p>
+    <div class="cn1-action-row">{{ range $p.final.ctas }}{{ partial "cn1-cta.html" . }}{{ end }}</div>
+  </section>
+</div>
+{{- end }}

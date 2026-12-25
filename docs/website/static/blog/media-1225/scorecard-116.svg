@@ -1,0 +1,484 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1010" height="884" viewBox="0 0 1010 884" font-family="Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="20.0" y="26.0" font-size="17" text-anchor="start" fill="#202124" font-weight="bold">The scorecard: all 116, one bar each</text>
+<rect x="20.0" y="40.0" width="12.0" height="12.0" fill="#1a73e8"/>
+<text x="38.0" y="51.0" font-size="12" text-anchor="start" fill="#202124">Codename One ahead</text>
+<rect x="190.0" y="40.0" width="12.0" height="12.0" fill="#c4c9cf"/>
+<text x="208.0" y="51.0" font-size="12" text-anchor="start" fill="#202124">Level</text>
+<rect x="360.0" y="40.0" width="12.0" height="12.0" fill="#d93025"/>
+<text x="378.0" y="51.0" font-size="12" text-anchor="start" fill="#202124">Codename One behind</text>
+<text x="20.0" y="87.0" font-size="12" text-anchor="start" fill="#202124" font-weight="bold">Cross-platform mobile</text>
+<text x="170.0" y="105.0" font-size="10.5" text-anchor="end" fill="#202124">.NET MAUI</text>
+<rect x="176.0" y="96.0" width="72.8" height="11.0" fill="#1a73e8"/>
+<rect x="248.8" y="96.0" width="39.2" height="11.0" fill="#c4c9cf"/>
+<rect x="288.0" y="96.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="124.0" font-size="10.5" text-anchor="end" fill="#202124">Avalonia UI</text>
+<rect x="176.0" y="115.0" width="22.4" height="11.0" fill="#1a73e8"/>
+<rect x="198.4" y="115.0" width="56.0" height="11.0" fill="#c4c9cf"/>
+<rect x="254.4" y="115.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="143.0" font-size="10.5" text-anchor="end" fill="#202124">B4X</text>
+<rect x="176.0" y="134.0" width="33.6" height="11.0" fill="#1a73e8"/>
+<rect x="209.6" y="134.0" width="33.6" height="11.0" fill="#c4c9cf"/>
+<rect x="243.2" y="134.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="162.0" font-size="10.5" text-anchor="end" fill="#202124">Delphi FireMonkey</text>
+<rect x="176.0" y="153.0" width="39.2" height="11.0" fill="#1a73e8"/>
+<rect x="215.2" y="153.0" width="39.2" height="11.0" fill="#c4c9cf"/>
+<rect x="254.4" y="153.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="181.0" font-size="10.5" text-anchor="end" fill="#202124">Dioxus</text>
+<rect x="176.0" y="172.0" width="50.4" height="11.0" fill="#1a73e8"/>
+<rect x="226.4" y="172.0" width="44.8" height="11.0" fill="#c4c9cf"/>
+<rect x="271.2" y="172.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="200.0" font-size="10.5" text-anchor="end" fill="#202124">Flutter</text>
+<rect x="176.0" y="191.0" width="44.8" height="11.0" fill="#1a73e8"/>
+<rect x="220.8" y="191.0" width="44.8" height="11.0" fill="#c4c9cf"/>
+<rect x="265.6" y="191.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="219.0" font-size="10.5" text-anchor="end" fill="#202124">Kotlin Multiplatform</text>
+<rect x="176.0" y="210.0" width="39.2" height="11.0" fill="#1a73e8"/>
+<rect x="215.2" y="210.0" width="50.4" height="11.0" fill="#c4c9cf"/>
+<rect x="265.6" y="210.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="238.0" font-size="10.5" text-anchor="end" fill="#202124">Lynx</text>
+<rect x="176.0" y="229.0" width="56.0" height="11.0" fill="#1a73e8"/>
+<rect x="232.0" y="229.0" width="28.0" height="11.0" fill="#c4c9cf"/>
+<rect x="260.0" y="229.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="257.0" font-size="10.5" text-anchor="end" fill="#202124">NativeScript</text>
+<rect x="176.0" y="248.0" width="67.2" height="11.0" fill="#1a73e8"/>
+<rect x="243.2" y="248.0" width="16.8" height="11.0" fill="#c4c9cf"/>
+<rect x="260.0" y="248.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="276.0" font-size="10.5" text-anchor="end" fill="#202124">OpenFL</text>
+<rect x="176.0" y="267.0" width="33.6" height="11.0" fill="#1a73e8"/>
+<rect x="209.6" y="267.0" width="50.4" height="11.0" fill="#c4c9cf"/>
+<rect x="260.0" y="267.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="295.0" font-size="10.5" text-anchor="end" fill="#202124">Qt</text>
+<rect x="176.0" y="286.0" width="39.2" height="11.0" fill="#1a73e8"/>
+<rect x="215.2" y="286.0" width="72.8" height="11.0" fill="#c4c9cf"/>
+<rect x="288.0" y="286.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="314.0" font-size="10.5" text-anchor="end" fill="#202124">React Native</text>
+<rect x="176.0" y="305.0" width="95.2" height="11.0" fill="#1a73e8"/>
+<rect x="271.2" y="305.0" width="28.0" height="11.0" fill="#c4c9cf"/>
+<rect x="299.2" y="305.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="333.0" font-size="10.5" text-anchor="end" fill="#202124">Skip</text>
+<rect x="176.0" y="324.0" width="84.0" height="11.0" fill="#1a73e8"/>
+<rect x="260.0" y="324.0" width="16.8" height="11.0" fill="#c4c9cf"/>
+<rect x="276.8" y="324.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="352.0" font-size="10.5" text-anchor="end" fill="#202124">Solar2D</text>
+<rect x="176.0" y="343.0" width="33.6" height="11.0" fill="#1a73e8"/>
+<rect x="209.6" y="343.0" width="44.8" height="11.0" fill="#c4c9cf"/>
+<rect x="254.4" y="343.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="371.0" font-size="10.5" text-anchor="end" fill="#202124">Uno Platform</text>
+<rect x="176.0" y="362.0" width="22.4" height="11.0" fill="#1a73e8"/>
+<rect x="198.4" y="362.0" width="50.4" height="11.0" fill="#c4c9cf"/>
+<rect x="248.8" y="362.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="390.0" font-size="10.5" text-anchor="end" fill="#202124">Valdi</text>
+<rect x="176.0" y="381.0" width="72.8" height="11.0" fill="#1a73e8"/>
+<rect x="248.8" y="381.0" width="22.4" height="11.0" fill="#c4c9cf"/>
+<rect x="271.2" y="381.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="20.0" y="410.0" font-size="12" text-anchor="start" fill="#202124" font-weight="bold">Platform-native toolkits</text>
+<text x="170.0" y="428.0" font-size="10.5" text-anchor="end" fill="#202124">AppKit</text>
+<rect x="176.0" y="419.0" width="84.0" height="11.0" fill="#1a73e8"/>
+<rect x="260.0" y="419.0" width="11.2" height="11.0" fill="#c4c9cf"/>
+<rect x="271.2" y="419.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="447.0" font-size="10.5" text-anchor="end" fill="#202124">GTK</text>
+<rect x="176.0" y="438.0" width="50.4" height="11.0" fill="#1a73e8"/>
+<rect x="226.4" y="438.0" width="22.4" height="11.0" fill="#c4c9cf"/>
+<rect x="248.8" y="438.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="466.0" font-size="10.5" text-anchor="end" fill="#202124">Jetpack Compose</text>
+<rect x="176.0" y="457.0" width="72.8" height="11.0" fill="#1a73e8"/>
+<rect x="248.8" y="457.0" width="44.8" height="11.0" fill="#c4c9cf"/>
+<rect x="293.6" y="457.0" width="5.6" height="11.0" fill="#d93025"/>
+<text x="170.0" y="485.0" font-size="10.5" text-anchor="end" fill="#202124">SwiftUI</text>
+<rect x="176.0" y="476.0" width="84.0" height="11.0" fill="#1a73e8"/>
+<rect x="260.0" y="476.0" width="33.6" height="11.0" fill="#c4c9cf"/>
+<rect x="293.6" y="476.0" width="11.2" height="11.0" fill="#d93025"/>
+<text x="170.0" y="504.0" font-size="10.5" text-anchor="end" fill="#202124">WinUI 3</text>
+<rect x="176.0" y="495.0" width="72.8" height="11.0" fill="#1a73e8"/>
+<rect x="248.8" y="495.0" width="22.4" height="11.0" fill="#c4c9cf"/>
+<rect x="271.2" y="495.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="523.0" font-size="10.5" text-anchor="end" fill="#202124">WPF</text>
+<rect x="176.0" y="514.0" width="78.4" height="11.0" fill="#1a73e8"/>
+<rect x="254.4" y="514.0" width="16.8" height="11.0" fill="#c4c9cf"/>
+<rect x="271.2" y="514.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="20.0" y="543.0" font-size="12" text-anchor="start" fill="#202124" font-weight="bold">Desktop UI</text>
+<text x="170.0" y="561.0" font-size="10.5" text-anchor="end" fill="#202124">Dear ImGui</text>
+<rect x="176.0" y="552.0" width="39.2" height="11.0" fill="#1a73e8"/>
+<rect x="215.2" y="552.0" width="44.8" height="11.0" fill="#c4c9cf"/>
+<rect x="260.0" y="552.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="580.0" font-size="10.5" text-anchor="end" fill="#202124">Eclipse SWT</text>
+<rect x="176.0" y="571.0" width="61.6" height="11.0" fill="#1a73e8"/>
+<rect x="237.6" y="571.0" width="28.0" height="11.0" fill="#c4c9cf"/>
+<rect x="265.6" y="571.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="599.0" font-size="10.5" text-anchor="end" fill="#202124">egui</text>
+<rect x="176.0" y="590.0" width="44.8" height="11.0" fill="#1a73e8"/>
+<rect x="220.8" y="590.0" width="44.8" height="11.0" fill="#c4c9cf"/>
+<rect x="265.6" y="590.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="618.0" font-size="10.5" text-anchor="end" fill="#202124">Electron</text>
+<rect x="176.0" y="609.0" width="78.4" height="11.0" fill="#1a73e8"/>
+<rect x="254.4" y="609.0" width="28.0" height="11.0" fill="#c4c9cf"/>
+<rect x="282.4" y="609.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="637.0" font-size="10.5" text-anchor="end" fill="#202124">Fyne</text>
+<rect x="176.0" y="628.0" width="50.4" height="11.0" fill="#1a73e8"/>
+<rect x="226.4" y="628.0" width="50.4" height="11.0" fill="#c4c9cf"/>
+<rect x="276.8" y="628.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="656.0" font-size="10.5" text-anchor="end" fill="#202124">GPUI</text>
+<rect x="176.0" y="647.0" width="50.4" height="11.0" fill="#1a73e8"/>
+<rect x="226.4" y="647.0" width="39.2" height="11.0" fill="#c4c9cf"/>
+<rect x="265.6" y="647.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="675.0" font-size="10.5" text-anchor="end" fill="#202124">iced</text>
+<rect x="176.0" y="666.0" width="50.4" height="11.0" fill="#1a73e8"/>
+<rect x="226.4" y="666.0" width="39.2" height="11.0" fill="#c4c9cf"/>
+<rect x="265.6" y="666.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="694.0" font-size="10.5" text-anchor="end" fill="#202124">JavaFX</text>
+<rect x="176.0" y="685.0" width="61.6" height="11.0" fill="#1a73e8"/>
+<rect x="237.6" y="685.0" width="39.2" height="11.0" fill="#c4c9cf"/>
+<rect x="276.8" y="685.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="713.0" font-size="10.5" text-anchor="end" fill="#202124">JUCE</text>
+<rect x="176.0" y="704.0" width="44.8" height="11.0" fill="#1a73e8"/>
+<rect x="220.8" y="704.0" width="33.6" height="11.0" fill="#c4c9cf"/>
+<rect x="254.4" y="704.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="732.0" font-size="10.5" text-anchor="end" fill="#202124">Lazarus</text>
+<rect x="176.0" y="723.0" width="50.4" height="11.0" fill="#1a73e8"/>
+<rect x="226.4" y="723.0" width="33.6" height="11.0" fill="#c4c9cf"/>
+<rect x="260.0" y="723.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="751.0" font-size="10.5" text-anchor="end" fill="#202124">Neutralinojs</text>
+<rect x="176.0" y="742.0" width="61.6" height="11.0" fill="#1a73e8"/>
+<rect x="237.6" y="742.0" width="33.6" height="11.0" fill="#c4c9cf"/>
+<rect x="271.2" y="742.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="770.0" font-size="10.5" text-anchor="end" fill="#202124">Swing</text>
+<rect x="176.0" y="761.0" width="67.2" height="11.0" fill="#1a73e8"/>
+<rect x="243.2" y="761.0" width="39.2" height="11.0" fill="#c4c9cf"/>
+<rect x="282.4" y="761.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="789.0" font-size="10.5" text-anchor="end" fill="#202124">Tauri</text>
+<rect x="176.0" y="780.0" width="61.6" height="11.0" fill="#1a73e8"/>
+<rect x="237.6" y="780.0" width="39.2" height="11.0" fill="#c4c9cf"/>
+<rect x="276.8" y="780.0" width="5.6" height="11.0" fill="#d93025"/>
+<text x="170.0" y="808.0" font-size="10.5" text-anchor="end" fill="#202124">Wails</text>
+<rect x="176.0" y="799.0" width="61.6" height="11.0" fill="#1a73e8"/>
+<rect x="237.6" y="799.0" width="28.0" height="11.0" fill="#c4c9cf"/>
+<rect x="265.6" y="799.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="827.0" font-size="10.5" text-anchor="end" fill="#202124">Windows Forms</text>
+<rect x="176.0" y="818.0" width="78.4" height="11.0" fill="#1a73e8"/>
+<rect x="254.4" y="818.0" width="16.8" height="11.0" fill="#c4c9cf"/>
+<rect x="271.2" y="818.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="170.0" y="846.0" font-size="10.5" text-anchor="end" fill="#202124">wxWidgets</text>
+<rect x="176.0" y="837.0" width="67.2" height="11.0" fill="#1a73e8"/>
+<rect x="243.2" y="837.0" width="22.4" height="11.0" fill="#c4c9cf"/>
+<rect x="265.6" y="837.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="20.0" y="866.0" font-size="12" text-anchor="start" fill="#202124" font-weight="bold">Server frameworks</text>
+<text x="500.0" y="86.0" font-size="10.5" text-anchor="end" fill="#202124">Actix Web</text>
+<rect x="506.0" y="77.0" width="33.6" height="11.0" fill="#1a73e8"/>
+<rect x="539.6" y="77.0" width="22.4" height="11.0" fill="#c4c9cf"/>
+<rect x="562.0" y="77.0" width="11.2" height="11.0" fill="#d93025"/>
+<text x="500.0" y="105.0" font-size="10.5" text-anchor="end" fill="#202124">ASP.NET Core</text>
+<rect x="506.0" y="96.0" width="16.8" height="11.0" fill="#1a73e8"/>
+<rect x="522.8" y="96.0" width="44.8" height="11.0" fill="#c4c9cf"/>
+<rect x="567.6" y="96.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="500.0" y="124.0" font-size="10.5" text-anchor="end" fill="#202124">Axum</text>
+<rect x="506.0" y="115.0" width="28.0" height="11.0" fill="#1a73e8"/>
+<rect x="534.0" y="115.0" width="16.8" height="11.0" fill="#c4c9cf"/>
+<rect x="550.8" y="115.0" width="11.2" height="11.0" fill="#d93025"/>
+<text x="500.0" y="143.0" font-size="10.5" text-anchor="end" fill="#202124">Django</text>
+<rect x="506.0" y="134.0" width="11.2" height="11.0" fill="#1a73e8"/>
+<rect x="517.2" y="134.0" width="28.0" height="11.0" fill="#c4c9cf"/>
+<rect x="545.2" y="134.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="500.0" y="162.0" font-size="10.5" text-anchor="end" fill="#202124">Dropwizard</text>
+<rect x="506.0" y="153.0" width="16.8" height="11.0" fill="#1a73e8"/>
+<rect x="522.8" y="153.0" width="22.4" height="11.0" fill="#c4c9cf"/>
+<rect x="545.2" y="153.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="500.0" y="181.0" font-size="10.5" text-anchor="end" fill="#202124">Eclipse Vert.x</text>
+<rect x="506.0" y="172.0" width="16.8" height="11.0" fill="#1a73e8"/>
+<rect x="522.8" y="172.0" width="22.4" height="11.0" fill="#c4c9cf"/>
+<rect x="545.2" y="172.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="500.0" y="200.0" font-size="10.5" text-anchor="end" fill="#202124">FastAPI</text>
+<rect x="506.0" y="191.0" width="39.2" height="11.0" fill="#1a73e8"/>
+<rect x="545.2" y="191.0" width="22.4" height="11.0" fill="#c4c9cf"/>
+<rect x="567.6" y="191.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="500.0" y="219.0" font-size="10.5" text-anchor="end" fill="#202124">Firebase</text>
+<rect x="506.0" y="210.0" width="5.6" height="11.0" fill="#1a73e8"/>
+<rect x="511.6" y="210.0" width="33.6" height="11.0" fill="#c4c9cf"/>
+<rect x="545.2" y="210.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="500.0" y="238.0" font-size="10.5" text-anchor="end" fill="#202124">Gin</text>
+<rect x="506.0" y="229.0" width="28.0" height="11.0" fill="#1a73e8"/>
+<rect x="534.0" y="229.0" width="28.0" height="11.0" fill="#c4c9cf"/>
+<rect x="562.0" y="229.0" width="5.6" height="11.0" fill="#d93025"/>
+<text x="500.0" y="257.0" font-size="10.5" text-anchor="end" fill="#202124">Go net/http</text>
+<rect x="506.0" y="248.0" width="22.4" height="11.0" fill="#1a73e8"/>
+<rect x="528.4" y="248.0" width="33.6" height="11.0" fill="#c4c9cf"/>
+<rect x="562.0" y="248.0" width="5.6" height="11.0" fill="#d93025"/>
+<text x="500.0" y="276.0" font-size="10.5" text-anchor="end" fill="#202124">Helidon</text>
+<rect x="506.0" y="267.0" width="11.2" height="11.0" fill="#1a73e8"/>
+<rect x="517.2" y="267.0" width="28.0" height="11.0" fill="#c4c9cf"/>
+<rect x="545.2" y="267.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="500.0" y="295.0" font-size="10.5" text-anchor="end" fill="#202124">Jakarta EE</text>
+<rect x="506.0" y="286.0" width="11.2" height="11.0" fill="#1a73e8"/>
+<rect x="517.2" y="286.0" width="28.0" height="11.0" fill="#c4c9cf"/>
+<rect x="545.2" y="286.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="500.0" y="314.0" font-size="10.5" text-anchor="end" fill="#202124">Javalin</text>
+<rect x="506.0" y="305.0" width="22.4" height="11.0" fill="#1a73e8"/>
+<rect x="528.4" y="305.0" width="16.8" height="11.0" fill="#c4c9cf"/>
+<rect x="545.2" y="305.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="500.0" y="333.0" font-size="10.5" text-anchor="end" fill="#202124">Ktor</text>
+<rect x="506.0" y="324.0" width="11.2" height="11.0" fill="#1a73e8"/>
+<rect x="517.2" y="324.0" width="28.0" height="11.0" fill="#c4c9cf"/>
+<rect x="545.2" y="324.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="500.0" y="352.0" font-size="10.5" text-anchor="end" fill="#202124">Micronaut</text>
+<rect x="506.0" y="343.0" width="33.6" height="11.0" fill="#1a73e8"/>
+<rect x="539.6" y="343.0" width="28.0" height="11.0" fill="#c4c9cf"/>
+<rect x="567.6" y="343.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="500.0" y="371.0" font-size="10.5" text-anchor="end" fill="#202124">NestJS</text>
+<rect x="506.0" y="362.0" width="28.0" height="11.0" fill="#1a73e8"/>
+<rect x="534.0" y="362.0" width="33.6" height="11.0" fill="#c4c9cf"/>
+<rect x="567.6" y="362.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="500.0" y="390.0" font-size="10.5" text-anchor="end" fill="#202124">Node.js and Express</text>
+<rect x="506.0" y="381.0" width="39.2" height="11.0" fill="#1a73e8"/>
+<rect x="545.2" y="381.0" width="22.4" height="11.0" fill="#c4c9cf"/>
+<rect x="567.6" y="381.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="500.0" y="409.0" font-size="10.5" text-anchor="end" fill="#202124">Quarkus</text>
+<rect x="506.0" y="400.0" width="33.6" height="11.0" fill="#1a73e8"/>
+<rect x="539.6" y="400.0" width="28.0" height="11.0" fill="#c4c9cf"/>
+<rect x="567.6" y="400.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="500.0" y="428.0" font-size="10.5" text-anchor="end" fill="#202124">Ruby on Rails</text>
+<rect x="506.0" y="419.0" width="16.8" height="11.0" fill="#1a73e8"/>
+<rect x="522.8" y="419.0" width="22.4" height="11.0" fill="#c4c9cf"/>
+<rect x="545.2" y="419.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="500.0" y="447.0" font-size="10.5" text-anchor="end" fill="#202124">Spring Boot</text>
+<rect x="506.0" y="438.0" width="33.6" height="11.0" fill="#1a73e8"/>
+<rect x="539.6" y="438.0" width="28.0" height="11.0" fill="#c4c9cf"/>
+<rect x="567.6" y="438.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="500.0" y="466.0" font-size="10.5" text-anchor="end" fill="#202124">Supabase</text>
+<rect x="506.0" y="457.0" width="11.2" height="11.0" fill="#1a73e8"/>
+<rect x="517.2" y="457.0" width="33.6" height="11.0" fill="#c4c9cf"/>
+<rect x="550.8" y="457.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="350.0" y="486.0" font-size="12" text-anchor="start" fill="#202124" font-weight="bold">Game engines</text>
+<text x="500.0" y="504.0" font-size="10.5" text-anchor="end" fill="#202124">Bevy</text>
+<rect x="506.0" y="495.0" width="50.4" height="11.0" fill="#1a73e8"/>
+<rect x="556.4" y="495.0" width="50.4" height="11.0" fill="#c4c9cf"/>
+<rect x="606.8" y="495.0" width="11.2" height="11.0" fill="#d93025"/>
+<text x="500.0" y="523.0" font-size="10.5" text-anchor="end" fill="#202124">Cocos Creator</text>
+<rect x="506.0" y="514.0" width="50.4" height="11.0" fill="#1a73e8"/>
+<rect x="556.4" y="514.0" width="39.2" height="11.0" fill="#c4c9cf"/>
+<rect x="595.6" y="514.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="500.0" y="542.0" font-size="10.5" text-anchor="end" fill="#202124">Defold</text>
+<rect x="506.0" y="533.0" width="44.8" height="11.0" fill="#1a73e8"/>
+<rect x="550.8" y="533.0" width="39.2" height="11.0" fill="#c4c9cf"/>
+<rect x="590.0" y="533.0" width="5.6" height="11.0" fill="#d93025"/>
+<text x="500.0" y="561.0" font-size="10.5" text-anchor="end" fill="#202124">GameMaker</text>
+<rect x="506.0" y="552.0" width="28.0" height="11.0" fill="#1a73e8"/>
+<rect x="534.0" y="552.0" width="44.8" height="11.0" fill="#c4c9cf"/>
+<rect x="578.8" y="552.0" width="5.6" height="11.0" fill="#d93025"/>
+<text x="500.0" y="580.0" font-size="10.5" text-anchor="end" fill="#202124">Godot</text>
+<rect x="506.0" y="571.0" width="56.0" height="11.0" fill="#1a73e8"/>
+<rect x="562.0" y="571.0" width="44.8" height="11.0" fill="#c4c9cf"/>
+<rect x="606.8" y="571.0" width="11.2" height="11.0" fill="#d93025"/>
+<text x="500.0" y="599.0" font-size="10.5" text-anchor="end" fill="#202124">libGDX</text>
+<rect x="506.0" y="590.0" width="56.0" height="11.0" fill="#1a73e8"/>
+<rect x="562.0" y="590.0" width="44.8" height="11.0" fill="#c4c9cf"/>
+<rect x="606.8" y="590.0" width="11.2" height="11.0" fill="#d93025"/>
+<text x="500.0" y="618.0" font-size="10.5" text-anchor="end" fill="#202124">MonoGame</text>
+<rect x="506.0" y="609.0" width="44.8" height="11.0" fill="#1a73e8"/>
+<rect x="550.8" y="609.0" width="33.6" height="11.0" fill="#c4c9cf"/>
+<rect x="584.4" y="609.0" width="5.6" height="11.0" fill="#d93025"/>
+<text x="500.0" y="637.0" font-size="10.5" text-anchor="end" fill="#202124">Unity</text>
+<rect x="506.0" y="628.0" width="16.8" height="11.0" fill="#1a73e8"/>
+<rect x="522.8" y="628.0" width="61.6" height="11.0" fill="#c4c9cf"/>
+<rect x="584.4" y="628.0" width="5.6" height="11.0" fill="#d93025"/>
+<text x="350.0" y="657.0" font-size="12" text-anchor="start" fill="#202124" font-weight="bold">Web and hybrid</text>
+<text x="500.0" y="675.0" font-size="10.5" text-anchor="end" fill="#202124">Angular</text>
+<rect x="506.0" y="666.0" width="95.2" height="11.0" fill="#1a73e8"/>
+<rect x="601.2" y="666.0" width="22.4" height="11.0" fill="#c4c9cf"/>
+<rect x="623.6" y="666.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="500.0" y="694.0" font-size="10.5" text-anchor="end" fill="#202124">Apache Cordova</text>
+<rect x="506.0" y="685.0" width="50.4" height="11.0" fill="#1a73e8"/>
+<rect x="556.4" y="685.0" width="44.8" height="11.0" fill="#c4c9cf"/>
+<rect x="601.2" y="685.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="500.0" y="713.0" font-size="10.5" text-anchor="end" fill="#202124">Blazor</text>
+<rect x="506.0" y="704.0" width="72.8" height="11.0" fill="#1a73e8"/>
+<rect x="578.8" y="704.0" width="22.4" height="11.0" fill="#c4c9cf"/>
+<rect x="601.2" y="704.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="500.0" y="732.0" font-size="10.5" text-anchor="end" fill="#202124">GWT</text>
+<rect x="506.0" y="723.0" width="61.6" height="11.0" fill="#1a73e8"/>
+<rect x="567.6" y="723.0" width="22.4" height="11.0" fill="#c4c9cf"/>
+<rect x="590.0" y="723.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="500.0" y="751.0" font-size="10.5" text-anchor="end" fill="#202124">Ionic and Capacitor</text>
+<rect x="506.0" y="742.0" width="67.2" height="11.0" fill="#1a73e8"/>
+<rect x="573.2" y="742.0" width="33.6" height="11.0" fill="#c4c9cf"/>
+<rect x="606.8" y="742.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="500.0" y="770.0" font-size="10.5" text-anchor="end" fill="#202124">J2CL</text>
+<rect x="506.0" y="761.0" width="67.2" height="11.0" fill="#1a73e8"/>
+<rect x="573.2" y="761.0" width="16.8" height="11.0" fill="#c4c9cf"/>
+<rect x="590.0" y="761.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="500.0" y="789.0" font-size="10.5" text-anchor="end" fill="#202124">JPro</text>
+<rect x="506.0" y="780.0" width="72.8" height="11.0" fill="#1a73e8"/>
+<rect x="578.8" y="780.0" width="22.4" height="11.0" fill="#c4c9cf"/>
+<rect x="601.2" y="780.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="500.0" y="808.0" font-size="10.5" text-anchor="end" fill="#202124">Kotlin/JS and Kotlin/Wa..</text>
+<rect x="506.0" y="799.0" width="61.6" height="11.0" fill="#1a73e8"/>
+<rect x="567.6" y="799.0" width="22.4" height="11.0" fill="#c4c9cf"/>
+<rect x="590.0" y="799.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="500.0" y="827.0" font-size="10.5" text-anchor="end" fill="#202124">Leptos</text>
+<rect x="506.0" y="818.0" width="67.2" height="11.0" fill="#1a73e8"/>
+<rect x="573.2" y="818.0" width="22.4" height="11.0" fill="#c4c9cf"/>
+<rect x="595.6" y="818.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="500.0" y="846.0" font-size="10.5" text-anchor="end" fill="#202124">Progressive web apps</text>
+<rect x="506.0" y="837.0" width="50.4" height="11.0" fill="#1a73e8"/>
+<rect x="556.4" y="837.0" width="39.2" height="11.0" fill="#c4c9cf"/>
+<rect x="595.6" y="837.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="500.0" y="865.0" font-size="10.5" text-anchor="end" fill="#202124">React</text>
+<rect x="506.0" y="856.0" width="95.2" height="11.0" fill="#1a73e8"/>
+<rect x="601.2" y="856.0" width="22.4" height="11.0" fill="#c4c9cf"/>
+<rect x="623.6" y="856.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="86.0" font-size="10.5" text-anchor="end" fill="#202124">Vaadin</text>
+<rect x="836.0" y="77.0" width="72.8" height="11.0" fill="#1a73e8"/>
+<rect x="908.8" y="77.0" width="16.8" height="11.0" fill="#c4c9cf"/>
+<rect x="925.6" y="77.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="105.0" font-size="10.5" text-anchor="end" fill="#202124">Yew</text>
+<rect x="836.0" y="96.0" width="72.8" height="11.0" fill="#1a73e8"/>
+<rect x="908.8" y="96.0" width="16.8" height="11.0" fill="#c4c9cf"/>
+<rect x="925.6" y="96.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="680.0" y="125.0" font-size="12" text-anchor="start" fill="#202124" font-weight="bold">Python application frameworks</text>
+<text x="830.0" y="143.0" font-size="10.5" text-anchor="end" fill="#202124">BeeWare</text>
+<rect x="836.0" y="134.0" width="44.8" height="11.0" fill="#1a73e8"/>
+<rect x="880.8" y="134.0" width="50.4" height="11.0" fill="#c4c9cf"/>
+<rect x="931.2" y="134.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="162.0" font-size="10.5" text-anchor="end" fill="#202124">Chaquopy</text>
+<rect x="836.0" y="153.0" width="61.6" height="11.0" fill="#1a73e8"/>
+<rect x="897.6" y="153.0" width="16.8" height="11.0" fill="#c4c9cf"/>
+<rect x="914.4" y="153.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="181.0" font-size="10.5" text-anchor="end" fill="#202124">CPython</text>
+<rect x="836.0" y="172.0" width="50.4" height="11.0" fill="#1a73e8"/>
+<rect x="886.4" y="172.0" width="44.8" height="11.0" fill="#c4c9cf"/>
+<rect x="931.2" y="172.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="200.0" font-size="10.5" text-anchor="end" fill="#202124">Flet</text>
+<rect x="836.0" y="191.0" width="33.6" height="11.0" fill="#1a73e8"/>
+<rect x="869.6" y="191.0" width="61.6" height="11.0" fill="#c4c9cf"/>
+<rect x="931.2" y="191.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="219.0" font-size="10.5" text-anchor="end" fill="#202124">Kivy</text>
+<rect x="836.0" y="210.0" width="28.0" height="11.0" fill="#1a73e8"/>
+<rect x="864.0" y="210.0" width="61.6" height="11.0" fill="#c4c9cf"/>
+<rect x="925.6" y="210.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="238.0" font-size="10.5" text-anchor="end" fill="#202124">Mojo</text>
+<rect x="836.0" y="229.0" width="67.2" height="11.0" fill="#1a73e8"/>
+<rect x="903.2" y="229.0" width="22.4" height="11.0" fill="#c4c9cf"/>
+<rect x="925.6" y="229.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="257.0" font-size="10.5" text-anchor="end" fill="#202124">NiceGUI</text>
+<rect x="836.0" y="248.0" width="56.0" height="11.0" fill="#1a73e8"/>
+<rect x="892.0" y="248.0" width="39.2" height="11.0" fill="#c4c9cf"/>
+<rect x="931.2" y="248.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="276.0" font-size="10.5" text-anchor="end" fill="#202124">Nuitka</text>
+<rect x="836.0" y="267.0" width="50.4" height="11.0" fill="#1a73e8"/>
+<rect x="886.4" y="267.0" width="39.2" height="11.0" fill="#c4c9cf"/>
+<rect x="925.6" y="267.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="295.0" font-size="10.5" text-anchor="end" fill="#202124">Pyodide</text>
+<rect x="836.0" y="286.0" width="56.0" height="11.0" fill="#1a73e8"/>
+<rect x="892.0" y="286.0" width="22.4" height="11.0" fill="#c4c9cf"/>
+<rect x="914.4" y="286.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="314.0" font-size="10.5" text-anchor="end" fill="#202124">PyPy</text>
+<rect x="836.0" y="305.0" width="61.6" height="11.0" fill="#1a73e8"/>
+<rect x="897.6" y="305.0" width="33.6" height="11.0" fill="#c4c9cf"/>
+<rect x="931.2" y="305.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="333.0" font-size="10.5" text-anchor="end" fill="#202124">PySide and PyQt</text>
+<rect x="836.0" y="324.0" width="28.0" height="11.0" fill="#1a73e8"/>
+<rect x="864.0" y="324.0" width="56.0" height="11.0" fill="#c4c9cf"/>
+<rect x="920.0" y="324.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="352.0" font-size="10.5" text-anchor="end" fill="#202124">Streamlit</text>
+<rect x="836.0" y="343.0" width="72.8" height="11.0" fill="#1a73e8"/>
+<rect x="908.8" y="343.0" width="22.4" height="11.0" fill="#c4c9cf"/>
+<rect x="931.2" y="343.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="371.0" font-size="10.5" text-anchor="end" fill="#202124">Tkinter</text>
+<rect x="836.0" y="362.0" width="56.0" height="11.0" fill="#1a73e8"/>
+<rect x="892.0" y="362.0" width="39.2" height="11.0" fill="#c4c9cf"/>
+<rect x="931.2" y="362.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="680.0" y="391.0" font-size="12" text-anchor="start" fill="#202124" font-weight="bold">Java to native toolchains</text>
+<text x="830.0" y="409.0" font-size="10.5" text-anchor="end" fill="#202124">C++</text>
+<rect x="836.0" y="400.0" width="67.2" height="11.0" fill="#1a73e8"/>
+<rect x="903.2" y="400.0" width="11.2" height="11.0" fill="#c4c9cf"/>
+<rect x="914.4" y="400.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="428.0" font-size="10.5" text-anchor="end" fill="#202124">Go</text>
+<rect x="836.0" y="419.0" width="56.0" height="11.0" fill="#1a73e8"/>
+<rect x="892.0" y="419.0" width="56.0" height="11.0" fill="#c4c9cf"/>
+<rect x="948.0" y="419.0" width="11.2" height="11.0" fill="#d93025"/>
+<text x="830.0" y="447.0" font-size="10.5" text-anchor="end" fill="#202124">GraalVM Native Image</text>
+<rect x="836.0" y="438.0" width="61.6" height="11.0" fill="#1a73e8"/>
+<rect x="897.6" y="438.0" width="39.2" height="11.0" fill="#c4c9cf"/>
+<rect x="936.8" y="438.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="466.0" font-size="10.5" text-anchor="end" fill="#202124">J2ObjC</text>
+<rect x="836.0" y="457.0" width="72.8" height="11.0" fill="#1a73e8"/>
+<rect x="908.8" y="457.0" width="11.2" height="11.0" fill="#c4c9cf"/>
+<rect x="920.0" y="457.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="485.0" font-size="10.5" text-anchor="end" fill="#202124">Multi-OS Engine</text>
+<rect x="836.0" y="476.0" width="72.8" height="11.0" fill="#1a73e8"/>
+<rect x="908.8" y="476.0" width="11.2" height="11.0" fill="#c4c9cf"/>
+<rect x="920.0" y="476.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="504.0" font-size="10.5" text-anchor="end" fill="#202124">OpenJDK with jlink and ..</text>
+<rect x="836.0" y="495.0" width="72.8" height="11.0" fill="#1a73e8"/>
+<rect x="908.8" y="495.0" width="33.6" height="11.0" fill="#c4c9cf"/>
+<rect x="942.4" y="495.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="523.0" font-size="10.5" text-anchor="end" fill="#202124">RoboVM and MobiVM</text>
+<rect x="836.0" y="514.0" width="61.6" height="11.0" fill="#1a73e8"/>
+<rect x="897.6" y="514.0" width="28.0" height="11.0" fill="#c4c9cf"/>
+<rect x="925.6" y="514.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="542.0" font-size="10.5" text-anchor="end" fill="#202124">Rust</text>
+<rect x="836.0" y="533.0" width="78.4" height="11.0" fill="#1a73e8"/>
+<rect x="914.4" y="533.0" width="50.4" height="11.0" fill="#c4c9cf"/>
+<rect x="964.8" y="533.0" width="11.2" height="11.0" fill="#d93025"/>
+<text x="830.0" y="561.0" font-size="10.5" text-anchor="end" fill="#202124">Swift on Android and Wi..</text>
+<rect x="836.0" y="552.0" width="28.0" height="11.0" fill="#1a73e8"/>
+<rect x="864.0" y="552.0" width="50.4" height="11.0" fill="#c4c9cf"/>
+<rect x="914.4" y="552.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="680.0" y="581.0" font-size="12" text-anchor="start" fill="#202124" font-weight="bold">Embedded and kiosk UI</text>
+<text x="830.0" y="599.0" font-size="10.5" text-anchor="end" fill="#202124">Altia</text>
+<rect x="836.0" y="590.0" width="39.2" height="11.0" fill="#1a73e8"/>
+<rect x="875.2" y="590.0" width="28.0" height="11.0" fill="#c4c9cf"/>
+<rect x="903.2" y="590.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="618.0" font-size="10.5" text-anchor="end" fill="#202124">Android Open Source Pro..</text>
+<rect x="836.0" y="609.0" width="61.6" height="11.0" fill="#1a73e8"/>
+<rect x="897.6" y="609.0" width="5.6" height="11.0" fill="#c4c9cf"/>
+<rect x="903.2" y="609.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="637.0" font-size="10.5" text-anchor="end" fill="#202124">Chromium kiosk</text>
+<rect x="836.0" y="628.0" width="56.0" height="11.0" fill="#1a73e8"/>
+<rect x="892.0" y="628.0" width="28.0" height="11.0" fill="#c4c9cf"/>
+<rect x="920.0" y="628.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="656.0" font-size="10.5" text-anchor="end" fill="#202124">Embedded Wizard</text>
+<rect x="836.0" y="647.0" width="61.6" height="11.0" fill="#1a73e8"/>
+<rect x="897.6" y="647.0" width="5.6" height="11.0" fill="#c4c9cf"/>
+<rect x="903.2" y="647.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="675.0" font-size="10.5" text-anchor="end" fill="#202124">flutter-pi</text>
+<rect x="836.0" y="666.0" width="78.4" height="11.0" fill="#1a73e8"/>
+<rect x="914.4" y="666.0" width="11.2" height="11.0" fill="#c4c9cf"/>
+<rect x="925.6" y="666.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="694.0" font-size="10.5" text-anchor="end" fill="#202124">Kanzi</text>
+<rect x="836.0" y="685.0" width="44.8" height="11.0" fill="#1a73e8"/>
+<rect x="880.8" y="685.0" width="22.4" height="11.0" fill="#c4c9cf"/>
+<rect x="903.2" y="685.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="713.0" font-size="10.5" text-anchor="end" fill="#202124">LVGL</text>
+<rect x="836.0" y="704.0" width="67.2" height="11.0" fill="#1a73e8"/>
+<rect x="903.2" y="704.0" width="16.8" height="11.0" fill="#c4c9cf"/>
+<rect x="920.0" y="704.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="732.0" font-size="10.5" text-anchor="end" fill="#202124">Slint</text>
+<rect x="836.0" y="723.0" width="39.2" height="11.0" fill="#1a73e8"/>
+<rect x="875.2" y="723.0" width="56.0" height="11.0" fill="#c4c9cf"/>
+<rect x="931.2" y="723.0" width="5.6" height="11.0" fill="#d93025"/>
+<text x="830.0" y="751.0" font-size="10.5" text-anchor="end" fill="#202124">TouchGFX</text>
+<rect x="836.0" y="742.0" width="72.8" height="11.0" fill="#1a73e8"/>
+<rect x="908.8" y="742.0" width="5.6" height="11.0" fill="#c4c9cf"/>
+<rect x="914.4" y="742.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="680.0" y="771.0" font-size="12" text-anchor="start" fill="#202124" font-weight="bold">Low-code and app builders</text>
+<text x="830.0" y="789.0" font-size="10.5" text-anchor="end" fill="#202124">AppSheet</text>
+<rect x="836.0" y="780.0" width="56.0" height="11.0" fill="#1a73e8"/>
+<rect x="892.0" y="780.0" width="16.8" height="11.0" fill="#c4c9cf"/>
+<rect x="908.8" y="780.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="808.0" font-size="10.5" text-anchor="end" fill="#202124">FlutterFlow</text>
+<rect x="836.0" y="799.0" width="56.0" height="11.0" fill="#1a73e8"/>
+<rect x="892.0" y="799.0" width="39.2" height="11.0" fill="#c4c9cf"/>
+<rect x="931.2" y="799.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="827.0" font-size="10.5" text-anchor="end" fill="#202124">Mendix</text>
+<rect x="836.0" y="818.0" width="67.2" height="11.0" fill="#1a73e8"/>
+<rect x="903.2" y="818.0" width="22.4" height="11.0" fill="#c4c9cf"/>
+<rect x="925.6" y="818.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="846.0" font-size="10.5" text-anchor="end" fill="#202124">Microsoft Power Apps</text>
+<rect x="836.0" y="837.0" width="56.0" height="11.0" fill="#1a73e8"/>
+<rect x="892.0" y="837.0" width="22.4" height="11.0" fill="#c4c9cf"/>
+<rect x="914.4" y="837.0" width="0.0" height="11.0" fill="#d93025"/>
+<text x="830.0" y="865.0" font-size="10.5" text-anchor="end" fill="#202124">OutSystems</text>
+<rect x="836.0" y="856.0" width="56.0" height="11.0" fill="#1a73e8"/>
+<rect x="892.0" y="856.0" width="28.0" height="11.0" fill="#c4c9cf"/>
+<rect x="920.0" y="856.0" width="0.0" height="11.0" fill="#d93025"/>
+</svg>

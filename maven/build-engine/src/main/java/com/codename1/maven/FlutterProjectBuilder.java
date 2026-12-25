@@ -208,7 +208,7 @@ public final class FlutterProjectBuilder {
         if (major < 17) {
             throw new BuildException("Flutter support generates Java 17 source, but this build "
                     + "is running on JDK " + spec + ". Run the build with JDK 17 or newer "
-                    + "(e.g. from https://adoptium.net) to use src/main/flutter.");
+                    + "(e.g. Azul Zulu from https://www.azul.com/downloads/?package=jdk) to use src/main/flutter.");
         }
     }
 

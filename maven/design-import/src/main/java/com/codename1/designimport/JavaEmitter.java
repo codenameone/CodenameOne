@@ -91,14 +91,14 @@ final class JavaEmitter {
             String layout;
             switch (n.layout) {
                 case BOX_X:
-                    layout = n.centerCross ? "BoxLayout.xCenter()" : "new BoxLayout(BoxLayout.X_AXIS)";
+                    layout = n.centerMain ? "BoxLayout.xCenter()" : "new BoxLayout(BoxLayout.X_AXIS)";
                     break;
                 case BORDER:
                     layout = n.centerAbsolute ? "BorderLayout.absolute()" : "new BorderLayout()";
                     break;
                 case GRID: {
                     double cell = (n.w - n.padding[1] - n.padding[3]) / Math.max(1, n.columns);
-                    boolean adaptive = n.align == DNode.Align.FILL || n.w >= designWidth * 0.8;
+                    boolean adaptive = !n.fixedColumns && (n.align == DNode.Align.FILL || n.w >= designWidth * 0.8);
                     String cols = adaptive ? "columns(widthMm * " + Text.num(n.w / designWidth) + "f, " + mm(cell)
                             + ", " + mm(n.gap) + ", " + n.columns + ", " + n.children.size() + ")" : String.valueOf(n.columns);
                     body.append("        int ").append(v).append("Cols = ").append(cols).append(";\n");
@@ -112,7 +112,7 @@ final class JavaEmitter {
                     layout = "new FlowLayout()";
                     break;
                 default:
-                    layout = "new BoxLayout(BoxLayout.Y_AXIS)";
+                    layout = n.centerMain ? "BoxLayout.yCenter()" : "new BoxLayout(BoxLayout.Y_AXIS)";
             }
             body.append("        Container ").append(v).append(" = new Container(").append(layout).append(", ")
                     .append(Text.javaString(n.uiid == null ? "Container" : n.uiid)).append(");\n");
@@ -123,8 +123,8 @@ final class JavaEmitter {
                 usesImages = true;
                 body.append("        background(").append(v).append(", ").append(Text.javaString(n.imageName)).append(");\n");
             }
-            boolean content = n.role == DNode.Role.SCREEN || ("CENTER".equals(n.slot) && n.layout == DNode.Layout.BOX_Y);
-            if (content && n.layout == DNode.Layout.BOX_Y) {
+            boolean content = n.role == DNode.Role.SCREEN || n.scrolls && "CENTER".equals(n.slot);
+            if (n.scrolls) {
                 body.append("        ").append(v).append(".setScrollableY(SCROLLABLE);\n");
             }
             if (n.scrollX) {
@@ -141,7 +141,8 @@ final class JavaEmitter {
                         double[] margins, int wrap) {
             String c = (String) child;
             if (wrap != 0) {
-                c = (wrap == 2 ? "FlowLayout.encloseCenter(" : wrap == 3 ? "FlowLayout.encloseRight(" : "FlowLayout.encloseIn(")
+                c = (wrap == 2 ? "FlowLayout.encloseCenter(" : wrap == 3 ? "FlowLayout.encloseRight(" : wrap == 4
+                        ? "BoxLayout.encloseYCenter(" : wrap == 5 ? "BoxLayout.encloseY(" : "FlowLayout.encloseIn(")
                         + c + ")";
             }
             // Always set, zeros included: the arrangements share their components, so a
@@ -247,7 +248,7 @@ final class JavaEmitter {
         } else if (n.role == DNode.Role.LABEL) {
             type = "Label";
             init = "new Label(" + Text.javaString(n.text) + ")";
-        } else if (n.role == DNode.Role.DIVIDER) {
+        } else if (n.role == DNode.Role.DIVIDER || LiveSink.bare(n)) {
             type = "Container";
             init = "new Container()";
         } else {
@@ -365,7 +366,7 @@ final class JavaEmitter {
         sb.append("    /// Content is never wider than this, and is centred when the screen is; 0 turns it off.\n");
         sb.append("    protected static final float MAX_CONTENT_WIDTH_MM = ")
                 .append(Text.num(session.contentCapDp() * StyleStage.MM_PER_DP)).append("f;\n");
-        sb.append("    /// The content column scrolls when it is taller than the screen.\n");
+        sb.append("    /// The content scrolls when it is taller than the screen.\n");
         sb.append("    protected static final boolean SCROLLABLE = ").append(session.scrollable).append(";\n");
         sb.append("    /// Grids keep their design cell width and gain or lose columns with the screen.\n");
         sb.append("    protected static final boolean ADAPTIVE_GRID = ").append(session.adaptiveGrid).append(";\n");
@@ -377,7 +378,7 @@ final class JavaEmitter {
         }
         sb.append('\n');
         sb.append(fields);
-        sb.append("    /// The container that scrolls and is held to MAX_CONTENT_WIDTH_MM.\n");
+        sb.append("    /// The container that is held to MAX_CONTENT_WIDTH_MM.\n");
         sb.append("    protected Container content;\n");
         sb.append("    private float arrangedWidthMm = -1;\n\n");
         sb.append("    public ").append(className).append("Base() {\n");

@@ -25,7 +25,7 @@ package java.util;
  * 
  * @since 1.2
  */
-public class TreeSet<E> extends AbstractSet<E> implements NavigableSet<E> {
+public class TreeSet<E> extends AbstractSet<E> implements NavigableSet<E>, java.io.Serializable {
 
     /** Keys are this set's elements. Values are always Boolean.TRUE */
     private transient NavigableMap<E, Object> backingMap;

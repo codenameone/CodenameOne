@@ -36,7 +36,7 @@ import java.time.temporal.TemporalUnit;
 /// Adding a date-based amount moves the wall clock and keeps the offset where
 /// the zone allows it; adding a time-based amount moves the instant. Across a
 /// change of offset the two differ, as they do in the JDK.
-public final class ZonedDateTime implements ChronoZonedDateTime<LocalDate> {
+public final class ZonedDateTime implements ChronoZonedDateTime<LocalDate>, java.io.Serializable {
     private final LocalDateTime dateTime;
     private final ZoneId zone;
     private final ZoneOffset offset;

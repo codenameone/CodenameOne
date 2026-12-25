@@ -133,6 +133,18 @@ public class BlobUtil {
      * an empty Uint8Array for a null input.
      */
     public static native Uint8Array byteArrayToUint8Array(byte[] bytes);
+
+    /**
+     * Copies {@code length} bytes behind the first {@code count} of
+     * {@code target}. Returns {@code target}, or a larger copy when they did
+     * not fit. Bound in port.js.
+     */
+    public static native Uint8Array append(Uint8Array target, int count, byte[] bytes, int offset, int length);
+
+    /**
+     * A copy of the first {@code count} bytes. Bound in port.js.
+     */
+    public static native Uint8Array first(Uint8Array source, int count);
     
     public static String createObjectURL(Blob blob){
         return createObjectURLNative(blob);
@@ -168,19 +180,7 @@ public class BlobUtil {
                         try {
                             String path = fileName;
                             if (path != null && !path.isEmpty()) {
-                                InputStream input = openInputStream(blob);
-                                OutputStream output = FileSystemStorage.getInstance().openOutputStream(path);
-                                Util.copy(input, output);
-                                if (input != null) {
-                                    try {
-                                        input.close();
-                                    } catch (IOException ex){}
-                                }
-                                if (output != null) {
-                                    try {
-                                        output.close();
-                                    } catch (IOException ex){}
-                                }
+                                copyToFile(blob, path);
                             } else {
                                 path = HTML5Implementation.createTempFile(blob);
                             }
@@ -197,6 +197,13 @@ public class BlobUtil {
         });
     }
     
+    /**
+     * Stores a blob as a file.
+     */
+    public static void copyToFile(Blob blob, String path) throws IOException {
+        Util.copy(openInputStream(blob), FileSystemStorage.getInstance().openOutputStream(path), 65536);
+    }
+
     public static Blob canvasToBlob(HTMLCanvasElement canvas, String format, double quality) throws IOException {
         
         CanvasExt canvasExt = (CanvasExt)canvas;

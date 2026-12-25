@@ -31,7 +31,9 @@ import java.util.Collections;
 import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PluginHelpersTest {
     @Test
@@ -315,5 +317,27 @@ class PluginHelpersTest {
         assertEquals(new java.io.File(new java.io.File(project, "../css").getAbsoluteFile(), "theme.css"),
                 moved.themeCss());
         assertEquals(new java.io.File(project, "src/main/css"), moved.withCssDir(null).cssDir());
+    }
+
+    @Test
+    void aResourceTheCssCompileAlsoWroteIsLeftToTheCssCopy(@org.junit.jupiter.api.io.TempDir File tmp)
+            throws java.io.IOException {
+        File css = new File(tmp, "build/generated/resources/cn1-css");
+        File assets = new File(tmp, "assets");
+        assertTrue(new File(css, "fonts").mkdirs() && assets.mkdirs());
+        File cssFont = new File(css, "Lilita.ttf");
+        File ownFont = new File(assets, "Lilita.ttf");
+        File other = new File(assets, "logo.png");
+        for (File f : new File[]{cssFont, ownFont, other, new File(css, "fonts/Nested.ttf")}) {
+            java.nio.file.Files.write(f.toPath(), new byte[]{1});
+        }
+        // The project's own copy goes, whichever directory was declared first.
+        assertTrue(AppSupport.CssOutputWins.shadowedByCss(ownFont, "Lilita.ttf", css));
+        assertFalse(AppSupport.CssOutputWins.shadowedByCss(cssFont, "Lilita.ttf", css));
+        assertFalse(AppSupport.CssOutputWins.shadowedByCss(new File(css, "fonts/../Lilita.ttf"), "Lilita.ttf", css));
+        assertTrue(AppSupport.CssOutputWins.shadowedByCss(ownFont, "fonts/Nested.ttf", css));
+        assertFalse(AppSupport.CssOutputWins.shadowedByCss(other, "logo.png", css));
+        // A directory at that path is not a file the CSS compile wrote.
+        assertFalse(AppSupport.CssOutputWins.shadowedByCss(ownFont, "fonts", css));
     }
 }

@@ -36,7 +36,7 @@ package java.util;
  * @since 1.4
  */
 public class IdentityHashMap<K, V> extends AbstractMap<K, V> implements
-        Map<K, V> {
+        Map<K, V>, java.io.Serializable {
 
     /*
      * The internal data structure to hold key value pairs. Keys and values sit in

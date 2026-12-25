@@ -1,0 +1,68 @@
+# tail-probes/run.sh, second batch: the Codename One arm at Display's default frame-rate lock
+# (BENCH_CAPPED=1: threads, gc), then libGDX and Godot C# (threads; both always run uncapped). 'host load' is
+# the Mac's load average before each probe; the 'load' line inside a probe is the podman VM's.
+### BENCH_CAPPED=1 tail-probes/run.sh threads /w/cn1build/BenchGame 20000
+host load: { 58.31 64.32 68.99 }
+load 4.52 6.15 4.09 3/931 172
+RESULT {"n":20000,"frames":1336,"secs":40.015172378,"f_p50":22.43,"f_p99":110.89,"f_max":185.816079,"f_over":1329,"s_p50":2.31,"s_p99":26.65,"s_max":104.928622,"s_over":28,"pairs":12400}
+BenchGame              cpu  16918.4 ms  runq-wait    232.3 ms  slices    971
+BenchGame              cpu    776.3 ms  runq-wait     40.5 ms  slices   2211
+BenchGame              cpu     11.7 ms  runq-wait      0.2 ms  slices     21
+BenchGame              cpu      1.7 ms  runq-wait      0.0 ms  slices     17
+BenchGame              cpu      1.2 ms  runq-wait      0.0 ms  slices     18
+BenchGame              cpu      0.2 ms  runq-wait      0.1 ms  slices      7
+gmain                  cpu      0.0 ms  runq-wait      0.0 ms  slices      0
+dconf_worker           cpu      0.0 ms  runq-wait      0.0 ms  slices      0
+BenchGame              cpu      0.0 ms  runq-wait      0.0 ms  slices      0
+
+### BENCH_CAPPED=1 tail-probes/run.sh gc 60 20000
+host load: { 54.54 62.51 68.06 }
+RESULT {"n":20000,"frames":2518,"secs":60.014806349,"f_p50":19.91,"f_p99":78.04,"f_max":161.114661,"f_over":2401,"s_p50":2.25,"s_p99":12.38,"s_max":67.465721,"s_over":16,"pairs":12340}
+[GCSTALL] wallMs=60661 threads=2 threadMs=120781 threadStallMs=10 dutyPct=100.0 cyclesOnDemand=0 cyclesAfterIdle=2
+[GCSTALL] graceLegMs=0.0 sortTotalMs=0.0 sortedTotal=38 nsPerExtent=29.6
+[GCSTALL] allocRetries=0
+[GCSTALL] pendingEmptyWaits=0
+[GCSTALL] gracePagesWalked=129 gracePagesSkipped=26 graceSlotsWalked=78209 graceSlotsFresh=61704 graceMarked=57136
+[GCSTALL] extSearches=12 extHits=4 bloomRejects=2432
+[GCSTALL] rescanPasses=0 rescanUseful=0 rescanSlots=0 rescanPushes=0
+[GCSTALL] cause=nativeResume count=7014 totalMs=6 meanUs=0 p50Us=0 p99Us=0 maxUs=2697
+[GCSTALL] cause=signalStop count=2 totalMs=4 meanUs=2165 p50Us=2048 p99Us=2048 maxUs=4043
+
+### tail-probes/run.sh threads "java -jar /w/libgdx/target/game-1.jar" 20000
+host load: { 53.01 66.33 68.76 }
+load 3.85 6.57 5.03 3/941 413
+RESULT {"n":20000,"frames":1017,"secs":40.041224363,"f_p50":31.44,"f_p99":127.72,"f_max":423.476683,"f_over":1016,"s_p50":4.09,"s_p99":43.94,"s_max":193.531395,"s_over":26,"pairs":12370,"gc_count":0,"gc_ms":0,"gc_over":0}
+java                   cpu  11534.6 ms  runq-wait    137.7 ms  slices   2750
+llvmpipe-0             cpu   4136.8 ms  runq-wait    106.7 ms  slices   1892
+llvmpipe-1             cpu   3968.7 ms  runq-wait    179.1 ms  slices   1784
+llvmpipe-3             cpu   3689.5 ms  runq-wait    142.6 ms  slices   1749
+llvmpipe-2             cpu   3670.5 ms  runq-wait    145.5 ms  slices   1765
+llvmpipe-4             cpu   3555.5 ms  runq-wait    149.8 ms  slices   1809
+llvmpipe-5             cpu   3433.7 ms  runq-wait    194.3 ms  slices   1810
+llvmpipe-6             cpu   3217.2 ms  runq-wait    164.7 ms  slices   1821
+llvmpipe-7             cpu   3201.5 ms  runq-wait    191.6 ms  slices   1731
+llvmpipe-8             cpu   3052.1 ms  runq-wait    224.5 ms  slices   1710
+llvmpipe-9             cpu   2926.8 ms  runq-wait    355.0 ms  slices   1708
+llvmpipe-10            cpu   2921.3 ms  runq-wait    422.6 ms  slices   1773
+llvmpipe-11            cpu   2524.1 ms  runq-wait    622.8 ms  slices   1759
+C2_CompilerThre        cpu    137.6 ms  runq-wait      0.0 ms  slices     25
+
+### tail-probes/run.sh threads "/w/godot-mono/godot --display-driver x11 --rendering-driver opengl3 --path /w/godot-cs" 20000
+host load: { 63.56 66.66 68.72 }
+load 2.77 5.86 4.87 1/937 530
+RESULT {"n": 20000, "frames": 781, "secs": 40.007942, "f_p50": 45.01, "f_p99": 141.24, "f_max": 560.343, "f_over": 781, "s_p50": 3.63, "s_p99": 13, "s_max": 47.325, "s_over": 5, "pairs": 12099, "gc_count": 89}
+godot                  cpu  11414.6 ms  runq-wait    165.8 ms  slices   6066
+llvmpipe-0             cpu   4395.0 ms  runq-wait    153.1 ms  slices   2845
+llvmpipe-1             cpu   4249.6 ms  runq-wait    159.9 ms  slices   2923
+llvmpipe-2             cpu   4209.6 ms  runq-wait    209.5 ms  slices   2949
+llvmpipe-3             cpu   3807.0 ms  runq-wait    178.7 ms  slices   2801
+llvmpipe-4             cpu   3514.4 ms  runq-wait    209.3 ms  slices   2984
+llvmpipe-5             cpu   3413.6 ms  runq-wait    211.5 ms  slices   2881
+llvmpipe-10            cpu   3104.0 ms  runq-wait    550.6 ms  slices   2757
+llvmpipe-6             cpu   3079.9 ms  runq-wait    278.6 ms  slices   2827
+llvmpipe-7             cpu   2905.1 ms  runq-wait    341.9 ms  slices   2792
+llvmpipe-8             cpu   2865.7 ms  runq-wait    347.4 ms  slices   2776
+llvmpipe-9             cpu   2776.7 ms  runq-wait    533.7 ms  slices   2765
+llvmpipe-11            cpu   2578.3 ms  runq-wait    823.6 ms  slices   2688
+godot                  cpu   1213.6 ms  runq-wait    265.1 ms  slices   3813
+

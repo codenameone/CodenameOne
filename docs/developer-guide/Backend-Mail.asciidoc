@@ -181,6 +181,18 @@ always UTF-8. `header` sets a header of your own, such as `List-Unsubscribe`.
 Without `cn1.mail.url`, Spring Boot's `spring.mail.host`, `spring.mail.port`,
 `spring.mail.username` and `spring.mail.password` select SMTP.
 
+The build includes only the transports that `application.properties` names. If
+the URL there is `log:` for development and the deployment sets
+`CN1_MAIL_URL` to a real server, name the transports the deployment needs:
+
+[source,properties]
+----
+include::../demos/backend/src/main/resources/application.properties[tag=backend-mail-transports]
+----
+
+Without the second line, the first mail fails with an error that names the
+missing transport.
+
 ==== SMTP
 
 A username or password containing `@`, `:` or `/` has to be URL-encoded in the

@@ -541,7 +541,7 @@ quick. CI runs them in `.github/workflows/samples.yml`.
 
 === Making it yours
 
-* *Your name and package.* Start from the Fieldline template in the Initializr,
+* *Your name and package.* Start from the *Field service* card in the Initializr,
   which generates the project under your name and package. `check-template.sh`
   is what proves a generated project builds. The app's name and icon are
   `codename1.displayName` and `codename1.icon` in

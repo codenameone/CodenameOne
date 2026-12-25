@@ -73,9 +73,8 @@ jobs:
   #     8 carries, so a JDK 17 build of the reactor fails compiling the JavaSE
   #     port. An earlier version of this workflow set up JDK 8 and then JDK 17,
   #     and since the last setup-java wins it silently built everything on 17.
-  #   * macOS arm64 runners have no Temurin 8 at all -- setup-java reports
-  #     "Could not find satisfied version for SemVer 8", the oldest offered
-  #     being 11.
+  #   * macOS arm64 runners had no Temurin 8 at all (setup-java's oldest
+  #     there was 11), which is why this builds in the container.
   #
   # The container is the same one pr.yml uses, which bakes JDK 8 and a
   # cn1-binaries snapshot.
@@ -227,7 +226,7 @@ jobs:
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
-          distribution: temurin
+          distribution: zulu
           java-version: 17
 
       - name: Use Google's copy of Maven Central first

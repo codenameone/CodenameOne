@@ -66,6 +66,8 @@ final class ExtensionUsage {
         {"cancelAlarm(Ljava/lang/String;)V", "alarms"},
         {"notify(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", "notifications"},
         {"addContextMenu(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", "contextMenus"},
+        // onContextMenu receives the tab the user clicked in: without this its address is null.
+        {"addContextMenu(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", "activeTab"},
         {"removeContextMenu(Ljava/lang/String;)V", "contextMenus"},
         // The active tab's address and title, once the user has invoked the extension.
         {"getActiveTab()Lcom/codename1/extension/BrowserTab;", "activeTab"},

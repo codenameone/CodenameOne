@@ -755,18 +755,25 @@ class JavascriptRuntimeSemanticsTest {
      * fails at a synchronous site, and the frame the driver abandons must still
      * release the monitor it took: another thread locks the key afterwards. A
      * synchronized method releases it in a JavaScript finally and a synchronized
-     * block in a catch-any handler, so the fixture holds it both ways.
+     * block in a catch-any handler, so the fixture holds it both ways -- and a third
+     * way, a block whose body keeps catching the error and blocking again until the
+     * driver stops throwing it and abandons the frame with that handler never run.
+     * And a wait() there on a monitor the caller holds must fail without giving that
+     * monitor up.
      */
     @ParameterizedTest
     @org.junit.jupiter.params.provider.MethodSource("com.codename1.tools.translator.BytecodeInstructionIntegrationTest#provideCompilerConfigs")
     void suspendingHashCodeAtSynchronousSiteReleasesItsMonitor(CompilerHelper.CompilerConfig config) throws Exception {
         WorkerRunResult result = translateAndRunFixture(config, "JsDrivenHashSleepApp.java", "JsDrivenHashSleepApp");
 
-        assertEquals(31, result.result,
+        assertEquals(255, result.result,
                 "a hashCode() that sleeps at a synchronous site must throw 'sync virtual dispatch reached a"
                         + " blocking method' and release its monitor, whether it holds it as a synchronized method"
                         + " or a synchronized block (bits: 1 threw, 2 message, 4 another thread locked the key;"
-                        + " 8 and 16 the same for the block). raw=" + result.rawMessage + " err=" + result.errorMessage);
+                        + " 8 and 16 the same for the block; 32 another thread locked the key whose block kept"
+                        + " catching the error, and that block never returned; 64 a wait on the caller's monitor failed and left the caller"
+                        + " owning it, 128 another thread locked it after). raw=" + result.rawMessage
+                        + " err=" + result.errorMessage);
         assertTrue(result.errorMessage == null || result.errorMessage.isEmpty(), "Worker should not emit an error message");
     }
 

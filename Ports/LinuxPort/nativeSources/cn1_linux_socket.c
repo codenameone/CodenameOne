@@ -48,7 +48,9 @@
 
 extern JAVA_OBJECT newStringFromCString(CODENAME_ONE_THREAD_STATE, const char* str);
 extern const char* stringToUTF8(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT str);
-#define CN1_SOCKET_KEEP_ALIVE(obj) __asm__ __volatile__("" : : "r"(obj))
+/* The "memory" clobber is what keeps the barrier after the blocking call it follows: without it
+ * the compiler may move even a volatile asm above a call (CN1_KEEP_ALIVE in cn1_globals.h). */
+#define CN1_SOCKET_KEEP_ALIVE(obj) __asm__ __volatile__("" : : "r"(obj) : "memory")
 
 typedef struct CN1Socket {
     JAVA_LONG token;

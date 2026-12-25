@@ -23,7 +23,7 @@ You need Python 3.9 or newer, nothing else:
 include::../demos/common/src/main/snippets/developer-guide/python-getting-started.sh[tag=install,indent=0]
 ----
 
-Install it in a virtual environment, with `pipx`, or with `uv tool install codenameone`; `cn1` doesn't mind which. The first build downloads a JDK (Eclipse Temurin 25) and Gradle into `~/.codenameone/python`, checking each against its vendor's published checksum. Nothing is installed system-wide, and `JAVA_HOME` is neither read nor changed. `CN1_HOME` moves that cache, and `CN1_JAVA_HOME` points `cn1` at a JDK 17 or newer of your own. `cn1 doctor` shows the JDK, the Gradle and the project `cn1` uses.
+Install it in a virtual environment, with `pipx`, or with `uv tool install codenameone`; `cn1` doesn't mind which. The first build downloads a JDK (Azul Zulu 25) and Gradle into `~/.codenameone/python`, checking each against its vendor's published checksum. Nothing is installed system-wide, and `JAVA_HOME` is neither read nor changed. `CN1_HOME` moves that cache, and `CN1_JAVA_HOME` points `cn1` at a JDK 17 or newer of your own. `cn1 doctor` shows the JDK, the Gradle and the project `cn1` uses.
 
 === Your first app
 

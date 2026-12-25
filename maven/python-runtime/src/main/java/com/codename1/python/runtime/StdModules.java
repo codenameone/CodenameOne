@@ -841,6 +841,15 @@ public final class StdModules {
         sqlControl(m, "commit", 1);
         sqlControl(m, "rollback", 2);
         sqlControl(m, "close", 3);
+        m.setAttr("in_transaction", PyBuiltin.lending("in_transaction", 1, a -> {
+            PySql.Connection c = sqlConnection(a[0]);
+            try {
+                return c.inTransaction() ? Py.TRUE : Py.FALSE;
+            } catch (java.io.IOException e) {
+                // An engine that cannot tell: the flag the module keeps stays as it is.
+                return Py.TRUE;
+            }
+        }));
         return m;
     }
 
@@ -1076,7 +1085,7 @@ public final class StdModules {
     /// in the last cursor and connection classes seen: resolved once per
     /// class rather than matched by name on every call.
     private static final String[] CURSOR_ATTRS = {"_closed", "connection", "_rows", "_pos", "description", "rowcount", "lastrowid", "row_factory"};
-    private static final String[] CONN_ATTRS = {"detect_types", "_autocommit", "in_transaction", "_isolation_level", "_handle", "_closed", "text_factory", "total_changes", "row_factory"};
+    private static final String[] CONN_ATTRS = {"detect_types", "_autocommit", "_in_transaction", "_isolation_level", "_handle", "_closed", "text_factory", "row_factory"};
     private static final int C_CLOSED = 0;
     private static final int C_CONNECTION = 1;
     private static final int C_ROWS = 2;
@@ -1092,8 +1101,7 @@ public final class StdModules {
     private static final int K_HANDLE = 4;
     private static final int K_CLOSED = 5;
     private static final int K_TEXT_FACTORY = 6;
-    private static final int K_TOTAL_CHANGES = 7;
-    private static final int K_ROW_FACTORY = 8;
+    private static final int K_ROW_FACTORY = 7;
 
     private static Class<?> cursorClass;
     private static int[] cursorFields;
@@ -1178,12 +1186,18 @@ public final class StdModules {
         int[] kf = connFields(conn);
         Object detect = conn.ownAt(kf[K_DETECT_TYPES], "detect_types");
         Object autocommit = conn.ownAt(kf[K_AUTOCOMMIT], "_autocommit");
-        Object inTransaction = conn.ownAt(kf[K_IN_TRANSACTION], "in_transaction");
+        Object inTransaction = conn.ownAt(kf[K_IN_TRANSACTION], "_in_transaction");
         Object isolation = conn.ownAt(kf[K_ISOLATION_LEVEL], "_isolation_level");
         Object handle = conn.ownAt(kf[K_HANDLE], "_handle");
         if (!isFalse(conn.ownAt(kf[K_CLOSED], "_closed")) || !(detect instanceof Long) || ((Long) detect).longValue() != 0
                 || conn.ownAt(kf[K_TEXT_FACTORY], "text_factory") != sqliteStr || inTransaction == null || isolation == null //NOPMD CompareObjectsWithEquals - the str type itself
                 || !(handle instanceof Long)) {
+            return null;
+        }
+        // Autocommit False with no transaction open: a COMMIT in the SQL ended it, or the engine
+        // refused the BEGIN after a failed commit. The module's path tells the two apart (it
+        // begins before the statement in the second case only), which this one cannot.
+        if (isFalse(autocommit) && isFalse(inTransaction)) {
             return null;
         }
         // Read in place, a list's storage included: nothing here keeps or changes it.
@@ -1232,31 +1246,26 @@ public final class StdModules {
                 cursor.storeAt(cf[C_ROWS], "_rows", PyTuple.EMPTY);
                 return failed;
             }
-            conn.storeAt(kf[K_IN_TRANSACTION], "in_transaction", Py.TRUE);
+            conn.storeAt(kf[K_IN_TRANSACTION], "_in_transaction", Py.TRUE);
         }
         PySql.Result r = c.runStatus(plan.stmt, bound, plan.query);
         if (r == null) {
             cursor.storeAt(cf[C_ROWS], "_rows", PyTuple.EMPTY);
             return c.statusMessage();
         }
-        if (plan.dml) {
-            Object total = conn.ownAt(kf[K_TOTAL_CHANGES], "total_changes");
-            long add = Math.max(r.changes, 0);
-            Object sum;
-            if (total instanceof Long && ((Long) total).longValue() < Long.MAX_VALUE - add) {
-                // The count is an int in practice: add it without the generic arithmetic.
-                sum = add == 0 ? total : PyInt.of(((Long) total).longValue() + add);
-            } else {
-                sum = Py.add(total, PyInt.of(add));
-            }
-            conn.storeAt(kf[K_TOTAL_CHANGES], "total_changes", sum);
-        }
         if (r.columns.length > 0) {
             Object[] rows = sqlRows(r);
             cursor.storeAt(cf[C_DESCRIPTION], "description", sqliteDescription(plan, r.columns));
-            PyList list = new PyList(rows);
-            cursor.storeAt(cf[C_ROWS], "_rows", list);
-            cursor.storeAt(cf[C_ROWCOUNT], "rowcount", PyInt.of(plan.queryWord ? -1 : rows.length));
+            if (plan.dml) {
+                // A RETURNING clause's rows, kept as the module's Cursor._run keeps them: a
+                // tuple, whose last row fetched sets rowcount (in the module's fetchone,
+                // which sqliteFetchOne leaves a tuple to), and a rowcount of 0 until then.
+                cursor.storeAt(cf[C_ROWS], "_rows", new PyTuple(rows));
+                cursor.storeAt(cf[C_ROWCOUNT], "rowcount", PyInt.of(0));
+            } else {
+                cursor.storeAt(cf[C_ROWS], "_rows", new PyList(rows));
+                cursor.storeAt(cf[C_ROWCOUNT], "rowcount", PyInt.of(plan.queryWord ? -1 : rows.length));
+            }
         } else {
             // Only ever read, by the sqlite3 module as well: one shared empty tuple.
             cursor.storeAt(cf[C_ROWS], "_rows", PyTuple.EMPTY);

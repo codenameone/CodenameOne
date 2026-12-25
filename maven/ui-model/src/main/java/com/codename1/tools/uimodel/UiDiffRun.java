@@ -754,7 +754,7 @@ final class UiDiffRun {
             home = System.getenv("JAVA17_HOME");
             if (home == null) {
                 throw new IOException("the simulator runs on JDK 11 through 25 and this is Java " + version
-                        + "; run the build on one of those (Eclipse Temurin from https://adoptium.net), or name one "
+                        + "; run the build on one of those (Azul Zulu from https://www.azul.com/downloads/?package=jdk), or name one "
                         + "in JAVA17_HOME");
             }
         }

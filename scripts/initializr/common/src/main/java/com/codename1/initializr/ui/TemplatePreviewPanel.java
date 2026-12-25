@@ -38,8 +38,12 @@ import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
 import com.codename1.ui.Image;
 import com.codename1.ui.InterFormContainer;
+import com.codename1.ui.Label;
+import com.codename1.ui.TextArea;
+import com.codename1.ui.TextField;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.plaf.LookAndFeel;
 import com.codename1.ui.plaf.UIManager;
 import com.codename1.ui.util.MutableResource;
 import com.codename1.ui.util.Resources;
@@ -103,14 +107,74 @@ public class TemplatePreviewPanel {
         }
     }
 
+    /// Whether the preview last built is right to left: its language's bundle says so.
+    private boolean previewRtl;
+
     private Form createBarebonesPreviewForm(ProjectOptions options) {
+        // The direction is the look and feel's, global, and a bundle sets it only when
+        // it names one (@rtl): after a Hebrew preview, the English and Python previews
+        // and the page's own components came out right to left. A component reads it
+        // when it is made, so the preview is built under it and nothing else is.
+        LookAndFeel laf = UIManager.getInstance().getLookAndFeel();
+        laf.setRTL(false);
+        try {
+            Form form = buildPreviewForm(options);
+            previewRtl = laf.isRTL();
+            return form;
+        } finally {
+            laf.setRTL(false);
+        }
+    }
+
+    /// The body of the preview's dialog, as `Dialog.show(title, text, "OK", null)` makes it --
+    /// translated by the preview's bundle, which stays installed until the next preview -- but
+    /// laid out in the preview's direction. The dialog opens when the preview's button is
+    /// pressed, after the direction was put back; holding the global flag while a modal
+    /// dialog is open would mirror whatever the page builds meanwhile. The title and the one
+    /// button are centred, so the direction changes nothing about them.
+    TextArea previewDialogBody(String text) {
+        TextArea body = new PreviewDialogBody(UIManager.getInstance().localize(text, text), previewRtl);
+        body.setUIID("DialogBody");
+        body.setEditable(false);
+        return body;
+    }
+
+    /// A dialog shown with no transition re-reads the direction of every component in it from
+    /// the look and feel as it opens (`Component.initLaf`), and by then the look and feel is
+    /// left to right again; this body keeps the direction it was made with.
+    private static final class PreviewDialogBody extends TextArea {
+        private final boolean previewRtl;
+
+        PreviewDialogBody(String text, boolean previewRtl) {
+            super(text, 3, 30);
+            this.previewRtl = previewRtl;
+            setRTL(previewRtl);
+        }
+
+        @Override
+        protected void initLaf(UIManager uim) {
+            super.initLaf(uim);
+            setRTL(previewRtl);
+        }
+    }
+
+    private void showPreviewDialog(String title, String text) {
+        Command ok = new Command("OK");
+        Dialog.show(title, previewDialogBody(text), ok, new Command[] {ok}, Dialog.getDefaultDialogType(),
+                null, 0, null);
+    }
+
+    private Form buildPreviewForm(ProjectOptions options) {
         restoreThemeDefaults();
+        if (template == Template.PYTHON) {
+            return createPythonPreviewForm(options);
+        }
         installBundle(options);
         Form form = new Form("Hi World", BoxLayout.y());
         Button helloButton = new Button("Hello World");
         helloButton.setName("previewHelloButton");
         helloButton.setUIID("Button");
-        helloButton.addActionListener(e -> Dialog.show("Hello Codename One", "Welcome to Codename One", "OK", null));
+        helloButton.addActionListener(e -> showPreviewDialog("Hello Codename One", "Welcome to Codename One"));
         form.add(helloButton);
         // Decorative hamburger on the left of the title bar -- it mimics a side
         // menu in the preview mockup but intentionally does nothing.
@@ -124,6 +188,40 @@ public class TemplatePreviewPanel {
         applyCustomCssToPreview(form, options.customThemeCss);
         lastLiveForm = form;
         lastLiveHelloButton = helloButton;
+        return form;
+    }
+
+    /// What the empty Python app shows: the form src/main.py in
+    /// python-project.zip builds, with no side menu. Keep the two in step.
+    private Form createPythonPreviewForm(ProjectOptions options) {
+        UIManager.getInstance().setBundle(null);
+        final Form form = new Form("Hello Python", BoxLayout.y());
+        final TextField name = new TextField("", "Your name");
+        final Label out = new Label("Hello, world!");
+        Button greet = new Button("Greet");
+        greet.setName("previewHelloButton");
+        greet.addActionListener(e -> {
+            String typed = name.getText().trim();
+            out.setText(typed.length() == 0 ? "Hello, world!" : "Hello, " + typed + "!");
+            form.revalidate();
+        });
+        Button about = new Button("About");
+        about.addActionListener(e -> Dialog.show("About", "Written in Python", "OK", null));
+        form.add(name);
+        form.add(greet);
+        form.add(out);
+        form.add(about);
+        form.getContentPane().setScrollableY(false);
+        form.getContentPane().setScrollVisible(false);
+        applyLivePreviewOptions(form, greet, null, options);
+        about.setUIID(greet.getUIID());
+        if (options.themeMode == ProjectOptions.ThemeMode.DARK) {
+            out.setUIID("InitializrLiveLabelDark");
+            name.setUIID("InitializrLiveTextFieldDark");
+        }
+        applyCustomCssToPreview(form, options.customThemeCss);
+        lastLiveForm = form;
+        lastLiveHelloButton = greet;
         return form;
     }
 

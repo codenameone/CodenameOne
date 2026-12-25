@@ -22,9 +22,14 @@
  */
 package com.demo;
 
+import java.io.IOException;
+import java.io.OutputStream;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import com.codename1.backend.ByteSink;
+import com.codename1.backend.WebSocket;
+import com.codename1.backend.WebSocketSession;
 import com.codename1.backend.Db;
 import com.codename1.backend.DbPool;
 import com.codename1.backend.HttpServer;
@@ -33,6 +38,7 @@ import com.codename1.backend.Signals;
 import com.codename1.backend.FileIo;
 import com.codename1.backend.StaticFiles;
 import com.codename1.backend.Tls;
+import com.codename1.backend.WebClient;
 
 /**
  * The same contract, the same service, a different front end.
@@ -44,7 +50,7 @@ import com.codename1.backend.Tls;
  * transport glue.
  */
 public class PetServer {
-    /// Gates /drip-release has opened; see /drip.
+    /// Gates /drip-release has opened; see /drip and /spin.
     static final java.util.Set<String> DRIP_GATES = new java.util.HashSet<String>();
 
     public static void main(String[] args) throws Exception {
@@ -97,7 +103,7 @@ public class PetServer {
         // needs the handler to be constructed: one holder breaks the cycle.
         final HttpServer[] serverRef = new HttpServer[1];
         final HttpServer server = HttpServer.start(null, port, 512, workers, new HttpServer.Handler() {
-            public HttpServer.Response handle(HttpServer.Request request) throws Exception {
+            public HttpServer.Response handle(final HttpServer.Request request) throws Exception {
                 String method = request.getMethod();
                 String target = request.getTarget();
                 // What the parser made of the body: text or bytes, its length, and
@@ -203,6 +209,35 @@ public class PetServer {
                     Thread.sleep(ms == null ? 0 : Long.parseLong(ms));
                     return HttpServer.Response.text(200, "slept");
                 }
+                // Computes for `ms`, or until /drip-release opens its gate, reading
+                // its own request over and over: a header that changes on the way is
+                // another request's. BackendHttpIntegrationTest wants everything else
+                // on the host served meanwhile (see CN1_VT_SLICE_POLL). `pass` puts a
+                // plain loop of that many steps into each round, where nothing asks
+                // whether the turn is over. Answers how many rounds it took. `garbage` is
+                // how many KB it allocates and drops first, which waits for the collector
+                // when the process is short of memory, and gives up the host for it.
+                // `as` says where: in the handler, in the rendering of a JSON value or in
+                // the writer of a streamed body, which are the application's code as well.
+                if("/spin".equals(stripQuery(target))) {
+                    String as = request.queryParam("as");
+                    if("json".equals(as)) {
+                        return HttpServer.Response.jsonValue(200, new Json.Writable() {
+                            public void writeTo(ByteSink out) {
+                                Json.write(spin(request), out);
+                            }
+                        });
+                    }
+                    if("stream".equals(as)) {
+                        return HttpServer.Response.stream(200, "text/plain",
+                                new HttpServer.BodyWriter() {
+                            public void writeTo(OutputStream out) throws IOException {
+                                out.write(spin(request).getBytes("UTF-8"));
+                            }
+                        });
+                    }
+                    return HttpServer.Response.text(200, spin(request));
+                }
                 // A query that keeps SQLite busy for seconds, on a pooled
                 // connection. BackendHttpIntegrationTest holds it in flight and
                 // asks /healthz on the same single-host server: the step runs on
@@ -227,10 +262,9 @@ public class PetServer {
                 // collection running meanwhile (gcchurn, on another virtual
                 // thread of the same host) must neither free nor corrupt it.
                 // Every buffer is fresh garbage-to-be, so a missed root shows as
-                // a wrong byte or a crash. gcchurn does not yield (yieldNow from a
-                // handler is not safe yet), which is the point on one host: it
-                // collects for its whole run while the gcfile requests sit parked
-                // with their jobs on the pool.
+                // a wrong byte or a crash. gcchurn only gives the host up at the end
+                // of its slices, so on one host it collects while the gcfile requests
+                // sit parked with their jobs on the pool.
                 if("/gcfile".equals(stripQuery(target))) {
                     String kbParam = request.param("kb");
                     int kb = kbParam == null ? 256 : Integer.parseInt(kbParam);
@@ -472,14 +506,19 @@ public class PetServer {
                 }
                 return HttpServer.Response.json(200, Json.write(result));
             }
-        }, tls);
+        }, tls, new HttpServer.WebSocketRoutes() {
+            public void register(HttpServer.WebSocketRegistry registry) {
+                registry.route("/abort", new Quiet(true));
+                registry.route("/quiet", new Quiet(false));
+            }
+        });
         serverRef[0] = server;
         System.out.println("listening on port " + server.getPort()
                 + " with " + workers + " workers"
                 + (tls == null ? " (plaintext)" : " (TLS)"));
         Signals.onShutdown(new Runnable() {
             public void run() {
-                server.stop(10000);
+                server.stop(envInt("CN1_STOP_MILLIS", 10000));
                 if(pool != null) {
                     pool.close();
                 }
@@ -515,6 +554,115 @@ public class PetServer {
         Map out = new LinkedHashMap();
         out.put("error", message == null ? "bad request" : message);
         return Json.write(out);
+    }
+
+    /// The computing of /spin: "spun", unless another request's bytes turned up in this one.
+    /// `held` has it done inside `synchronized`, where a turn cannot end, by a handler that
+    /// computes ("computing"), sleeps ("asleep") or waits for the answer of `url` ("calling").
+    private static String spin(HttpServer.Request request) {
+        String held = request.queryParam("held");
+        if(held == null) {
+            return spinUntil(request, false);
+        }
+        synchronized(PetServer.class) {
+            if("calling".equals(held)) {
+                WebClient client = new WebClient().setReadTimeoutMillis(300000)
+                        .setRequestTimeoutMillis(300000);
+                try {
+                    return "spun " + request.getHeader("x-id") + " status="
+                            + client.get(request.queryParam("url")).getStatus();
+                } catch(IOException err) {
+                    return "failed: " + err;
+                } finally {
+                    client.close();
+                }
+            }
+            return spinUntil(request, "asleep".equals(held));
+        }
+    }
+
+    /// A websocket that says nothing. With `abort` another thread aborts it a moment after
+    /// it opened, whether or not its client is still there.
+    private static final class Quiet implements WebSocket {
+        private final boolean abort;
+
+        Quiet(boolean abort) {
+            this.abort = abort;
+        }
+
+        public void onClose(WebSocketSession session, int code, String reason) {
+            System.out.println("websocket closed");
+        }
+
+        public void onOpen(final WebSocketSession session) {
+            if (!abort) {
+                return;
+            }
+            new Thread(new Runnable() {
+                public void run() {
+                    try {
+                        Thread.sleep(150);
+                    } catch (InterruptedException err) {
+                        Thread.currentThread().interrupt();
+                    }
+                    session.abort();
+                }
+            }).start();
+        }
+
+        public void onText(WebSocketSession session, String message) {
+        }
+
+        public void onBinary(WebSocketSession session, byte[] message, int offset, int length) {
+        }
+    }
+
+    private static String spinUntil(HttpServer.Request request, boolean asleep) {
+        long until = System.currentTimeMillis() + Long.parseLong(request.queryParam("ms"));
+        String gate = request.queryParam("gate");
+        String pass = request.queryParam("pass");
+        int steps = pass == null ? 0 : Integer.parseInt(pass);
+        String id = request.getHeader("x-id");
+        int rounds = 0;
+        long sum = 1;
+        String garbage = request.queryParam("garbage");
+        for(int i = garbage == null ? 0 : Integer.parseInt(garbage) ; i > 0 ; i--) {
+            byte[] piece = new byte[1024];
+            piece[i & 1023] = 1;
+            sum += piece[i / 2 & 1023];
+        }
+        if(!id.equals(request.getHeader("x-id"))) {
+            return id + " became " + request.getHeader("x-id");
+        }
+        while(System.currentTimeMillis() < until) {
+            if(gate != null) {
+                synchronized(DRIP_GATES) {
+                    if(DRIP_GATES.contains(gate)) {
+                        break;
+                    }
+                }
+            }
+            rounds++;
+            if(asleep) {
+                try {
+                    Thread.sleep(1000);
+                } catch(InterruptedException err) {
+                    return "interrupted";
+                }
+                continue;
+            }
+            for(int i = 0 ; i < steps ; i++) {
+                sum = sum * 31 + i;
+            }
+            for(int i = 0 ; i < 200 ; i++) {
+                String now = request.getHeader("x-id");
+                if(!id.equals(now)) {
+                    return id + " became " + now;
+                }
+            }
+        }
+        // The sum is in the answer so that its loop has to run.
+        return "spun " + id + " rounds=" + rounds + " sum=" + sum;
     }
 
     private static int envInt(String name, int fallback) {

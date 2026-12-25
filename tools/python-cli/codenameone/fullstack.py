@@ -23,8 +23,14 @@ python-template.py assembles them), so they are made by the Initializr's own
 generator rather than by a second copy of it here: the generator and the
 template it asks for are downloaded from the same place the agent kit's
 ``create-app.sh`` reads, run on the JDK ``cn1`` manages, and cached under
-``~/.codenameone/python/templates``. The result is an ordinary Maven project
-(``./run-server.sh`` and ``./run.sh``), not a ``pyproject.toml`` one.
+``~/.codenameone/python/templates``.
+
+What the result is depends on the generator the site serves, which says in
+the ``python.layouts`` key of its ``cn1-create.properties``. When that lists
+``pip``, the result is ``pyproject.toml`` projects: the app at the top, its
+server in ``server/``, and the Java contract they share in ``shared/``, each
+run with ``cn1 run``. Otherwise it is an ordinary Maven project, run with
+``./run-server.sh`` and ``./run.sh``.
 """
 import os
 import subprocess
@@ -34,6 +40,10 @@ from . import download, home, jdk, project
 
 SITE = "https://www.codenameone.com/agents"
 REPOSITORY = "https://repo.codenameone.com/maven2"
+
+# The cn1-create.properties key listing the layouts the generator writes a
+# Python edition in, comma separated: maven, pip.
+LAYOUTS_KEY = "python.layouts"
 
 # template name -> what it is. The names are scripts/python-template.py's
 # EDITIONS, which the tests hold this table to.
@@ -51,17 +61,14 @@ TEMPLATES = {
     "tells": "Texas Hold'em with friends: 3D table, poker face trainer, shop",
 }
 
-# Templates whose server is not written in Python as well.
-JAVA_SERVER_ONLY = ("plaza",)
-
 
 def describe():
     """The template list ``cn1 new --list-templates`` prints."""
     width = max(len(n) for n in TEMPLATES)
     lines = []
     for name in sorted(TEMPLATES):
-        server = "Python app + Java server" if name in JAVA_SERVER_ONLY else "Python app + Python server"
-        lines.append("%s  %s (%s)" % (name.ljust(width), TEMPLATES[name], server))
+        # Every edition ships python-backend/, Plaza's included.
+        lines.append("%s  %s (Python app + Python server)" % (name.ljust(width), TEMPLATES[name]))
     return "\n".join(lines)
 
 
@@ -115,22 +122,32 @@ def fetch_template(site, props, name, quiet=False):
     return cached
 
 
-def command(java_home, classpath, name, class_name, package, target):
+def layout(props):
+    """``pip`` when the generator writes pip projects, else ``maven``: a
+    generator older than the key writes Maven projects alone."""
+    layouts = [s.strip() for s in props.get(LAYOUTS_KEY, "").split(",")]
+    return "pip" if "pip" in layouts else "maven"
+
+
+def command(java_home, classpath, name, class_name, package, target, build="maven"):
     return [jdk.java_executable(java_home), "-Djava.awt.headless=true", "-cp", os.pathsep.join(classpath),
             "com.codename1.initializr.model.CreateProject", "--name", class_name, "--package", package,
-            "--template", name.upper() + "_PYTHON", "--build", "maven", "--dir", target]
+            "--template", name.upper() + "_PYTHON", "--build", build, "--dir", target]
 
 
 def create(name, class_name, package, target, quiet=False):
-    """Generates the Python edition of template ``name`` into ``target``."""
+    """Generates the Python edition of template ``name`` into ``target``, and
+    returns the layout it was written in, ``pip`` or ``maven``."""
     check(name)
     java_home = jdk.resolve(quiet=quiet)
     site, props, classpath = fetch_generator(quiet=quiet)
     jar = fetch_template(site, props, name, quiet=quiet)
     if jar:
         classpath = classpath + [jar]
+    build = layout(props)
     env = dict(os.environ, CN1_TELEMETRY="0")
-    status = subprocess.call(command(java_home, classpath, name, class_name, package, target), env=env,
+    status = subprocess.call(command(java_home, classpath, name, class_name, package, target, build), env=env,
                              stdout=sys.stderr if quiet else None)
     if status != 0:
         raise project.ProjectError("the project generator failed (exit %d)" % status)
+    return build

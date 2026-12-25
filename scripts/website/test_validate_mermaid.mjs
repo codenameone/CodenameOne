@@ -5,8 +5,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
+import { gzipSync } from "node:zlib";
 import { chromium } from "playwright";
-import { checkRenderedPage, collectSources, diagramRenderError, serveSite } from "./validate_mermaid.mjs";
+import { checkRenderedPage, collectSources, diagramRenderError, fetchOnce, serveSite } from "./validate_mermaid.mjs";
 
 let browser;
 let page;
@@ -43,6 +44,31 @@ after(async () => {
   if (server) await new Promise(resolve => server.close(resolve));
 });
 
+test("fetches a CDN file once, and again only after an error", async () => {
+  let asked = 0;
+  const own = await browser.newPage(), cdn = fetchOnce();
+  const files = http.createServer((req, res) => {
+    asked++;
+    res.writeHead(asked === 1 ? 503 : 200, { "Content-Type": "text/javascript", "Access-Control-Allow-Origin": "*", "Content-Encoding": "gzip" });
+    res.end(gzipSync("export default 7;"));
+  });
+  await new Promise(resolve => files.listen(0, "127.0.0.1", resolve));
+  try {
+    const module = `http://127.0.0.1:${files.address().port}/m.mjs`;
+    await own.route(module, cdn);
+    const load = async () => {
+      await own.goto(`${base}/valid`);
+      return own.evaluate(url => import(url).then(m => m.default, () => "error"), module);
+    };
+    assert.equal(await load(), "error");
+    assert.equal(await load(), 7);
+    assert.equal(await load(), 7);
+    assert.equal(asked, 2);
+  } finally {
+    await own.close();
+    await new Promise(resolve => files.close(resolve));
+  }
+});
 test("accepts a visible diagram in a generated page", async () => {
   await checkRenderedPage(page, `${base}/valid`, 1);
 });

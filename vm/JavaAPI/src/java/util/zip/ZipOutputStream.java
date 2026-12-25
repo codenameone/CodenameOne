@@ -430,7 +430,7 @@ public class ZipOutputStream extends DeflaterOutputStream {
     @Override
     public void flush() throws IOException {
         if (closed) {
-            throw new IOException("ZIP stream closed");
+            return;
         }
         if (failure != null) {
             throw failure;

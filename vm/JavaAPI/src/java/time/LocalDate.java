@@ -35,7 +35,7 @@ import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
 /// A date of the ISO calendar with no time and no zone, such as 2007-12-03.
-public final class LocalDate implements ChronoLocalDate, TemporalAdjuster {
+public final class LocalDate implements ChronoLocalDate, TemporalAdjuster, java.io.Serializable {
     /// -999999999-01-01, the earliest date.
     public static final LocalDate MIN = new LocalDate(-999999999, 1, 1);
     /// +999999999-12-31, the latest date.

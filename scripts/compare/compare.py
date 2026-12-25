@@ -259,6 +259,9 @@ def validate():
                 continue
             if cell.get("r") not in VERDICTS:
                 errors.append("%s %s: verdict must be one of %s" % (w, dim, sorted(VERDICTS)))
+            if dim == "ui.model" and cell.get("r") == "loss":
+                # Drawing our own UI is the design, and native views embed in it.
+                errors.append("%s ui.model: a design decision, never a loss" % w)
             if cell.get("r") != "na":
                 check_src("%s %s" % (w, dim), cell)
             want = rule_verdict(dim, cell.get("v", ""), c.get("category"))
@@ -462,7 +465,8 @@ def rule_verdict(dim, value, category=None):
         # that as a win would pad every server page's tally.
         return "na"
     if dim == "reach.console":
-        # Codename One has no console target, so here the rule runs the other way.
+        # Codename One has no retail console target (Steam and Xbox Developer Mode are
+        # not one), so here the rule runs the other way.
         if ABSENT.match(v):
             return "par"
         return "loss" if (FIRST_PARTY.match(v) or PARTIAL.match(v)) else None

@@ -79,7 +79,7 @@ jobs:
 
       - uses: actions/setup-java@v4
         with:
-          distribution: temurin
+          distribution: zulu
           java-version: '21'
 
       - name: Use Google's copy of Maven Central first

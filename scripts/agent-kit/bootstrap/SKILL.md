@@ -67,7 +67,7 @@ $c = irm https://www.codenameone.com/agents/create-app.ps1
 & ([scriptblock]::Create($c)) --name HabitTracker --package com.acme.habits --template BAREBONES --brand 1f5eff
 ```
 
-- It finds a JDK 17+ or downloads Temurin 17 into `~/.codenameone/agent/jdk`
+- It finds a JDK 17+ or downloads Azul Zulu 17 into `~/.codenameone/agent/jdk`
   (`%USERPROFILE%\.codenameone\agent\jdk` on Windows; no admin rights), then
   runs the same generator as start.codenameone.com. A complete-app template
   is downloaded only when you name it.
@@ -149,6 +149,13 @@ The project's `.mcp.json` connects you to the Codename One cloud MCP server
 (`https://cloud.codenameone.com/api/v1/mcp`). Follow
 `.agent-skills/codename-one/references/cloud-agent.md` in the project: connect,
 sign, build, fix from the build log, submit.
+
+Before there is a build to test, the user may want to test the idea: "a
+waitlist", "a launch page", "collect beta signups". That is Launchpad, a free
+hosted page with confirmed signups and referrals, and a playable prototype of the
+idea on it: one command turns a design, or HTML pages you write, into one, and
+two can be compared. Follow
+`.agent-skills/codename-one/references/launchpad.md`.
 
 What only the human can do -- ask for each once, exactly when it is needed,
 with the link:

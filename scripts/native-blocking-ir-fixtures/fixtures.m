@@ -220,6 +220,19 @@ void com_codename1_Fix_switchWait__(int k) {
         default: break;
     }
 }
+// A: a wait after a call inside @try, in a function with a main-thread guard. LLVM prints
+// an invoke's successors on the line after it; read as edges, or every block after the
+// invoke looks unreachable and its wait main-only. The call's result is kept, so the
+// invoke is the `%x = invoke` form
+static int fixQuiet(void) { return 1; }
+void com_codename1_Fix_invokeWait__(void) {
+    if ([NSThread isMainThread]) { return; }
+    @try {
+        otherFlag = fixQuiet();
+        dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
+    } @catch (id e) {
+    }
+}
 // E: a parked native calls a C helper that calls ANOTHER native, which allocates;
 // the inner native is walked in its caller's (parked) state
 void* com_codename1_Fix_innerAlloc__(void* t) { return __NEW_ARRAY_JAVA_BYTE(t, 4); }
@@ -283,3 +296,40 @@ void com_codename1_Fix_fileExists__(NSFileManager* m) {
     [m fileExistsAtPath:@"/x"];
     [m fileExistsAtPath:@"/x" isDirectory:&dir];
 }
+// The lock is taken and waited under only on the main thread, so the entry walk drops
+// both as main-only -- but a Java thread contending for it waits on that holder all the
+// same, and the holder analysis once read the filtered list and found no holder at all
+static pthread_mutex_t mainHeldMutex = PTHREAD_MUTEX_INITIALIZER;
+static void mainOnlyHolder(void) {
+    if ([NSThread isMainThread]) {
+        pthread_mutex_lock(&mainHeldMutex);
+        dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
+        pthread_mutex_unlock(&mainHeldMutex);
+    }
+}
+void com_codename1_Fix_mainOnlyHolder__(void) { mainOnlyHolder(); }
+// B: ... so the contender, active, waits behind a wait
+void com_codename1_Fix_mainHeldContender__(void) { pthread_mutex_lock(&mainHeldMutex); pthread_mutex_unlock(&mainHeldMutex); }
+// A holder that takes the lock parked and resumes before it unlocks: the resume waits
+// for a collection in progress, which waits for the active contender below, which
+// waits for this lock
+static pthread_mutex_t resumeHeldMutex = PTHREAD_MUTEX_INITIALIZER;
+void com_codename1_Fix_resumeUnderLock__(void) {
+    struct ThreadLocalData* t = getThreadLocalData();
+    YIELD(t);
+    pthread_mutex_lock(&resumeHeldMutex);
+    RESUME(t);
+    pthread_mutex_unlock(&resumeHeldMutex);
+}
+// B: ... so this contender, active, holds up the collection the holder is waiting for
+void com_codename1_Fix_resumeHeldContender__(void) { pthread_mutex_lock(&resumeHeldMutex); pthread_mutex_unlock(&resumeHeldMutex); }
+// clean: the same holder resuming after it unlocks
+static pthread_mutex_t resumeAfterMutex = PTHREAD_MUTEX_INITIALIZER;
+void com_codename1_Fix_resumeAfterUnlock__(void) {
+    struct ThreadLocalData* t = getThreadLocalData();
+    YIELD(t);
+    pthread_mutex_lock(&resumeAfterMutex);
+    pthread_mutex_unlock(&resumeAfterMutex);
+    RESUME(t);
+}
+void com_codename1_Fix_resumeAfterContender__(void) { pthread_mutex_lock(&resumeAfterMutex); pthread_mutex_unlock(&resumeAfterMutex); }

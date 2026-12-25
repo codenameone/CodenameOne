@@ -74,7 +74,7 @@ cells:
   ui.model:
     v: 'No UI toolkit: the repository says J2ObjC provides no platform-independent UI toolkit, and iOS UI code is
       written against Apple''s iOS SDK'
-    r: loss
+    r: win
     src: https://github.com/google/j2objc
     at: 2026-12-16
   ui.stability:

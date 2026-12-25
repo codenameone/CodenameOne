@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="468" viewBox="0 0 860 468" font-family="Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="20.0" y="26.0" font-size="17" text-anchor="start" fill="#202124" font-weight="bold">Mobile: the same list app in every toolkit</text>
+<text x="20.0" y="60.0" font-size="13" text-anchor="start" fill="#202124" font-weight="bold">Android APK size</text>
+<text x="20.0" y="76.0" font-size="11" text-anchor="start" fill="#5f6368">lower is better, MB</text>
+<text x="165.0" y="99.0" font-size="11" text-anchor="end" fill="#202124">Jetpack Compose</text>
+<rect x="171.0" y="86.0" width="10.6" height="17.0" fill="#c4c9cf"/>
+<text x="186.6" y="99.0" font-size="11" text-anchor="start" fill="#202124">1.1</text>
+<text x="165.0" y="121.0" font-size="11" text-anchor="end" fill="#202124" font-weight="bold">Codename One</text>
+<rect x="171.0" y="108.0" width="19.3" height="17.0" fill="#1a73e8"/>
+<text x="195.3" y="121.0" font-size="11" text-anchor="start" fill="#202124" font-weight="bold">2.0</text>
+<text x="165.0" y="143.0" font-size="11" text-anchor="end" fill="#202124">Flutter</text>
+<rect x="171.0" y="130.0" width="151.1" height="17.0" fill="#c4c9cf"/>
+<text x="327.1" y="143.0" font-size="11" text-anchor="start" fill="#202124">15.7</text>
+<text x="165.0" y="165.0" font-size="11" text-anchor="end" fill="#202124">React Native</text>
+<rect x="171.0" y="152.0" width="180.0" height="17.0" fill="#c4c9cf"/>
+<text x="356.0" y="165.0" font-size="11" text-anchor="start" fill="#202124">18.7</text>
+<text x="450.0" y="60.0" font-size="13" text-anchor="start" fill="#202124" font-weight="bold">Android cold start</text>
+<text x="450.0" y="76.0" font-size="11" text-anchor="start" fill="#5f6368">lower is better, ms</text>
+<text x="595.0" y="99.0" font-size="11" text-anchor="end" fill="#202124" font-weight="bold">Codename One</text>
+<rect x="601.0" y="86.0" width="70.1" height="17.0" fill="#1a73e8"/>
+<text x="676.1" y="99.0" font-size="11" text-anchor="start" fill="#202124" font-weight="bold">296</text>
+<text x="595.0" y="121.0" font-size="11" text-anchor="end" fill="#202124">Jetpack Compose</text>
+<rect x="601.0" y="108.0" width="72.7" height="17.0" fill="#c4c9cf"/>
+<text x="678.7" y="121.0" font-size="11" text-anchor="start" fill="#202124">307</text>
+<text x="595.0" y="143.0" font-size="11" text-anchor="end" fill="#202124">React Native</text>
+<rect x="601.0" y="130.0" width="73.4" height="17.0" fill="#c4c9cf"/>
+<text x="679.4" y="143.0" font-size="11" text-anchor="start" fill="#202124">310</text>
+<text x="595.0" y="165.0" font-size="11" text-anchor="end" fill="#202124">Flutter</text>
+<rect x="601.0" y="152.0" width="180.0" height="17.0" fill="#c4c9cf"/>
+<text x="786.0" y="165.0" font-size="11" text-anchor="start" fill="#202124">760</text>
+<text x="20.0" y="202.0" font-size="13" text-anchor="start" fill="#202124" font-weight="bold">Android idle memory</text>
+<text x="20.0" y="218.0" font-size="11" text-anchor="start" fill="#5f6368">lower is better, MB</text>
+<text x="165.0" y="241.0" font-size="11" text-anchor="end" fill="#202124" font-weight="bold">Codename One</text>
+<rect x="171.0" y="228.0" width="63.9" height="17.0" fill="#1a73e8"/>
+<text x="239.9" y="241.0" font-size="11" text-anchor="start" fill="#202124" font-weight="bold">27.2</text>
+<text x="165.0" y="263.0" font-size="11" text-anchor="end" fill="#202124">Jetpack Compose</text>
+<rect x="171.0" y="250.0" width="67.0" height="17.0" fill="#c4c9cf"/>
+<text x="243.0" y="263.0" font-size="11" text-anchor="start" fill="#202124">28.5</text>
+<text x="165.0" y="285.0" font-size="11" text-anchor="end" fill="#202124">React Native</text>
+<rect x="171.0" y="272.0" width="163.6" height="17.0" fill="#c4c9cf"/>
+<text x="339.6" y="285.0" font-size="11" text-anchor="start" fill="#202124">69.6</text>
+<text x="165.0" y="307.0" font-size="11" text-anchor="end" fill="#202124">Flutter</text>
+<rect x="171.0" y="294.0" width="180.0" height="17.0" fill="#c4c9cf"/>
+<text x="356.0" y="307.0" font-size="11" text-anchor="start" fill="#202124">76.6</text>
+<text x="450.0" y="202.0" font-size="13" text-anchor="start" fill="#202124" font-weight="bold">Android slow frames while scrolling</text>
+<text x="450.0" y="218.0" font-size="11" text-anchor="start" fill="#5f6368">lower is better, %</text>
+<text x="595.0" y="241.0" font-size="11" text-anchor="end" fill="#202124">React Native</text>
+<rect x="601.0" y="228.0" width="35.9" height="17.0" fill="#c4c9cf"/>
+<text x="641.9" y="241.0" font-size="11" text-anchor="start" fill="#202124">8.0</text>
+<text x="595.0" y="263.0" font-size="11" text-anchor="end" fill="#202124" font-weight="bold">Codename One</text>
+<rect x="601.0" y="250.0" width="42.6" height="17.0" fill="#1a73e8"/>
+<text x="648.6" y="263.0" font-size="11" text-anchor="start" fill="#202124" font-weight="bold">9.5</text>
+<text x="595.0" y="285.0" font-size="11" text-anchor="end" fill="#202124">Jetpack Compose</text>
+<rect x="601.0" y="272.0" width="60.1" height="17.0" fill="#c4c9cf"/>
+<text x="666.1" y="285.0" font-size="11" text-anchor="start" fill="#202124">13.4</text>
+<text x="595.0" y="307.0" font-size="11" text-anchor="end" fill="#202124">Flutter</text>
+<rect x="601.0" y="294.0" width="180.0" height="17.0" fill="#c4c9cf"/>
+<text x="786.0" y="307.0" font-size="11" text-anchor="start" fill="#202124">40.1</text>
+<text x="20.0" y="344.0" font-size="13" text-anchor="start" fill="#202124" font-weight="bold">iOS device app size</text>
+<text x="20.0" y="360.0" font-size="11" text-anchor="start" fill="#5f6368">lower is better, MB</text>
+<text x="165.0" y="383.0" font-size="11" text-anchor="end" fill="#202124">SwiftUI</text>
+<rect x="171.0" y="370.0" width="3.6" height="17.0" fill="#c4c9cf"/>
+<text x="179.6" y="383.0" font-size="11" text-anchor="start" fill="#202124">0.3</text>
+<text x="165.0" y="405.0" font-size="11" text-anchor="end" fill="#202124" font-weight="bold">Codename One</text>
+<rect x="171.0" y="392.0" width="144.0" height="17.0" fill="#1a73e8"/>
+<text x="320.0" y="405.0" font-size="11" text-anchor="start" fill="#202124" font-weight="bold">12.0</text>
+<text x="165.0" y="427.0" font-size="11" text-anchor="end" fill="#202124">React Native</text>
+<rect x="171.0" y="414.0" width="171.6" height="17.0" fill="#c4c9cf"/>
+<text x="347.6" y="427.0" font-size="11" text-anchor="start" fill="#202124">14.3</text>
+<text x="165.0" y="449.0" font-size="11" text-anchor="end" fill="#202124">Flutter</text>
+<rect x="171.0" y="436.0" width="180.0" height="17.0" fill="#c4c9cf"/>
+<text x="356.0" y="449.0" font-size="11" text-anchor="start" fill="#202124">15.0</text>
+<text x="450.0" y="344.0" font-size="13" text-anchor="start" fill="#202124" font-weight="bold">iOS cold start (simulator)</text>
+<text x="450.0" y="360.0" font-size="11" text-anchor="start" fill="#5f6368">lower is better, ms</text>
+<text x="595.0" y="383.0" font-size="11" text-anchor="end" fill="#202124" font-weight="bold">Codename One</text>
+<rect x="601.0" y="370.0" width="146.1" height="17.0" fill="#1a73e8"/>
+<text x="752.1" y="383.0" font-size="11" text-anchor="start" fill="#202124" font-weight="bold">731.8</text>
+<text x="595.0" y="405.0" font-size="11" text-anchor="end" fill="#202124">React Native</text>
+<rect x="601.0" y="392.0" width="152.1" height="17.0" fill="#c4c9cf"/>
+<text x="758.1" y="405.0" font-size="11" text-anchor="start" fill="#202124">762.0</text>
+<text x="595.0" y="427.0" font-size="11" text-anchor="end" fill="#202124">SwiftUI</text>
+<rect x="601.0" y="414.0" width="180.0" height="17.0" fill="#c4c9cf"/>
+<text x="786.0" y="427.0" font-size="11" text-anchor="start" fill="#202124">901.6</text>
+</svg>

@@ -1,0 +1,5 @@
+<div class="cn1-v2-section__intro">
+  {{- with .s.eyebrow }}<p class="cn1-eyebrow">{{ . }}</p>{{ end }}
+  <h2>{{ .s.title }}</h2>
+  {{- with .s.sub }}<p>{{ . | $.page.RenderString }}</p>{{ end }}
+</div>

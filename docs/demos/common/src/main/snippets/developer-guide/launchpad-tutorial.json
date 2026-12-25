@@ -1,0 +1,79 @@
+// Generated from docs/developer-guide source blocks. Edit the guide snippets here, not inline.
+
+// tag::launchpad-tutorial-json-001[]
+{
+  "slug": "orbit",
+  "spec": {
+    "title": "Orbit",
+    "description": "A planner that plans back.",
+    "blocks": [
+      {"kind": "hero", "heading": "Your week, in orbit",
+       "body": "Tell Orbit what matters and it plans the rest.",
+       "ctaLabel": "Get early access"},
+      {"kind": "waitlist", "heading": "Join the waitlist", "ctaLabel": "Save my spot"}
+    ]
+  }
+}
+// end::launchpad-tutorial-json-001[]
+
+// tag::launchpad-tutorial-json-002[]
+"theme": "dark",
+"accent": "teal",
+"blocks": [
+  {"kind": "hero", "heading": "Your week, in orbit", "ctaLabel": "Get early access"},
+  {"kind": "features", "heading": "Why Orbit", "items": [
+    {"title": "Offline first", "body": "Works on a plane, syncs when you land."},
+    {"title": "Private", "body": "Your plans stay on your phone."},
+    {"title": "Plans back", "body": "Moves what slipped to the next free hour."}]},
+  {"kind": "waitlist", "heading": "Join the waitlist", "ctaLabel": "Save my spot"}
+]
+// end::launchpad-tutorial-json-002[]
+
+// tag::launchpad-tutorial-json-003[]
+"prototype": "week",
+"launchDate": "Spring 2027"
+// end::launchpad-tutorial-json-003[]
+
+// tag::launchpad-tutorial-json-004[]
+"leaderboard": true,
+"suggestions": true,
+"referralJump": 5,
+"fields": [{"name": "role", "label": "You are a", "kind": "select", "required": true,
+            "options": ["Student", "Founder", "Team lead"]}],
+"rewards": [{"referrals": 1, "title": "Skip the line", "description": "First beta wave."},
+            {"referrals": 3, "title": "Lifetime Pro", "description": "Every paid feature, for good."}],
+"blocks": [
+  ...
+  {"kind": "rewards", "heading": "Invite friends, skip the line"},
+  {"kind": "leaderboard", "heading": "Top referrers"},
+  {"kind": "suggestions", "heading": "What should we build next?"},
+  {"kind": "faq", "heading": "Questions", "items": [
+    {"title": "Is it free?", "body": "During the beta, yes."}]}
+]
+// end::launchpad-tutorial-json-004[]
+
+// tag::launchpad-tutorial-json-005[]
+"variants": [{"key": "b", "weight": 1, "title": "Orbit: stop planning, start doing",
+              "prototype": "focus",
+              "blocks": [{"kind": "hero", "heading": "Stop planning. Start doing.",
+                          "body": "Orbit turns a messy week into a plan in one tap.",
+                          "ctaLabel": "Try it first"}, ...]}]
+// end::launchpad-tutorial-json-005[]
+
+// tag::launchpad-tutorial-json-006[]
+{
+  "start": "Home",
+  "links": [
+    {"from": "Home", "tap": "avatar", "to": "Profile"},
+    {"from": "Profile", "tap": "closeButton", "to": "back"}
+  ]
+}
+// end::launchpad-tutorial-json-006[]
+
+// tag::launchpad-tutorial-json-007[]
+"screenshots": [
+  {"image": "prototypes/week/shots/01-home.png", "caption": "Your week at a glance"},
+  {"image": "prototypes/week/shots/02-add.png", "caption": "Say it in your own words"},
+  {"image": "../marketing/promo-3.png"}
+]
+// end::launchpad-tutorial-json-007[]

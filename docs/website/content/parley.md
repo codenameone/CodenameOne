@@ -11,7 +11,7 @@ Parley is a complete, full-stack messenger in Java. People chat one to one and i
 
 **[Generate your project](/initializr/)** · **[Read the user's guide](/developer-guide/parley-users-guide/)** · **[Browse the source](https://github.com/codenameone/CodenameOne/tree/master/scripts/parley)**
 
-In the Initializr, choose the **Parley** messaging template, set your application name and package, and generate the project. The application source is licensed under [MIT-0](https://github.com/codenameone/CodenameOne/blob/master/scripts/parley/LICENSE): you can modify it, use it commercially and keep your changes private without royalties.
+In the Initializr, choose the **Messaging** card (Parley), set the main class and package, and generate the project. The application source is licensed under [MIT-0](https://github.com/codenameone/CodenameOne/blob/master/scripts/parley/LICENSE): you can modify it, use it commercially and keep your changes private without royalties.
 
 ## What comes with the application?
 

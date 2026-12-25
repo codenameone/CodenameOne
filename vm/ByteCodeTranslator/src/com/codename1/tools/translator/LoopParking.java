@@ -24,9 +24,11 @@ package com.codename1.tools.translator;
 
 import com.codename1.tools.translator.bytecodes.ArrayLoadExpression;
 import com.codename1.tools.translator.bytecodes.BasicInstruction;
+import com.codename1.tools.translator.bytecodes.CustomInvoke;
 import com.codename1.tools.translator.bytecodes.Field;
 import com.codename1.tools.translator.bytecodes.IInc;
 import com.codename1.tools.translator.bytecodes.Instruction;
+import com.codename1.tools.translator.bytecodes.Invoke;
 import com.codename1.tools.translator.bytecodes.Jump;
 import com.codename1.tools.translator.bytecodes.LabelInstruction;
 import com.codename1.tools.translator.bytecodes.LineNumber;
@@ -534,6 +536,67 @@ final class LoopParking {
             i = k;
         }
         return sb.toString();
+    }
+
+    /**
+     * Whether loops give the virtual thread running them a chance to end its turn. Asked
+     * for by backend builds, where one host thread runs many connections and a handler
+     * that computed for a second held all of them (issue 6524). Nothing else has virtual
+     * threads, and nothing else pays for the test.
+     */
+    static boolean slicesTurns() {
+        return "true".equalsIgnoreCase(Util.getProperty("cn1.virtualThreadSlices", "false"));
+    }
+
+    /**
+     * The loop heads -- labels a later instruction jumps back to -- that test for the end
+     * of the turn. A loop that only computes on its own, with no loop, call or allocation
+     * in it, is left alone: the test would cost it vectorization, and it is the loop
+     * around it, or its caller's, that runs long. A method that calls itself needs no loop
+     * to run long, and tests where it starts.
+     */
+    static java.util.Set<Integer> sliceHeads(String owner, String name, String desc,
+            List<Instruction> ins) {
+        java.util.Set<Integer> heads = new java.util.HashSet<Integer>();
+        for (Instruction x : ins) {
+            if (calls(x, owner, desc + "." + name)) {
+                heads.add(0);
+                break;
+            }
+        }
+        Map<Label, Integer> labelAt = new HashMap<Label, Integer>();
+        for (int i = 0; i < ins.size(); i++) {
+            if (ins.get(i) instanceof LabelInstruction) {
+                labelAt.put(((LabelInstruction) ins.get(i)).getLabel(), i);
+            }
+        }
+        List<int[]> loops = new ArrayList<int[]>();
+        for (int j = 0; j < ins.size(); j++) {
+            Label t = jumpTarget(ins.get(j));
+            if (t != null && labelAt.containsKey(t) && labelAt.get(t) < j) {
+                loops.add(new int[]{labelAt.get(t), j});
+            }
+        }
+        for (int[] loop : loops) {
+            boolean leaf = true;
+            for (int i = loop[0]; leaf && i <= loop[1]; i++) {
+                leaf = disqualifier(ins.get(i)) == null;
+            }
+            for (int[] other : loops) {
+                // A second jump back to the same head is a continue, not a loop inside.
+                leaf &= other[0] <= loop[0] || other[1] > loop[1];
+            }
+            if (!leaf) {
+                heads.add(loop[0]);
+            }
+        }
+        return heads;
+    }
+
+    private static boolean calls(Instruction x, String owner, String method) {
+        String to = x instanceof Invoke ? ((Invoke) x).getOwner()
+                : x instanceof CustomInvoke ? ((CustomInvoke) x).getOwner() : null;
+        return to != null && method.equals(x.getMethodUsed()) && owner.equals(Util.mangle(to));
     }
 
     /** Emits instruction i of the method, with the park bracket around regions. */

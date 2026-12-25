@@ -32,7 +32,9 @@
 // ``FileSystemStorage.getInstance()``.
 //
 // This shim provides a localStorage-backed implementation that exposes
-// the same async-callback API the LocalForage Java wrapper expects. The
+// the same async-callback API the LocalForage Java wrapper expects. It holds
+// the entries of ``Storage``. The files of ``FileSystemStorage`` are in
+// IndexedDB, see ``window.cn1FileStore`` at the end. The
 // shim is loaded BEFORE ``browser_bridge.js`` so the JSO bridge resolves
 // the missing members on the host window without going through the
 // ``Missing JS member`` error path.
@@ -265,6 +267,9 @@
     try {
       console.log("LF-SHIM:get key=" + nk + " raw=" + (raw == null ? "null" : ("len=" + raw.length)));
     } catch (_l) {}
+    return decode(raw);
+  }
+  function decode(raw) {
     if (raw == null) {
       return null;
     }
@@ -386,5 +391,287 @@
     },
     lengthSync: function() { var n = 0; eachKey(function() { n++; }); return n; },
     keysSync: function() { var out = []; eachKey(function(k) { out.push(k); }); return out; }
+  };
+
+  // ---- Files ----------------------------------------------------------------
+  // ``FileSystemStorage``, for FileStore.java. localStorage holds about 5 MB of
+  // text for the whole origin, and bytes only as Base64, so one photo of 4 MB
+  // did not fit. IndexedDB takes bytes as they are and has the browser's large
+  // quota. ``Storage`` entries stay in localStorage: they are small, and an
+  // application saves its state in ``stop()`` while the page goes away, where a
+  // synchronous write is kept and an IndexedDB transaction may not finish.
+  //
+  // Every member answers a promise marked ``cn1Await``. The JSO bridge waits for
+  // such a promise before it answers the worker, so the Java caller blocks as
+  // it does on any other host call.
+  //
+  // Files written by a build that knew only localStorage are moved over when the
+  // store is first used. One that could not be moved stays where it is, and a
+  // copy in localStorage always wins over IndexedDB: only an older build, or a
+  // page that had no IndexedDB, writes one, so it is not the older of the two --
+  // unless the page ended between the two steps of writeFileValue().
+  var FILE_PREFIX = "cn1fs/";
+  var INFO_SUFFIX = ".cn1fileinfo";
+  var FILE_DB = "cn1files";
+  var FILE_TABLE = "files";
+  var filesDb = null;
+  var filesDbWorked = false;
+
+  function oldFile(key) {
+    // Reading ``window.localStorage`` throws where the user blocked site data.
+    try { return window.localStorage.getItem(namespacedKey(key)); }
+    catch (_e) { return null; }
+  }
+  function dropOldFile(key) {
+    try {
+      window.localStorage.removeItem(namespacedKey(key));
+      window.localStorage.removeItem(namespacedKey(key + INFO_SUFFIX));
+    } catch (_e) { /* there is no localStorage to clean */ }
+  }
+  function oldFileKeys() {
+    var out = [];
+    try {
+      eachKey(function(k) { if (k.indexOf(FILE_PREFIX) === 0) { out.push(k); } });
+    } catch (_e) { /* there is no localStorage to read */ }
+    return out;
+  }
+
+  // Settles when the transaction ends, not when a request does: a write that has
+  // no room left fails at the commit. ``work`` may return a request; its result
+  // is the answer.
+  function transact(db, mode, work) {
+    return new Promise(function(resolve, reject) {
+      var tx = db.transaction(FILE_TABLE, mode);
+      var request;
+      tx.oncomplete = function() { resolve(request ? request.result : undefined); };
+      tx.onabort = function() { reject(tx.error || new Error("The browser did not store the file")); };
+      try {
+        request = work(tx.objectStore(FILE_TABLE));
+      } catch (err) {
+        reject(err);
+        tx.abort();
+      }
+    });
+  }
+
+  function openDb() {
+    return new Promise(function(resolve, reject) {
+      // A page that may not use IndexedDB throws here, which rejects as well.
+      var request = window.indexedDB.open(FILE_DB, 1);
+      request.onupgradeneeded = function() { request.result.createObjectStore(FILE_TABLE); };
+      request.onerror = function() { reject(request.error); };
+      request.onsuccess = function() {
+        var db = request.result;
+        // The browser closes the connection when the user clears the site's
+        // data; the next access opens a new one.
+        db.onclose = function() { filesDb = null; };
+        db.onversionchange = function() { filesDb = null; db.close(); };
+        resolve(db);
+      };
+    });
+  }
+
+  function moveOldFiles(db) {
+    var moved = {};
+    var keys = oldFileKeys();
+    if (!keys.length) {
+      return Promise.resolve();
+    }
+    return transact(db, "readwrite", function(files) {
+      keys.forEach(function(key) {
+        var raw = oldFile(key);
+        var value = decode(raw);
+        if (value != null) {
+          files.put(value, key);
+          moved[key] = raw;
+        }
+      });
+    }).then(function() {
+      // Only now, and only what is still the text that was copied: another tab
+      // with the older build may have written the file again.
+      Object.keys(moved).forEach(function(key) {
+        if (oldFile(key) === moved[key]) {
+          window.localStorage.removeItem(namespacedKey(key));
+        }
+      });
+    }).then(null, function(err) {
+      console.log("Codename One: files stay in localStorage for now: " + err);
+    });
+  }
+
+  // The database, or null for a page that has none and keeps files in
+  // localStorage. Once it opened it is never given up for localStorage: the
+  // files in it would look deleted.
+  function openFiles() {
+    if (!filesDb) {
+      filesDb = openDb().then(function(db) {
+        filesDbWorked = true;
+        return moveOldFiles(db).then(function() { return db; });
+      }, function(err) {
+        if (filesDbWorked) {
+          filesDb = null;
+          throw err;
+        }
+        console.log("Codename One: no IndexedDB, files are kept in localStorage: " + err);
+        return null;
+      });
+    }
+    return filesDb;
+  }
+
+  function withFiles(work) {
+    var result = openFiles().then(function(db) {
+      return Promise.resolve(db).then(work).then(null, function(err) {
+        // The connection was closed under us, and nothing of the work was done.
+        if (db && err && err.name === "InvalidStateError") {
+          filesDb = null;
+          return openFiles().then(work);
+        }
+        throw err;
+      });
+    });
+    result.cn1Await = true;
+    return result;
+  }
+
+  function readFileValue(db, key) {
+    var raw = oldFile(key);
+    if (raw != null || !db) {
+      return Promise.resolve(decode(raw));
+    }
+    return transact(db, "readonly", function(files) { return files.get(key); })
+        .then(function(value) { return value === undefined ? null : value; });
+  }
+
+  function writeFileValue(db, key, bytes, lastModified) {
+    var info = { fileLength: bytes.length, lastModified: lastModified };
+    if (!db) {
+      setItemImpl(key, bytes);
+      try { setItemImpl(key + INFO_SUFFIX, info); }
+      catch (_e) { window.localStorage.removeItem(namespacedKey(key + INFO_SUFFIX)); }
+      return true;
+    }
+    return transact(db, "readwrite", function(files) {
+      files.put(bytes, key);
+      files.put(info, key + INFO_SUFFIX);
+    }).then(function() {
+      dropOldFile(key);
+      return true;
+    });
+  }
+
+  function fileBytes(file) {
+    if (typeof file.arrayBuffer === "function") {
+      return file.arrayBuffer();
+    }
+    return new Promise(function(resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function() { resolve(reader.result); };
+      reader.onerror = function() { reject(reader.error); };
+      reader.readAsArrayBuffer(file);
+    });
+  }
+
+  window.cn1FileStore = {
+    hasFile: function(key) {
+      return withFiles(function(db) {
+        if (oldFile(key) != null) { return true; }
+        return db ? transact(db, "readonly", function(files) { return files.count(key); })
+            .then(function(n) { return n > 0; }) : false;
+      });
+    },
+    readFile: function(key) {
+      return withFiles(function(db) { return readFileValue(db, key); });
+    },
+    // The bytes and the length and time that describe them are one transaction.
+    writeFile: function(key, bytes, lastModified) {
+      return withFiles(function(db) { return writeFileValue(db, key, bytes, lastModified); });
+    },
+    // A picked file goes to the store without a detour through the worker.
+    storePickedFile: function(key, file) {
+      return withFiles(function(db) {
+        return fileBytes(file).then(function(buffer) {
+          return writeFileValue(db, key, new Uint8Array(buffer), Date.now());
+        });
+      });
+    },
+    // A directory is an entry with no content; HTML5Implementation names it.
+    markDirectory: function(key) {
+      return withFiles(function(db) {
+        if (!db) { setItemImpl(key, ""); return true; }
+        return transact(db, "readwrite", function(files) { files.put("", key); })
+            .then(function() { return true; });
+      });
+    },
+    removeFile: function(key) {
+      return withFiles(function(db) {
+        if (!db) { dropOldFile(key); return true; }
+        return transact(db, "readwrite", function(files) {
+          files["delete"](key);
+          files["delete"](key + INFO_SUFFIX);
+        }).then(function() { dropOldFile(key); return true; });
+      });
+    },
+    renameFile: function(from, to) {
+      var pairs = [[from, to], [from + INFO_SUFFIX, to + INFO_SUFFIX]];
+      return withFiles(function(db) {
+        if (!db) {
+          pairs.forEach(function(pair) {
+            var raw = oldFile(pair[0]);
+            if (raw != null) { window.localStorage.setItem(namespacedKey(pair[1]), raw); }
+          });
+          dropOldFile(from);
+          return true;
+        }
+        return transact(db, "readwrite", function(files) {
+          pairs.forEach(function(pair) {
+            var old = decode(oldFile(pair[0]));
+            if (old != null) {
+              files.put(old, pair[1]);
+              files["delete"](pair[0]);
+              return;
+            }
+            files.get(pair[0]).onsuccess = function(evt) {
+              if (evt.target.result !== undefined) { files.put(evt.target.result, pair[1]); }
+              else { files["delete"](pair[1]); }
+              files["delete"](pair[0]);
+            };
+          });
+        }).then(function() { dropOldFile(from); return true; });
+      });
+    },
+    // One string, each key followed by a NUL: an array would cross to the worker
+    // one element at a time.
+    fileKeys: function() {
+      return withFiles(function(db) {
+        var stored = db ? transact(db, "readonly", function(files) { return files.getAllKeys(); })
+            : Promise.resolve([]);
+        return stored.then(function(keys) {
+          var seen = {};
+          return keys.concat(oldFileKeys()).filter(function(key) {
+            if (seen["k" + key] || key.slice(-INFO_SUFFIX.length) === INFO_SUFFIX) { return false; }
+            seen["k" + key] = true;
+            return true;
+          }).map(function(key) { return key + "\u0000"; }).join("");
+        });
+      });
+    },
+    // 0 for a file that is not there, as java.io.File answers.
+    fileLength: function(key) {
+      return withFiles(function(db) {
+        return readFileValue(db, key + INFO_SUFFIX).then(function(info) {
+          if (info && typeof info.fileLength === "number") { return info.fileLength; }
+          // An older build could store a file and fail to store its length.
+          return readFileValue(db, key).then(function(value) { return value ? value.length : 0; });
+        });
+      });
+    },
+    fileModified: function(key) {
+      return withFiles(function(db) {
+        return readFileValue(db, key + INFO_SUFFIX).then(function(info) {
+          return info && typeof info.lastModified === "number" ? info.lastModified : 0;
+        });
+      });
+    }
   };
 })();

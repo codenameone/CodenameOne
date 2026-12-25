@@ -36,6 +36,8 @@ public class FilterOutputStream extends OutputStream {
      */
     protected OutputStream out;
 
+    private boolean closed;
+
     /**
      * Constructs a new {@code FilterOutputStream} with {@code out} as its
      * target stream.
@@ -48,25 +50,41 @@ public class FilterOutputStream extends OutputStream {
     }
 
     /**
-     * Closes this stream. This implementation closes the target stream.
+     * Flushes this stream and closes the target stream. Closing a closed stream has no effect.
      *
      * @throws IOException
      *             if an error occurs attempting to close this stream.
      */
     @Override
     public void close() throws IOException {
-        Throwable thrown = null;
+        if (closed) {
+            return;
+        }
+        closed = true;
+        // try-with-resources by hand: the target is always closed, and the failure to flush is the
+        // one reported, with the failure to close attached. A failure must reach the caller: a
+        // target that stores everything as it closes would otherwise report a write that never landed.
         try {
             flush();
-        } catch (Throwable e) {
-            thrown = e;
+        } catch (IOException e) {
+            closeAfter(e);
+            throw e;
+        } catch (RuntimeException e) {
+            closeAfter(e);
+            throw e;
+        } catch (Error e) {
+            closeAfter(e);
+            throw e;
         }
+        out.close();
+    }
 
+    private void closeAfter(Throwable failure) {
         try {
             out.close();
-        } catch (Throwable e) {
-            if (thrown == null) {
-                thrown = e;
+        } catch (Throwable suppressed) {
+            if (suppressed != failure) {
+                failure.addSuppressed(suppressed);
             }
         }
     }

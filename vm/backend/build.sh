@@ -262,7 +262,11 @@ fi
 # CN1_BACKEND_CHECKED_CASTS=0 turns it off to measure what it costs.
 CAST_OPT="-Dcn1.checkedCasts=true"
 if [ "${CN1_BACKEND_CHECKED_CASTS:-1}" = "0" ]; then CAST_OPT=""; fi
-"$J8/bin/java" $SQLITE_OPT $CRYPTO_OPT $CAST_OPT $CN1_BACKEND_TRANSLATOR_OPTS -cp "$RUNTIME_RESOURCES:$TRANSLATOR" \
+# A handler that computes for long gives its host thread up now and then, so the other
+# connections on it are served; see CN1_VT_SLICE_POLL. After it, so that
+# CN1_BACKEND_TRANSLATOR_OPTS can turn it off to measure what it costs.
+SLICE_OPT="-Dcn1.virtualThreadSlices=true"
+"$J8/bin/java" $SQLITE_OPT $CRYPTO_OPT $CAST_OPT $SLICE_OPT $CN1_BACKEND_TRANSLATOR_OPTS -cp "$RUNTIME_RESOURCES:$TRANSLATOR" \
     com.codename1.tools.translator.ByteCodeTranslator \
     clean "$JAVAAPI;$WORK/classes" "$WORK/out" "$MAIN" "$PKG" "$MAIN" 1.0 clean none \
     > "$WORK/translate.log" 2>&1 || { echo "TRANSLATE FAILED"; tail -30 "$WORK/translate.log"; exit 1; }

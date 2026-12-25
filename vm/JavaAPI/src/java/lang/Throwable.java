@@ -32,7 +32,7 @@ package java.lang;
  * Here is one example of catching an exception:
  * Since: JDK1.0, CLDC 1.0
  */
-public class Throwable{
+public class Throwable implements java.io.Serializable {
     private String message;
     private Throwable cause;
     private String stack;

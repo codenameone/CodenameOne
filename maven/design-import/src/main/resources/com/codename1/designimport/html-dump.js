@@ -175,6 +175,63 @@
     return {x: x1 + window.scrollX, y: y1 + window.scrollY, w: x2 - x1, h: y2 - y1, lines: lines};
   }
 
+  // The page of the same prototype a tap on the element opens, "back", or null.
+  function target(el) {
+    var click = el.getAttribute('onclick') || '';
+    var h = el.tagName === 'A' ? el.getAttribute('href') || '' : '';
+    if (/history\.(back\(|go\(\s*-1)/.test(h + ' ' + click)) {
+      return 'back';
+    }
+    var m = /location(?:\.href)?\s*=\s*['"]([^'"]+)['"]/.exec(click)
+        || /location\.(?:assign|replace)\(\s*['"]([^'"]+)['"]/.exec(click);
+    if (m) {
+      h = m[1];
+    }
+    return /^[^:?#]+\.html?([?#]|$)/i.test(h) ? h.replace(/[?#].*$/, '') : null;
+  }
+
+  // Anchors inside a text that open another page. A line that is more than its one anchor
+  // ("Have an account? Sign in", or a menu of anchors) is kept as separate pieces, so that
+  // each can be tapped; a paragraph that wraps stays one text, and takes its first anchor.
+  function innerLinks(el) {
+    var out = [];
+    var as = el.getElementsByTagName('a');
+    for (var i = 0; i < as.length; i++) {
+      if (target(as[i])) {
+        out.push(as[i]);
+      }
+    }
+    return out;
+  }
+
+  function splits(el, links) {
+    if (links.length === 0 || links[0].textContent.trim() === el.textContent.trim()) {
+      return false;
+    }
+    var pieces = 0;
+    for (var n = el.firstChild; n; n = n.nextSibling) {
+      if (n.nodeType === 3 && /\S/.test(n.nodeValue)) {
+        pieces++;
+      }
+    }
+    var b = textBox(el, true);
+    return pieces <= 1 && b !== null && b.h < px(getComputedStyle(el).fontSize) * 2.2;
+  }
+
+  // Chrome 159 answers flow-end where every one before it, and the style sheet, has flex-end.
+  function aligned(v) {
+    return v.replace(/^(un)?safe /, '').replace(/^flow-/, 'flex-');
+  }
+
+  // The computed style has the pixels an automatic margin came to; only this has the word.
+  function autoTop(el) {
+    try {
+      return String(el.computedStyleMap().get('margin-top')) === 'auto';
+    } catch (e) {
+      return false;
+    }
+  }
+
   function walk(el) {
     if (SKIP[el.tagName] || el.id === 'cn1-dump') {
       return null;
@@ -198,12 +255,13 @@
         shadow: s.boxShadow === 'none' ? null : s.boxShadow, op: parseFloat(s.opacity),
         display: s.display, fd: s.flexDirection, fw: s.flexWrap, rg: px(s.rowGap), cg: px(s.columnGap),
         pt: px(s.paddingTop), pr: px(s.paddingRight), pb: px(s.paddingBottom), pl: px(s.paddingLeft),
-        jc: s.justifyContent, ai: s.alignItems, gtc: s.gridTemplateColumns, pos: s.position,
+        jc: aligned(s.justifyContent), ai: aligned(s.alignItems), gtc: s.gridTemplateColumns, pos: s.position,
         ox: s.overflowX, oy: s.overflowY, ta: s.textAlign, lh: s.lineHeight, ws: s.whiteSpace,
-        fg: s.flexGrow
+        fg: s.flexGrow, mta: autoTop(el)
       }
     };
     o.f = font(s);
+    o.href = target(el);
     if (tag === 'svg') {
       o.svg = el.outerHTML;
       return o;
@@ -224,11 +282,16 @@
     if (tag === 'input' || tag === 'textarea' || tag === 'select') {
       o.itype = tag === 'input' ? (el.type || 'text') : tag;
       o.ph = el.placeholder || null;
+      o.phc = argb(getComputedStyle(el, '::placeholder').color);
       o.val = tag === 'select' ? (el.selectedIndex >= 0 && el.options[el.selectedIndex] ? el.options[el.selectedIndex].text : '') : el.value;
       o.checked = !!el.checked;
       return o;
     }
-    if (inlineOnly(el)) {
+    var links = innerLinks(el);
+    if (inlineOnly(el) && !splits(el, links)) {
+      if (!o.href && links.length > 0) {
+        o.href = target(links[0]);
+      }
       var rs = [];
       runs(el, rs);
       var joined = '';

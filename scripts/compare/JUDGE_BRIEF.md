@@ -13,8 +13,9 @@ competitor file.
      smaller, faster, less memory, no Mac needed, fewer packages, a UI an OS update
      cannot restyle, and so on.
    - `loss`: the competitor's is better. Be honest: ecosystem size, mindshare, a
-     platform Codename One lacks, rendering with the OS's own controls where that
-     is the row, raw speed where a measurement says so.
+     platform Codename One lacks, raw speed where a measurement says so. How the UI
+     is drawn is never a loss: the own renderer is a design decision, and native
+     views embed as components. `validate` rejects one.
    - `par`: both are equivalent (both support iOS, both MIT-style free, and so on).
    - `na`: the row does not apply to this competitor.
    Do not change `v`, `src` or `at`. When you are unsure, write `par`.

@@ -147,9 +147,35 @@ register_converter("date", _convert_date)
 register_converter("timestamp", _convert_timestamp)
 
 
-def _engine_error(e):
-    """The DB-API exception for an engine failure's message."""
+# How the backend's Db (vm/backend, the server) wraps SQLite's message:
+# "Query failed: no such table: t [SELECT * FROM t]".
+_DB_WRAPPERS = ("Statement failed: ", "Query failed: ", "Could not prepare: ")
+
+
+def _unwrap_statement(rest: str, sql) -> str:
+    """SQLite's message out of "<message> [<statement>]". The statement is the
+    call's SQL or a part of it (one statement of a script), so the split is the
+    first " [" whose remainder sql holds. With no sql, or none that holds it, the
+    statement is one the call did not write -- the module's own COMMIT, or the
+    BEGIN the runtime opens before the call's INSERT -- and the split is the last."""
+    if sql is not None:
+        i = rest.find(" [")
+        while i >= 0:
+            if rest[i + 2:-1] in sql:
+                return rest[:i]
+            i = rest.find(" [", i + 1)
+    i = rest.rfind(" [")
+    return rest[:i] if i >= 0 else rest
+
+
+def _engine_error(e, sql=None):
+    """The DB-API exception for an engine failure's message; sql is the
+    statement that failed, when it was the caller's."""
     msg = str(e)
+    for w in _DB_WRAPPERS:
+        if msg.startswith(w) and msg.endswith("]"):
+            msg = _unwrap_statement(msg[len(w):], sql)
+            break
     # Drivers wrap SQLite's own message: "[SQLITE_ERROR] SQL error or
     # missing database (no such table: t)". The part in the last
     # parentheses is what SQLite said.
@@ -173,11 +199,23 @@ def _engine_error(e):
         sep = msg.find(": ")
         if sep > 0:
             msg = msg[sep + 2:]
+    elif msg.startswith("SQL error: "):
+        # What the native ports' script runner (sqlDbExecScript on Linux and
+        # Windows, executeUpdate on iOS) writes before SQLite's message.
+        msg = msg[len("SQL error: "):]
     low = msg.lower()
     if "constraint failed" in low or "constraint violation" in low or "not unique" in low:
         return IntegrityError(msg)
     if "datatype mismatch" in low:
         return IntegrityError(msg)
+    # CPython picks the class by SQLite's result code, which reaches here only as
+    # SQLite's text for it: SQLITE_NOTADB and SQLITE_CORRUPT are DatabaseError,
+    # SQLITE_TOOBIG is DataError.
+    if "file is not a database" in low or "database disk image is malformed" in low \
+            or "malformed database schema" in low:
+        return DatabaseError(msg)
+    if "string or blob too big" in low:
+        return DataError(msg)
     return OperationalError(msg)
 
 
@@ -207,7 +245,185 @@ def _first_word(sql: str) -> str:
     return sql[i:j].upper()
 
 
-_QUERY_WORDS = ("SELECT", "PRAGMA", "WITH", "VALUES", "EXPLAIN")
+def _ascii_upper(s: str) -> str:
+    # Keywords and savepoint names compare ASCII letters only (sqlite3StrICmp).
+    return "".join(chr(ord(c) - 32) if "a" <= c <= "z" else c for c in s)
+
+
+def _lead_tokens(stmt: str, n: int):
+    """The first n tokens of a statement, as (text, quoted): a keyword or name
+    as written, a quoted or bracketed name unquoted. Comments and white space
+    between tokens are skipped, and a ';' ends the statement."""
+    out = []
+    i = 0
+    size = len(stmt)
+    while len(out) < n:
+        i = _skip_space(stmt, i)
+        if i >= size or stmt[i] == ";":
+            break
+        c = stmt[i]
+        if c == "[":
+            j = stmt.find("]", i + 1)
+            if j < 0:
+                j = size
+            out.append((stmt[i + 1:j], True))
+            i = j + 1
+        elif c == '"' or c == "'" or c == "`":
+            parts = []
+            j = i + 1
+            while j < size:
+                k = stmt.find(c, j)
+                if k < 0:
+                    parts.append(stmt[j:])
+                    j = size
+                    break
+                parts.append(stmt[j:k])
+                if k + 1 < size and stmt[k + 1] == c:
+                    # A doubled quote is one quote of the name.
+                    parts.append(c)
+                    j = k + 2
+                else:
+                    j = k + 1
+                    break
+            out.append(("".join(parts), True))
+            i = j
+        elif c.isalnum() or c == "_" or c == "$" or ord(c) > 127:
+            j = i + 1
+            while j < size and (stmt[j].isalnum() or stmt[j] == "_" or stmt[j] == "$" or ord(stmt[j]) > 127):
+                j += 1
+            out.append((stmt[i:j], False))
+            i = j
+        else:
+            out.append((c, False))
+            i += 1
+    return out
+
+
+def _keyword(token, word: str) -> bool:
+    return not token[1] and _ascii_upper(token[0]) == word
+
+
+def _rollback_to(tokens) -> int:
+    """Where the savepoint name of ROLLBACK [TRANSACTION [nm]] TO [SAVEPOINT] nm
+    starts in tokens, or -1 for a ROLLBACK of the whole transaction."""
+    i = 1
+    if i < len(tokens) and _keyword(tokens[i], "TRANSACTION"):
+        i += 1
+        if i < len(tokens) and not _keyword(tokens[i], "TO"):
+            i += 1
+    return i + 1 if i < len(tokens) and _keyword(tokens[i], "TO") else -1
+
+
+def _savepoint_name(stmt: str) -> str:
+    """The savepoint a SAVEPOINT, RELEASE or ROLLBACK TO names, read where
+    SQLite's grammar puts it -- SAVEPOINT nm, RELEASE [SAVEPOINT] nm,
+    ROLLBACK [TRANSACTION] TO [SAVEPOINT] nm -- rather than as the last token,
+    which a trailing comment would be; folded the way SQLite compares
+    savepoint names."""
+    tokens = _lead_tokens(stmt, 7)
+    if not tokens:
+        return ""
+    i = _rollback_to(tokens) if _keyword(tokens[0], "ROLLBACK") else 1
+    if i < 0:
+        return ""
+    if not _keyword(tokens[0], "SAVEPOINT") and i + 1 < len(tokens) and _keyword(tokens[i], "SAVEPOINT"):
+        i += 1
+    return _ascii_upper(tokens[i][0]) if i < len(tokens) else ""
+
+
+def _skip_group(tokens, i: int) -> int:
+    """The index after the parenthesized group that opens at tokens[i]."""
+    depth = 0
+    while i < len(tokens):
+        text, quoted = tokens[i]
+        if not quoted and text == "(":
+            depth += 1
+        elif not quoted and text == ")":
+            depth -= 1
+            if depth <= 0:
+                return i + 1
+        i += 1
+    return i
+
+
+# The pragmas whose program writes, so that sqlite3_stmt_readonly is false:
+# _PRAGMAS_WRITING always, _PRAGMAS_SET_WRITING when given a value.
+_PRAGMAS_WRITING = ("JOURNAL_MODE", "WAL_CHECKPOINT", "INCREMENTAL_VACUUM")
+_PRAGMAS_SET_WRITING = ("USER_VERSION", "APPLICATION_ID", "SCHEMA_VERSION", "DEFAULT_CACHE_SIZE")
+
+
+def _pragma_writes(tokens) -> bool:
+    """Whether PRAGMA [schema.]name [= value | (value)], given the tokens after
+    PRAGMA, is one SQLite calls a write: it sets a field of the database header,
+    or changes or checkpoints the journal. Every other pragma changes only the
+    connection or reads. auto_vacuum is taken as read-only: setting it writes only
+    while the database is still empty."""
+    if len(tokens) >= 3 and tokens[1] == (".", False):
+        tokens = tokens[2:]
+    if not tokens:
+        return False
+    name = _ascii_upper(tokens[0][0])
+    if name in _PRAGMAS_WRITING:
+        return True
+    return name in _PRAGMAS_SET_WRITING and len(tokens) > 1 and tokens[1] in (("=", False), ("(", False))
+
+
+# Statements SQLite calls read-only whatever follows their first word.
+_READONLY_WORDS = ("SELECT", "VALUES", "COMMIT", "END", "ROLLBACK", "SAVEPOINT", "RELEASE",
+                   "ATTACH", "DETACH")
+
+
+def _readonly(stmt: str) -> bool:
+    """Whether SQLite calls stmt read-only (sqlite3_stmt_readonly), which is
+    what CPython's executemany() refuses: a query, and a statement that changes
+    only the connection -- transaction control, but for BEGIN IMMEDIATE and
+    EXCLUSIVE, which take the write lock, and ATTACH and DETACH. A WITH is read
+    as its main statement and an EXPLAIN as the one it explains. A pragma is
+    read-only unless _pragma_writes says otherwise; REINDEX, ANALYZE and VACUUM,
+    which write whenever there is something to write, are not."""
+    tokens = _lead_tokens(stmt, 2)
+    if not tokens:
+        # A blank statement prepares to no statement, which SQLite calls read-only.
+        return True
+    if _keyword(tokens[0], "WITH") or _keyword(tokens[0], "EXPLAIN"):
+        # Every token: the main statement follows the common table expressions.
+        tokens = _lead_tokens(stmt, len(stmt))
+    i = 0
+    if i < len(tokens) and _keyword(tokens[i], "EXPLAIN"):
+        i += 1
+        if i + 1 < len(tokens) and _keyword(tokens[i], "QUERY") and _keyword(tokens[i + 1], "PLAN"):
+            i += 2
+    if i < len(tokens) and _keyword(tokens[i], "WITH"):
+        # WITH [RECURSIVE] name [(columns)] AS [NOT] [MATERIALIZED] (select), ...
+        i += 1
+        if i < len(tokens) and _keyword(tokens[i], "RECURSIVE"):
+            i += 1
+        while i < len(tokens):
+            i += 1
+            if i < len(tokens) and tokens[i] == ("(", False):
+                i = _skip_group(tokens, i)
+            i += 1
+            if i < len(tokens) and _keyword(tokens[i], "NOT"):
+                i += 1
+            if i < len(tokens) and _keyword(tokens[i], "MATERIALIZED"):
+                i += 1
+            i = _skip_group(tokens, i)
+            if i < len(tokens) and tokens[i] == (",", False):
+                i += 1
+            else:
+                break
+    if i >= len(tokens) or tokens[i][1]:
+        return False
+    word = _ascii_upper(tokens[i][0])
+    if word == "BEGIN":
+        return not (i + 1 < len(tokens)
+                    and (_keyword(tokens[i + 1], "IMMEDIATE") or _keyword(tokens[i + 1], "EXCLUSIVE")))
+    if word == "PRAGMA":
+        return not _pragma_writes(_lead_tokens(stmt, i + 5)[i + 1:])
+    return word in _READONLY_WORDS
+
+
+_QUERY_WORDS =("SELECT", "PRAGMA", "WITH", "VALUES", "EXPLAIN")
 _DML_WORDS = ("INSERT", "UPDATE", "DELETE", "REPLACE")
 _PLAIN = (int, float, str, bytes)
 
@@ -242,11 +458,17 @@ def _kind(stmt: str):
             control = 1
         elif word == "COMMIT" or word == "END":
             control = 2
-        elif word == "ROLLBACK" and "TO" not in upper.split():
-            control = 3
+        elif word == "SAVEPOINT":
+            control = 4
+        elif word == "RELEASE":
+            control = 5
+        elif word == "ROLLBACK":
+            # Read as tokens: ROLLBACK TO"a" names a savepoint, and the "to"
+            # of a comment does not.
+            control = 6 if _rollback_to(_lead_tokens(stmt, 4)) > 0 else 3
         else:
             control = 0
-        # (returns rows, transaction control 0-3, DML, DDL, INSERT/REPLACE, a query word)
+        # (returns rows, transaction control 0-6, DML, DDL, INSERT/REPLACE, a query word)
         k = (query, control, word in _DML_WORDS, word in ("CREATE", "DROP", "ALTER"),
              word in ("INSERT", "REPLACE"), word in _QUERY_WORDS)
         _KINDS[stmt] = k
@@ -470,12 +692,18 @@ class Cursor:
         if done is self:
             return self
         if done is not None:
-            raise _engine_error(done) from None
-        self._check()
+            self._clear()
+            raise _engine_error(done, sql) from None
+        # CPython reads its arguments first, then refuses a closed cursor or
+        # connection, which counts no rows.
         if not isinstance(sql, str):
             raise TypeError("execute() argument 1 must be str, not " + type(sql).__name__)
+        if self._closed or self.connection._closed:
+            self.rowcount = -1
+        self._check()
         stmt, names, rest, trig = _scan(sql)
         if not _is_blank(rest):
+            self._clear()
             raise ProgrammingError("You can only execute one statement at a time.")
         self._run(stmt, names, parameters, False)
         if names.count(None) == len(names):
@@ -485,41 +713,94 @@ class Cursor:
         return self
 
     def executemany(self, sql, seq_of_parameters):
-        self._check()
-        stmt, names, rest, trig = _scan(sql)
-        if not _is_blank(rest):
-            raise ProgrammingError("You can only execute one statement at a time.")
-        word = _first_word(stmt)
-        if word in _QUERY_WORDS and word != "WITH":
-            raise ProgrammingError("executemany() can only execute DML statements.")
-        total = 0
-        any_run = False
-        for params in seq_of_parameters:
-            self._run(stmt, names, params, True)
-            any_run = True
-            if self.rowcount > 0:
-                total += self.rowcount
-        self.rowcount = total if any_run else 0
-        self.description = None
-        self._rows = _NO_ROWS
-        self._pos = 0
+        if not isinstance(sql, str):
+            raise TypeError("executemany() argument 1 must be str, not " + type(sql).__name__)
+        # In CPython's order: the parameters' iterator, then the statement, then
+        # the implicit BEGIN, before the first row -- so a batch with no rows
+        # still opens the transaction a DML statement opens.
+        try:
+            self._check()
+            rows = iter(seq_of_parameters)
+            self.description = None
+            self._rows = _NO_ROWS
+            self._pos = 0
+            stmt, names, rest, trig = _scan(sql)
+            if not _is_blank(rest):
+                raise ProgrammingError("You can only execute one statement at a time.")
+            # CPython prepares the statement before this test, so SQL that does not
+            # parse raises its syntax error first. Nothing here prepares without
+            # running, and such a statement is judged by its words.
+            if _readonly(stmt):
+                raise ProgrammingError("executemany() can only execute DML statements.")
+            dml = _kind(stmt)[2]
+            conn = self.connection
+            if dml and conn._autocommit == LEGACY_TRANSACTION_CONTROL \
+                    and conn._isolation_level is not None and not conn._in_transaction:
+                conn._begin()
+            total = 0
+            pending = False
+            for params in rows:
+                if pending:
+                    # The statement is still on the rows its RETURNING (or a pragma)
+                    # gave, and CPython binds the next parameters to it as it is:
+                    # their count and names are checked first, then SQLite refuses
+                    # the first value, or CPython reports SQLite's last answer, the
+                    # row, when the value is not one it binds. With nothing to bind
+                    # it steps that statement past one row instead, running nothing
+                    # again, and the step that finds no row left ends it.
+                    values = self._bind(names, params)
+                    if values:
+                        try:
+                            self._adapt(values[0])
+                        except ProgrammingError:
+                            raise DatabaseError("another row available") from None
+                        raise InterfaceError("bad parameter or other API misuse")
+                    self._pos += 1
+                    if self._pos < len(self._rows):
+                        continue
+                    if dml:
+                        total += len(self._rows)
+                    self._rows = _NO_ROWS
+                    self._pos = 0
+                    pending = False
+                    continue
+                self._run(stmt, names, params, True)
+                if self._rows:
+                    pending = True
+                elif self.rowcount > 0:
+                    total += self.rowcount
+        except Exception:
+            # A call that fails counts no rows and leaves none to fetch.
+            self.rowcount = -1
+            self._rows = _NO_ROWS
+            self._pos = 0
+            raise
+        # The rows a DML statement changed, and -1 for any other, as CPython counts.
+        # The last parameters' RETURNING rows, if they gave any, are left to fetch.
+        self.rowcount = total if dml else -1
         return self
 
     def executescript(self, sql_script):
-        self._check()
         if not isinstance(sql_script, str):
-            raise ValueError("script argument must be unicode.")
+            raise TypeError("executescript() argument must be str, not " + type(sql_script).__name__)
+        self._check()
         conn = self.connection
-        if conn._autocommit == LEGACY_TRANSACTION_CONTROL and conn.in_transaction:
+        if conn._autocommit == LEGACY_TRANSACTION_CONTROL and conn._in_transaction:
             conn.commit()
-        rest = sql_script
-        while not _is_blank(rest):
-            stmt, names, rest, trig = _scan(rest)
-            if _is_blank(stmt):
-                continue
-            self._run(stmt, [], (), False, script=True)
-        self.description = None
-        self._rows = _NO_ROWS
+        # CPython runs a script beside the cursor's own statement, so what the
+        # last execute() left -- rowcount, description, the rows still to fetch,
+        # lastrowid -- is all still there afterwards, whether the script ran or
+        # failed.
+        kept = (self.description, self.rowcount, self._rows, self._pos)
+        try:
+            rest = sql_script
+            while not _is_blank(rest):
+                stmt, names, rest, trig = _scan(rest)
+                if _is_blank(stmt):
+                    continue
+                self._run(stmt, [], (), False, script=True)
+        finally:
+            self.description, self.rowcount, self._rows, self._pos = kept
         return self
 
     def _bind(self, names, parameters):
@@ -533,11 +814,14 @@ class Cursor:
             return parameters
         if not names:
             if parameters is None:
-                return []
+                raise ProgrammingError("parameters are of unsupported type")
             if isinstance(parameters, dict) or (hasattr(parameters, "keys") and hasattr(parameters, "__getitem__")
                                                and not isinstance(parameters, (list, tuple, Row))):
                 return []
-            ps = list(parameters)
+            try:
+                ps = list(parameters)
+            except TypeError:
+                raise ProgrammingError("parameters are of unsupported type") from None
             if ps:
                 raise ProgrammingError("Incorrect number of bindings supplied. The current statement uses 0, "
                                        "and there are %d supplied." % len(ps))
@@ -606,8 +890,24 @@ class Cursor:
         raise ProgrammingError("Error binding parameter %d: type '%s' is not supported"
                                % (0, type(v).__name__))
 
+    def _clear(self):
+        # What a failed execute leaves in CPython: no description, no rows to
+        # fetch and a rowcount of -1. lastrowid stays as it was.
+        self.description = None
+        self.rowcount = -1
+        self._rows = _NO_ROWS
+        self._pos = 0
+
     def _run(self, stmt, names, parameters, many, script=False):
         conn = self.connection
+        if conn._begin_pending:
+            conn._resume()
+        # Cleared before anything can fail, binding included, so a failure
+        # leaves what _clear does (written out: this runs for every row).
+        self.description = None
+        self.rowcount = -1
+        self._rows = _NO_ROWS
+        self._pos = 0
         values = self._bind(names, parameters)
         bound = None
         if _plain_free():
@@ -624,39 +924,60 @@ class Cursor:
                                            % (i + 1, type(v).__name__)) from None
             bound = tuple(bound)
         query, control, dml, ddl, inserts, query_word = _kind(stmt)
-        self._rows = _NO_ROWS
-        self._pos = 0
         if control:
             if control == 1:
+                # A BEGIN's mode (DEFERRED, IMMEDIATE, EXCLUSIVE) is not passed on:
+                # Codename One's Database.beginTransaction() takes none, and each
+                # port opens the transaction its platform opens. One connection,
+                # which is what an application holds, cannot tell them apart.
                 conn._begin()
             elif control == 2:
                 conn._commit_raw()
-            else:
+            elif control == 3:
                 conn._rollback_raw()
+            else:
+                conn._savepoint(control, stmt, bound)
             self.description = None
             self.rowcount = -1
             return
         # A script's statements run as written: CPython's executescript never
         # opens an implicit transaction, so an INSERT in one autocommits.
         if not script and dml and conn._autocommit == LEGACY_TRANSACTION_CONTROL \
-                and conn._isolation_level is not None and not conn.in_transaction:
+                and conn._isolation_level is not None and not conn._in_transaction:
             conn._begin()
         try:
             cols, rows, changes, rowid = _cn1sql.run(conn._handle, stmt, bound, query)
         except OSError as e:
-            raise _engine_error(e) from None
+            raise _engine_error(e, stmt) from None
         if ddl:
             conn._decltypes = {}
-        if dml:
-            conn.total_changes += max(changes, 0)
         if cols:
             self.description = tuple((self._colname(c), None, None, None, None, None, None) for c in cols)
-            self._rows = self._convert(stmt, cols, rows)
-            self.rowcount = -1 if query_word else len(rows)
+            rows = self._convert(stmt, cols, rows)
+            if dml:
+                # A RETURNING clause's rows. SQLite counts the statement's changes
+                # when it finishes, which in CPython is the fetch that hands out the
+                # last row: rowcount is 0 until then. Kept as a tuple, which tells
+                # fetchone and fetchall to set it, and which the runtime's fetch fast
+                # path leaves to them (its execute keeps the rows the same way).
+                # The statement itself has ended, as an engine runs one to its end,
+                # so commit() succeeds here where CPython's refuses a statement in
+                # progress, and total_changes already counts it.
+                self._rows = tuple(rows)
+                self.rowcount = 0
+            else:
+                self._rows = rows
+                self.rowcount = -1 if query_word else len(rows)
         else:
             self.description = None
             self.rowcount = changes if dml else -1
-        if inserts:
+        # Only execute() sets it: executemany() and executescript() leave it as it
+        # was, as CPython's do. CPython's execute() copies the connection's last
+        # insert id after every statement, so after a SELECT a cursor can show
+        # another cursor's insert; this keeps the documented contract instead
+        # (set by an INSERT or REPLACE), which needs no call into the engine for
+        # every other statement.
+        if inserts and not many and not script:
             self.lastrowid = rowid
 
     def _colname(self, name):
@@ -721,6 +1042,9 @@ class Cursor:
             return None
         r = rows[self._pos]
         self._pos += 1
+        if self._pos == len(rows) and type(rows) is tuple:
+            # The last of a RETURNING clause's rows (see _run).
+            self.rowcount = len(rows)
         return self._make(r)
 
     def fetchmany(self, size=None):
@@ -741,6 +1065,12 @@ class Cursor:
         pos = self._pos
         self._pos = len(rows)
         rest = rows[pos:]
+        if type(rows) is tuple:
+            # No rows, or a RETURNING clause's (see _run), whose last fetched sets
+            # rowcount. Either way the answer is a list.
+            rest = list(rest)
+            if rows:
+                self.rowcount = len(rows)
         rf = self.row_factory
         if rf is None:
             rf = self.connection.row_factory
@@ -776,8 +1106,13 @@ class Connection:
         self.detect_types = detect_types
         self.row_factory = None
         self.text_factory = str
-        self.total_changes = 0
-        self.in_transaction = False
+        self._in_transaction = False
+        # Set when, under autocommit False, the engine refused the BEGIN that
+        # opens the next transaction: the next statement takes it (see _resume).
+        self._begin_pending = False
+        # The names of the open savepoints, outermost first, while a SAVEPOINT
+        # opened the transaction; None otherwise (see _savepoint).
+        self._savepoints = None
         self._isolation_level = isolation_level
         self._autocommit = autocommit
         self._decltypes = {}
@@ -787,6 +1122,15 @@ class Connection:
             self._handle = _cn1sql.open(name)
         except OSError as e:
             raise OperationalError("unable to open database file") from None
+        # What the engine had changed before this connection ran anything: Android
+        # writes its locale table when it opens a database. The read takes a look at
+        # the schema, so a file that is not a database refuses it, as does one another
+        # connection holds locked; such an open wrote nothing, and CPython's connect()
+        # succeeds there, so this one does too.
+        try:
+            self._changes_base = self._engine_total_changes()
+        except Error:
+            self._changes_base = 0
         self.Warning = Warning
         self.Error = Error
         self.InterfaceError = InterfaceError
@@ -798,64 +1142,177 @@ class Connection:
         self.ProgrammingError = ProgrammingError
         self.NotSupportedError = NotSupportedError
         if autocommit is False:
-            self._begin()
+            self._restart()
 
     def _check(self):
         if self._closed:
             raise ProgrammingError("Cannot operate on a closed database.")
 
+    # These answer only while the connection is open, as CPython's do.
+    @property
+    def in_transaction(self):
+        self._check()
+        return self._in_transaction
+
+    @property
+    def total_changes(self):
+        self._check()
+        return self._engine_total_changes() - self._changes_base
+
+    def _engine_total_changes(self):
+        # SQLite's own count, as CPython reads it: rows a trigger or a foreign key
+        # action changed are in it, and a statement led by WITH is. Android has no
+        # sqlite3_total_changes(), so it is read with SQL, and where every statement
+        # fails (a file that is not a database, a lock held past the busy timeout)
+        # this read fails the same way, where CPython's answers. An engine runs a
+        # statement to its end before answering, so a RETURNING statement's changes
+        # are in it at once, where CPython's count has them from the fetch of the
+        # last row.
+        try:
+            cols, rows, ch, rid = _cn1sql.run(self._handle, "SELECT total_changes()", (), True)
+        except OSError as e:
+            raise _engine_error(e) from None
+        return rows[0][0]
+
     @property
     def isolation_level(self):
+        self._check()
         return self._isolation_level
 
     @isolation_level.setter
     def isolation_level(self, value):
         if value is not None and str(value).upper() not in ("", "DEFERRED", "IMMEDIATE", "EXCLUSIVE"):
             raise ValueError("isolation_level string must be '', 'DEFERRED', 'IMMEDIATE', or 'EXCLUSIVE'")
-        if value is None and self.in_transaction and self._autocommit == LEGACY_TRANSACTION_CONTROL:
-            self.commit()
         self._isolation_level = value
+        if value is None:
+            # CPython commits whatever the autocommit mode, so under False the
+            # transaction ends and the next begins (and a closed connection
+            # refuses here, in commit()).
+            self.commit()
 
     @property
     def autocommit(self):
+        self._check()
         return self._autocommit
 
     @autocommit.setter
     def autocommit(self, value):
+        self._check()
         if value not in (True, False, LEGACY_TRANSACTION_CONTROL):
             raise ValueError("autocommit must be True, False, or sqlite3.LEGACY_TRANSACTION_CONTROL")
-        if value is True and self.in_transaction:
-            self._commit_raw()
+        # The mode first, as CPython sets it: a commit that fails leaves it True.
         self._autocommit = value
-        if value is False and not self.in_transaction:
-            self._begin()
+        self._begin_pending = False
+        if value is True and self._in_transaction:
+            self._commit_raw()
+        elif value is False and not self._in_transaction:
+            self._restart()
 
     def _begin(self):
-        if self.in_transaction:
+        if self._in_transaction:
             raise OperationalError("cannot start a transaction within a transaction")
         try:
             _cn1sql.begin(self._handle)
         except OSError as e:
             raise _engine_error(e) from None
-        self.in_transaction = True
+        self._in_transaction = True
 
     def _commit_raw(self):
-        if not self.in_transaction:
+        if not self._in_transaction:
             raise OperationalError("cannot commit - no transaction is active")
         try:
             _cn1sql.commit(self._handle)
         except OSError as e:
-            raise _engine_error(e) from None
-        self.in_transaction = False
+            failed = _engine_error(e)
+            # Whether the transaction outlives a commit that failed depends on
+            # the engine. SQLite keeps it, so a commit refused as locked can be
+            # tried again, and the server's Database does too; the device ports
+            # roll it back (Database.abandonFailedCommit). Ask, rather than
+            # assume either: left True over an ended one, rollback() failed and
+            # the next INSERT got no implicit BEGIN and committed at once. Under
+            # autocommit False the next begins, as the mode always has one
+            # open; that is also what CPython shows, the failed one still open.
+            # Every path to the engine's COMMIT comes here: commit(), the
+            # context manager, the autocommit setter and a COMMIT statement.
+            if not _cn1sql.in_transaction(self._handle):
+                self._in_transaction = False
+                self._savepoints = None
+                if self._autocommit is False:
+                    self._restart()
+            raise failed from None
+        self._in_transaction = False
+        self._savepoints = None
+
+    def _restart(self):
+        # Under autocommit False a transaction opens as the last one ends. A BEGIN the
+        # engine refuses (on Android it is EXCLUSIVE, and another connection may hold
+        # the lock) is taken before the next statement instead, which is where
+        # CPython's deferred BEGIN meets a lock too. What ended did end, so the call
+        # that ended it succeeds, and no INSERT commits on its own meanwhile.
+        try:
+            self._begin()
+        except Error:
+            self._begin_pending = True
+
+    def _resume(self):
+        # The BEGIN _restart could not take, taken before the next statement,
+        # commit() or rollback(). Refused again, it is raised, and the statement
+        # waits for the one after.
+        if self._autocommit is False and not self._in_transaction:
+            self._begin()
+        self._begin_pending = False
 
     def _rollback_raw(self):
-        if not self.in_transaction:
+        if not self._in_transaction:
             raise OperationalError("cannot rollback - no transaction is active")
         try:
             _cn1sql.rollback(self._handle)
         except OSError as e:
             raise _engine_error(e) from None
-        self.in_transaction = False
+        self._in_transaction = False
+        self._savepoints = None
+
+    def _savepoint(self, control, stmt, bound):
+        # SAVEPOINT, RELEASE and ROLLBACK TO run as written, and in_transaction
+        # follows what they did to the engine, which is what CPython's reads
+        # (sqlite3_get_autocommit): a savepoint outside a transaction opens
+        # one, and releasing the savepoint that opened it commits it. Kept as
+        # a flag, a savepoint left it False, so the next INSERT or UPDATE got
+        # an implicit BEGIN inside the open transaction and the engine refused
+        # it -- SQLAlchemy's Session.begin_nested() on a session with nothing
+        # written yet. These statements never get a plan (they are control),
+        # so the fast path, which keeps no names, never runs one.
+        try:
+            _cn1sql.run(self._handle, stmt, bound, False)
+        except OSError as e:
+            raise _engine_error(e, stmt) from None
+        name = _savepoint_name(stmt)
+        opened = self._savepoints
+        if control == 4:
+            if not self._in_transaction:
+                self._in_transaction = True
+                self._savepoints = [name]
+            elif opened is not None:
+                opened.append(name)
+            return
+        if opened is None:
+            # Inside a transaction a BEGIN opened, no release ends it.
+            return
+        i = len(opened) - 1
+        while i >= 0 and opened[i] != name:
+            i -= 1
+        if i < 0:
+            return
+        if control == 5:
+            # A release takes the savepoints inside it too; the outermost
+            # one's commits the transaction it opened.
+            del opened[i:]
+            if not opened:
+                self._in_transaction = False
+                self._savepoints = None
+        else:
+            # ROLLBACK TO keeps the savepoint it names, and drops the ones inside it.
+            del opened[i + 1:]
 
     def _declared(self, stmt):
         """The declared column types of the one table a query reads from."""
@@ -903,22 +1360,40 @@ class Connection:
 
     def commit(self):
         self._check()
-        if self.in_transaction:
-            self._commit_raw()
+        # With autocommit True, commit() and rollback() do nothing, as CPython's
+        # do: a transaction that a BEGIN or a SAVEPOINT opened is the SQL's to
+        # end. The context manager calls them, so it leaves it open too.
+        if self._autocommit is True:
+            return
         if self._autocommit is False:
-            self._begin()
+            if self._begin_pending:
+                self._resume()
+            # COMMIT and then BEGIN, as CPython runs them. The COMMIT runs even
+            # with no transaction open -- a COMMIT in the SQL ended it -- so that
+            # case raises, and nothing begins (a commit that failed began the
+            # next itself, in _commit_raw).
+            self._commit_raw()
+            self._restart()
+        elif self._in_transaction:
+            self._commit_raw()
 
     def rollback(self):
         self._check()
-        if self.in_transaction:
-            self._rollback_raw()
+        if self._autocommit is True:
+            return
         if self._autocommit is False:
-            self._begin()
+            if self._begin_pending:
+                self._resume()
+            # As commit() does: ROLLBACK, refused with none open, then BEGIN.
+            self._rollback_raw()
+            self._restart()
+        elif self._in_transaction:
+            self._rollback_raw()
 
     def close(self):
         if self._closed:
             return
-        if self._autocommit is False and self.in_transaction:
+        if self._autocommit is False and self._in_transaction:
             self._rollback_raw()
         self._closed = True
         _cn1sql.close(self._handle)
@@ -930,7 +1405,14 @@ class Connection:
         if self._closed:
             raise ProgrammingError("Cannot operate on a closed database.")
         if exc_type is None:
-            self.commit()
+            try:
+                self.commit()
+            except BaseException:
+                # A commit that failed is rolled back, as CPython's context
+                # manager does, and its error is the one raised; a rollback
+                # that fails too raises its own, over it.
+                self.rollback()
+                raise
         else:
             self.rollback()
         return False

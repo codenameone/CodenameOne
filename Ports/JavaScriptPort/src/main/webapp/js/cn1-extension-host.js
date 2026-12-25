@@ -99,6 +99,10 @@
         var finish = function(value) {
           if (!done) {
             done = true;
+            // One that timed out is not kept until an extension answers, which may be never.
+            probes = probes.filter(function(p) {
+              return p !== finish;
+            });
             resolve(value);
           }
         };

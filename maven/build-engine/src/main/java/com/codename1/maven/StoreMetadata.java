@@ -430,7 +430,7 @@ public final class StoreMetadata {
         return dirs;
     }
 
-    private HttpResult httpJson(String method, String url, String jwt, String body) throws BuildException {
+    HttpResult httpJson(String method, String url, String jwt, String body) throws BuildException {
         try {
             HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
             con.setRequestMethod(method);
@@ -447,6 +447,26 @@ public final class StoreMetadata {
             return read(con);
         } catch (IOException e) {
             throw new BuildException("HTTP " + method + " " + url + " failed: " + e.getMessage(), e);
+        }
+    }
+
+    /// Posts a file as the request's whole body.
+    HttpResult httpUpload(String url, String jwt, byte[] data) throws BuildException {
+        try {
+            HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
+            con.setRequestMethod("POST");
+            con.setConnectTimeout(20000);
+            con.setReadTimeout(300000);
+            con.setDoOutput(true);
+            con.setFixedLengthStreamingMode(data.length);
+            con.setRequestProperty("Authorization", "Bearer " + jwt);
+            con.setRequestProperty("Content-Type", "application/octet-stream");
+            try (OutputStream os = con.getOutputStream()) {
+                os.write(data);
+            }
+            return read(con);
+        } catch (IOException e) {
+            throw new BuildException("Upload to " + url + " failed: " + e.getMessage(), e);
         }
     }
 
@@ -621,7 +641,7 @@ public final class StoreMetadata {
         }
     }
 
-    private static final class HttpResult {
+    static final class HttpResult {
         final int code;
         final String body;
 

@@ -52,6 +52,10 @@ import javax.swing.JPanel;
 ///   Codename One project at `DIR` (the module with `src/main/css/theme.css`), reports each
 ///   step on standard error as it happens and a summary on standard output, and exits 1 when
 ///   the import failed.
+/// - `--prototype NAME --project DIR --design FILE [--package PKG] --out DIR [--links FILE]`:
+///   imports every screen of the design as a playable prototype ([Prototype]): forms linked by
+///   an app class, with a picture of each form and a `prototype.json` in the output directory.
+///   Exits 1 on failure and 2 on bad arguments.
 public final class DesignImportCli {
     private DesignImportCli() {
     }
@@ -78,6 +82,11 @@ public final class DesignImportCli {
             return;
         }
         System.setProperty("java.awt.headless", "true");
+        boolean prototype = Prototype.asked(args);
+        if (prototype) {
+            // Before the display starts, which reads it once: the pictures are a phone's.
+            System.setProperty("cn1.javase.pixelMilliRatio", String.valueOf(Prototype.PIXELS_PER_MM));
+        }
         // Standard output carries the answer (or the MCP stream) and nothing else; the port's
         // own chatter goes to standard error.
         java.io.PrintStream answer = System.out;
@@ -101,7 +110,10 @@ public final class DesignImportCli {
         }
         List<Object> results = new ArrayList<Object>();
         boolean ok;
-        if (args.length == 2 && "--script".equals(args[0])) {
+        if (prototype) {
+            System.exit(Prototype.main(service, args, answer));
+            return;
+        } else if (args.length == 2 && "--script".equals(args[0])) {
             ok = script(service, new File(args[1]), results);
         } else if (args.length >= 2 && args[0].startsWith("--")) {
             int code = project(service, args, answer);
@@ -119,20 +131,29 @@ public final class DesignImportCli {
         System.exit(ok ? 0 : 1);
     }
 
-    /// The build tools' mode. Returns the exit status.
+    /// `--name value` pairs, or null, having said why, when the arguments are not that.
+    static Map<String, String> options(String[] args) {
+        Map<String, String> o = new LinkedHashMap<String, String>();
+        for (int i = 0; i + 1 < args.length; i += 2) {
+            if (!args[i].startsWith("--")) {
+                System.err.println("unexpected argument " + args[i]);
+                return null;
+            }
+            o.put(args[i].substring(2), args[i + 1]);
+        }
+        return o;
+    }
+
     /// A design file as an absolute path; a Figma link is not a path and stays as written.
     static String designPath(String v) {
         return DesignImportService.figmaKey(v) != null ? v : new File(v).getAbsolutePath();
     }
 
+    /// The build tools' mode. Returns the exit status.
     private static int project(DesignImportService s, String[] args, java.io.PrintStream out) {
-        Map<String, String> o = new LinkedHashMap<String, String>();
-        for (int i = 0; i + 1 < args.length; i += 2) {
-            if (!args[i].startsWith("--")) {
-                System.err.println("unexpected argument " + args[i]);
-                return 2;
-            }
-            o.put(args[i].substring(2), args[i + 1]);
+        Map<String, String> o = options(args);
+        if (o == null) {
+            return 2;
         }
         String design = o.get("design");
         String dir = o.get("project");
@@ -228,11 +249,17 @@ public final class DesignImportCli {
             out.println("  matches the design: layout overlap " + f.get("layoutOverlap") + ", pixel similarity " + f.get("pixelSimilarity")
                     + " (renders in " + o.get("preview") + ")");
         }
+        issues(session.getIssues(), out);
+        return 0;
+    }
+
+    /// Prints the open issues, and how many there are.
+    static void issues(List<Issue> issues, java.io.PrintStream out) {
         // Several layers can raise the same line (five copies of one screenshot, each masked);
         // the build log shows it once, with a count. The tree and the window keep them apart.
         Map<String, Integer> lines = new LinkedHashMap<String, Integer>();
         int open = 0;
-        for (Issue i : session.getIssues()) {
+        for (Issue i : issues) {
             if (i.resolved) {
                 continue;
             }
@@ -245,10 +272,9 @@ public final class DesignImportCli {
             out.println("  " + l.getKey() + (l.getValue().intValue() > 1 ? " (" + l.getValue() + " layers)" : ""));
         }
         out.println(open == 0 ? "  no open issues" : "  " + open + " open issue(s); see above");
-        return 0;
     }
 
-    private static boolean project(DesignImportService s, String op, Map<String, Object> a, java.io.PrintStream out) {
+    static boolean project(DesignImportService s, String op, Map<String, Object> a, java.io.PrintStream out) {
         Map<String, Object> r = new DesignImportMcpTools(s).invokeOnEdt(op, a);
         if (!Boolean.TRUE.equals(r.get("success"))) {
             out.println("Design Import failed: " + r.get("error"));

@@ -262,7 +262,13 @@ with tempfile.TemporaryDirectory(prefix='cn1-generator-') as directory:
                 check_full_stack_fixture(archive, z, template)
             readme = z.read('README.md').decode()
             assert 'JDK ' + ('8' if 'JAVA_8' in archive.name else '17') + ' or newer' in readme
-            assert '.\\build.bat javascript_cloud' in readme and './build.sh javascript_cloud' in readme
+            if template in FULL_STACK:
+                # A complete app's first run is its server, then the app
+                # (GeneratorModel.nextSteps); a client-only cloud build would
+                # show a login screen with no server behind it.
+                assert '.\\run-server.bat\n.\\run.bat' in readme and './run-server.sh\n./run.sh' in readme, archive.name
+            else:
+                assert '.\\build.bat javascript_cloud' in readme and './build.sh javascript_cloud' in readme
             if archive.name.startswith('ECLIPSE'):
                 assert 'Run/Debug > Launch Configurations' in readme
         # The full-stack templates are generated from one skeleton, so their

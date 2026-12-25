@@ -135,6 +135,7 @@ public class BrowserComponent extends Container {
     SuccessCallback<JSRef> messageCallback;
     private Hashtable listeners;
     private PeerComponent internal;
+    private boolean messageListenerUninstalled;
     private boolean pinchToZoom = true;
     private boolean nativeScrolling = true;
     private boolean ready = false;
@@ -600,6 +601,17 @@ public class BrowserComponent extends Container {
     }
 
     @Override
+    protected void initComponent() {
+        super.initComponent();
+        if (messageListenerUninstalled) {
+            // The page may still be the one that was loaded before, in which case no onStart
+            // event comes to install the listener.
+            messageListenerUninstalled = false;
+            Display.impl.installMessageListener(internal);
+        }
+    }
+
+    @Override
     protected void deinitialize() {
         uninstallMessageListener();
 
@@ -669,7 +681,9 @@ public class BrowserComponent extends Container {
             });
             return;
         }
-        Display.impl.installMessageListener(internal);
+        // False on the ports that have no such listener: there the callback that
+        // installMessageListener() adds lives and dies with the page.
+        messageListenerUninstalled = Display.impl.uninstallMessageListener(internal);
     }
 
     /// Fires all of the registered browser navigation callbacks against the provided URL.
@@ -1735,17 +1749,18 @@ public class BrowserComponent extends Container {
     /// - **`HTML5Peer.removeOnDeinitialize`** (Boolean): Controls whether the underlying
     ///   iframe is removed from the DOM when the component is deinitialized.
     ///   
-    ///   When a Dialog is shown, the parent Form is deinitialized, which normally causes
-    ///   BrowserComponent's iframe to be removed from the DOM. When the Dialog is dismissed,
-    ///   the Form is re-shown but the iframe must be recreated from scratch, losing all
-    ///   JavaScript state (editor content, event listeners, etc.).
-    ///   
-    ///   Setting this to `Boolean.FALSE` preserves the iframe in the DOM across
-    ///   deinitialization cycles, which is essential for:
-    ///   - WebRTC connections that break when removed from DOM
-    ///   - Editors and interactive components that need to preserve state
-    ///   - Any app that shows dialogs over a BrowserComponent
-    ///   
+    ///   When this is not set, the iframe stays in the DOM, hidden, while a Dialog or a menu
+    ///   covers the parent Form, so the page keeps its JavaScript state, scroll position and
+    ///   form input. When another Form is shown, or the component is removed from its Form,
+    ///   the iframe is removed. Showing the component again then loads the last page or URL
+    ///   that was set, without the state it had.
+    ///
+    ///   `Boolean.FALSE` always leaves the iframe in the DOM, also when another Form is shown.
+    ///   This keeps things like WebRTC connections and the content of an editor, but the page
+    ///   is not freed until the property is set to `Boolean.TRUE` or null.
+    ///
+    ///   `Boolean.TRUE` always removes the iframe, also when only a Dialog is shown.
+    ///
     ///   Example:
     ///   ```java
     ///   BrowserComponent browser = new BrowserComponent();

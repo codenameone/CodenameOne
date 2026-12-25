@@ -6,7 +6,7 @@ ARG BASE=localhost/cn1-desktop-bench
 
 FROM debian:bookworm AS jdk
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl binutils unzip xz-utils && rm -rf /var/lib/apt/lists/*
-RUN mkdir /opt/jdk && curl -fsSL https://api.adoptium.net/v3/binary/latest/21/ga/linux/aarch64/jdk/hotspot/normal/eclipse | tar xz -C /opt/jdk --strip-components=1
+RUN mkdir /opt/jdk && curl -fsSL https://cdn.azul.com/zulu/bin/zulu21.54.201-ca-jdk21.0.13.1-linux_aarch64.tar.gz | tar xz -C /opt/jdk --strip-components=1
 RUN mkdir /fx && cd /fx && for m in base graphics controls; do \
       curl -fsSLO https://repo1.maven.org/maven2/org/openjfx/javafx-$m/22.0.2/javafx-$m-22.0.2-linux-aarch64.jar; done
 ENV PATH=/opt/jdk/bin:$PATH

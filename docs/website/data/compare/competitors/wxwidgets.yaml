@@ -86,7 +86,7 @@ cells:
   ui.model:
     v: 'Native controls: each port wraps the platform''s own widget toolkit, as the README says (''using
       native controls'')'
-    r: loss
+    r: win
     src: https://github.com/wxWidgets/wxWidgets
     at: 2026-12-16
   ui.stability:

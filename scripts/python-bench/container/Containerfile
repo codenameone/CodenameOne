@@ -10,7 +10,7 @@ FROM docker.io/library/python:3.14-slim-bookworm
 
 ARG PYPY=pypy3.11-v7.3.19
 ARG GRAALPY=24.2.2
-ARG TEMURIN8=8u462b08
+ARG ZULU8=zulu8.98.0.201-ca-jdk8.0.514
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         clang cmake ninja-build pkg-config make time unzip curl ca-certificates bzip2 \
@@ -20,9 +20,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # JDK 8 runs the translator, as on CI; Debian no longer packages one.
 RUN set -e; arch=$(uname -m); case "$arch" in x86_64) t=x64;; aarch64) t=aarch64;; esac; \
-    v=${TEMURIN8}; \
-    curl -fsSL "https://github.com/adoptium/temurin8-binaries/releases/download/jdk${v%b*}-b${v#*b}/OpenJDK8U-jdk_${t}_linux_hotspot_${v}.tar.gz" \
-        | tar -xz -C /opt && mv /opt/jdk8* /opt/jdk8
+    curl -fsSL "https://cdn.azul.com/zulu/bin/${ZULU8}-linux_${t}.tar.gz" \
+        | tar -xz -C /opt && mv /opt/zulu8* /opt/jdk8
 
 RUN set -e; arch=$(uname -m); case "$arch" in x86_64) p=linux64;; aarch64) p=aarch64;; esac; \
     curl -fsSL "https://downloads.python.org/pypy/${PYPY}-${p}.tar.bz2" | tar -xj -C /opt \

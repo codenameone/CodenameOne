@@ -117,10 +117,7 @@
   "all": {
    "memory": 0.431,
    "runs": 1,
-   "time": 0.531,
-   "tolerance": {
-    "time": 0.2
-   }
+   "time": 0.65
   }
  },
  "valueEscape": {

@@ -134,6 +134,7 @@ public class MaterialDatePicker extends Container implements InternalPickerWidge
     public MaterialDatePicker() {
         super(new BorderLayout());
         setUIID("PickerMaterial");
+        symbols.setResourceBundle(getUIManager().getResourceBundle());
         overline.setText(getUIManager().localize("picker.selectDate", "Select date"));
         Calendar c = Calendar.getInstance();
         read(c);

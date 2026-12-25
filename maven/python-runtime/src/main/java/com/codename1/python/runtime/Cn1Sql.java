@@ -61,9 +61,18 @@ public final class Cn1Sql extends PySql {
 
     /// A path where the platform takes one; the file name alone elsewhere,
     /// which puts the database in the application's database directory.
+    /// An absolute path -- what sqlite3 opens once os.chdir has moved the
+    /// working directory -- goes as the `file://` URL a custom database path
+    /// is: every port files any other name under its database directory,
+    /// leading `/` included, so `/a/b.db` became `.../database//a/b.db`.
+    /// The port reads that URL as it reads the one `open()` makes of the
+    /// same path, a `%XX` the desktop decodes included, so both name one file.
     private static String localName(String name) {
         if (name.indexOf('/') >= 0 && !Database.isCustomPathSupported()) {
             return name.substring(name.lastIndexOf('/') + 1);
+        }
+        if (name.startsWith("/")) {
+            return "file://" + name;
         }
         return name;
     }
@@ -190,6 +199,11 @@ public final class Cn1Sql extends PySql {
         @Override
         public void rollback() throws IOException {
             db.rollbackTransaction();
+        }
+
+        @Override
+        public boolean inTransaction() {
+            return db.isInTransaction();
         }
 
         @Override

@@ -18,5 +18,6 @@ node tests/pwa/browser.mjs /absolute/path/to/fixture
 
 The browser check serves the generated fixture on localhost under two paths. It
 checks Chrome's manifest/installability diagnostics, offline navigation with a
-query string, cached chunks/resources, API exclusion, waiting updates, and cache
-isolation. It does not automate the Android or iOS installation UI.
+query string, cached chunks/resources, API exclusion, waiting updates, the update
+event and the switch to a new version, and cache isolation. It does not automate
+the Android or iOS installation UI.

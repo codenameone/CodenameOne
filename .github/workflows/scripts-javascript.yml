@@ -115,6 +115,11 @@ jobs:
       - name: Interop stub bindings
         run: node scripts/test-javascript-native-stub-bindings.mjs
 
+      # setMarginUnit(unit) is a varargs call; the port read the three sides it
+      # did not name as pixels, so gaps in millimetres vanished in the browser.
+      - name: Style unit coercion
+        run: node scripts/test-javascript-style-units.mjs
+
       # Plain JVM, no build, so it also runs ahead of the ParparVM build. The
       # sink the Java-side captures ship through must redial after the test
       # server sheds its idle socket (close 1006): latching "failed" on that
@@ -133,7 +138,7 @@ jobs:
       - name: Set up Java 8 for ParparVM
         uses: actions/setup-java@v5
         with:
-          distribution: 'temurin'
+          distribution: 'zulu'
           java-version: '8'
           cache: 'maven'
 
@@ -156,7 +161,7 @@ jobs:
       - name: Set up Java 17
         uses: actions/setup-java@v5
         with:
-          distribution: 'temurin'
+          distribution: 'zulu'
           java-version: '17'
           cache: 'maven'
 
@@ -233,6 +238,30 @@ jobs:
         run: |
           node scripts/test-javascript-browser-extension.mjs
           bash scripts/browser-extension-app/test.sh "${{ runner.temp }}/browser-extension-app"
+
+      # The hint under the letters somebody types came back several times, because every test
+      # looked at a page whose worker was idle. This one holds the worker back, types into each
+      # kind of field with real keys, and looks at the pixels before the worker has answered.
+      - name: Hints, typed letters and the loading screen (Chromium, Firefox)
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="${JDK_8_HOME}"
+          bash scripts/build-javascript-selection-fixture.sh "${RUNNER_TEMP}/editor-hint" | tee "${RUNNER_TEMP}/editor-hint.log"
+          dist="$(tail -n 1 "${RUNNER_TEMP}/editor-hint.log")"
+          CN1_JS_BROWSERS=chromium,firefox node scripts/test-javascript-editor-hint.mjs \
+            "$dist" "${GITHUB_WORKSPACE}/artifacts/javascript-ui-tests/editor-hint"
+
+      # An app in a sandboxed frame with an opaque origin, which is how a page shows one it does not
+      # trust (a Launchpad prototype): its worker starts, and it cannot read the embedding site.
+      - name: App in a sandboxed frame
+        run: node scripts/test-javascript-sandboxed-frame.mjs
+
+      # cn1:launchpad-prototype from a design to an app somebody taps through in that frame.
+      - name: A design becomes a playable prototype
+        run: |
+          export JAVA_HOME="${JAVA_HOME_17_X64}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          scripts/launchpad-prototype/test.sh "${RUNNER_TEMP}/launchpad-prototype"
 
       - name: Collect screenshots that have no golden
         uses: ./.github/actions/cn1ss-capture

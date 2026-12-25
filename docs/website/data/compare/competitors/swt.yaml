@@ -84,7 +84,7 @@ cells:
   ui.model:
     v: 'Native OS widgets: designed to give portable access to the user-interface facilities of the operating
       systems'
-    r: loss
+    r: win
     src: https://eclipse.dev/eclipse/swt/
     at: 2026-12-16
   ui.stability:

@@ -31,7 +31,7 @@ import java.time.temporal.TemporalUnit;
 
 /// A date and time with a fixed offset from UTC, such as
 /// 2007-12-03T10:15:30+01:00.
-public final class OffsetDateTime implements Temporal, Comparable<OffsetDateTime> {
+public final class OffsetDateTime implements Temporal, Comparable<OffsetDateTime>, java.io.Serializable {
     /// The earliest date and time, at the largest offset.
     public static final OffsetDateTime MIN = new OffsetDateTime(LocalDateTime.MIN, ZoneOffset.MAX);
 

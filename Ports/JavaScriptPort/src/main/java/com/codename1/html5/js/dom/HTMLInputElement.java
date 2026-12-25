@@ -31,6 +31,14 @@ import com.codename1.html5.js.JSObject;
 public interface HTMLInputElement extends HTMLElement {
     String getValue();
     void setValue(String value);
+    /**
+     * Replaces {@code known}, the value this side last knew the control to hold, with
+     * {@code value}. The browser runs ahead of the worker, so the user may have typed since;
+     * the page resolves that (see {@code replaceEditorValue} in browser_bridge.js) instead
+     * of letting an old value erase the new letters. That is for a {@code rewrite} of what was
+     * typed; any other value replaces what the control holds. A null {@code known} always writes.
+     */
+    void cn1ReplaceValue(String known, String value, boolean rewrite);
     String getType();
     void setType(String type);
     boolean isChecked();

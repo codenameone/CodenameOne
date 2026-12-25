@@ -20,7 +20,7 @@
 #
 # What it does, and nothing else:
 #   1. Finds a JDK 17 or newer (JAVA_HOME, then java on PATH). When there is
-#      none, downloads a Temurin 17 JDK from api.adoptium.net into
+#      none, downloads an Azul Zulu 17 JDK (found through api.azul.com) into
 #      $CN1_AGENT_HOME/jdk (default ~/.codenameone/agent). No admin rights, no
 #      system-wide change.
 #   2. Downloads the generator (cn1-create.jar) and the two Codename One jars it
@@ -78,8 +78,8 @@ find_jdk() {
 download_jdk() {
   local os arch
   case "$(uname -s)" in
-    Darwin) os=mac ;;
-    Linux) os=linux ;;
+    Darwin) os=macos ;;
+    Linux) os=linux-glibc ;;
     *) die "unsupported OS $(uname -s); on Windows run create-app.ps1" ;;
   esac
   case "$(uname -m)" in
@@ -87,8 +87,14 @@ download_jdk() {
     arm64|aarch64) arch=aarch64 ;;
     *) die "unsupported CPU $(uname -m)" ;;
   esac
-  local url="https://api.adoptium.net/v3/binary/latest/17/ga/$os/$arch/jdk/hotspot/normal/eclipse"
-  say "no JDK 17+ found; downloading Temurin 17 for $os/$arch into $HOME_DIR/jdk"
+  # Azul's metadata API names the current build; page_size=1 with latest=true
+  # answers exactly one package, so the one download_url in it is the build.
+  local api="https://api.azul.com/metadata/v1/zulu/packages/?java_version=17&os=$os&arch=$arch&archive_type=tar.gz&java_package_type=jdk&javafx_bundled=false&crac_supported=false&latest=true&release_status=ga&availability_types=CA&page_size=1"
+  local url
+  url="$(curl -fsSL "$api" | sed -n 's/.*"download_url":"\([^"]*\)".*/\1/p')" \
+    || die "could not ask Azul for a JDK 17 ($api)"
+  [ -n "$url" ] || die "Azul lists no JDK 17 for $os/$arch"
+  say "no JDK 17+ found; downloading Zulu 17 for $os/$arch into $HOME_DIR/jdk"
   mkdir -p "$HOME_DIR/jdk"
   local tmp; tmp="$(mktemp "$HOME_DIR/jdk/download.XXXXXX")"
   curl -fsSL "$url" -o "$tmp" || die "JDK download failed from $url"

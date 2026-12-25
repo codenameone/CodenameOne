@@ -207,7 +207,7 @@ jobs:
     - name: Set up JDK 8
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '8'
         cache: maven
     - name: Use Google's copy of Maven Central first
@@ -217,7 +217,7 @@ jobs:
     - name: Set up JDK 17
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '17'
     - name: Use Google's copy of Maven Central first
       uses: ./.github/actions/maven-central-mirror
@@ -885,7 +885,7 @@ jobs:
     - name: Set up JDK 8
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '8'
         cache: maven
     - name: Use Google's copy of Maven Central first
@@ -895,7 +895,7 @@ jobs:
     - name: Set up JDK 17
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '17'
     - name: Use Google's copy of Maven Central first
       uses: ./.github/actions/maven-central-mirror
@@ -969,7 +969,7 @@ jobs:
     - name: Set up JDK 8
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '8'
         cache: maven
     - name: Use Google's copy of Maven Central first
@@ -979,7 +979,7 @@ jobs:
     - name: Set up JDK 17
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '17'
     - name: Use Google's copy of Maven Central first
       uses: ./.github/actions/maven-central-mirror
@@ -1518,7 +1518,7 @@ jobs:
     - name: Set up JDK 8
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '8'
         cache: maven
     - name: Use Google's copy of Maven Central first
@@ -1538,7 +1538,7 @@ jobs:
     - name: Set up JDK 17
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '17'
     - name: Use Google's copy of Maven Central first
       uses: ./.github/actions/maven-central-mirror
@@ -2468,7 +2468,7 @@ jobs:
     - name: Set up JDK 8
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '8'
         cache: maven
     - name: Use Google's copy of Maven Central first
@@ -2478,7 +2478,7 @@ jobs:
     - name: Set up JDK 17
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '17'
     - name: Use Google's copy of Maven Central first
       uses: ./.github/actions/maven-central-mirror
@@ -2855,14 +2855,19 @@ jobs:
     uses: ./.github/workflows/_build-ios-port.yml
   ios-a:
     name: iOS build (simulator) (a)
-    runs-on: xcode-27
+    runs-on: macos-15
     needs:
     - select
     - build-ios-port
     if: ${{ github.event.pull_request.draft != true && (!cancelled() && needs.build-ios-port.result == 'success') }}
     timeout-minutes: 350
+    env:
+      # Off the scarce xcode-27 image: Xcode 26 on macos-15 (see
+      # .github/actions/select-xcode).
+      CN1_XCODE_MAJOR: '26'
     steps:
     - uses: actions/checkout@v6
+    - uses: ./.github/actions/select-xcode
     - name: Use Google's copy of Maven Central first
       uses: ./.github/actions/maven-central-mirror
     - name: Cache CocoaPods and user gems
@@ -3367,14 +3372,19 @@ jobs:
         CN1_APP_DIR: scripts/plaza
   ios-b:
     name: iOS build (simulator) (b)
-    runs-on: xcode-27
+    runs-on: macos-15
     needs:
     - select
     - build-ios-port
     if: ${{ github.event.pull_request.draft != true && (!cancelled() && needs.build-ios-port.result == 'success') }}
     timeout-minutes: 300
+    env:
+      # Off the scarce xcode-27 image: Xcode 26 on macos-15 (see
+      # .github/actions/select-xcode).
+      CN1_XCODE_MAJOR: '26'
     steps:
     - uses: actions/checkout@v6
+    - uses: ./.github/actions/select-xcode
     - name: Use Google's copy of Maven Central first
       uses: ./.github/actions/maven-central-mirror
     - name: Cache CocoaPods and user gems
@@ -3754,7 +3764,7 @@ jobs:
     - name: Set up JDK 8
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '8'
         cache: maven
     - name: Use Google's copy of Maven Central first
@@ -3764,7 +3774,7 @@ jobs:
     - name: Set up JDK 17
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '17'
     - name: Use Google's copy of Maven Central first
       uses: ./.github/actions/maven-central-mirror
@@ -3818,7 +3828,7 @@ jobs:
     - name: Set up JDK 8
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '8'
         cache: maven
     - name: Use Google's copy of Maven Central first
@@ -3828,7 +3838,7 @@ jobs:
     - name: Set up JDK 17
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '17'
     - name: Use Google's copy of Maven Central first
       uses: ./.github/actions/maven-central-mirror

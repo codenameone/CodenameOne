@@ -48,7 +48,7 @@ import java.util.zip.ZipInputStream;
 /// ```
 /// java -cp <cp> com.codename1.initializr.model.CreateProject --list
 /// java -cp <cp> com.codename1.initializr.model.CreateProject --name HabitTracker
-///     --package com.acme.habits [--template BAREBONES] [--build maven|gradle]
+///     --package com.acme.habits [--template BAREBONES] [--build maven|gradle|pip]
 ///     [--type app|app-with-backend] [--theme light|dark] [--brand 1f5eff]
 ///     [--icon icon.png] [--dir HabitTracker | --zip out.zip]
 /// ```
@@ -65,6 +65,7 @@ public final class CreateProject {
         switch (t) {
             case BAREBONES: return "Empty Java app: one form, CSS theme. Start here for anything not listed below.";
             case KOTLIN: return "Empty Kotlin app: one form, CSS theme.";
+            case PYTHON: return "Empty Python app: one form, CSS theme, built by the cn1 command (pip install codenameone).";
             case WAYLINE: return "Ride hailing (Uber-style): rider and driver apps, admin console, Java backend, live tracking, payments.";
             case SAVOR: return "Food delivery (Uber Eats-style): restaurants, menus, cart, checkout, order tracking, Java backend.";
             case BAZAAR: return "Commerce platform (Shopify-style): storefront, merchant back office, point of sale, inventory, Java backend.";
@@ -79,11 +80,14 @@ public final class CreateProject {
             case REEL: return "Video streaming: catalogue, player, downloads, DRM, profiles, Java backend.";
             case PULSE: return "Gym / studio: class schedule, bookings, memberships, check-in, Java backend.";
             case SLATE: return "Appointment booking: providers, rooms, deposits, waitlist, calendar sync, Java backend.";
+            case FIELDLINE: return "Field service and inspections: technician and dispatch apps, crew scheduling by skills, hours and travel, Java backend.";
+            case LINGO: return "Language learning: AI tutor, pronunciation scoring, community courses, live classes, PDF certificates, Java backend.";
             case PLAZA: return "Social network (microblog, friends feed, pin board or forum) configured by schema, with a CDN-friendly Java backend.";
             default:
+                // The Java edition names its Java backend; this one's server is Python.
                 return t.isPythonEdition()
-                        ? describe(t.base()) + " The app is written in Python"
-                        + (t == Template.PLAZA_PYTHON ? "." : ", with the server in Python too.")
+                        ? describe(t.base()).replaceFirst(",( with a CDN-friendly)? Java backend\\.$", ".")
+                                + " The app is written in Python, with the server in Python too."
                         : t.name();
         }
     }
@@ -168,6 +172,19 @@ public final class CreateProject {
             usage("template " + template + " is not offered at this release; run with --list");
             System.exit(2);
         }
+        // The same words the web page refuses: a reserved name passes the patterns above
+        // and gives a project whose first build fails.
+        String nameBy = ProjectNames.classNameReservedBy(name, t.IS_KOTLIN);
+        if (nameBy != null) {
+            usage("--name cannot be " + name + ": " + nameBy + " reserves that name");
+            System.exit(2);
+        }
+        String segment = ProjectNames.reservedPackageSegment(pkg, t.IS_KOTLIN);
+        if (segment != null) {
+            usage("--package cannot use " + segment + ": "
+                    + ProjectNames.packageSegmentReservedBy(segment, t.IS_KOTLIN) + " reserves that name");
+            System.exit(2);
+        }
         // A complete-app template ships as its own download (templates/<name>.jar
         // beside cn1-create.jar), so the common case stays small. create-app.sh
         // adds it to the class path; without it the generator would fail deep
@@ -194,16 +211,17 @@ public final class CreateProject {
                 usage("--theme is light or dark");
                 System.exit(2);
             }
-            ProjectOptions.BuildTool tool;
-            if ("maven".equals(build)) {
-                tool = ProjectOptions.BuildTool.MAVEN;
-            } else if ("gradle".equals(build)) {
-                tool = ProjectOptions.BuildTool.GRADLE;
-            } else {
-                usage("--build is maven or gradle");
+            String buildError = GeneratorModel.layoutError(t, build);
+            if (buildError != null) {
+                usage(buildError);
                 System.exit(2);
                 return;
             }
+            // A Python edition is a pip project only when asked for: the published cn1
+            // command's `cn1 create` asks for --build maven and must keep getting Maven.
+            boolean pip = GeneratorModel.LAYOUT_PIP.equalsIgnoreCase(build);
+            ProjectOptions.BuildTool tool = GeneratorModel.LAYOUT_GRADLE.equalsIgnoreCase(build)
+                    ? ProjectOptions.BuildTool.GRADLE : ProjectOptions.BuildTool.MAVEN;
             ProjectOptions.ProjectType projectType = ProjectOptions.ProjectType.APP;
             if ("app-with-backend".equals(type)) {
                 projectType = ProjectOptions.ProjectType.APP_WITH_BACKEND;
@@ -225,7 +243,8 @@ public final class CreateProject {
             if (icon != null) {
                 options = options.withIcon(Files.readAllBytes(Paths.get(icon)));
             }
-            GeneratorModel model = GeneratorModel.create(IDE.INTELLIJ, t, name, pkg, options);
+            GeneratorModel model = GeneratorModel.create(IDE.INTELLIJ, t, name, pkg, options)
+                    .withLayout(pip ? GeneratorModel.LAYOUT_PIP : GeneratorModel.LAYOUT_MAVEN);
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             model.writeProjectZip(bytes);
             if (zip != null) {
@@ -240,7 +259,8 @@ public final class CreateProject {
                 }
                 extract(new ByteArrayInputStream(bytes.toByteArray()), target);
                 System.out.println("Created " + t.name() + " project " + name + " in " + target);
-                System.out.println("Next: read AGENTS.md in that directory.");
+                boolean pipProject = t.isPython() || model.usesPipLayout();
+                System.out.println("Next: read " + (pipProject ? "README.md" : "AGENTS.md") + " in that directory.");
             }
             System.exit(0);
         } catch (IOException | RuntimeException e) {
@@ -300,7 +320,7 @@ public final class CreateProject {
         }
         System.err.println("usage: CreateProject --list");
         System.err.println("       CreateProject --name AppName --package com.example.app [--template BAREBONES]");
-        System.err.println("           [--build maven|gradle] [--type app|app-with-backend] [--theme light|dark]");
+        System.err.println("           [--build maven|gradle|pip] [--type app|app-with-backend] [--theme light|dark]");
         System.err.println("           [--brand RRGGBB] [--icon icon.png] [--dir path | --zip file.zip]");
     }
 }

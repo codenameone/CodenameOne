@@ -1,0 +1,96 @@
+start False
+savepoint 0 True
+dml 0 True
+released 0 False
+savepoint 1 True
+dml 1 True
+released 1 False
+savepoint 2 True
+dml 2 True
+released 2 False
+kept by the release [(0,), (1,), (2,)]
+inner released True
+outer released False
+released through False
+rolled back to True (0,)
+released after rollback to False
+quoted False
+bracketed False
+implicit True
+inside implicit True
+committed False
+commit ends it False
+rollback ends it False (0,)
+a fresh one True
+and its release False
+refused OperationalError
+still open True
+closed False
+cursor True -1 None
+cursor released False
+isolation None True
+isolation None released False
+unspaced True (1,)
+unspaced bracket True (0,)
+released before a comment False
+implicit again True
+and committed False (1,)
+rollback before a comment False (0,)
+released before a block comment False
+executemany SAVEPOINT m executemany() can only execute DML statements. False
+executemany RELEASE m executemany() can only execute DML statements. False
+executemany ROLLBACK TO m executemany() can only execute DML statements. False
+executemany BEGIN executemany() can only execute DML statements. False
+executemany COMMIT executemany() can only execute DML statements. False
+executemany END executemany() can only execute DML statements. False
+executemany ROLLBACK executemany() can only execute DML statements. False
+executemany refused BEGIN DEFERRED
+executemany refused VALUES (3)
+executemany refused WITH c(x) AS (SELECT 1) SELECT x FROM c
+executemany refused WITH a(x) AS (SELECT 1), b AS MATERIALIZED (SELECT x FROM a) SELECT * FROM b
+executemany refused EXPLAIN QUERY PLAN SELECT 1
+executemany refused ATTACH ':memory:' AS a
+executemany refused DETACH a
+executemany refused PRAGMA user_version
+executemany BEGIN IMMEDIATE True
+executemany begin exclusive transaction True
+with insert False
+executemany refused ''
+executemany refused '-- nothing'
+executemany iterates the parameters first
+ddl rowcount -1
+with rowcount -1
+no rows 0
+updated 3
+empty batch True 0
+executemany keeps lastrowid True 2
+executescript keeps lastrowid True
+failed batch -1 True
+refused batch -1 None None
+executemany() argument 1 must be str, not int
+two statements ProgrammingError -1 None None True
+unsupported value ProgrammingError -1 None None True
+wrong count ProgrammingError -1 None None True
+duplicate IntegrityError -1 None None True
+duplicate again IntegrityError -1 None None True
+syntax OperationalError -1 None None True
+script keeps rowcount 1 None True
+script keeps rows -1 (('x', None, None, None, None, None, None),) (1,)
+failed script -1 (('x', None, None, None, None, None, None),) (2,)
+executescript() argument must be str, not int
+execute() argument 1 must be str, not int
+closed cursor -1
+autocommit keeps the savepoint True
+autocommit False 0
+autocommit keeps BEGIN True
+autocommit False 0
+[0, 1, 2, 10, 30, 40, 50, 72, 90, 91, 92, 93, 500, 600, 601, 700, 801, 802]
+savepoint commit False 1
+next insert True
+rolled back False 1
+savepoint rollback False 0
+next insert True
+rolled back False 0
+savepoint commit failed IntegrityError
+after rollback False 0
+committed False 1

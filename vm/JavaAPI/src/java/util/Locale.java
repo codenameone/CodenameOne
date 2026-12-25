@@ -33,7 +33,7 @@ package java.util;
 /// common languages and countries, so the `getDisplay*` methods answer in
 /// English whatever locale they are asked for, and fall back to the code.
 /// A script and extensions are not kept: `getScript` is always empty.
-public class Locale {
+public class Locale implements java.io.Serializable {
     /// English.
     public static final Locale ENGLISH = new Locale("en", "");
     /// French.

@@ -34,6 +34,7 @@ public class ArrayBufferInputStream extends InputStream {
     private Uint8Array buf;
     private String type;
     int pos = 0;
+    private int marked;
     int len;
     String src;
     // Worker-local copy of the backing buffer, materialised lazily on the
@@ -98,8 +99,18 @@ public class ArrayBufferInputStream extends InputStream {
     }
 
     @Override
+    public boolean markSupported() {
+        return true;
+    }
+
+    @Override
+    public void mark(int readlimit) {
+        marked = pos;
+    }
+
+    @Override
     public void reset() throws IOException {
-        pos = 0;
+        pos = marked;
     }
 
     @Override

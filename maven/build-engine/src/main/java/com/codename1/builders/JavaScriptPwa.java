@@ -30,10 +30,12 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.*;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.util.*;
+import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
 
 /** Finalizes a browser bundle after resource relocation and proxy URL injection.
@@ -126,7 +128,15 @@ final class JavaScriptPwa {
         write(new File(app, "cn1-pwa.js"), resource("pwa.js"));
         // Every script and stylesheet reference gets a content-hashed ?v= before the service
         // worker's asset list and version are computed from the result.
-        String bundleVersion = JavaScriptCacheBusting.apply(app);
+        List<String> prefetched = list(request.getArg("javascript.prefetch", ""));
+        String bundleVersion = JavaScriptCacheBusting.apply(app, prefetched);
+        List<String> globs = list(request.getArg("javascript.pwa.precacheExclude", ""));
+        List<Pattern> excluded = new ArrayList<Pattern>();
+        for (String glob : globs) {
+            excluded.add(glob(glob));
+        }
+        boolean[] excludedSomething = new boolean[excluded.size()];
+        Set<String> startup = startupFiles(app, prefetched);
 
         // Preserve the port's push/message/notification handlers, replacing only UpUp's
         // TeaVM cache adapter. A rebuild replaces our generated section as well.
@@ -150,6 +160,23 @@ final class JavaScriptPwa {
         for (File file : files) {
             String path = app.toURI().relativize(file.toURI()).toASCIIString();
             if ("sw.js".equals(path)) continue;
+            // An excluded file is left to the network: the worker never downloads it, and its
+            // fetch handler passes requests for anything outside `assets` straight through.
+            String plain = decoded(path);
+            boolean exclude = false;
+            // Every pattern a file matches counts as matching something, so two patterns that
+            // overlap (assets/**, then assets/video/*.mp4) are both accepted.
+            for (int i = 0; i < excluded.size(); i++) {
+                if (excluded.get(i).matcher(plain).matches()) {
+                    if (startup.contains(plain)) {
+                        throw new IOException("javascript.pwa.precacheExclude pattern " + globs.get(i)
+                                + " leaves out " + plain + ", a file the app loads as it starts");
+                    }
+                    excludedSomething[i] = true;
+                    exclude = true;
+                }
+            }
+            if (exclude) continue;
             urls.add(path);
             // index.html is never asked for under a ?v= (it is the shell, served by navigation),
             // and hosts commonly rewrite HTML (analytics, e-mail obfuscation, CSP nonces): a hash
@@ -160,6 +187,14 @@ final class JavaScriptPwa {
             try (InputStream in = new FileInputStream(file)) {
                 int count;
                 while ((count = in.read(buffer)) != -1) digest.update(buffer, 0, count);
+            }
+        }
+        for (int i = 0; i < excludedSomething.length; i++) {
+            // A pattern that names nothing is a typo or a moved folder, and the files it was meant
+            // to keep out are downloaded by every visitor once more.
+            if (!excludedSomething[i]) {
+                throw new IOException("javascript.pwa.precacheExclude pattern " + globs.get(i)
+                        + " matches no file of the bundle");
             }
         }
         StringBuilder version = new StringBuilder();
@@ -173,6 +208,75 @@ final class JavaScriptPwa {
         config.put("files", fileVersions);
         config.put("startUrl", manifest.get("start_url"));
         write(worker, push + MARKER + "self.cn1Pwa = " + json(config) + ";\n" + cacheWorker);
+    }
+
+    /// The non-empty entries of a comma-separated hint.
+    static List<String> list(String hint) {
+        List<String> out = new ArrayList<String>();
+        if (hint == null) return out;
+        for (String item : hint.split(",")) {
+            if (!item.trim().isEmpty()) out.add(item.trim());
+        }
+        return out;
+    }
+
+    /// A bundle-relative glob: `*` and `?` stay within one folder, `**` spans folders.
+    static Pattern glob(String glob) {
+        StringBuilder re = new StringBuilder();
+        for (int i = 0; i < glob.length(); i++) {
+            char c = glob.charAt(i);
+            if (c == '*' && i + 1 < glob.length() && glob.charAt(i + 1) == '*') {
+                i++;
+                if (i + 1 < glob.length() && glob.charAt(i + 1) == '/') {
+                    i++;
+                    re.append("(?:.*/)?");
+                } else {
+                    re.append(".*");
+                }
+            } else if (c == '*') {
+                re.append("[^/]*");
+            } else if (c == '?') {
+                re.append("[^/]");
+            } else {
+                re.append(Pattern.quote(String.valueOf(c)));
+            }
+        }
+        return Pattern.compile(re.toString());
+    }
+
+    /// Files the app loads as it starts, as files are named (not URL-encoded): the page and the
+    /// scripts, stylesheets and manifest it loads, the worker and its scripts, and what the
+    /// build prefetches. Not every such file -- a resource the app opens from code is invisible
+    /// here -- but each of these is one an offline start cannot do without.
+    private static Set<String> startupFiles(File app, List<String> prefetched) throws IOException {
+        Set<String> out = new HashSet<String>(Arrays.asList("index.html", "worker.js"));
+        File page = new File(app, "index.html");
+        if (page.isFile()) {
+            for (String ref : JavaScriptCacheBusting.pageFiles(read(page))) {
+                out.add(decoded(ref));
+            }
+        }
+        File worker = new File(app, "worker.js");
+        if (worker.isFile()) {
+            // Every import, not only the versioned ones a prefetch is written for.
+            for (String script : JavaScriptCacheBusting.localImports(read(worker))) {
+                String name = script;
+                while (name.startsWith("./")) name = name.substring(2);
+                out.add(decoded(name));
+            }
+        }
+        out.addAll(prefetched);
+        return out;
+    }
+
+    /// A bundle path as the file is named: the bundle's paths are URL-encoded (a space is %20),
+    /// and a hint names the file as it is.
+    private static String decoded(String path) {
+        try {
+            return URLDecoder.decode(path.replace("+", "%2B"), "UTF-8");
+        } catch (UnsupportedEncodingException | IllegalArgumentException e) {
+            return path;
+        }
     }
 
     private static Object manifestValue(String field, String value) throws IOException {

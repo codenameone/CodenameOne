@@ -35,7 +35,11 @@ jobs:
     needs: [build-port]
     permissions:
       contents: read
-    runs-on: xcode-27
+    runs-on: macos-15
+    env:
+      # Off the scarce xcode-27 image: Xcode 26 on macos-15 (see
+      # .github/actions/select-xcode).
+      CN1_XCODE_MAJOR: '26'
     # Allow setup plus the separately bounded 30-minute generation and 45-minute
     # XCTest build/run steps. A 45-minute job cap canceled a progressing native
     # build after only 34 minutes of the XCTest step in run 37728629000.
@@ -45,6 +49,7 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v6
+      - uses: ./.github/actions/select-xcode
 
       - name: Use Google's copy of Maven Central first
         uses: ./.github/actions/maven-central-mirror

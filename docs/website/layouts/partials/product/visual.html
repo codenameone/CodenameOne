@@ -1,0 +1,21 @@
+{{- /* The evidence beside a claim: a capture, bars, code, a video or tabs of captures. */ -}}
+{{- $v := .v -}}{{- $page := .page -}}
+{{- if $v.tabs }}{{ partial "cn1-tabs.html" (dict "tabs" $v.tabs "label" $v.label) }}{{ else -}}
+<figure class="cn1-home-visual cn1-product-visual{{ if $v.phone }} cn1-product-visual--phone{{ end }}">
+  {{- with $v.img }}
+  <img src="{{ . }}" alt="{{ $v.alt }}"{{ with partial "product/size.html" . }} width="{{ .Width }}" height="{{ .Height }}"{{ end }}{{ if not $.eager }} loading="lazy"{{ end }}>
+  {{- end }}
+  {{- with $v.video }}
+  <video controls preload="none" aria-label="{{ $v.caption | default $v.alt }}" poster="{{ $v.poster }}"><source src="{{ . }}" type="video/mp4"></video>
+  {{- end }}
+  {{- range $v.charts }}
+  <div class="cn1-home-chart"><h3>{{ .title }} <small>{{ .unit }}</small></h3>
+    {{- range .bars }}
+    <div class="cn1-home-bar{{ if .ref }} cn1-home-bar--reference{{ end }}"><span>{{ .name }} <b>{{ .value }}</b></span><i style="--bar:{{ .pct }}%"></i></div>
+    {{- end }}
+  </div>
+  {{- end }}
+  {{- with $v.code }}{{ printf "```%s\n%s\n```" ($v.lang | default "bash") . | $page.RenderString (dict "display" "block") }}{{ end }}
+  {{- with $v.caption }}<figcaption>{{ . | $page.RenderString }}</figcaption>{{ end }}
+</figure>
+{{- end -}}

@@ -1,0 +1,36 @@
+legacy failed commit IntegrityError
+legacy rollback after it False 0
+legacy the next insert is in a transaction True
+legacy with IntegrityError False 0
+legacy committed after 1
+legacy closed
+False failed commit IntegrityError
+False rollback after it True 0
+False the next insert is in a transaction True
+False with IntegrityError True 0
+False committed after 1
+False closed
+legacy failed COMMIT IntegrityError
+legacy rollback after the statement False 0
+legacy still deferred True 1
+False failed COMMIT IntegrityError
+False rollback after the statement True 0
+False still deferred True 1
+autocommit True IntegrityError True
+legacy isolation None False 1 None
+False isolation None True 1 None
+True isolation None True 1 None
+commit refused: cannot commit - no transaction is active False
+rollback refused: cannot rollback - no transaction is active False
+and then again True
+in_transaction is read only
+total_changes is read only
+total_changes 2
+get autocommit ProgrammingError Cannot operate on a closed database.
+set autocommit ProgrammingError Cannot operate on a closed database.
+set autocommit False ProgrammingError Cannot operate on a closed database.
+get in_transaction ProgrammingError Cannot operate on a closed database.
+get isolation_level ProgrammingError Cannot operate on a closed database.
+set isolation_level None ProgrammingError Cannot operate on a closed database.
+get total_changes ProgrammingError Cannot operate on a closed database.
+row_factory None

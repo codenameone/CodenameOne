@@ -1092,21 +1092,35 @@ APP_EXECUTABLE_NAME="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$A
 # also the top of the sample printed into the job log below: the log survives
 # when the upload does not. Usage: ri_bounded <seconds> <label> <output> cmd...
 # Returns the command's status, or 124 when the deadline expired.
+#
+# The limit is wall-clock time, never a count of one-second sleeps. On the
+# 2026-12-24 run (51464625082) the runner crawled after the hang: a 90-second
+# bound on `sample` counted iterations and let go after eight minutes, and the
+# pgrep before it took seven. RI_DIAG_DEADLINE (epoch seconds), set when a hang
+# is declared, caps every bounded step after it too, so the whole post-hang path
+# fits inside the job step's own timeout and the artifact upload still runs.
 ri_bounded() {
-  local limit="$1" label="$2" output="$3" pid start waited=0 status=0
+  local limit="$1" label="$2" output="$3" pid start now status=0
   shift 3
   start="$(date +%s)"
+  if [ -n "${RI_DIAG_DEADLINE:-}" ] && [ $(( RI_DIAG_DEADLINE - start )) -lt "$limit" ]; then
+    limit=$(( RI_DIAG_DEADLINE - start ))
+    if [ "$limit" -le 0 ]; then
+      ri_log "${label} skipped: the post-hang diagnostics budget is spent"
+      return 124
+    fi
+  fi
   "$@" >"$output" 2>/dev/null &
   pid=$!
   while kill -0 "$pid" 2>/dev/null; do
-    if [ "$waited" -ge "$limit" ]; then
+    now="$(date +%s)"
+    if [ $(( now - start )) -ge "$limit" ]; then
       ri_log "${label} exceeded ${limit}s; killing it"
       kill -9 "$pid" 2>/dev/null || true
       wait "$pid" 2>/dev/null || true
       return 124
     fi
     sleep 1
-    waited=$((waited + 1))
   done
   wait "$pid" || status=$?
   ri_log "${label} took $(( $(date +%s) - start ))s (status ${status})"
@@ -1114,13 +1128,43 @@ ri_bounded() {
 }
 
 capture_hang_diagnostics() {
-  local pid spam
+  local pid spam idle
+  # Everything after this point shares one budget (see ri_bounded).
+  RI_DIAG_DEADLINE=$(( $(date +%s) + ${CN1SS_HANG_DIAG_BUDGET_SECONDS:-900} ))
+  # Into the job log first, before anything that can stall: which test the
+  # suite was on is the one fact a hang report needs, and the artifact upload
+  # carrying device-runner.log is the step most likely to be lost.
+  idle=$(( $(date +%s) - LAST_PROGRESS_TIME ))
+  ri_log "Last CN1SS progress (${idle}s ago): ${LAST_PROGRESS_LINE:-<none>}"
+  # Every test logs "suite starting test=<name>" before it runs and "suite
+  # finished test=<name>" after (run-macos-ui-tests.sh report_inflight_test).
+  local started finished
+  started="$(grep -oE 'suite starting test=[^ ]+' "$TEST_LOG" 2>/dev/null | sed -E 's/.*test=//' | tail -n 1)"
+  finished="$(grep -oE 'suite finished test=[^ ]+' "$TEST_LOG" 2>/dev/null | sed -E 's/.*test=//' | tail -n 1)"
+  ri_log "STAGE:HUNG_TEST -> in flight: '${started:-<none>}' (last completed: '${finished:-<none>}')"
+  ri_log "Device log: $(du -h "$TEST_LOG" 2>/dev/null | cut -f1)"
+  echo "::group::device-runner.log (last 60 lines)"
+  tail -n 60 "$TEST_LOG" 2>/dev/null | cut -c1-400 || true
+  echo "::endgroup::"
+  # What the host is busy with: the 2026-12-24 runner was too slow to run
+  # pgrep after this app stopped reporting, and only this says whether the app
+  # itself is what is eating it.
+  # Two samples: top's first one reports 0% CPU for every process; print the
+  # second (from its "Processes:" header), which has the load and memory lines.
+  ri_bounded 30 "top" "$ARTIFACTS_DIR/host-top-at-hang.txt" top -l 2 -s 1 -n 15 -o cpu -stats pid,command,cpu,threads,mem || true
+  if [ -s "$ARTIFACTS_DIR/host-top-at-hang.txt" ]; then
+    echo "::group::top at hang"
+    awk '/^Processes:/ { buf = "" } { buf = buf $0 "\n" } END { printf "%s", buf }' "$ARTIFACTS_DIR/host-top-at-hang.txt"
+    echo "::endgroup::"
+  fi
   # This run's simulator only: a host-wide match on the executable name finds the
   # same app in another job's or another checkout's simulator, and the kill below is
   # -9. A simulator app's command line is its path inside the device's data
   # directory, which names the device; "( |$)" keeps a longer name from matching.
   if [ -n "$APP_EXECUTABLE_NAME" ] && [ -n "$SIM_DEVICE_ID" ]; then
-    pid="$(pgrep -f "/Devices/${SIM_DEVICE_ID}/data/Containers/Bundle/Application/.*/${APP_EXECUTABLE_NAME}( |\$)" 2>/dev/null | head -n 1 || true)"
+    ri_bounded 60 "pgrep" "$ARTIFACTS_DIR/app-hang-pid.txt" \
+      pgrep -f "/Devices/${SIM_DEVICE_ID}/data/Containers/Bundle/Application/.*/${APP_EXECUTABLE_NAME}( |\$)" || true
+    pid="$(head -n 1 "$ARTIFACTS_DIR/app-hang-pid.txt" 2>/dev/null | tr -cd '0-9')"
   else
     pid=""
   fi
@@ -1140,8 +1184,11 @@ capture_hang_diagnostics() {
   else
     ri_log "No live ${APP_EXECUTABLE_NAME:-<unknown>} process found to sample"
   fi
-  spam="$(grep -c 'We had a signal' "$TEST_LOG" 2>/dev/null || echo 0)"
-  if [ "${spam:-0}" -gt 0 ]; then
+  # grep -c prints 0 AND exits 1 on no match, so "|| echo 0" made "0<newline>0"
+  # and the test below failed with "integer expression expected".
+  spam="$(grep -c 'We had a signal' "$TEST_LOG" 2>/dev/null || true)"
+  case "$spam" in ''|*[!0-9]*) spam=0 ;; esac
+  if [ "$spam" -gt 0 ]; then
     ri_log "Signal-handler loop detected: ${spam} 'We had a signal' lines in device log (a crashed thread is spinning in ParparVM's SignalHandler; see app-hang-sample.txt for the faulting stack)"
   fi
 }
@@ -1202,10 +1249,12 @@ sleep 3
 # hung app kept growing app-console.log through everything below and into the
 # artifact upload.
 ri_stop_stream() {
-  local pid="$1"
+  local pid="$1" start
   [ "${pid:-0}" -ne 0 ] || return 0
   kill "$pid" >/dev/null 2>&1 || true
-  for _ in $(seq 1 30); do
+  start="$(date +%s)"
+  # Wall clock, as in ri_bounded: on a crawling runner 30 sleeps are not 30s.
+  while [ $(( $(date +%s) - start )) -lt 30 ]; do
     kill -0 "$pid" 2>/dev/null || break
     sleep 1
   done

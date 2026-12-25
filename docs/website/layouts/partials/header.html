@@ -114,7 +114,7 @@
         {{- end }}
         {{- range site.Menus.main }}
         {{- if eq .Identifier "create-project" }}
-        <a class="cn1-create-project-link" href="{{ .URL }}" title="{{ .Title | default .Name }}">
+        <a class="cn1-create-project-link" href="{{ .URL }}" title="{{ .Title | default .Name }}" aria-label="{{ .Title | default .Name }}">
             <span>{{- .Name -}}</span>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
         </a>

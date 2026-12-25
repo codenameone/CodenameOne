@@ -138,8 +138,10 @@ class GcHeapIntegrityIntegrationTest {
                     + tail(deferred.output));
 
             System.out.println("[finalizer-reach] deferred: " + line);
-            // Whether the inline sweep reaches a Payload before its Holder depends on page
-            // order, so one faulted run can miss; it gets a few chances to show the defect.
+            // Every eighth Holder owns a legacy-heap array, which the sweep frees before it
+            // walks any page, so a faulted run shows the defect whatever the page order (see
+            // the fixture). Measured on that array alone: thousands of bad reads in four
+            // faulted runs of five; the fifth finalized nothing. Hence the retries.
             Map<String, String> fault = new HashMap<String, String>();
             fault.put("CN1_GC_FAULT", "inlinefinalize");
             fault.put("CN1_GC_VERIFY_SOFT", "1");
@@ -298,6 +300,8 @@ class GcHeapIntegrityIntegrationTest {
     @Test
     void aThreadSpinningOnABuilderLockGoesActiveThroughTheHandshake() throws Exception {
         int runs = Integer.getInteger("cn1.gc.builderLockRuns", 1);
+        // Zero would skip both arms and compare a count of zero with zero: a pass that ran nothing.
+        assertTrue(runs > 0, "-Dcn1.gc.builderLockRuns must be at least 1, was " + runs);
         Map<String, String> window = new HashMap<String, String>();
         window.put("CN1_GC_HYBRID_FORCE", "1");
         window.put("CN1_GC_FAULT", "builderwindow");

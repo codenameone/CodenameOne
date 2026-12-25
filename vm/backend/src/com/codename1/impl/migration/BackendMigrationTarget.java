@@ -48,6 +48,8 @@ public final class BackendMigrationTarget implements MigrationTarget {
     private final boolean oracle;
     private Database db;
     private final boolean supplied;
+    /// The MySQL lock held, by the name it was taken under: a script may select another database.
+    private String mysqlLock;
     /// A transaction a script opened for itself, which the connection does not track.
     private boolean scriptTransaction;
 
@@ -243,8 +245,10 @@ public final class BackendMigrationTarget implements MigrationTarget {
     public boolean lock(String name, int waitSeconds) throws IOException {
         int attempts = waitSeconds < 1 ? 1 : waitSeconds;
         if (mysql) {
+            String scoped = mysqlLockName(name);
             for (int i = 0; i < attempts; i++) {
-                if (answeredOne(query("SELECT GET_LOCK('" + name + "', 1)", null))) {
+                if (answeredOne(query("SELECT GET_LOCK('" + scoped + "', 1)", null))) {
+                    mysqlLock = scoped;
                     return true;
                 }
             }
@@ -304,7 +308,10 @@ public final class BackendMigrationTarget implements MigrationTarget {
             return;
         }
         if (mysql) {
-            query("SELECT RELEASE_LOCK('" + name + "')", null);
+            if (mysqlLock != null) {
+                query("SELECT RELEASE_LOCK('" + mysqlLock + "')", null);
+                mysqlLock = null;
+            }
         } else if (postgres) {
             query("SELECT pg_advisory_unlock(" + lockKey(name) + ")", null);
         } else if (oracle) {
@@ -314,6 +321,15 @@ public final class BackendMigrationTarget implements MigrationTarget {
             db.execute("EXEC sp_releaseapplock @Resource = N'" + literal(name) + "', @LockOwner = 'Session'",
                     new Object[0]);
         }
+    }
+
+    /// GET_LOCK names belong to the server, not to a database, so the name says which database
+    /// it is for: otherwise two applications that share a server and nothing else wait for each
+    /// other's migrations. A checksum, since MySQL refuses a name over 64 characters.
+    private String mysqlLockName(String name) throws IOException {
+        List<String[]> rows = query("SELECT DATABASE()", null);
+        String database = rows.isEmpty() || rows.get(0).length == 0 ? null : rows.get(0)[0];
+        return "cn1_migration_" + (MigrationChecksum.of(database + "." + name) & 0xFFFFFFFFL);
     }
 
     private static String literal(String text) {

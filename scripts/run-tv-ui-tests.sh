@@ -176,8 +176,11 @@ TV_REF_DIR="${SCREENSHOT_REF_DIR:-$SCRIPT_DIR/ios/screenshots-tv}"
 EXPECTED="$(/usr/bin/find "$TV_REF_DIR" -name '*.png' 2>/dev/null | wc -l | tr -d ' ')"
 rt_log "Expecting $EXPECTED screenshots (golden set)"
 stable=0; waited=0; prev=-1; finished_stable=0
+# waited is wall-clock seconds: a count of the sleeps overran the bound on a
+# crawling runner (iOS run 51464625082 saw a 90s bound last eight minutes).
+wait_start="$(date +%s)"
 while [ "$waited" -lt "$MAX_WAIT" ]; do
-  sleep 8; waited=$((waited+8))
+  sleep 8; waited=$(( $(date +%s) - wait_start ))
   cur="$(/usr/bin/find "$WS_RAW_DIR" -name '*.png' 2>/dev/null | wc -l | tr -d ' ')"
 
   # The suite's own completion marker is the authority, and is checked before anything
@@ -277,7 +280,7 @@ cn1ss_post_pr_comment "$COMMENT_OUT" "$PREVIEW_DIR" || true
 
 rc="$gate_rc"
 if [ -f "$SUMMARY_OUT" ] && grep -q "^missing_expected|" "$SUMMARY_OUT"; then
-  me="$(grep -c "^missing_expected|" "$SUMMARY_OUT" 2>/dev/null || echo 0)"
+  me="$(grep -c "^missing_expected|" "$SUMMARY_OUT" 2>/dev/null || true)"
   rt_log "FATAL: $me screenshot(s) streamed with no stored golden (missing_expected) -- add them to scripts/ios/screenshots-tv."
   [ "$rc" -eq 0 ] && rc=17
 fi

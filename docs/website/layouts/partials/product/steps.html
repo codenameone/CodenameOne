@@ -1,0 +1,8 @@
+{{- /* A process, in order. */ -}}
+{{ partial "product/head.html" . }}
+<ol class="cn1-product-steps">
+  {{- range .s.steps }}
+  <li><h3>{{ .title }}</h3><p>{{ .text | $.page.RenderString }}</p></li>
+  {{- end }}
+</ol>
+{{ with .s.visual }}{{ partial "product/visual.html" (dict "v" . "page" $.page) }}{{ end }}

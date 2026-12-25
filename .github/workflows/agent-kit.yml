@@ -3,7 +3,7 @@ name: Agent kit (create-app on every OS)
 # What codenameone.com/agents/ hands an AI agent: build the kit exactly as the
 # website build does, serve it over HTTP, and run the one-line create path on
 # Linux, macOS and Windows from a machine with no JDK on PATH -- the branch
-# that downloads Temurin is the one an agent on a fresh laptop takes. The
+# that downloads a JDK (Azul Zulu) is the one an agent on a fresh laptop takes. The
 # generated project must then build with its own Maven wrapper (mvnw.cmd on
 # Windows), into an empty local repository.
 
@@ -36,7 +36,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
-          distribution: temurin
+          distribution: zulu
           java-version: '17'
       - name: Use Google's copy of Maven Central first
         uses: ./.github/actions/maven-central-mirror
@@ -69,7 +69,7 @@ jobs:
           CN1_AGENT_SITE: http://127.0.0.1:8765/agents
           CN1_AGENT_HOME: ${{ runner.temp }}/agent-home
         run: |
-          # Hide every JDK so the Temurin download branch runs. macOS runners
+          # Hide every JDK so the JDK download branch runs. macOS runners
           # also answer /usr/libexec/java_home, which the script asks only when
           # a java is on PATH.
           export PATH="$(echo "$PATH" | tr ':' '\n' | grep -v -i -E 'java|jdk|hostedtoolcache/Java' | paste -sd: -)"

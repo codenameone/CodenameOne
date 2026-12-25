@@ -1,0 +1,13 @@
+{{- /* Several short claims of one weight. */ -}}
+{{ partial "product/head.html" . }}
+<div class="cn1-product-cards"{{ if eq (len .s.cards) 4 }} style="--cols:2"{{ end }}>
+  {{- range .s.cards }}
+  <article>
+    {{- with .img }}<img src="{{ . }}" alt=""{{ with partial "product/size.html" . }} width="{{ .Width }}" height="{{ .Height }}"{{ end }} loading="lazy">{{ end }}
+    {{- with .big }}<b>{{ . }}</b>{{ end }}
+    <h3>{{ .title }}</h3>
+    <p>{{ .text | $.page.RenderString }}</p>
+    {{- with .instead }}<small>Instead of {{ . }}</small>{{ end }}
+  </article>
+  {{- end }}
+</div>

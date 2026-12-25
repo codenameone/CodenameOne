@@ -31,6 +31,8 @@ import com.codename1.html5.js.canvas.ImageData;
 import com.codename1.html5.js.canvas.TextMetrics;
 import com.codename1.html5.js.dom.HTMLCanvasElement;
 import com.codename1.html5.js.dom.HTMLImageElement;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Records every canvas drawing call as a flat, self-contained COMMAND STREAM
@@ -79,6 +81,7 @@ public final class SurfaceCommandRecorder implements CanvasRenderingContext2D {
     public static final int OP_SET_FONT = 16;        // 1 str
     public static final int OP_SET_TEXT_ALIGN = 17;  // 1 str
     public static final int OP_SET_TEXT_BASELINE = 18;// 1 str
+    public static final int OP_SET_DIRECTION = 44;   // 1 str
     public static final int OP_SET_SHADOW_COLOR = 19;// 1 str
     public static final int OP_SET_SHADOW_BLUR = 20; // 1 num
     public static final int OP_SET_SHADOW_OFFX = 21; // 1 num
@@ -186,6 +189,16 @@ public final class SurfaceCommandRecorder implements CanvasRenderingContext2D {
     private Object[] objs = new Object[32];
     private int objCount;
 
+    /**
+     * The images whose pixels the recorded commands use.
+     *
+     * <p>A command has a surface id or the marker of an image element, never the image. An image
+     * that nobody else holds can be collected before the batch is sent, and its finalizer has the
+     * host release the pixels: the command then draws nothing. Each surface holds its own, because
+     * one that is only drawn into is sent when it is first shown, any number of frames later.</p>
+     */
+    private final List<Object> sources = new ArrayList<Object>();
+
     private final RecGradient gradientToken = new RecGradient();
     private final RecPattern patternToken = new RecPattern();
 
@@ -250,6 +263,14 @@ public final class SurfaceCommandRecorder implements CanvasRenderingContext2D {
         }
     }
 
+    /** Keeps an image that the next command uses alive until the batch was sent. */
+    public void retain(Object source) {
+        // Tiles draw one image many times in a row.
+        if (sources.isEmpty() || sources.get(sources.size() - 1) != source) {
+            sources.add(source);
+        }
+    }
+
     /** True if anything was recorded since the last {@link #reset()}. */
     public boolean isEmpty() {
         return opCount == 0;
@@ -265,6 +286,7 @@ public final class SurfaceCommandRecorder implements CanvasRenderingContext2D {
             objs[i] = null;
         }
         objCount = 0;
+        sources.clear();
     }
 
     // --- flush accessors (read by HTML5Implementation native flush) ---
@@ -345,6 +367,8 @@ public final class SurfaceCommandRecorder implements CanvasRenderingContext2D {
     @Override public String getFont() { return "10px sans-serif"; }
     @Override public void setTextAlign(String align) { op(OP_SET_TEXT_ALIGN); obj(align); }
     @Override public String getTextAlign() { return "start"; }
+    @Override public void setDirection(String direction) { op(OP_SET_DIRECTION); obj(direction); }
+    @Override public String getDirection() { return "ltr"; }
     @Override public void setTextBaseline(String baseline) { op(OP_SET_TEXT_BASELINE); obj(baseline); }
     @Override public String getTextBaseline() { return "alphabetic"; }
     @Override public void setShadowColor(String color) { op(OP_SET_SHADOW_COLOR); obj(color); }
