@@ -52,6 +52,11 @@ public class AccountRowTest {
         assertNull(run("alice@office.example"), "signed in");
     }
 
+    @Test
+    public void aLongAddressIsShortenedNotClipped() throws Exception {
+        assertNull(run("someone.with.a.long.name@a-rather-long-organization.example"), "long address");
+    }
+
     private static String run(final String who) throws Exception {
         OfficeScreensTest.installTheme();
         final String[] problem = new String[1];
@@ -119,10 +124,13 @@ public class AccountRowTest {
             return "the places have an account row (narrow: " + HomeScreen.isNarrow() + ")";
         }
         Button row = (Button) found;
+        if (!row.isEndsWith3Points()) {
+            return "a label too long for the sidebar ends in an ellipsis, not clipped mid-word";
+        }
         String text = row.getText();
         String spoken = row.getAccessibilityText();
         if (who == null) {
-            if (!"Sign in or create account".equals(text)) {
+            if (!"Sign in".equals(text)) {
                 return "signed out, the row offers the way in: " + text;
             }
             if (spoken == null || spoken.indexOf("sync") < 0) {

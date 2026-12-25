@@ -99,6 +99,9 @@ public class RecentCardsJourneyTest {
         long now = 100 * DAY;
         FileEntry fe = new FileEntry("file:///a/Talks/Deck.key", "Deck", 0L).opened(now - 1000);
         assertEquals("Opened just now", HomeScreen.cardMeta(fe, now, false));
+        // neither time known (an iOS file saved before the provider kept its own): no date,
+        // never "Edited Jan 1, 1970"
+        assertEquals("", HomeScreen.cardMeta(new FileEntry("x", "Deck", 0), now, false));
         assertEquals("Edited 2 days ago",
                 HomeScreen.cardMeta(new FileEntry("x", "Deck", now - 2 * DAY), now, false));
     }

@@ -423,8 +423,12 @@ public final class HomeScreen {
     // it names the account the server knows this device by.
     static Button accountRow(final Host host) {
         String who = host.signedInAs();
-        Button b = Shell.button(who == null ? "Sign in or create account" : who,
+        // short, in a sidebar 44mm wide: "Sign in or create account" was clipped mid-word on
+        // an iPad, and so is a long address, which ends in an ellipsis instead. The full
+        // sentence is in the tooltip and what a screen reader hears
+        Button b = Shell.button(who == null ? "Sign in" : who,
                 FontImage.MATERIAL_ACCOUNT_CIRCLE, "NavItem", e -> host.account());
+        b.setEndsWith3Points(true);
         b.setName("home.account");
         String says = who == null
                 ? "Sign in or create an account to sync your files and edit with others"
@@ -570,12 +574,20 @@ public final class HomeScreen {
         if (fe.isFolderNamed() && where != null) {
             // a Drive listing is a flat list of the whole Drive, so every card names its
             // folder, first: a card is narrow, and the kind is in its icon and tooltip
-            return "In " + where + " - " + when;
+            return join("In " + where, when);
         }
         if (fe.getNativeSuite() != null) {
-            when = suiteKind(fe) + " - " + when;
+            when = join(suiteKind(fe), when);
         }
-        return ambiguous && where != null ? when + " - in " + where : when;
+        return ambiguous && where != null ? join(when, "in " + where) : when;
+    }
+
+    // a card's parts, without a separator next to one that is empty (an unknown time)
+    private static String join(String a, String b) {
+        if (a.length() == 0) {
+            return b.length() == 0 ? "" : Character.toUpperCase(b.charAt(0)) + b.substring(1);
+        }
+        return b.length() == 0 ? a : a + " - " + b;
     }
 
     // "Google Docs", "Google Sheets" or "Google Slides": the kind as the service names it

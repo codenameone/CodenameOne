@@ -23,6 +23,7 @@
 package com.codenameone.office.storage;
 
 import com.codename1.io.FileSystemStorage;
+import com.codename1.io.Preferences;
 import com.codename1.io.Util;
 import com.codenameone.office.model.OfficeFile;
 import com.codenameone.office.model.PartKind;
@@ -339,7 +340,7 @@ public final class LocalStorageProvider implements StorageProvider {
                 } catch (IOException e) {
                     title = name.substring(0, name.length() - EXT.length());
                 }
-                FileEntry entry = new FileEntry(name, title, fs.getLastModified(path(name)));
+                FileEntry entry = new FileEntry(name, title, modifiedTime(fs, path(name)));
                 if (file != null) {
                     entry.describe(file.getRoot().getKind(), file.getThumbnail());
                 }
@@ -352,7 +353,7 @@ public final class LocalStorageProvider implements StorageProvider {
                 int dot = name.lastIndexOf('.');
                 // the card says "Edited" only for a real modification time; a platform that
                 // reports none leaves the open time, which reads as "Opened"
-                long modified = fs.getLastModified(p);
+                long modified = modifiedTime(fs, p);
                 Long at = openedAt.get(p);
                 FileEntry entry = new FileEntry(p, dot > 0 ? name.substring(0, dot) : name, Math.max(0, modified))
                         .opened(modified > 0 ? 0 : recentTime(modified, at, System.currentTimeMillis()));
@@ -390,7 +391,27 @@ public final class LocalStorageProvider implements StorageProvider {
         try (OutputStream out = fs.openOutputStream(path(name))) {
             out.write(data);
         }
+        saved(path(name));
         return name;
+    }
+
+    // iOS reads no modification time without a privacy-manifest reason and answers 0 for every
+    // file, so a card said "Edited Jan 1, 1970": the provider keeps the time it last wrote each
+    // of its files itself
+    private static final String SAVED = "office.local.savedAt.";
+
+    private static void saved(String path) {
+        Preferences.set(SAVED + path, System.currentTimeMillis());
+    }
+
+    private static long modifiedTime(FileSystemStorage fs, String path) {
+        return modifiedTime(fs.getLastModified(path), Preferences.get(SAVED + path, 0L));
+    }
+
+    /// When a file was last changed: what the platform says, or the time this provider last
+    /// wrote it when the platform says nothing.
+    static long modifiedTime(long platform, long saved) {
+        return platform > 0 ? platform : Math.max(0, saved);
     }
 
     @Override
@@ -403,6 +424,7 @@ public final class LocalStorageProvider implements StorageProvider {
             return;
         }
         fs().delete(path(id));
+        Preferences.delete(SAVED + path(id));
     }
 
     @Override
@@ -412,9 +434,11 @@ public final class LocalStorageProvider implements StorageProvider {
         try (OutputStream out = fs.openOutputStream(target)) {
             out.write(data);
         }
+        saved(target);
         if (id != null && !target.equals(path(id)) && fs.exists(path(id))) {
             // the title changed: the file follows it
             fs.delete(path(id));
+            Preferences.delete(SAVED + path(id));
             forget(path(id));
         }
         remember(target);

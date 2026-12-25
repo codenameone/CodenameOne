@@ -20,15 +20,30 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codenameone.office.api;
+package com.codenameone.office.ui;
 
-import com.codename1.annotations.Mapped;
+import com.codename1.settings.Setting;
+import com.codename1.settings.Settings;
+import com.codename1.testing.junit.CodenameOneTest;
+import com.codenameone.office.UserInput;
+import org.junit.jupiter.api.Test;
 
-/// One message of a support conversation. `fromSupport` is true for a reply from the
-/// server's administrators; `author` is who wrote it. `client` describes the app a user
-/// wrote from (platform and version), so a reply can take it into account; empty on a
-/// reply. A user sends only `body` and `client`; the server fills in the rest.
-@Mapped
-public record SupportMessageDto(String id, String owner, String author, boolean fromSupport, String body,
-        String createdAt, String client) {
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+
+/// Settings opened from the file list, before any document has been opened, offers the
+/// account's own entries: they were registered with the editor's commands, so that Accounts
+/// page held only a placeholder and an administrator found no way to Administration.
+@CodenameOneTest
+public class SettingsAccountsTest {
+    @Test
+    public void accountsOffersAdministrationAndSignOutBeforeAnyDocument() throws Exception {
+        UserInput.onEdt(OfficePreferences::install);
+        for (String key : new String[] {"office.accounts.cloud", "office.accounts.admin",
+                "office.accounts.signOut", "office.accounts.delete"}) {
+            Setting s = Settings.get(key);
+            assertNotNull(s, key);
+            assertEquals(OfficePreferences.ACCOUNTS, s.getGroup(), key);
+        }
+    }
 }

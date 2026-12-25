@@ -44,7 +44,7 @@ import com.codenameone.office.server.policy.Policies;
 import com.codenameone.office.server.scim.GroupDirectory;
 import com.codenameone.office.server.scim.ScimUser;
 import com.codenameone.office.server.scim.ScimUserRepository;
-import com.codenameone.office.server.support.Support;
+import com.codename1.backend.messaging.support.SupportService;
 import com.codenameone.office.server.workflow.LtiLaunchRecord;
 import com.codenameone.office.server.workflow.LtiLaunchRecordRepository;
 import com.codenameone.office.server.workflow.Submission;
@@ -91,14 +91,14 @@ public class AccountDeletion {
     private final SubmissionRepository submissions;
     private final WorkflowInstanceRepository workflows;
     private final ScimUserRepository scimUsers;
-    private final Support support;
+    private final SupportService support;
 
     /// The deletion over the stores an account has rows in.
     public AccountDeletion(JdbcUserDetailsManager users, PasswordEncoder encoder, Grants grants,
             Documents documents, KeyService keys, OfficeApiKeyRepository apiKeys, GroupDirectory groups,
             LtiLaunchRecordRepository launches, FederatedIdentityRepository identities, Policies policies,
             DataSource db, DocumentLabelRepository labels, SubmissionRepository submissions,
-            WorkflowInstanceRepository workflows, ScimUserRepository scimUsers, Support support) {
+            WorkflowInstanceRepository workflows, ScimUserRepository scimUsers, SupportService support) {
         this.support = support;
         this.db = db;
         this.labels = labels;
@@ -185,7 +185,7 @@ public class AccountDeletion {
         }
         groups.forget(username);
         // the support conversation is the person's words too
-        support.deleteAllOf(username);
+        support.forgetAccount(username);
         for (LtiLaunchRecord r : launches.findByUsername(username)) {
             launches.deleteById(r.getId());
         }

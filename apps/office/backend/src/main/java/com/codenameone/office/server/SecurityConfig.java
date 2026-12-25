@@ -279,6 +279,28 @@ public class SecurityConfig {
         };
     }
 
+    /// The support desk ([com.codenameone.office.server.support.SupportDesk]): the same tokens
+    /// as the API, read but not required, because the desk decides for itself. A signed-in
+    /// account chats as itself and an administrator answers from the inbox; a request with no
+    /// token is a visitor the desk asks to sign in, and a bad token is refused here as
+    /// anywhere else. Its writes are rate limited by the desk.
+    @Bean
+    @Order(5)
+    public SecurityFilterChain support(HttpSecurity http, JwkSource signingKeys, Config config,
+            @Value("${cn1.server.port:8080}") int port,
+            @Value("${" + AccountSecurity.ISSUER_KEY + ":}") String issuer,
+            JdbcUserDetailsManager users, ServerSettings settings) throws IOException {
+        http.securityMatcher(com.codenameone.office.server.support.SupportDesk.PREFIX + "/**")
+                .sessionManagement(session ->
+                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+                .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.decoder(
+                        AccountSecurity.tokenDecoder(signingKeys,
+                                issuerSource(settings, issuer, config, port), AUDIENCE))
+                        .jwtAuthenticationConverter(AccountSecurity.accountRoles(users))));
+        return http.build();
+    }
+
     @Bean
     @Order(3)
     public SecurityFilterChain api(HttpSecurity http, JwkSource signingKeys, Config config,

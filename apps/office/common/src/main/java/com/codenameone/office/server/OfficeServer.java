@@ -195,7 +195,6 @@ public final class OfficeServer {
     private static ServerSettingsApi serverSettings;
     private static com.codenameone.office.api.AdminApi adminApi;
     private static com.codenameone.office.api.StorageApi storageApi;
-    private static com.codenameone.office.api.SupportApi supportApi;
     private static KeyApi keys;
     private static PolicyApi policy;
     private static PrivacyApi privacyApi;
@@ -229,8 +228,16 @@ public final class OfficeServer {
             return;
         }
         start(api);
-        authorizer.load().ready(t -> done.onSucess(Boolean.valueOf(t != null && t.getAccessToken() != null)))
-                .except(err -> done.onSucess(Boolean.FALSE));
+        authorizer.load().ready(t -> {
+            boolean in = t != null && t.getAccessToken() != null;
+            if (in) {
+                // start() asked before the stored tokens were read, when nobody looked signed
+                // in: an administrator came back from a relaunch as not one, and the
+                // organization's policy went unfetched until the app next resumed
+                refreshPolicy();
+            }
+            done.onSucess(Boolean.valueOf(in));
+        }).except(err -> done.onSucess(Boolean.FALSE));
     }
 
     /// Finds the server at a host name and remembers its addresses.
@@ -278,7 +285,7 @@ public final class OfficeServer {
             return null;
         }
         String rest = origin.substring(7);
-        String[] local = {"localhost", "127.0.0.1", "10.0.2.2"};
+        String[] local = {"localhost", "127.0.0.1", "10.0.2.2"}; //NOPMD AvoidUsingHardCodedIP - the loopback and the emulator's host, matched, never dialled
         for (String l : local) {
             if (rest.regionMatches(true, 0, l, 0, l.length())
                     && (rest.length() == l.length() || rest.charAt(l.length()) == ':'
@@ -371,7 +378,6 @@ public final class OfficeServer {
         serverSettings = RestClients.create(ServerSettingsApi.class, base);
         adminApi = RestClients.create(com.codenameone.office.api.AdminApi.class, base);
         storageApi = RestClients.create(com.codenameone.office.api.StorageApi.class, base);
-        supportApi = RestClients.create(com.codenameone.office.api.SupportApi.class, base);
         keys = RestClients.create(KeyApi.class, base);
         policy = RestClients.create(PolicyApi.class, base);
         privacyApi = RestClients.create(PrivacyApi.class, base);
@@ -681,14 +687,28 @@ public final class OfficeServer {
         return storageApi;
     }
 
-    /// The support chat: a person's conversation with the server's administrators, and their
-    /// side of every conversation.
+    /// The access token, renewed first when it is about to expire, for a service that sends
+    /// its own header rather than going through this server's request authorizer: the
+    /// support chat and inbox. Answers on the event dispatch thread, with null signed out.
     ///
-    /// #### Returns
+    /// #### Parameters
     ///
-    /// the client, or `null` before [#connect]
-    public static com.codenameone.office.api.SupportApi supportApi() {
-        return supportApi;
+    /// - `got`: receives the token
+    public static void freshAccessToken(final com.codename1.util.SuccessCallback<String> got) {
+        if (authorizer == null) {
+            got.onSucess(null);
+            return;
+        }
+        final Runnable give = () -> {
+            OidcTokens t = authorizer.getTokens();
+            got.onSucess(t == null ? null : t.getAccessToken());
+        };
+        com.codename1.util.AsyncResource<Boolean> renewing = authorizer.prepareAuthorization(null);
+        if (renewing == null) {
+            give.run();
+        } else {
+            renewing.ready(ok -> CN.callSerially(give)).except(e -> CN.callSerially(give));
+        }
     }
 
     /// The privacy, label, DLP and audit API.
@@ -842,6 +862,7 @@ public final class OfficeServer {
 
     /// Forgets the tokens for the current server.
     public static void signOut() {
+        SupportChat.signedOut();
         Preferences.delete(USER_KEY);
         Preferences.delete(ACCOUNT_KEY);
         if (authorizer != null) {

@@ -24,7 +24,6 @@ package com.codenameone.office.ui;
 
 import com.codename1.io.Preferences;
 import com.codename1.l10n.L10NManager;
-import com.codename1.settings.ActionSetting;
 import com.codename1.settings.BooleanSetting;
 import com.codename1.settings.ChoiceSetting;
 import com.codename1.settings.DebugUnlock;
@@ -88,9 +87,7 @@ public final class OfficePreferences {
     /// Whether typing turns straight quotes into curly ones and two hyphens into a dash.
     public static final String SMART_QUOTES_KEY = "office.smartQuotes";
 
-    private static final String ACCOUNTS_PLACEHOLDER = "office.accounts.none";
     private static boolean installed;
-    private static boolean accountsRegistered;
     // the window the Settings window was opened over: live changes apply to it
     private static Form owner;
 
@@ -161,11 +158,6 @@ public final class OfficePreferences {
                 .integer(com.codenameone.office.edit.PresenterSettings.PREFIX + "notesSize",
                         "Presenter: notes text size", 5, 3, 12);
 
-        Settings.group(ACCOUNTS).setting(new ActionSetting(ACCOUNTS_PLACEHOLDER, "Storage accounts",
-                () -> com.codenameone.office.commands.Ask.tell("Accounts",
-                        "Connect a cloud account from the file list's sidebar."))
-                .setDescription("Cloud and server accounts appear here once connected"));
-
         Settings.group(AI)
                 .action("office.ai.setup", "Model and endpoint...",
                         () -> com.codenameone.office.ai.AiSetup.show(
@@ -186,11 +178,13 @@ public final class OfficePreferences {
         Settings.group(ADVANCED).advanced()
                 .action("office.settings.reset", "Restore default settings", Settings::resetAll)
                 .describe("Returns every setting on this screen to its default");
+        // here and not with the editor's commands: Settings opened from the file list, before
+        // any document, showed an empty Accounts page without Administration or Sign out
+        CloudOnboarding.registerSettings();
     }
 
     /// Adds a setting to a section, for a part of the app that owns its own settings: a storage
-    /// provider adds its account rows to `ACCOUNTS` this way. The first setting registered in
-    /// Accounts replaces its placeholder row.
+    /// provider adds its account rows to `ACCOUNTS` this way.
     ///
     /// #### Parameters
     ///
@@ -198,10 +192,6 @@ public final class OfficePreferences {
     /// - `setting`: the setting
     public static void registerPane(String section, Setting setting) {
         install();
-        if (ACCOUNTS.equals(section) && !accountsRegistered) {
-            accountsRegistered = true;
-            Settings.remove(ACCOUNTS_PLACEHOLDER);
-        }
         setting.setGroup(section);
         Settings.add(setting);
     }

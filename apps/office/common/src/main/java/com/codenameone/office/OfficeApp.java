@@ -1065,8 +1065,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         });
         homeForm = f;
         f.show();
-        // a reply from support waiting since the last visit is said here, once
-        com.codenameone.office.server.SupportChat.checkForReplies();
+        // a sign-in started from Help > Contact Us goes back to the chat
+        com.codenameone.office.server.SupportChat.resumeAfterSignIn();
     }
 
     // the open file's macros and signatures, where a sheet app finds its submit macro

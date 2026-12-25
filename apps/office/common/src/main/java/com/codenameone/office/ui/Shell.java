@@ -254,8 +254,12 @@ public final class Shell {
     ///
     /// #### Returns
     ///
-    /// the phrase
+    /// the phrase, or an empty string for an unknown time (0)
     public static String ago(String verb, long time, long now) {
+        if (time <= 0) {
+            // a time nobody knows is no date: 0 read as "Jan 1, 1970"
+            return "";
+        }
         return verb + agoPhrase(time, now).substring("Edited".length());
     }
 

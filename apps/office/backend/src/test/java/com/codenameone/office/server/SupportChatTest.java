@@ -24,13 +24,14 @@ package com.codenameone.office.server;
 
 import com.codename1.backend.Json;
 import com.codename1.backend.annotations.Autowired;
+import com.codename1.backend.messaging.support.SupportService;
+import com.codename1.backend.messaging.support.SupportMessage;
 import com.codename1.backend.test.BackendTest;
 import com.codename1.backend.test.MockMvc;
 import com.codename1.backend.test.MockRequestBuilder;
 import com.codenameone.office.server.account.Accounts;
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
 import java.util.Map;
 
 import static com.codename1.backend.test.MockMvcRequestBuilders.get;
@@ -41,109 +42,90 @@ import static com.codenameone.office.server.Http.json;
 import static com.codenameone.office.server.Http.status;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/// Help > Contact Us on the server: a person's own conversation, the administrators' side of
-/// every conversation, the unread counts each side sees, and who may reach which.
+/// Help > Contact Us on the server: Codename One's support desk mounted at `/support`, where a
+/// signed-in person chats as their account, the server's administrators answer from the
+/// inbox, nobody else reaches the inbox or another person's conversation, and deleting an
+/// account erases what it said.
 @BackendTest
 class SupportChatTest {
     @Autowired
     private MockMvc mvc;
     @Autowired
     private Accounts accounts;
+    @Autowired
+    private SupportService desk;
 
     private static MockRequestBuilder admin(MockRequestBuilder r) {
         return r.with(jwt().subject("support-admin@office.test").authorities("ROLE_USER", "ROLE_ADMIN"));
     }
 
-    private static String message(String owner, String body) {
-        return "{\"owner\":" + (owner == null ? "null" : "\"" + owner + "\"") + ",\"body\":\"" + body
-                + "\",\"client\":\"Quantum Office on test\"}";
+    // starts the person's conversation and answers its id
+    private String start(String user) throws Exception {
+        String r = Http.body(mvc, as(json(post("/support/api/conversations"), "{}"), user));
+        return (String) Json.parseObject(r).get("id");
     }
 
-    private int unread(String user) throws Exception {
-        Map s = Json.parseObject(Http.body(mvc, as(get("/api/support/status"), user)));
-        return ((Number) s.get("unread")).intValue();
-    }
-
-    private Map conversationOf(String owner) throws Exception {
-        for (Object o : (List) Json.parse(Http.body(mvc, admin(get("/api/admin/support"))))) {
-            Map c = (Map) o;
-            if (owner.equals(c.get("owner"))) {
-                return c;
-            }
-        }
-        return null;
+    private int say(String user, String id, String text) throws Exception {
+        return status(mvc, as(json(post("/support/api/conversations/" + id + "/messages"),
+                "{\"text\":\"" + text + "\"}"), user));
     }
 
     @Test
-    void aPersonWritesSupportAnswersAndEachSideSeesWhatIsUnread() throws Exception {
+    void aPersonWritesAndAnAdministratorAnswersFromTheInbox() throws Exception {
         String ann = Http.account(accounts, "support-ann");
-        assertEquals(200, status(mvc, as(json(post("/api/support/messages"), message(null, "My chart vanished")),
-                ann)));
-        Map c = conversationOf(ann);
-        assertEquals("My chart vanished", c.get("lastBody"));
-        assertEquals(1, ((Number) c.get("unread")).intValue(), "support has one to read");
-        assertEquals("Quantum Office on test", c.get("client"), "what the person runs, for the answer");
+        String id = start(ann);
+        assertEquals(32, id.length(), id);
+        assertEquals(200, say(ann, id, "My chart vanished"));
 
-        // reading it clears the administrators' count
-        List thread = (List) Json.parse(Http.body(mvc, admin(get("/api/admin/support/messages?user=" + ann))));
-        assertEquals(1, thread.size());
-        assertEquals(0, ((Number) conversationOf(ann).get("unread")).intValue());
+        // the conversation is the account's, not an anonymous visitor's
+        assertEquals(ann, desk.get(id).getAccount());
+        String inbox = Http.body(mvc, admin(get("/support/agent/conversations")));
+        assertTrue(inbox.contains(id), inbox);
+        assertTrue(Http.body(mvc, admin(get("/support/agent/conversations/" + id))).contains("My chart vanished"));
 
-        assertEquals(200, status(mvc, admin(json(post("/api/admin/support/messages"),
-                message(ann, "Which document?")))));
-        assertEquals(1, unread(ann), "the person sees the answer waiting");
-        List mine = (List) Json.parse(Http.body(mvc, as(get("/api/support/messages"), ann)));
-        assertEquals(2, mine.size());
-        assertEquals(Boolean.TRUE, ((Map) mine.get(1)).get("fromSupport"));
-        assertEquals(0, unread(ann), "reading the conversation clears it");
+        assertEquals(200, status(mvc, admin(json(post("/support/agent/conversations/" + id + "/messages"),
+                "{\"text\":\"Which document?\"}"))));
+        String mine = Http.body(mvc, as(get("/support/api/conversations/" + id + "?after=0"), ann));
+        assertTrue(mine.contains("Which document?"), mine);
     }
 
     @Test
-    void anAdministratorStartsAConversationOnlyWithARealAccount() throws Exception {
-        String bob = Http.account(accounts, "support-bob");
-        assertEquals(200, status(mvc, admin(json(post("/api/admin/support/messages"),
-                message(bob, "Your plan was renewed")))));
-        assertEquals(1, unread(bob));
-        assertEquals(404, status(mvc, admin(json(post("/api/admin/support/messages"),
-                message("nobody@office.test", "Hello")))));
-        assertEquals(400, status(mvc, admin(json(post("/api/admin/support/messages"), message(null, "Hello")))));
-    }
-
-    @Test
-    void peopleReachOnlyTheirOwnConversationAndKeysReachNone() throws Exception {
+    void peopleReachOnlyTheirOwnConversationAndOnlyAdministratorsTheInbox() throws Exception {
         String cy = Http.account(accounts, "support-cy");
         String dee = Http.account(accounts, "support-dee");
-        assertEquals(200, status(mvc, as(json(post("/api/support/messages"), message(null, "Private")), cy)));
-        // the owner field is ignored: a person writes only in their own conversation
-        assertEquals(200, status(mvc, as(json(post("/api/support/messages"), message(cy, "Spoofed")), dee)));
-        List cys = (List) Json.parse(Http.body(mvc, as(get("/api/support/messages"), cy)));
-        assertEquals(1, cys.size(), "dee's message did not land in cy's conversation");
-        assertFalse(Http.body(mvc, as(get("/api/support/messages"), dee)).contains("Private"));
-        // the administrators' side is theirs alone
-        assertEquals(403, status(mvc, as(get("/api/admin/support"), dee)));
-        assertEquals(403, status(mvc, as(get("/api/admin/support/messages?user=" + cy), dee)));
-        assertEquals(403, status(mvc, as(json(post("/api/admin/support/messages"), message(cy, "Hi")), dee)));
-        assertEquals(401, status(mvc, get("/api/support/messages")));
-        // a key speaks for a script, which has nothing to say to support
+        String id = start(cy);
+        assertEquals(200, say(cy, id, "Private"));
+        // knowing the id is not enough once a conversation belongs to an account
+        assertEquals(403, status(mvc, as(get("/support/api/conversations/" + id), dee)));
+        assertEquals(403, say(dee, id, "Spoofed"));
+        assertEquals(401, status(mvc, get("/support/api/conversations/" + id)));
+        // the team is the server's administrators
+        assertEquals(401, status(mvc, as(get("/support/agent/conversations"), dee)));
+        assertEquals(401, status(mvc, get("/support/agent/conversations")));
+        // a key speaks for a script, never for a person at the desk
         Map key = Json.parseObject(Http.body(mvc, as(json(post("/api/apikeys"),
                 "{\"name\":\"ci\",\"scopes\":\"documents:read\",\"documentId\":\"\"}"), cy)));
-        assertEquals(403, status(mvc, get("/api/support/messages")
+        assertEquals(401, status(mvc, get("/support/agent/conversations")
+                .header("Authorization", "Bearer " + key.get("secret"))));
+        assertEquals(401, status(mvc, get("/support/api/conversations/" + id)
                 .header("Authorization", "Bearer " + key.get("secret"))));
     }
 
     @Test
-    void anEmptyMessageIsRefusedAndTooManyUnansweredAreHeldBack() throws Exception {
+    void deletingAnAccountErasesItsConversation() throws Exception {
         String eve = Http.account(accounts, "support-eve");
-        assertEquals(400, status(mvc, as(json(post("/api/support/messages"), message(null, "   ")), eve)));
-        int code = 200;
-        int sent = 0;
-        while (code == 200 && sent < 100) {
-            code = status(mvc, as(json(post("/api/support/messages"), message(null, "Again " + sent)), eve));
-            sent++;
+        String id = start(eve);
+        assertEquals(200, say(eve, id, "My card ends in 4242"));
+        assertEquals(200, status(mvc, as(json(post("/api/account/delete"),
+                "{\"email\":\"" + eve + "\",\"password\":\"" + Http.PASSWORD + "\"}"), eve)));
+        assertNull(desk.get(id).getAccount());
+        for (SupportMessage m : desk.getStore().messages(id, 0)) {
+            assertFalse(m.getText().contains("4242"), m.getText());
         }
-        assertEquals(429, code, "a flood is held back until support answers");
-        assertTrue(sent > 3, "a few messages in a row are fine: " + sent);
+        String inbox = Http.body(mvc, admin(get("/support/agent/conversations?status=all")));
+        assertFalse(inbox.contains(eve), inbox);
     }
 }

@@ -22,48 +22,37 @@
  */
 package com.codenameone.office.server;
 
-import com.codename1.components.SpanLabel;
-import com.codename1.components.ToastBar;
-import com.codename1.io.rest.Response;
-import com.codename1.ui.Button;
+import com.codename1.messaging.support.SupportConfig;
+import com.codename1.messaging.support.SupportInbox;
 import com.codename1.ui.CN;
+import com.codename1.ui.Command;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
-import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
-import com.codename1.ui.Label;
-import com.codename1.ui.TextArea;
-import com.codename1.ui.TextField;
-import com.codename1.ui.layouts.BorderLayout;
-import com.codename1.ui.layouts.BoxLayout;
-import com.codename1.ui.layouts.FlowLayout;
 import com.codename1.ui.util.UITimer;
-import com.codenameone.office.OfficeVersion;
-import com.codenameone.office.api.SupportApi;
-import com.codenameone.office.api.SupportConversationDto;
-import com.codenameone.office.api.SupportMessageDto;
-import com.codenameone.office.api.SupportStatusDto;
-import java.util.List;
 
-/// Help > Contact Us: a conversation with the people who run the server this device is signed
-/// in to, kept on that server. For the hosted service those people are Quantum Office's own
-/// support; for an organization's server, its administrators. Administrators answer every
-/// conversation from the Support section of Administration, and may start one with any account.
+/// Help > Contact Us and Administration > Support: Codename One's support chat
+/// ([com.codename1.messaging.support.SupportChat]) and its team inbox ([SupportInbox]) over
+/// the desk this server serves at `/support`. A person chats as their account; the
+/// server's administrators answer from the inbox.
+///
+/// Both take a session token, and this server's access tokens live for minutes, so while
+/// either is open the token is renewed and handed over again ([OfficeServer#freshAccessToken]).
 public final class SupportChat {
-    /// The title of a person's own conversation.
-    public static final String TITLE = "Contact Us";
-    /// The title of the administrators' list of conversations.
-    public static final String INBOX_TITLE = "Support";
+    /// The product name the chat's title is made from ("Quantum Office Support").
+    public static final String APP_NAME = "Quantum Office";
 
-    // how often an open conversation asks for new messages: a reply is a person typing, not a
-    // stream, and a phone should not wake its radio more than this for it
-    private static final int REFRESH_MS = 15000;
+    /// Where the server serves the desk.
+    public static final String PATH = "/support";
 
-    // the reply count the last "support answered" note was shown for, so it is said once
-    private static int announced;
+    // how often an open chat or inbox checks that its token is still the current one
+    private static final int TOKEN_CHECK_MS = 60000;
 
-    // starts signing in, set by the app: the chat needs an account and cannot sign in itself
+    // starts signing in, set by the app: the chat signs in through the app's own sign-in
     private static Runnable signIn = () -> { };
+
+    // a sign-in started from the chat, which reopens it once the person is signed in
+    private static boolean reopenAfterSignIn;
 
     private SupportChat() {
     }
@@ -77,353 +66,140 @@ public final class SupportChat {
         signIn = r == null ? () -> { } : r;
     }
 
-    /// Opens this person's conversation, or, signed out, a page that explains why the chat needs
-    /// an account and offers the sign-in.
+    /// Opens this person's conversation. Signed out, the chat asks them to sign in first and
+    /// comes back once they have.
     ///
     /// #### Returns
     ///
-    /// the page shown
+    /// the chat's form, or null while an expiring token is renewed first (it opens then)
     public static Form show() {
-        SupportApi api = OfficeServer.isSignedIn() ? OfficeServer.supportApi() : null;
-        Form f = api == null ? signedOut() : conversation(api, null);
-        f.show();
-        return f;
-    }
-
-    /// The administrators' list of conversations, newest first, with a way to start one.
-    ///
-    /// #### Returns
-    ///
-    /// the page shown
-    public static Form inbox() {
-        Form f = inbox(OfficeServer.supportApi());
-        f.show();
-        return f;
-    }
-
-    static Form inbox(final SupportApi api) {
-        final Form f = page(INBOX_TITLE, new BorderLayout());
-        final Container list = new Container(BoxLayout.y());
-        list.setName("support.inbox");
-        list.setScrollableY(true);
-        Container start = new Container(new BorderLayout());
-        start.setUIID("PageCard");
-        final TextField who = new TextField("", "Account to write to", 30, TextField.EMAILADDR);
-        who.setName("support.startField");
-        Button go = new Button("Write", "DialogButton");
-        go.setName("support.start");
-        go.addActionListener(e -> {
-            String owner = who.getText().trim();
-            if (owner.length() > 0 && api != null) {
-                conversation(api, owner).show();
-            }
-        });
-        start.add(BorderLayout.CENTER, who).add(BorderLayout.EAST, go);
-        f.add(BorderLayout.NORTH, start);
-        f.add(BorderLayout.CENTER, list);
-        final Runnable load = () -> {
-            if (api != null) {
-                api.conversations(r -> CN.callSerially(() -> fillInbox(f, list, api, r)));
-            }
-        };
-        load.run();
-        UITimer.timer(REFRESH_MS, true, f, load);
-        return f;
-    }
-
-    /// Says, once per new reply, that support has answered, with a way to open the conversation.
-    /// Asked on reaching the file list; nothing happens signed out or when nothing is waiting.
-    public static void checkForReplies() {
-        SupportApi api = OfficeServer.isSignedIn() ? OfficeServer.supportApi() : null;
-        if (api == null) {
-            return;
+        if (!OfficeServer.isSignedIn()) {
+            return showWith(null);
         }
-        api.status(r -> CN.callSerially(() -> {
-            SupportStatusDto s = ok(r) ? r.getResponseData() : null;
-            int unread = s == null ? 0 : s.unread();
-            if (unread <= announced) {
-                announced = Math.min(announced, unread);
-                return;
-            }
-            announced = unread;
-            ToastBar.Status st = ToastBar.getInstance().createStatus();
-            st.setMessage(unread == 1 ? "Support answered your message. Tap to read it."
-                    : "Support sent " + unread + " messages. Tap to read them.");
-            st.setExpires(10000);
-            st.setListener(e -> show());
-            st.show();
-        }));
+        final Form[] shown = new Form[1];
+        OfficeServer.freshAccessToken(token -> shown[0] = showWith(token));
+        return shown[0];
     }
 
-    static Form signedOut() {
-        Form f = page(TITLE, BoxLayout.y());
-        Container card = new Container(BoxLayout.y());
-        card.setUIID("PageCard");
-        Label head = new Label("Chat with us", "CardTitle");
-        head.setMaterialIcon(FontImage.MATERIAL_CHAT);
-        card.add(head);
-        String why = "The chat lives on your Quantum Office server, so the answer reaches you on every "
-                + "device you use. Sign in, and write to us from here.";
-        SpanLabel text = new SpanLabel(why);
-        text.setTextUIID("CardMeta");
-        text.setName("support.signedOut");
-        card.add(text);
-        Button in = new Button("Sign in", "RaisedButton");
-        in.setName("support.signIn");
-        in.addActionListener(e -> signIn.run());
-        card.add(in);
-        f.add(card);
+    private static Form showWith(String token) {
+        SupportConfig config = config(token);
+        final Form f = com.codename1.messaging.support.SupportChat.show(config);
+        final com.codename1.messaging.support.SupportChat chat = find(f.getContentPane());
+        if (chat != null) {
+            final String[] current = {token};
+            // a sign-in the chat started usually comes back to this form, not by the file
+            // list: signed in by then, the chat moves its conversation to the account; while
+            // it stays open the renewed token is handed over the same way
+            final Runnable follow = () -> {
+                if (OfficeServer.isSignedIn()) {
+                    OfficeServer.freshAccessToken(t -> {
+                        if (t != null && !t.equals(current[0])) {
+                            current[0] = t;
+                            reopenAfterSignIn = false;
+                            chat.getAccount().signIn(t);
+                        }
+                    });
+                }
+            };
+            f.addShowListener(e -> follow.run());
+            UITimer.timer(TOKEN_CHECK_MS, true, f, follow);
+        }
         return f;
     }
 
-    /// One conversation.
+    /// The chat's settings for this server and token.
     ///
     /// #### Parameters
     ///
-    /// - `api`: the client
-    /// - `owner`: whose conversation an administrator is answering, or null for this person's own
+    /// - `token`: the session's access token, or null signed out
     ///
     /// #### Returns
     ///
-    /// the page, not yet shown
-    static Form conversation(final SupportApi api, final String owner) {
-        final boolean admin = owner != null;
-        final Form f = page(admin ? owner : TITLE, new BorderLayout());
-        final Container list = new Container(BoxLayout.y());
-        list.setName("support.list");
-        list.setScrollableY(true);
-        f.add(BorderLayout.CENTER, list);
+    /// the settings
+    static SupportConfig config(String token) {
+        SupportConfig c = new SupportConfig(APP_NAME).server(address());
+        if (token != null) {
+            c.authToken(token);
+        } else {
+            c.signIn(() -> {
+                reopenAfterSignIn = true;
+                signIn.run();
+            });
+        }
+        return c;
+    }
 
-        final SpanLabel problem = new SpanLabel("");
-        problem.setTextUIID("CardMeta");
-        problem.setName("support.problem");
-        problem.setHidden(true);
-        final TextArea field = new TextArea("", 2, 30);
-        field.setUIID("ChatInputField");
-        field.setGrowByContent(true);
-        field.setGrowLimit(5);
-        field.setHint(admin ? "Reply to " + owner : "Write your message");
-        field.setName("support.field");
-        final Button send = new Button("Send", "ChatSendButton");
-        send.setName("support.send");
-        Container input = new Container(new BorderLayout(), "ChatInput");
-        input.add(BorderLayout.NORTH, problem).add(BorderLayout.CENTER, field).add(BorderLayout.EAST, send);
-        f.add(BorderLayout.SOUTH, input);
+    /// Reopens the chat when a sign-in it started finished on the file list rather than back
+    /// on the chat; asked when the app reaches its file list.
+    public static void resumeAfterSignIn() {
+        if (reopenAfterSignIn && OfficeServer.isSignedIn()) {
+            reopenAfterSignIn = false;
+            show();
+        }
+    }
 
-        final Runnable load = () -> {
-            if (admin) {
-                api.conversation(owner, r -> CN.callSerially(() -> fill(f, list, r, admin)));
-            } else {
-                api.messages(r -> CN.callSerially(() -> fill(f, list, r, admin)));
-            }
-        };
-        send.addActionListener(e -> {
-            final String body = field.getText().trim();
-            if (body.length() == 0) {
+    /// The team's inbox, for an administrator. It stops polling when they leave it.
+    ///
+    /// #### Returns
+    ///
+    /// the inbox's form, or null when nobody is signed in or while an expiring token is
+    /// renewed first (it opens then)
+    public static Form inbox() {
+        final Form previous = CN.getCurrentForm();
+        final Form[] shown = new Form[1];
+        OfficeServer.freshAccessToken(token -> {
+            if (token == null) {
                 return;
             }
-            send.setEnabled(false);
-            SupportMessageDto m = new SupportMessageDto(null, owner, null, admin, body, null, client());
-            com.codename1.util.OnComplete<Response<SupportMessageDto>> done = r -> CN.callSerially(() -> {
-                send.setEnabled(true);
-                if (ok(r) && r.getResponseData() != null) {
-                    field.setText("");
-                    problem.setHidden(true);
-                    empty(list);
-                    add(list, r.getResponseData(), admin);
-                    list.animateLayout(150);
-                    reveal(list);
-                } else {
-                    // the message stays in the box, to send again
-                    String why = r == null || r.getResponseCode() == 0
-                            ? "We could not reach the server. Your message is still here; send it again."
-                            : "The server did not take the message (" + r.getResponseCode() + "): "
-                            + reason(r) + " Your message is still here.";
-                    problem.setText(why);
-                    problem.setHidden(false);
-                    f.revalidate();
-                    CN.announceForAccessibility(problem, why);
+            final SupportInbox desk = new SupportInbox(address(), token);
+            Form f = SupportInbox.show(desk);
+            final String[] current = {token};
+            UITimer.timer(TOKEN_CHECK_MS, true, f, () -> OfficeServer.freshAccessToken(t -> {
+                if (t != null && !t.equals(current[0])) {
+                    current[0] = t;
+                    desk.setAgentToken(t);
                 }
-            });
-            if (admin) {
-                api.reply(m, done);
-            } else {
-                api.send(m, done);
+            }));
+            if (previous != null && f.getToolbar() != null) {
+                f.getToolbar().setBackCommand(Command.create("Back", null, e -> {
+                    desk.disconnect();
+                    previous.showBack();
+                }));
             }
+            shown[0] = f;
         });
-        load.run();
-        UITimer.timer(REFRESH_MS, true, f, load);
-        return f;
+        return shown[0];
     }
 
-    private static void fill(Form f, Container list, Response<List<SupportMessageDto>> r, boolean admin) {
-        List<SupportMessageDto> all = ok(r) ? r.getResponseData() : null;
-        if (all == null) {
-            if (list.getComponentCount() == 0) {
-                list.add(note(r != null && r.getResponseCode() == 0 ? "We could not reach the server."
-                        : "The conversation could not be read (" + (r == null ? 0 : r.getResponseCode())
-                        + ").", "support.error"));
-                f.revalidate();
+    // where the desk is: the server this device uses, or the default one before it chose
+    /// Forgets this device's support conversation when the person signs out: it is bound to
+    /// their account, so whoever signs in next (or nobody) would be refused it, and the next
+    /// person to use the device starts a conversation of their own.
+    static void signedOut() {
+        reopenAfterSignIn = false;
+        com.codename1.messaging.support.SupportAccount.forgetConversation(address());
+        com.codename1.messaging.support.SupportAccount.forgetVisitor();
+    }
+
+    static String address() {
+        String server = OfficeServer.isKnown() ? OfficeServer.address("") : OfficeServer.defaultServer();
+        return server + PATH;
+    }
+
+    // the chat inside the form core built
+    private static com.codename1.messaging.support.SupportChat find(Container c) {
+        for (int i = 0; i < c.getComponentCount(); i++) {
+            Component k = c.getComponentAt(i);
+            if (k instanceof com.codename1.messaging.support.SupportChat) {
+                return (com.codename1.messaging.support.SupportChat) k;
             }
-            return;
-        }
-        if (all.size() == countMessages(list) && all.size() > 0) {
-            return;
-        }
-        list.removeAll();
-        if (all.isEmpty()) {
-            list.add(note(admin ? "No messages yet. Write the first one below."
-                    : "Ask us anything about Quantum Office, or tell us what went wrong. The people who run "
-                    + serverName() + " answer here, and we let you know when they do.", "support.empty"));
-        }
-        for (SupportMessageDto m : all) {
-            add(list, m, admin);
-        }
-        f.revalidate();
-        reveal(list);
-    }
-
-    private static void fillInbox(Form f, Container list, final SupportApi api,
-            Response<List<SupportConversationDto>> r) {
-        List<SupportConversationDto> all = ok(r) ? r.getResponseData() : null;
-        list.removeAll();
-        if (all == null) {
-            list.add(note(r != null && r.getResponseCode() == 403 ? "Only an administrator of this server "
-                    + "can read support conversations." : "The conversations could not be read ("
-                    + (r == null ? 0 : r.getResponseCode()) + ").", "support.error"));
-        } else if (all.isEmpty()) {
-            list.add(note("Nobody has written yet. A message someone sends from Help > Contact Us appears "
-                    + "here.", "support.empty"));
-        } else {
-            for (final SupportConversationDto c : all) {
-                Container row = new Container(new BorderLayout());
-                row.setUIID("PageCard");
-                row.setName("support.row-" + c.owner());
-                // the whole row opens the conversation; its name is the button a reader lands on
-                Button who = new Button(c.owner(), "CardTitle");
-                who.setName("support.open-" + c.owner());
-                who.setAccessibilityText("Open the conversation with " + c.owner()
-                        + (c.unread() > 0 ? ", " + c.unread() + " unread" : ""));
-                who.addActionListener(e -> conversation(api, c.owner()).show());
-                SpanLabel last = new SpanLabel((c.lastFromSupport() ? "You: " : "") + clip(c.lastBody(), 140));
-                last.setTextUIID("CardMeta");
-                row.add(BorderLayout.CENTER, BoxLayout.encloseY(who, last));
-                if (c.unread() > 0) {
-                    Label badge = new Label(String.valueOf(c.unread()), "BetaBadge");
-                    badge.setName("support.unread-" + c.owner());
-                    row.add(BorderLayout.EAST, FlowLayout.encloseCenterMiddle(badge));
+            if (k instanceof Container) {
+                com.codename1.messaging.support.SupportChat in = find((Container) k);
+                if (in != null) {
+                    return in;
                 }
-                row.setLeadComponent(who);
-                list.add(row);
             }
         }
-        f.revalidate();
-    }
-
-    // a message as a bubble: this side's on the right, the other side's on the left
-    private static void add(Container list, SupportMessageDto m, boolean admin) {
-        boolean mine = m.fromSupport() == admin;
-        SpanLabel bubble = new SpanLabel(m.body());
-        bubble.setUIID(mine ? "ChatBubbleUser" : "ChatBubbleAssistant");
-        bubble.setTextUIID("ChatBubbleText");
-        bubble.setName("support.message");
-        String who = m.fromSupport() ? (admin ? "You" : "Support") : (admin ? m.owner() : "You");
-        StringBuilder meta = new StringBuilder(who == null ? "" : who);
-        if (m.createdAt() != null && m.createdAt().length() >= 16) {
-            meta.append(", ").append(m.createdAt().substring(0, 10)).append(' ')
-                    .append(m.createdAt().substring(11, 16));
-        }
-        if (admin && !m.fromSupport() && m.client() != null && m.client().length() > 0) {
-            // what the person was running, for the answer
-            meta.append(" - ").append(m.client());
-        }
-        Label line = new Label(meta.toString(), "ChatBubbleSystem");
-        Container row = new Container(new FlowLayout(mine ? Component.RIGHT : Component.LEFT), "ChatBubbleRow");
-        row.add(BoxLayout.encloseY(bubble, line));
-        row.putClientProperty("support.message", Boolean.TRUE);
-        bubble.setAccessibilityText(who + ": " + m.body());
-        list.add(row);
-    }
-
-    private static int countMessages(Container list) {
-        int n = 0;
-        for (int i = 0; i < list.getComponentCount(); i++) {
-            if (list.getComponentAt(i).getClientProperty("support.message") != null) {
-                n++;
-            }
-        }
-        return n;
-    }
-
-    // removes the "no messages yet" or error note before the first message goes in
-    private static void empty(Container list) {
-        if (countMessages(list) == 0) {
-            list.removeAll();
-        }
-    }
-
-    private static void reveal(Container list) {
-        if (list.getComponentCount() > 0) {
-            list.scrollComponentToVisible(list.getComponentAt(list.getComponentCount() - 1));
-        }
-    }
-
-    private static SpanLabel note(String text, String name) {
-        SpanLabel s = new SpanLabel(text);
-        s.setTextUIID("CardMeta");
-        s.setName(name);
-        return s;
-    }
-
-    // a page whose Back returns to the page it was opened from
-    private static Form page(String title, com.codename1.ui.layouts.Layout layout) {
-        final Form previous = CN.getCurrentForm();
-        Form f = new Form(title, layout);
-        if (previous != null) {
-            if (f.getToolbar() != null) {
-                f.getToolbar().setBackCommand("Back", e -> previous.showBack());
-            } else {
-                f.setBackCommand(com.codename1.ui.Command.create("Back", null, e -> previous.showBack()));
-            }
-        }
-        return f;
-    }
-
-    // what this person runs, sent with every message so the answer can address it
-    static String client() {
-        return "Quantum Office " + OfficeVersion.describe() + " on " + CN.getPlatformName();
-    }
-
-    private static String serverName() {
-        String n = OfficeServer.name();
-        return n == null ? "your server" : n;
-    }
-
-    private static String reason(Response<?> r) {
-        Object d = r.getResponseData();
-        String s = d instanceof String ? (String) d : null;
-        if (s != null) {
-            // the server's error JSON carries a "message"; anything else is shown as it is
-            int at = s.indexOf("\"message\":\"");
-            if (at >= 0) {
-                int end = s.indexOf('"', at + 11);
-                s = end > at ? s.substring(at + 11, end) : null;
-            }
-        }
-        if (s == null || s.length() == 0 || s.length() > 200) {
-            return "try again in a moment.";
-        }
-        return s.endsWith(".") ? s : s + ".";
-    }
-
-    private static String clip(String s, int max) {
-        if (s == null) {
-            return "";
-        }
-        return s.length() <= max ? s : s.substring(0, max - 3) + "...";
-    }
-
-    private static boolean ok(Response<?> r) {
-        return r != null && r.getResponseCode() >= 200 && r.getResponseCode() < 300;
+        return null;
     }
 }

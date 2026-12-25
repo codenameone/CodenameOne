@@ -75,6 +75,21 @@ public class AccessibilityThemeTest {
     }
 
     @Test
+    public void noMarginIsNegative() throws Exception {
+        // a negative margin compiles, and then Style.setMargin throws on it and the whole
+        // style is dropped: the office's old Avatar rule did that to core's Avatar
+        // component, which the support chat shows
+        String css = new String(Files.readAllBytes(Paths.get("src/main/css/theme.css")), StandardCharsets.UTF_8);
+        Matcher m = Pattern.compile("(?m)^\\s*margin(-[a-z]+)?:([^;]*);").matcher(css);
+        int seen = 0;
+        while (m.find()) {
+            seen++;
+            assertTrue(!m.group(2).matches(".*(^|\\s)-[0-9.].*"), "negative margin: " + m.group());
+        }
+        assertTrue(seen > 50, "the theme's margins were read: " + seen);
+    }
+
+    @Test
     public void aLabelledButtonIsReadByItsLabel() {
         Button b = Shell.button("Open a file", FontImage.MATERIAL_FOLDER_OPEN, "SectionAction", null);
         assertEquals("Open a file", b.getAccessibilityText());

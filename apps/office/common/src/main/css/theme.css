@@ -1826,17 +1826,6 @@ PanelTitle {
     margin: 0;
 }
 
-Avatar {
-    color: #ffffff;
-    background-color: #4f5bd5;
-    font-family: "native:MainBold";
-    font-size: 6.8pt;
-    border-radius: 3mm;
-    padding: 0.8mm 1.4mm;
-    margin: 0 0 0 -0.6mm;
-    text-align: center;
-}
-
 LiveBar {
     background-color: transparent;
     padding: 0;
@@ -3833,10 +3822,6 @@ SearchResultTitle.pressed {
 
     PanelTitle {
         color: #e8eaef;
-    }
-
-    Avatar {
-        background-color: #8b93ff;
     }
 
     LiveStatus {

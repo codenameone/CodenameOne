@@ -41,6 +41,17 @@ public class RecentFilesTimeTest {
     }
 
     @Test
+    public void theAppsOwnFilesKeepTheTimeTheyWereSaved() {
+        // iOS answers 0 without a privacy-manifest reason; the provider's own save time stands in
+        assertEquals(5000L, LocalStorageProvider.modifiedTime(0, 5000L));
+        assertEquals(7000L, LocalStorageProvider.modifiedTime(7000L, 5000L));
+        assertEquals(0L, LocalStorageProvider.modifiedTime(0, 0));
+        // and a time nobody knows is not shown as a date
+        assertEquals("", com.codenameone.office.ui.Shell.ago("Edited", 0, 9000L));
+        assertEquals("Edited just now", com.codenameone.office.ui.Shell.ago("Edited", 8000L, 9000L));
+    }
+
+    @Test
     public void theOpenTimeSurvivesTheRecentList() throws Exception {
         FileSystemStorage fs = FileSystemStorage.getInstance();
         String dir = fs.getAppHomePath() + "recent-time-test/";

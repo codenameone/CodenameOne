@@ -114,8 +114,8 @@ public final class AdminCenter {
                             + "SAML) people use, where documents are stored, and LTI platforms.",
                     "Settings", true, ServerSettingsUi::show));
             out.add(section(FontImage.MATERIAL_CHAT, "Support",
-                    "Answer the messages people send from Help > Contact Us, or start a conversation "
-                            + "with anyone who has an account.", "Support", true, SupportChat::inbox));
+                    "Answer the messages people send from Help > Contact Us.", "Support", true,
+                    SupportChat::inbox));
             out.add(section(FontImage.MATERIAL_POLICY, "Privacy and audit",
                     "Who opened, shared or exported what, for compliance reviews and holds.",
                     "Audit", true, PrivacyUi::audit));

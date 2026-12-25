@@ -20,7 +20,9 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-/// Chat between each account and the server's administrators: the conversation a
-/// user opens from Help > Contact Us, and the Support page administrators answer it
-/// from.
+/// The support desk: the chat a person opens from Help > Contact Us, and the inbox the
+/// server's administrators answer it from. Both are Codename One's own support chat
+/// (`com.codename1.backend.messaging.support`); this package only mounts it on the server,
+/// keeps its conversations in the server's database and treats the server's
+/// administrators as its team.
 package com.codenameone.office.server.support;

@@ -131,6 +131,50 @@ public class LiveServerTest {
         assertNull(state[1], "signed out, nobody is named");
     }
 
+    @Test
+    public void anAdministratorIsStillOneAfterARelaunch() throws Exception {
+        String live = System.getProperty("office.liveServer");
+        Assumptions.assumeTrue(live != null && live.length() > 0, "no live server named");
+        final String origin = "default".equals(live) ? OfficeServer.DEFAULT_SERVER : live;
+        final String[] failure = new String[1];
+        final boolean[] done = new boolean[3];
+        UserInput.onEdt(() -> OfficeServer.connect(origin, () -> done[0] = true,
+                (status, message) -> failure[0] = "connect " + status + ": " + message));
+        waitFor(done, 0, failure);
+        assertNull(failure[0], failure[0]);
+        try {
+            UserInput.onEdt(() -> OfficeServer.signIn("alice@office.example", "office-demo", () -> done[1] = true,
+                    (status, message) -> failure[0] = "sign in " + status + ": " + message));
+            waitFor(done, 1, failure);
+            assertNull(failure[0], failure[0]);
+            waitUntil(OfficeServer::isAdmin);
+            assertTrue(OfficeServer.isAdmin(), "alice administers the demo server");
+            // what a launch does with the stored session
+            final Boolean[] restored = new Boolean[1];
+            UserInput.onEdt(() -> OfficeServer.restore(r -> {
+                restored[0] = r;
+                done[2] = true;
+            }));
+            waitFor(done, 2, failure);
+            assertTrue(restored[0], "the stored session is restored");
+            waitUntil(OfficeServer::isAdmin);
+            assertTrue(OfficeServer.isAdmin(), "still an administrator after the relaunch");
+        } finally {
+            UserInput.onEdt(OfficeServer::signOut);
+        }
+    }
+
+    private interface Condition {
+        boolean holds();
+    }
+
+    private static void waitUntil(Condition c) throws InterruptedException {
+        long until = System.currentTimeMillis() + 15000;
+        while (!c.holds() && System.currentTimeMillis() < until) {
+            Thread.sleep(100);
+        }
+    }
+
     private static void waitFor(boolean[] done, int i, String[] failure) throws InterruptedException {
         long until = System.currentTimeMillis() + 30000;
         while (!done[i] && failure[0] == null && System.currentTimeMillis() < until) {
