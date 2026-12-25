@@ -127,7 +127,7 @@ install_jdk() {
     log "Using cached JDK archive $(basename "$archive")"
   else
     log "Downloading JDK from $url"
-    # Every Android job provisions its own JDKs from the same GitHub release at the
+    # Every Android job provisions its own JDKs from the same download at the
     # same moment, so the whole matrix can trip 429 together.
     download_archive "$url" "$archive"
   fi

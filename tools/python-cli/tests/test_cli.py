@@ -366,5 +366,16 @@ class ExtractTest(unittest.TestCase):
             self.assertEqual(21, jdk.java_release(home))
 
 
+class JdkCacheOrderTest(unittest.TestCase):
+    def test_newest_zulu_build_sorts_last(self):
+        # Azul's versions have three parts or four (25.0.5, then 25.0.5.1); a
+        # cache from before the move to Zulu holds Temurin names.
+        names = ["jdk-25.0.10-zulu25.50.1.0", "jdk-25.0.5.1-zulu25.38.201.0",
+                 "jdk-25.0.9+10", "jdk-25.0.5-zulu25.32.21.0"]
+        self.assertEqual(["jdk-25.0.9+10", "jdk-25.0.5-zulu25.32.21.0",
+                          "jdk-25.0.5.1-zulu25.38.201.0", "jdk-25.0.10-zulu25.50.1.0"],
+                         sorted(names, key=jdk._version_key))
+
+
 if __name__ == "__main__":
     unittest.main()

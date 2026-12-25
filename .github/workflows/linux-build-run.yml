@@ -2365,7 +2365,7 @@ jobs:
         run: echo "JDK_25_HOME=$env:JAVA_HOME" >> $env:GITHUB_ENV
 
       # Restore the active runner JDK that drives Maven: JDK 8 on x64 (matching
-      # the cache above), and JDK 21 on arm64 where 8/11/17 are unavailable.
+      # the cache above), and JDK 21 on arm64, the only JDK that leg sets up.
       - name: Restore JDK 8 (x64)
         if: ${{ matrix.name == 'x64' }}
         uses: actions/setup-java@v5

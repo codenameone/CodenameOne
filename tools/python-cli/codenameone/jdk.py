@@ -103,11 +103,20 @@ def java_release(java_home):
 
 
 def _version_key(name):
-    # jdk-21.0.10-zulu21.48.17 sorts after jdk-21.0.9-zulu21.46.19. A cache
+    # jdk-<java version>-zulu<distro version>, both compared as numbers padded
+    # to one length: Azul's java versions have three parts or four
+    # (25.0.5 then 25.0.5.1), so comparing the name's digits run together
+    # would put 25.0.5's distro major where 25.0.5.1 has its ".1". A cache
     # filled before the move to Zulu holds Temurin names (jdk-21.0.9+11): they
     # are used until a Zulu build is installed, and any Zulu build sorts after
-    # them, since the digits of the two naming schemes do not compare.
-    return ("-zulu" in name, [int(p) for p in re.findall(r"\d+", name)])
+    # them, since the two naming schemes do not compare.
+    def numbers(text):
+        parts = [int(p) for p in re.findall(r"\d+", text)]
+        return parts + [0] * (8 - len(parts))
+    if "-zulu" in name:
+        java, distro = name.split("-zulu", 1)
+        return (True, numbers(java), numbers(distro))
+    return (False, numbers(name), [])
 
 
 def _installed():
