@@ -1013,8 +1013,8 @@ public final class ExecutorsChecks {
                 // repetitions (all 1000 survived when it landed on the list),
                 // in about 2% of repetitions. A second, independent batch needs
                 // the coincidence again, and not with the same word: the
-                // object it pinned still occupies that slot. A real retention in Delays or
-                // CompletableFuture keeps the second batch too and still fails
+                // object it pinned still occupies that slot. A real retention
+                // in Delays or CompletableFuture keeps the second batch too and still fails
                 // here; in the lookalike every retried repetition collected its
                 // second batch completely (7 of 12 runs of 40 failed without
                 // the retry, 0 of 12 with it).

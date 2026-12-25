@@ -46,10 +46,11 @@ jobs:
           # "A few minutes" is the build time, not the wait: on a release day
           # that workflow has sat 54 minutes in the runner queue before it
           # started, and a 30 minute wait gave up while it was still building.
-          # Three hours, like the release wait below; the job's own 6 hour
-          # limit still bounds both.
+          # Two hours: with the release wait below (three) the job stays inside
+          # GitHub's six hour limit for a job, so that wait can still report
+          # its own reason instead of the job being killed first.
           set +e
-          for i in $(seq 1 360); do
+          for i in $(seq 1 240); do
             if gh release view "$RELEASE_TAG" \
                 --repo "$GITHUB_REPOSITORY" \
                 --json assets \
@@ -58,10 +59,10 @@ jobs:
               echo "developer-guide.pdf is attached to release $RELEASE_TAG"
               exit 0
             fi
-            echo "[$i/360] Waiting for developer-guide.pdf on release $RELEASE_TAG"
+            echo "[$i/240] Waiting for developer-guide.pdf on release $RELEASE_TAG"
             sleep 30
           done
-          echo "developer-guide.pdf did not appear on release $RELEASE_TAG within 3 hours"
+          echo "developer-guide.pdf did not appear on release $RELEASE_TAG within 2 hours"
           exit 1
 
       - name: Wait for the release to be published

@@ -44,9 +44,6 @@
 # xcode-27 image holds 27.0, 27.1 and 27.2, and "newest" would take 27.2.
 : "${CN1_XCODE_VERSION_PIN:=}"
 
-# Usage: cn1_select_xcode [log_function]
-# Exports DEVELOPER_DIR, XCODEBUILD, PATH and CN1_XCODE_VERSION on success.
-# Returns non-zero on failure so the caller keeps its own exit code.
 # Prints the version `xcodebuild -version` reports for the xcodebuild at $1,
 # and succeeds only when that xcodebuild also exited 0. Tries three times.
 #
@@ -67,13 +64,16 @@ cn1_xcodebuild_version() {
             printf '%s\n' "$out" | awk '/^Xcode /{print $2; exit}'
             return 0
         fi
-        sleep 2
+        [ "$attempt" -lt 3 ] && sleep 2
     done
     echo "$xcodebuild -version exited $status three times; it printed:" >&2
     printf '%s\n' "$out" | tail -n 5 >&2
     return 1
 }
 
+# Usage: cn1_select_xcode [log_function]
+# Exports DEVELOPER_DIR, XCODEBUILD, PATH and CN1_XCODE_VERSION on success.
+# Returns non-zero on failure so the caller keeps its own exit code.
 cn1_select_xcode() {
     local log="${1:-echo}"
     local explicit="no"
@@ -103,10 +103,11 @@ cn1_select_xcode() {
             # and a failing status out of a bare assignment lets `set -e` --
             # which every CI step here runs with -- kill selection on candidate
             # one, before any working Xcode is tried, with no output at all. So
-            # the call sits in an `if`. And it prints a perfectly good version BEFORE aborting,
-            # so checking the string alone accepts an Xcode whose xcodebuild dies;
-            # here that was survivable only because all four report 27.0 and the
-            # tie-break happens to keep the last, which is luck rather than logic.
+            # the call sits in an `if`. And it prints a perfectly good version
+            # BEFORE aborting, so checking the string alone accepts an Xcode
+            # whose xcodebuild dies; here that was survivable only because all
+            # four report 27.0 and the tie-break happens to keep the last, which
+            # is luck rather than logic.
             #
             # An xcodebuild that cannot exit cleanly is not one to build with.
             if ! version="$(cn1_xcodebuild_version "$app/Contents/Developer/usr/bin/xcodebuild")"; then
