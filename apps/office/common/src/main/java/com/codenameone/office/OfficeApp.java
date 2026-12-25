@@ -1947,6 +1947,78 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             }
         }
 
+        // Whether a file with this id is on the server to edit live: not one kept on this
+        // device until its keys exist.
+        boolean canGoLive(String id) {
+            return id != null && storage instanceof ServerStorageProvider
+                    && !((ServerStorageProvider) storage).isKept(id);
+        }
+
+        // Starts live editing of the server document `id`: the relay, its key state and
+        // the hooks that follow the document's members and form. On open, and again on the
+        // save that first puts a new file (or one kept for its keys) on the server -- that
+        // file said "Saved to" the server and still could not be shared until reopened.
+        void goLive(final String id) {
+            if (session[0] != null && canGoLive(id)) {
+                // a session this device ran by itself before the file reached the server:
+                // the relay's session takes over the editor, seeded from what it shows
+                session[0].close();
+                session[0] = null;
+            }
+            live = canGoLive(id) ? new LiveEditing(form, shell.getLiveSlot(), editor, session) : null;
+            DocumentCrypto crypto = null;
+            if (live != null && storage instanceof ServerStorageProvider) {
+                try {
+                    // an end-to-end encrypted document's operations and presence are sealed
+                    // with its key; the load already proved this device holds one
+                    crypto = ((ServerStorageProvider) storage).liveCrypto(id);
+                } catch (IOException ex) {
+                    live = null;
+                    Trouble.show("Live editing is off", ex);
+                }
+            }
+            if (live != null && crypto != null && ((ServerStorageProvider) storage).isOwner(id)) {
+                // the server cannot fold an end-to-end encrypted document's sealed edits into
+                // its content, so the owner's app writes the session back, sealed
+                final ServerStorageProvider server = (ServerStorageProvider) storage;
+                final CollabSession[] sessions = session;
+                live.setWriteBack(new com.codenameone.office.server.SnapshotWriteBack(() -> {
+                    file.setPartData(file.getRoot().getId(), editor.save());
+                    if (sessions[0] != null) {
+                        sessions[0].prepareSave();
+                        file.setCollabSnapshot(sessions[0].getDocument().snapshot());
+                    }
+                    server.save(id, file.getTitle(), file.toBytes());
+                }));
+            }
+            relay = live == null ? null : startRelay(id, file, editor, live, crypto);
+            if (relay != null) {
+                final ServerStorageProvider server = (ServerStorageProvider) storage;
+                final RelayTransport transport = relay;
+                // access taken away: after the copy is offered, the document closes rather than
+                // taking edits that can reach nobody
+                live.setOnEnded(this::close);
+                // somebody shared in or out while this is open: the session's key state still
+                // knows only the old members, so it refused the newcomer's edits as a stranger's
+                // and kept sealing for the one removed. It takes a fresh state and reconnects,
+                // and what it refused arrives again
+                membersChanged = () -> {
+                    try {
+                        transport.rekey(server.liveCrypto(id));
+                    } catch (IOException ex) {
+                        Trouble.show("Live editing is off", ex);
+                    }
+                };
+                server.addMembersListener(id, membersChanged);
+                transport.setOnStaleKeys(membersChanged);
+                membersServer = server;
+                membersId = id;
+                // the owner turned server processing on or off: the session reconnects under
+                // the document's new form, and the edits made meanwhile go out once it has
+                transport.setOnChanged(() -> CN.callSerially(() -> rekeyAfterChange(server, id, transport)));
+            }
+        }
+
         void save() {
             if (writing) {
                 // a Save while a write is on its way is a Save after it
@@ -2062,6 +2134,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             if (session[0] != null) {
                 session[0].prepareSave();
             }
+            final boolean wasLiveable = canGoLive(fileId[0]);
             try {
                 fileId[0] = storage.save(fileId[0], file.getTitle(), file.toBytes());
             } catch (com.codenameone.office.server.StorageFullException full) {
@@ -2089,6 +2162,20 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             shell.setSaveStatus(kept ? "Saved on this device; it goes to " + storage.getName()
                     + " when encryption is set up" : "Saved to " + storage.getName());
             com.codenameone.office.ui.DocumentWindow.saved(form, localPath());
+            if (!wasLiveable && live == null && canGoLive(fileId[0])) {
+                // the first save that put it on the server: live from now on, once this
+                // write is done, as if it had been opened from there
+                final String id = fileId[0];
+                CN.callSerially(() -> {
+                    if (!closed && live == null && id.equals(fileId[0])) {
+                        goLive(id);
+                        AppMenus menus = AppMenus.of(form);
+                        if (menus != null) {
+                            menus.sync();
+                        }
+                    }
+                });
+            }
             if (savedState != before) {
                 // typed while the save was on its way: not in what was sent, so still edited
                 savedState = before;
@@ -2666,61 +2753,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             final DocumentView page = view;
             view.setEmbedListener((at, embedded) -> editEmbed(doc, page, embedded.state));
         }
-        // a document kept on this device until its keys exist is not on the server to edit live
-        doc.live = id != null && storage instanceof ServerStorageProvider
-                && !((ServerStorageProvider) storage).isKept(id)
-                ? new LiveEditing(f, doc.shell.getLiveSlot(), editor, doc.session) : null;
-        DocumentCrypto crypto = null;
-        if (doc.live != null && storage instanceof ServerStorageProvider) {
-            try {
-                // an end-to-end encrypted document's operations and presence are sealed
-                // with its key; the load already proved this device holds one
-                crypto = ((ServerStorageProvider) storage).liveCrypto(id);
-            } catch (IOException ex) {
-                doc.live = null;
-                Trouble.show("Live editing is off", ex);
-            }
-        }
-        if (doc.live != null && crypto != null && ((ServerStorageProvider) storage).isOwner(id)) {
-            // the server cannot fold an end-to-end encrypted document's sealed edits into
-            // its content, so the owner's app writes the session back, sealed
-            final ServerStorageProvider server = (ServerStorageProvider) storage;
-            final CollabSession[] live = doc.session;
-            doc.live.setWriteBack(new com.codenameone.office.server.SnapshotWriteBack(() -> {
-                file.setPartData(file.getRoot().getId(), editor.save());
-                if (live[0] != null) {
-                    live[0].prepareSave();
-                    file.setCollabSnapshot(live[0].getDocument().snapshot());
-                }
-                server.save(id, file.getTitle(), file.toBytes());
-            }));
-        }
-        doc.relay = doc.live == null ? null : startRelay(id, file, editor, doc.live, crypto);
-        if (doc.relay != null) {
-            final ServerStorageProvider server = (ServerStorageProvider) storage;
-            final RelayTransport relay = doc.relay;
-            // access taken away: after the copy is offered, the document closes rather than
-            // taking edits that can reach nobody
-            doc.live.setOnEnded(doc::close);
-            // somebody shared in or out while this is open: the session's key state still
-            // knows only the old members, so it refused the newcomer's edits as a stranger's
-            // and kept sealing for the one removed. It takes a fresh state and reconnects,
-            // and what it refused arrives again
-            doc.membersChanged = () -> {
-                try {
-                    relay.rekey(server.liveCrypto(id));
-                } catch (IOException ex) {
-                    Trouble.show("Live editing is off", ex);
-                }
-            };
-            server.addMembersListener(id, doc.membersChanged);
-            relay.setOnStaleKeys(doc.membersChanged);
-            doc.membersServer = server;
-            doc.membersId = id;
-            // the owner turned server processing on or off: the session reconnects under
-            // the document's new form, and the edits made meanwhile go out once it has
-            relay.setOnChanged(() -> CN.callSerially(() -> rekeyAfterChange(server, id, relay)));
-        }
+        doc.goLive(id);
         if (doc.relay == null && file.isCollaborative()) {
             doc.session[0] = startSession(id, file, editor);
         }
