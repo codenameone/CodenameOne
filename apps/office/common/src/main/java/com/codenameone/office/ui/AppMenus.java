@@ -642,17 +642,27 @@ public final class AppMenus {
     }
 
     private static boolean desktopOnly(Item i) {
-        if (i.role == null) {
+        if (i.role == null && i.action != null) {
             // a phone has Undo and Redo in its toolbar; a desktop browser has them nowhere else
             return !CN.isDesktop() && ("Undo".equals(i.title) || "Redo".equals(i.title));
         }
-        for (String r : DESKTOP_ONLY) {
+        if (i.action == null) {
+            return true;
+        }
+        for (String r : CN.isDesktop() ? WINDOW_ONLY : DESKTOP_ONLY) {
             if (r.equals(i.role)) {
                 return true;
             }
         }
         return false;
     }
+
+    // what a desktop browser's side menu leaves out: the window's chores, which the browser
+    // does. It keeps the clipboard and undo, which it has nowhere else.
+    private static final String[] WINDOW_ONLY = {
+        Command.DESKTOP_ROLE_QUIT, Command.DESKTOP_ROLE_HIDE_APP, Command.DESKTOP_ROLE_MINIMIZE,
+        Command.DESKTOP_ROLE_ZOOM, Command.DESKTOP_ROLE_FULL_SCREEN
+    };
 
     // A heading a screen reader can jump between, as it can between a desktop menu bar's menus:
     // drawn as plain text, File and New were read as text and skipped by heading navigation.
@@ -690,7 +700,9 @@ public final class AppMenus {
         }
         List<Command> added = new ArrayList<Command>();
         for (final Item i : items) {
-            if (i.separator || i.key == 0 || i.action == null) {
+            // an entry with a role is the system's: the browser cuts, copies, pastes and
+            // selects all itself, and a second paste from here would paste twice
+            if (i.separator || i.key == 0 || i.action == null || i.role != null) {
                 continue;
             }
             Command c = new Command(i.title) {

@@ -534,19 +534,64 @@ public class HTML5Implementation extends CodenameOneImplementation {
         altKeyDown = key.isAltKey();
     }
 
+    // A chord's Control, Command and Alt, held for the form until it has had the key. The
+    // worker hands the form a key after the page has seen it, and by then a quick chord's
+    // Control has often come up again: Ctrl+B pressed and let go in one motion reached the
+    // form with nothing held, and did nothing.
+    private boolean chordControl;
+    private boolean chordMeta;
+    private boolean chordAlt;
+    private int chordsPending;
+
+    // Holds the modifiers of a key about to go to Display, when it has any; true if it did
+    private boolean pressChord(boolean control, boolean meta, boolean alt) {
+        if (!control && !meta && !alt) {
+            return false;
+        }
+        chordControl = control;
+        chordMeta = meta;
+        chordAlt = alt;
+        chordsPending++;
+        return true;
+    }
+
+    // Lets them go once the form has had the key. Display handles the keys it has queued
+    // before the serial calls of the same pass, so the first call runs no earlier than the
+    // pass that handles the key, and the second, which it queues, after it.
+    private void releaseChord() {
+        callSerially(new Runnable() {
+            @Override
+            public void run() {
+                callSerially(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (chordsPending > 0) {
+                            chordsPending--;
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    private static boolean isModifierKeyCode(int keyCode) {
+        return keyCode == 16 || keyCode == 17 || keyCode == 18 || keyCode == 91 || keyCode == 92
+                || keyCode == 93 || keyCode == 224;
+    }
+
     @Override
     public boolean isControlKeyDown() {
-        return controlKeyDown;
+        return controlKeyDown || chordsPending > 0 && chordControl;
     }
 
     @Override
     public boolean isMetaKeyDown() {
-        return metaKeyDown;
+        return metaKeyDown || chordsPending > 0 && chordMeta;
     }
 
     @Override
     public boolean isAltKeyDown() {
-        return altKeyDown;
+        return altKeyDown || chordsPending > 0 && chordAlt;
     }
 
     @Override
@@ -3998,7 +4043,12 @@ public class HTML5Implementation extends CodenameOneImplementation {
 
                     @Override
                     public void keyPressed(int code) {
+                        boolean held = !isModifierKeyCode(kevt.getKeyCode())
+                                && pressChord(kevt.isCtrlKey(), kevt.isMetaKey(), kevt.isAltKey());
                         HTML5Implementation.this.keyPressed(code);
+                        if (held) {
+                            releaseChord();
+                        }
                     }
 
                     @Override
@@ -4483,12 +4533,16 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     // over while an editor has the focus. The field never typed it either way.
                     evt.preventDefault();
                     evt.stopPropagation();
+                    final boolean control = key.isCtrlKey();
+                    final boolean meta = key.isMetaKey();
                     enqueueLightweightTextInput(client, new Runnable() {
                         @Override
                         public void run() {
                             if (client == lightweightTextInputClient) {
+                                pressChord(control, meta, false);
                                 keyPressed(shortcut);
                                 keyReleased(shortcut);
+                                releaseChord();
                             }
                         }
                     });

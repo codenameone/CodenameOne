@@ -828,11 +828,11 @@ class JavaScriptRuntimeFacadeTest {
     @Test
     void controlAndCommandAreHeldAndTheirShortcutsReachTheForm() throws Exception {
         String html5 = new String(Files.readAllBytes(HTML5_SOURCE), StandardCharsets.UTF_8);
-        assertTrue(html5.contains("public boolean isControlKeyDown() {\n        return controlKeyDown;"),
+        assertTrue(html5.contains("public boolean isControlKeyDown() {\n        return controlKeyDown"),
                 "the port reports Control held");
-        assertTrue(html5.contains("public boolean isMetaKeyDown() {\n        return metaKeyDown;"),
+        assertTrue(html5.contains("public boolean isMetaKeyDown() {\n        return metaKeyDown"),
                 "and Command");
-        assertTrue(html5.contains("public boolean isAltKeyDown() {\n        return altKeyDown;"),
+        assertTrue(html5.contains("public boolean isAltKeyDown() {\n        return altKeyDown"),
                 "and Alt");
         assertTrue(html5.contains("controlKeyDown = key.isCtrlKey();"), "from the key event's own flags");
         int noted = 0;
@@ -846,8 +846,15 @@ class JavaScriptRuntimeFacadeTest {
         for (String own : new String[] {"case 65:", "case 67:", "case 86:", "case 88:", "case 89:", "case 90:"}) {
             assertTrue(body.contains(own), "the field keeps " + own + " (select all, clipboard, undo, redo)");
         }
-        assertTrue(html5.contains("keyPressed(shortcut);\n                                keyReleased(shortcut);"),
-                "and the form gets the rest as a key pressed and released");
+        assertTrue(html5.contains("pressChord(control, meta, false);\n                                keyPressed(shortcut);\n"
+                + "                                keyReleased(shortcut);\n                                releaseChord();"),
+                "and the form gets the rest as a key pressed and released, its modifiers held until it has it");
+        // a quick chord's Control is up again before the worker hands the form the key
+        assertTrue(html5.contains("return controlKeyDown || chordsPending > 0 && chordControl;"),
+                "a chord's Control is held for the form");
+        assertTrue(html5.contains("&& pressChord(kevt.isCtrlKey(), kevt.isMetaKey(), kevt.isAltKey());\n"
+                + "                        HTML5Implementation.this.keyPressed(code);\n                        if (held) {\n"
+                + "                            releaseChord();"), "on the page as in a field");
     }
 
     @Test
