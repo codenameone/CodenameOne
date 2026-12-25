@@ -89,7 +89,7 @@ cells:
     src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/wrap-how-to
     at: 2026-12-16
 edge:
-- claim: 'An app builder for apps anybody can install: [Vibe](/vibe/) publishes to the App Store, Google Play and 25 more, and its apps are complete Codename One projects. A Power Apps export opens only in Power Apps'
+- claim: 'Apps whose code you own: [Vibe](/vibe/) publishes to the App Store, Google Play and 25 more, and its apps are complete Codename One projects. A Power Apps export opens only in Power Apps'
   src: https://learn.microsoft.com/en-us/power-apps/maker/canvas-apps/export-import-app-package
   at: 2026-12-25
 - claim: Code you own. A Codename One app is Java or Kotlin source in your own repository, built with Maven or Gradle

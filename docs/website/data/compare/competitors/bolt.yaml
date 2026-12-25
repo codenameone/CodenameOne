@@ -107,32 +107,32 @@ cells:
     src: https://support.bolt.new/integrations/expo
     at: 2026-12-25
   reach.windows:
-    v: 'No: not listed; the mobile guide lists web, iOS and Android'
+    v: Not listed; the mobile guide lists web, iOS and Android
     r: win
     src: https://support.bolt.new/integrations/expo
     at: 2026-12-25
   reach.macos:
-    v: 'No: not listed; the mobile guide lists web, iOS and Android'
+    v: Not listed; the mobile guide lists web, iOS and Android
     r: win
     src: https://support.bolt.new/integrations/expo
     at: 2026-12-25
   reach.linux:
-    v: 'No: not listed; the mobile guide lists web, iOS and Android'
+    v: Not listed; the mobile guide lists web, iOS and Android
     r: win
     src: https://support.bolt.new/integrations/expo
     at: 2026-12-25
   reach.watch:
-    v: 'No: not listed; the mobile guide lists web, iOS and Android'
+    v: Not listed; the mobile guide lists web, iOS and Android
     r: win
     src: https://support.bolt.new/integrations/expo
     at: 2026-12-25
   reach.tv:
-    v: 'No: not listed; the mobile guide lists web, iOS and Android'
+    v: Not listed; the mobile guide lists web, iOS and Android
     r: win
     src: https://support.bolt.new/integrations/expo
     at: 2026-12-25
   reach.embedded:
-    v: 'No: not listed; the mobile guide lists web, iOS and Android'
+    v: Not listed; the mobile guide lists web, iOS and Android
     r: win
     src: https://support.bolt.new/integrations/expo
     at: 2026-12-25
@@ -154,7 +154,7 @@ abstract: |-
 
   Codename One Vibe has no tokens to sell. Your own AI does the work, the web app and the native apps are the same app, and putting it into the stores is a page in Vibe.
 story:
-- title: The AI you already have
+- title: Whose AI does the work
   body: |-
     Bolt picks the model and counts the tokens: 1 million a month on the free plan with a daily limit, 10 million from $25 a month. A project that grows makes every later message read more.
 

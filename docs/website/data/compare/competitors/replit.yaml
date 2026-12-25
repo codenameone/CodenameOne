@@ -104,32 +104,32 @@ cells:
     src: https://docs.replit.com/build/mobile-upload-ios
     at: 2026-12-25
   reach.windows:
-    v: 'No: not listed among artifact types'
+    v: Not listed among artifact types
     r: win
     src: https://docs.replit.com/learn/projects-and-artifacts/projects-and-artifacts
     at: 2026-12-25
   reach.macos:
-    v: 'No: not listed among artifact types'
+    v: Not listed among artifact types
     r: win
     src: https://docs.replit.com/learn/projects-and-artifacts/projects-and-artifacts
     at: 2026-12-25
   reach.linux:
-    v: 'No: not listed among artifact types'
+    v: Not listed among artifact types
     r: win
     src: https://docs.replit.com/learn/projects-and-artifacts/projects-and-artifacts
     at: 2026-12-25
   reach.watch:
-    v: 'No: not listed among artifact types'
+    v: Not listed among artifact types
     r: win
     src: https://docs.replit.com/learn/projects-and-artifacts/projects-and-artifacts
     at: 2026-12-25
   reach.tv:
-    v: 'No: not listed among artifact types'
+    v: Not listed among artifact types
     r: win
     src: https://docs.replit.com/learn/projects-and-artifacts/projects-and-artifacts
     at: 2026-12-25
   reach.embedded:
-    v: 'No: not listed among artifact types'
+    v: Not listed among artifact types
     r: win
     src: https://docs.replit.com/learn/projects-and-artifacts/projects-and-artifacts
     at: 2026-12-25
@@ -141,7 +141,8 @@ edge:
     app live and includes the download
   src: https://docs.replit.com/billing/plans/starter-plan
   at: 2026-12-25
-- claim: Take the server with you on every plan. Replit's self-hostable export is in early access for Enterprise
+- claim: A server made to be run elsewhere, on every plan. Replit projects can be downloaded, and its ready-made
+    bundle for hosting an app yourself is in early access for Enterprise
   src: https://docs.replit.com/teams/bring-your-own-cloud
   at: 2026-12-25
 abstract: |-
@@ -149,12 +150,12 @@ abstract: |-
 
   Codename One Vibe is made for one thing: getting an app of yours to people. It uses your own AI, puts the app online for free, sends it to the stores, Google Play included, and hands you the complete project.
 story:
-- title: Half of the phones
+- title: iPhone and Android
   body: |-
     Replit's agent builds Expo apps and publishes them to the App Store. Publishing to Google Play isn't supported yet, its documentation says. Vibe publishes to both and to 25 other stores, along with a website and desktop apps, from one project.
-- title: The AI you already have
+- title: Whose AI does the work
   body: |-
     Replit's Core plan has a Free Mode for simple work and $20 of credits for stronger models. With Vibe you bring the strong model yourself, on the plan you already have with Claude or OpenAI, and we add nothing to its price. Without one, a model in your browser does small changes for free.
-- title: Leaving should be boring
+- title: Hosting it yourself
   body: |-
-    A Replit project can be downloaded, but the bundle that runs elsewhere, server and all, is in early access for Enterprise. A Vibe download is a normal [Codename One](/introduction/) project with its server and database code. Build it, run it and host it wherever you like, on the free plan too.
+    You can download the code of a Replit project. A ready-made bundle for hosting the app yourself is in early access for Enterprise. A Vibe download is a normal [Codename One](/introduction/) project with its server and database code. Build it, run it and host it wherever you like, on the free plan too.

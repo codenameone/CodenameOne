@@ -26,9 +26,9 @@ cells:
     src: https://lovable.dev/pricing
     at: 2026-12-25
   make.by_hand:
-    v: Code editor; editing code needs Pro or higher
+    v: 100 inline text edits a day are free, style changes take credits, and editing code needs Pro or higher
     r: win
-    src: https://docs.lovable.dev/introduction/subscription-plans
+    src: https://docs.lovable.dev/features/visual-edit
     at: 2026-12-25
   make.kinds:
     v: Websites and web apps, plus iPhone and Android apps from the same project
@@ -118,27 +118,27 @@ cells:
     src: https://docs.lovable.dev/features/mobile-apps
     at: 2026-12-25
   reach.windows:
-    v: 'No: not listed; the mobile apps page covers iPhone and Android beside the web app'
+    v: Not listed; the mobile apps page covers iPhone and Android beside the web app
     r: win
     src: https://docs.lovable.dev/features/mobile-apps
     at: 2026-12-25
   reach.macos:
-    v: 'No: not listed; the mobile apps page covers iPhone and Android beside the web app'
+    v: Not listed; the mobile apps page covers iPhone and Android beside the web app
     r: win
     src: https://docs.lovable.dev/features/mobile-apps
     at: 2026-12-25
   reach.linux:
-    v: 'No: not listed; the mobile apps page covers iPhone and Android beside the web app'
+    v: Not listed; the mobile apps page covers iPhone and Android beside the web app
     r: win
     src: https://docs.lovable.dev/features/mobile-apps
     at: 2026-12-25
   reach.tv:
-    v: 'No: not listed; the mobile apps page covers iPhone and Android beside the web app'
+    v: Not listed; the mobile apps page covers iPhone and Android beside the web app
     r: win
     src: https://docs.lovable.dev/features/mobile-apps
     at: 2026-12-25
   reach.embedded:
-    v: 'No: not listed; the mobile apps page covers iPhone and Android beside the web app'
+    v: Not listed; the mobile apps page covers iPhone and Android beside the web app
     r: win
     src: https://docs.lovable.dev/features/mobile-apps
     at: 2026-12-25
@@ -164,7 +164,7 @@ story:
   body: |-
     An AI rarely gets it right the first time. On Lovable each round costs credits: 5 build credits a day on the free plan, up to 30 a month, and 100 a month for $25 on Pro. Connecting your own Claude or ChatGPT doesn't change that, because the work can still use your Lovable credits.
 
-    Vibe takes no part in the bill. Your assistant works in it on the plan you have with Claude or OpenAI, or a free model runs inside your browser. And for a headline, a price or a color you don't need an AI at all: press it and change it.
+    Vibe takes no part in the bill. Your assistant works in it on the plan you have with Claude or OpenAI, or a free model runs inside your browser. By hand everything is free: headlines, prices, pages, colors. On Lovable the first 100 text edits a day are free, style changes take credits, and editing code needs Pro.
 - title: Two apps or one
   body: |-
     A Lovable mobile app is a second app: an Expo and React Native project beside the web code, which uses the website as its backend. A new screen on the web is not on the phone until it's built there as well.

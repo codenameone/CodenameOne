@@ -87,27 +87,27 @@ cells:
     src: https://bubble.io/pricing
     at: 2026-12-25
   reach.windows:
-    v: 'No: not listed; publishing documentation covers web, the Apple App Store and Google Play'
+    v: Not listed; publishing documentation covers web, the Apple App Store and Google Play
     r: win
     src: https://manual.bubble.io/llms.txt
     at: 2026-12-25
   reach.macos:
-    v: 'No: not listed; publishing documentation covers web, the Apple App Store and Google Play'
+    v: Not listed; publishing documentation covers web, the Apple App Store and Google Play
     r: win
     src: https://manual.bubble.io/llms.txt
     at: 2026-12-25
   reach.linux:
-    v: 'No: not listed; publishing documentation covers web, the Apple App Store and Google Play'
+    v: Not listed; publishing documentation covers web, the Apple App Store and Google Play
     r: win
     src: https://manual.bubble.io/llms.txt
     at: 2026-12-25
   reach.watch:
-    v: 'No: not listed; publishing documentation covers web, the Apple App Store and Google Play'
+    v: Not listed; publishing documentation covers web, the Apple App Store and Google Play
     r: win
     src: https://manual.bubble.io/llms.txt
     at: 2026-12-25
   reach.tv:
-    v: 'No: not listed; publishing documentation covers web, the Apple App Store and Google Play'
+    v: Not listed; publishing documentation covers web, the Apple App Store and Google Play
     r: win
     src: https://manual.bubble.io/llms.txt
     at: 2026-12-25
@@ -151,10 +151,10 @@ story:
   body: |-
     Bubble's manual says it plainly: "there's no way of exporting your application as code", and moving off means rebuilding the logic. That is a decision about your company, made on the day you pick a tool.
 
-    With Vibe you press Project and have the app, the website, the server and the database code. Codename One is open source, so nobody can take the ground away under it.
+    With Vibe you press Project and have the app, the website, the server and the database code. Codename One is open source, and the project builds without Vibe.
 - title: When it grows
   body: |-
     Every no-code app meets a wish the editor doesn't have. On Bubble that's a plugin or a workaround. A Vibe app goes on in code from the very point it's at, in an IDE with a debugger and tests, by you, a developer or a coding agent.
 - title: Native, on more than phones
   body: |-
-    Bubble's mobile apps are built on React Native. A Vibe app is compiled to native code for iPhone and Android, and for Windows, Mac and Linux too, and the same app runs on the web.
+    Bubble's mobile apps are built on React Native. A Vibe app is a compiled app on iPhone and Android, and on Windows, Mac and Linux too, and the same app runs on the web.

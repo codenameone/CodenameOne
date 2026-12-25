@@ -125,7 +125,7 @@ cells:
     src: https://docs.flutterflow.io/
     at: 2026-12-25
   reach.linux:
-    v: 'Yes: Studio lists desktop apps; FlutterFlow''s prompt-based builder (FFX) does not build them'
+    v: 'Studio lists desktop apps, without naming Linux; FlutterFlow''s prompt-based builder (FFX) does not build them'
     r: par
     src: https://docs.flutterflow.io/
     at: 2026-12-25
@@ -155,7 +155,7 @@ cells:
     src: https://docs.flutterflow.io/ffx/for-developers
     at: 2026-12-16
 edge:
-- claim: 'With FlutterFlow you describe an app in one product and own the code in another: what FFX builds from a prompt can''t be exported. In [Vibe](/vibe/) the app you describe is the project you download, on every plan'
+- claim: '[Vibe](/vibe/) gives you the whole project of the app you describe, on every plan. FlutterFlow exports code from Studio on paid plans, and what its FFX builds can''t be exported'
   src: https://docs.flutterflow.io/ffx/for-developers
   at: 2026-12-25
 - claim: Code you own. A Codename One app is Java or Kotlin source in your own repository, built with Maven or Gradle
@@ -172,7 +172,7 @@ edge:
     Codename One takes Java and Kotlin
   src: https://docs.flutterflow.io/flutterflow-cli/exporting
 abstract: |-
-  FlutterFlow is a hosted visual builder that generates Flutter code in Dart for iOS, Android and web apps. Codename One is code you own from the first line: Java, Kotlin or Python in your own repository, building for Windows, macOS and Linux as well as phones and the web. FlutterFlow's prompt-based builder does not build desktop apps; its older Studio does.
+  FlutterFlow is a hosted visual builder that generates Flutter code in Dart for iOS, Android and web apps. Codename One is code you own from the first line: Java, Kotlin or Python in your own repository, building for Windows, macOS and Linux as well as phones and the web. FlutterFlow's prompt-based builder does not build desktop apps; its Studio does.
 
   And there is a builder of ours beside it: [Codename One Vibe](/vibe/), where the app you describe is a Codename One project you can download on the free plan.
 
@@ -187,12 +187,12 @@ story:
       When a FlutterFlow project is exported, what comes out is Dart in a Flutter project. A team that writes Java, Kotlin or Python cannot continue it in its own language. Codename One takes both.
   - title: The app you describe is the app you own
     body: |-
-      FlutterFlow is two products now. In one, called FFX, you describe an app and an agent writes it; its source can't be downloaded or sent to GitHub, and it doesn't build desktop apps. In the other, Studio, you draw the app yourself and can download Flutter code on a paid plan.
+      FlutterFlow is two products now. In one, called FFX, you describe an app and an agent writes it; its source can't be downloaded or sent to GitHub, and it doesn't build desktop apps. The other, Studio, is a visual editor that can also start from a prompt, and it exports Flutter code on a paid plan.
 
       With [Vibe](/vibe/) there's one road. You describe the app or shape it by hand, with your own AI and no credits, and what you have is a Codename One project: server included, free to download, for phones, the web, Windows, Mac and Linux.
   - title: Past the visual builder
     body: |-
-      FlutterFlow covers the client, and a visual builder gets a first version of it on screen quickly. A product often grows past that: a desktop build, a watch or TV companion, a public API, logic that needs a debugger and a test suite.
+      FlutterFlow covers the client, and a visual builder gets a first version of it on screen quickly. A product often grows past that: a watch or TV companion, a public API, logic that needs a debugger and a test suite.
 
       Those needs are met by one Codename One build. From a single Java, Kotlin or Python codebase it produces apps for iOS, Android, web, Windows, macOS and Linux, plus watches, TV and embedded Linux, and it adds a server written in the same language, compiled to a native binary, with entity and ORM classes shared with the apps. Model and validation code is written once and tested with JUnit, no device needed, and a Linux runner or BuildCloud does the building.
 

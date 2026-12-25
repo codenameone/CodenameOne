@@ -71,27 +71,27 @@ cells:
     src: https://help.adalo.com/publishing-apps/publishing-to-the-web.md
     at: 2026-12-25
   reach.windows:
-    v: 'No: not listed; publishing guides cover web, the Apple App Store and Google Play'
+    v: Not listed; publishing guides cover web, the Apple App Store and Google Play
     r: win
     src: https://help.adalo.com/publishing-apps.md
     at: 2026-12-25
   reach.macos:
-    v: 'No: not listed; publishing guides cover web, the Apple App Store and Google Play'
+    v: Not listed; publishing guides cover web, the Apple App Store and Google Play
     r: win
     src: https://help.adalo.com/publishing-apps.md
     at: 2026-12-25
   reach.linux:
-    v: 'No: not listed; publishing guides cover web, the Apple App Store and Google Play'
+    v: Not listed; publishing guides cover web, the Apple App Store and Google Play
     r: win
     src: https://help.adalo.com/publishing-apps.md
     at: 2026-12-25
   reach.watch:
-    v: 'No: not listed; publishing guides cover web, the Apple App Store and Google Play'
+    v: Not listed; publishing guides cover web, the Apple App Store and Google Play
     r: win
     src: https://help.adalo.com/publishing-apps.md
     at: 2026-12-25
   reach.tv:
-    v: 'No: not listed; publishing guides cover web, the Apple App Store and Google Play'
+    v: Not listed; publishing guides cover web, the Apple App Store and Google Play
     r: win
     src: https://help.adalo.com/publishing-apps.md
     at: 2026-12-25
@@ -119,12 +119,12 @@ edge:
 abstract: |-
   Adalo builds phone apps on a canvas, with an assistant called Ada since its new version. It's friendly, and the price is flat.
 
-  Codename One Vibe costs half of that for the stores, works with the assistant you already use, and gives you the source code instead of selling it.
+  Codename One Vibe puts apps in the stores for $25 a month, billed yearly, works with the assistant you already use, and gives you the source code instead of selling it.
 story:
 - title: Asking for your own code
   body: |-
     With the new Adalo you can get your app's source code. It isn't part of any plan: you contact the team, and it's priced on its own. In Vibe the project is a download. Take it every evening if you like.
-- title: The AI you already have
+- title: Whose AI does the work
   body: |-
     Ada is Adalo's assistant, with 5 prompts a month on the free plan. Vibe opens to Claude, ChatGPT, Claude Code, Codex, Cursor and others, and to a free model in your browser. Nobody counts your prompts.
 - title: Where it goes next

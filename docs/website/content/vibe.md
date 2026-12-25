@@ -10,7 +10,7 @@ keywords:
   - "app builder without AI credits"
   - "Lovable alternative"
 product:
-  eyebrow: "Codename One Vibe"
+  eyebrow: "Codename One Vibe, in beta by invitation"
   sub: "Describe an app and watch it appear. Vibe works with the AI you already have, lets you change anything by hand, and gives you a complete Codename One project underneath. Yours from the first minute, on the free plan too."
   ctas:
   - label: Get an invitation
@@ -25,8 +25,8 @@ product:
     alt: "The first screen of Vibe, with an app described in a sentence"
   tldr:
   - big: Your AI
-    text: "Claude, ChatGPT, Claude Code, Codex, Cursor, Gemini CLI, a local model, or a free one in your browser."
-  - big: 0 credits
+    text: "Claude, Claude Code, Codex, Cursor, Gemini CLI, ChatGPT for business, a local model, or a free one in your browser."
+  - big: No AI credits
     text: "Vibe never meters AI. Try a change ten times and it costs the same: nothing from us."
   - big: Real code
     text: "Every app is a Codename One project. Download it, open it in your IDE and keep going."
@@ -39,11 +39,11 @@ product:
     title: Bring your own AI
     sub: "Other builders rent you an AI by the credit. Vibe plugs into yours."
     body: |-
-      Connect Claude, ChatGPT or your coding assistant once, and it works inside Vibe while you watch. It has a tool for each job: the look, a page, a price, a rule, a message, a language. So it changes the one thing you asked for and leaves the rest alone.
+      Connect Claude (its free plan is enough), ChatGPT Business, Enterprise or Edu, or your coding assistant once, and it works inside Vibe while you watch. It has a tool for each job: the look, a page, a price, a rule, a message, a language. So it changes the one thing you asked for and leaves the rest alone.
 
       The book club here was one sentence to Claude Code: "the next meeting, who is coming, and a vote on what we read".
 
-      No subscription? A model that runs in your browser does the work for free, and what you write never leaves your computer. Ollama, LM Studio and your own API key work too.
+      No subscription? A model that runs in your browser does the work for free. It is a download of 1 GB or more, once, and your prompts stay on your computer. Ollama, LM Studio and your own API key work too.
     visual:
       img: /img/vibe/assistant.webp
       alt: "Vibe with Claude Code connected, and the book club app it made from one sentence"
@@ -60,11 +60,11 @@ product:
     id: codename-one
     eyebrow: Every Vibe app is a Codename One app
     title: You never outgrow it
-    sub: "Most builders are a room with one door. Vibe opens onto a whole framework."
+    sub: "What a builder can do ends somewhere. Here the project goes on in a whole framework."
     body: |-
       Press **Project** and the complete app is on your computer: screens, server, database and store listing, in Java. Open it in IntelliJ, VS Code, Eclipse or NetBeans. Debug it, test it, put it in Git, hand it to a developer, or let Claude Code carry on in it.
 
-      From there you have all of [Codename One](/introduction/): Java and Kotlin, native code, maps, payments, on-device AI, [2D and 3D games](/skirmish/), watches and TV. It's open source and free for commercial use, and your project builds without Vibe.
+      From there you have all of [Codename One](/introduction/): Java and Kotlin, native code, maps, payments, on-device AI, [2D and 3D games](/skirmish/), watches and TV. It draws its own interface, so a screen looks and behaves the same everywhere. It's open source and free for commercial use, and your project builds without Vibe.
     visual:
       code: |-
         unzip small-steps.zip && cd small-steps
@@ -123,7 +123,7 @@ product:
     - title: "What do I continue in?"
       text: "A framework with an IDE, a debugger, tests and an open source license, not a pile of generated files."
     - title: "Is it a real app?"
-      text: "Compiled to native for each phone and computer. Not a web page in a wrapper."
+      text: "A compiled app on phones and computers, and a website on the web. Not a web page in a wrapper."
   - kind: cards
     id: prices
     eyebrow: Prices
@@ -147,7 +147,9 @@ product:
       - **30 days to change your mind.** Ask within 30 days of paying and we give the money back.
 
       Free apps send sign-in codes by email, and everything else as notifications. Up to 100 staff are not counted as people on any plan.
-      *In the stores* is the Codename One Basic plan with hosting added, and has 5 releases a month to as many stores as you like. The stores want an
+      A free Codename One account has 100 build credits a month for the cloud builds of a project you downloaded; an iPhone build takes 8. That is
+      the [framework's own quota](/pricing/) and has nothing to do with AI.
+      *In the stores* is the Codename One Basic plan with hosting added. Vibe builds your apps and takes them through 5 releases a month, to as many stores as you like. The stores want an
       account in your own name: Apple's is $99 a year and Google's $25 once, both paid to them.
       If you go back to a smaller plan, one app of your choice stays open and the others close, with everything in them kept.
   - kind: cards
@@ -166,10 +168,10 @@ product:
     - title: "Can I change it once people use it?"
       text: "Yes, as often as you like. Accounts and data stay as they are."
     - title: "What if I stop paying?"
-      text: "Your app goes back to the free plan, and you can download everything at any time. A project you downloaded needs neither us nor Vibe to run."
+      text: "Your app goes back to the free plan, and you can download everything at any time. A project you downloaded builds and runs on your own computer without us. Our cloud is there for iPhone builds without a Mac."
   final:
     title: What do you want to build?
-    text: "Vibe is opening a few invitations at a time. Leave your email address, and say what you have in mind."
+    text: "Vibe is in beta and opens a few invitations at a time. Leave your email address, and say what you have in mind."
     ctas:
     - label: Get an invitation
       href: https://cloud.codenameone.com/launch/vibe

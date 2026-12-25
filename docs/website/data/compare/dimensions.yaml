@@ -49,8 +49,8 @@ views:
 
 dimensions:
   - {id: make.start, group: make, label: How an app starts, cn1: {v: "Describe it to an AI, or open a finished app and change that", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
-  - {id: make.ai_choice, group: make, label: Which AI builds it, cn1: {v: "Yours: Claude, ChatGPT, Claude Code, Codex, Cursor, VS Code, Gemini CLI, Ollama, an API key, or a free model inside the browser", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
-  - {id: make.ai_cost, group: make, label: What the AI costs, cn1: {v: "Nothing from us: no credits or tokens to buy. Your own AI plan does the work, or a free model in your browser", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
+  - {id: make.ai_choice, group: make, label: Which AI builds it, cn1: {v: "Yours: Claude (its free plan is enough), ChatGPT Business, Enterprise or Edu, Claude Code, Codex, Cursor, VS Code, Gemini CLI, Ollama, an API key, or a free model inside the browser", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
+  - {id: make.ai_cost, group: make, label: What the AI costs, cn1: {v: "Nothing from us: no AI credits or tokens to buy. Your own AI plan does the work, or a free model in your browser", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
   - {id: make.by_hand, group: make, label: Changing it without spending AI, cn1: {v: "Everything: write on the page itself, edit content like a spreadsheet, undo any step. On the free plan too", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
   - {id: make.kinds, group: make, label: "Kinds of app, games included", cn1: {v: "Vibe: websites and apps with accounts, content, bookings, orders and payments. The same project continues in Codename One, which adds [2D and 3D games](/demos/) and anything else in code", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
   - {id: make.debug, group: make, label: "Debugger, unit tests and CI on the result", cn1: {v: "Yes: your IDE's debugger, JUnit tests and any CI, on the project you download", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
@@ -58,7 +58,7 @@ dimensions:
   - {id: own.continue, group: own, label: What a developer continues in, cn1: {v: "A Codename One project in Java: an open source framework, with IntelliJ, VS Code, Eclipse, NetBeans or a coding agent", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
   - {id: own.server, group: own, label: "Taking the server, database and data along", cn1: {v: "Yes: the server and its database code are in the project, and your data is a file that goes into it", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
   - {id: own.free_live, group: own, label: A live app on the free plan, cn1: {v: "Yes: one app with its website, for up to 100 people. It carries a small \"Made with Vibe\" line", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
-  - {id: own.store_price, group: own, label: Cheapest plan with apps in the App Store and Google Play, cn1: {v: "$25 a month billed yearly, or $29 monthly: three live apps, compiled to native", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
+  - {id: own.store_price, group: own, label: Cheapest plan with apps in the App Store and Google Play, cn1: {v: "$25 a month billed yearly, or $29 monthly: three live apps, with their hosting and submission from Vibe", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
   - {id: own.stores, group: own, label: Stores it submits to, cn1: {v: "App Store, Google Play and 25 more", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
   - {id: own.sales_fee, group: own, label: The builder's cut of what the app sells, cn1: {v: "None. Card payments go to your own Stripe account", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
 

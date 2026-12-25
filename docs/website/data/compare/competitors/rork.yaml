@@ -93,7 +93,7 @@ cells:
     src: https://docs.rork.com/swift-vs-react-native/whats-the-difference.md
     at: 2026-12-25
   reach.tv:
-    v: 'No: not listed among the app types'
+    v: Not listed among the app types
     r: win
     src: https://docs.rork.com/swift-vs-react-native/whats-the-difference.md
     at: 2026-12-25
@@ -152,11 +152,11 @@ edge:
 abstract: |-
   Rork writes phone apps from a chat: Swift for iPhone, Kotlin for Android, React for the web. The results are native, and there is one codebase for each.
 
-  Codename One Vibe makes one app that is compiled to native code everywhere: iPhone, Android, Windows, Mac, Linux and the web, with its server. It uses your own AI, and building is free.
+  Codename One Vibe makes one app, from one project for iPhone, Android, Windows, Mac, Linux and the web, with its server. It uses your own AI, and building is free.
 story:
 - title: Three codebases or one
   body: |-
-    A Swift app, a Kotlin app and a React app don't share a line. Every feature is written three times, every fix is made three times, and with credits each of those is paid for. A year later they no longer behave the same.
+    Rork's Swift, Kotlin and React apps share a chat and a backend, and each has its own app code. A feature on all three is written three times, a fix is made three times, and with credits each of those is paid for.
 
     In a Vibe app the feature exists once. Change it, and it has changed on every device and on the web.
 - title: What free means

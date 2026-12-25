@@ -19,7 +19,7 @@ Yes. Codename One is open source and can be used commercially and non-commercial
 The optional cloud build service includes a free quota and lets developers on Windows/Linux build native iOS apps.
 
 ### I run a business and don't write code. Is there something for me?
-Yes. [Vibe](/vibe/) builds the app with you: describe it to the AI you already use, or shape it by hand. What you get is a Codename One project you can download on any plan. Vibe has its own free plan, and its *In the stores* plan is the same as the Basic plan on this page.
+Yes. [Vibe](/vibe/) builds the app with you: describe it to the AI you already use, or shape it by hand. What you get is a Codename One project you can download on any plan. It is in beta by invitation. Vibe has its own free plan, and its *In the stores* plan is the Basic plan on this page with hosting added.
 
 ### What are the limits of the free version?
 These limits apply to cloud builds only.

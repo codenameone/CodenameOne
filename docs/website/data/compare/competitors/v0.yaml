@@ -91,32 +91,32 @@ cells:
     src: https://v0.app/docs/faqs
     at: 2026-12-25
   reach.windows:
-    v: 'No: not listed among project types'
+    v: Not listed among project types
     r: win
     src: https://v0.app/docs/faqs
     at: 2026-12-25
   reach.macos:
-    v: 'No: not listed among project types'
+    v: Not listed among project types
     r: win
     src: https://v0.app/docs/faqs
     at: 2026-12-25
   reach.linux:
-    v: 'No: not listed among project types'
+    v: Not listed among project types
     r: win
     src: https://v0.app/docs/faqs
     at: 2026-12-25
   reach.watch:
-    v: 'No: not listed among project types'
+    v: Not listed among project types
     r: win
     src: https://v0.app/docs/faqs
     at: 2026-12-25
   reach.tv:
-    v: 'No: not listed among project types'
+    v: Not listed among project types
     r: win
     src: https://v0.app/docs/faqs
     at: 2026-12-25
   reach.embedded:
-    v: 'No: not listed among project types'
+    v: Not listed among project types
     r: win
     src: https://v0.app/docs/faqs
     at: 2026-12-25
@@ -142,10 +142,10 @@ story:
   body: |-
     v0's own list of what it builds has web apps, dashboards, shops and agents. An app that is on the home screen, gets notifications and is found in a store is not on it.
 
-    A Vibe app is compiled to native code for iPhone, Android, Windows, Mac and Linux, and the same app runs on the web. Vibe prepares its store listing and sends it to 27 stores.
-- title: The AI you already have
+    A Vibe app is a compiled app for iPhone, Android, Windows, Mac and Linux, and the same app runs on the web. Vibe prepares its store listing and sends it to 27 stores.
+- title: Whose AI does the work
   body: |-
     On v0 the AI is what you buy: $30 a month includes $30 of credits, charged by the token, and more is extra. On Vibe the AI is yours: Claude, ChatGPT, a coding assistant, or a free model inside the browser. Small things need none, because you change them on the page.
 - title: Everything behind the screen
   body: |-
-    With v0 a database, sign-in and email are services you add, each with an account and a price of its own. A Vibe app has them from the first minute, tested, so no AI has to write them again for you. They are in the project you download as well.
+    v0 builds full-stack apps, and the database behind them comes from an integration such as Neon or Supabase. A Vibe app has its database, sign-in, email and payments from the first minute, tested, so no AI has to write them again for you. They are in the project you download as well.

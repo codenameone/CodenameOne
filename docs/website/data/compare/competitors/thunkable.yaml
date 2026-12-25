@@ -66,27 +66,27 @@ cells:
     src: https://docs.thunkable.com/
     at: 2026-12-25
   reach.windows:
-    v: 'No: not listed; the platforms given are iOS, Android and web'
+    v: Not listed; the platforms given are iOS, Android and web
     r: win
     src: https://docs.thunkable.com/
     at: 2026-12-25
   reach.macos:
-    v: 'No: not listed; the platforms given are iOS, Android and web'
+    v: Not listed; the platforms given are iOS, Android and web
     r: win
     src: https://docs.thunkable.com/
     at: 2026-12-25
   reach.linux:
-    v: 'No: not listed; the platforms given are iOS, Android and web'
+    v: Not listed; the platforms given are iOS, Android and web
     r: win
     src: https://docs.thunkable.com/
     at: 2026-12-25
   reach.watch:
-    v: 'No: not listed; the platforms given are iOS, Android and web'
+    v: Not listed; the platforms given are iOS, Android and web
     r: win
     src: https://docs.thunkable.com/
     at: 2026-12-25
   reach.tv:
-    v: 'No: not listed; the platforms given are iOS, Android and web'
+    v: Not listed; the platforms given are iOS, Android and web
     r: win
     src: https://docs.thunkable.com/
     at: 2026-12-25
@@ -96,8 +96,8 @@ cells:
     src: https://docs.thunkable.com/
     at: 2026-12-25
 edge:
-- claim: Both stores for $25 a month billed yearly, with three live apps. Thunkable's App Store publishing starts
-    at $37, for one app
+- claim: Three live apps in both stores for $25 a month billed yearly. Thunkable's Accelerator and Builder plans
+    publish one app each
   src: https://thunkable.com/pricing
   at: 2026-12-25
 - claim: 'Your own AI and no tokens: Thunkable''s free plan has 2,000 AI tokens a month'
@@ -111,10 +111,10 @@ abstract: |-
 
   Codename One Vibe is for the app you mean to keep. It uses your own AI, comes with accounts, a server and a website, and turns into a real code project the day you need one.
 story:
-- title: Blocks end somewhere
+- title: Past the blocks
   body: |-
     Blocks are a fine way to learn how a program works. A program of a few hundred of them is hard to read, and it can't leave the editor. In Vibe you describe or press on what you want, and what's underneath is Java in a [Codename One](/introduction/) project that any developer or coding agent can read.
-- title: The AI you already have
+- title: Whose AI does the work
   body: |-
     Thunkable's plans come with a number of AI tokens. Vibe has none to count: Claude, ChatGPT, your coding assistant or a model in your browser does the work.
 - title: Games too
