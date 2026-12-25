@@ -111,6 +111,7 @@ public class Label extends Component implements IconHolder, TextHolder {
     private boolean showEvenIfBlank = false;
     private float shiftMillimeters = 0.25f;
     private int stringWidthUnselected = -1;
+    private Font stringWidthFont;
 
     private boolean autoSizeMode;
     private float maxAutoSize = -1;
@@ -920,7 +921,8 @@ public class Label extends Component implements IconHolder, TextHolder {
                 endsWith3Points, valign);
     }
 
-    /// Allows us to limit the maximum size for the autosize mode
+    /// Allows us to limit the maximum size for the autosize mode. Without a limit, which is any value up to 0 and
+    /// the default, the font gets as large as fits the width
     ///
     /// #### Returns
     ///
@@ -929,7 +931,8 @@ public class Label extends Component implements IconHolder, TextHolder {
         return maxAutoSize;
     }
 
-    /// Allows us to limit the maximum size for the autosize mode
+    /// Allows us to limit the maximum size for the autosize mode. Without a limit, which is any value up to 0 and
+    /// the default, the font gets as large as fits the width
     ///
     /// #### Parameters
     ///
@@ -938,7 +941,8 @@ public class Label extends Component implements IconHolder, TextHolder {
         maxAutoSize = maxSize;
     }
 
-    /// Allows us to limit the minimum size for the autosize mode
+    /// Allows us to limit the minimum size for the autosize mode. Without a limit, which is any value up to 0 and
+    /// the default, the font gets as small as it has to be
     ///
     /// #### Returns
     ///
@@ -947,7 +951,8 @@ public class Label extends Component implements IconHolder, TextHolder {
         return minAutoSize;
     }
 
-    /// Allows us to limit the minimum size for the autosize mode
+    /// Allows us to limit the minimum size for the autosize mode. Without a limit, which is any value up to 0 and
+    /// the default, the font gets as small as it has to be
     ///
     /// #### Parameters
     ///
@@ -980,7 +985,9 @@ public class Label extends Component implements IconHolder, TextHolder {
                 widthAtLastCheck = w;
                 autoSizeMode = false;
                 int currentWidth = calcPreferredSize().getWidth();
-                int maxSizePixel = Display.getInstance().convertToPixels(maxAutoSize);
+                // Without a limit of its own a font grows to the width at most, which ends the search for a
+                // text that has none, and shrinks to one pixel.
+                int maxSizePixel = maxAutoSize > 0 ? Display.getInstance().convertToPixels(maxAutoSize) : w;
                 while (currentWidth < w) {
                     fontSize++;
                     if (fontSize >= maxSizePixel) {
@@ -994,7 +1001,7 @@ public class Label extends Component implements IconHolder, TextHolder {
                     getAllStyles().setFont(currentFont);
                     currentWidth = calcPreferredSize().getWidth();
                 }
-                int minSizePixel = Display.getInstance().convertToPixels(minAutoSize);
+                int minSizePixel = minAutoSize > 0 ? Math.max(1, Display.getInstance().convertToPixels(minAutoSize)) : 1;
                 while (currentWidth > w) {
                     fontSize--;
                     if (fontSize <= minSizePixel) {
@@ -1445,7 +1452,9 @@ public class Label extends Component implements IconHolder, TextHolder {
     public int getStringWidth(Font fnt) {
         if (isUnselectedStyle) {
             // very optimized way to get the string width of a label for the common unselected case in larger lists
-            if (stringWidthUnselected < 0) {
+            // The style can be given another font at any time, which auto size mode does until the text fits.
+            if (stringWidthUnselected < 0 || stringWidthFont != fnt) { //NOPMD CompareObjectsWithEquals
+                stringWidthFont = fnt;
                 stringWidthUnselected = fnt.stringWidth(text);
             }
             return stringWidthUnselected;

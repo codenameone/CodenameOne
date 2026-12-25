@@ -2550,6 +2550,17 @@ bindNative([
 });
 
 bindNative([
+  "cn1_com_codename1_impl_html5_HTML5Implementation_nativeTexImage_com_codename1_html5_js_JSObject_com_codename1_html5_js_JSObject_int_int_int_R_int",
+  "cn1_com_codename1_impl_html5_HTML5Implementation_nativeTexImage___com_codename1_html5_js_JSObject_com_codename1_html5_js_JSObject_int_int_int_R_int"
+], function*(gl, image, surfaceId, w, h) {
+  // Waits for the answer, although it is only a number: it keeps the upload in
+  // its place among the calls of the WebGL context around it.
+  return (yield jvm.invokeHostNative("__cn1_tex_image__", [{
+    gl: cn1CleanRef(gl), image: cn1CleanRef(image), id: surfaceId | 0, w: w | 0, h: h | 0
+  }])) | 0;
+});
+
+bindNative([
   "cn1_com_codename1_impl_html5_HTML5Implementation_nativeSurfaceBlur_int_com_codename1_html5_js_JSObject_int_int_int_float_R_void",
   "cn1_com_codename1_impl_html5_HTML5Implementation_nativeSurfaceBlur___int_com_codename1_html5_js_JSObject_int_int_int_float_R_void",
   "cn1_com_codename1_impl_html5_HTML5Implementation_nativeSurfaceBlur_int_com_codename1_html5_js_JSObject_int_int_int_float",

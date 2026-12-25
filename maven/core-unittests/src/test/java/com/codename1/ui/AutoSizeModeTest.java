@@ -92,4 +92,66 @@ class AutoSizeModeTest extends UITestBase {
             assertTrue(l.getHeight() > 0, "a row collapsed; heights were " + heights);
         }
     }
+
+    private static Label sized(String text, float size) {
+        Label l = new Label(text);
+        l.getAllStyles().setFont(Font.createTrueTypeFont(Font.NATIVE_MAIN_REGULAR, Font.NATIVE_MAIN_REGULAR)
+                .derive(size, Font.STYLE_PLAIN));
+        l.setAutoSizeMode(true);
+        Form hi = new Form("AutoSize", BoxLayout.y());
+        hi.add(l);
+        hi.show();
+        hi.revalidate();
+        return l;
+    }
+
+    private static int fontSize(Label l) {
+        return Math.round(l.getUnselectedStyle().getFont().getPixelSize());
+    }
+
+    private static int room(Label l) {
+        return l.getWidth() - l.getUnselectedStyle().getHorizontalPadding();
+    }
+
+    /// No maximum is the default. It used to be taken for a maximum of -1 millimeter, so a text with room
+    /// to grow got a font of less than no size.
+    @FormTest
+    void aShortTextGrowsToTheWidth() {
+        Label l = sized("Go", 10);
+        assertTrue(fontSize(l) > 10, "the font did not grow but is " + fontSize(l));
+        int w = l.getUnselectedStyle().getFont().stringWidth("Go");
+        assertTrue(w <= room(l), "the text is " + w + " wide in " + room(l));
+    }
+
+    /// Every font of the test platform is as wide as the next, so this text never fits: the search has to
+    /// end at the smallest font there is, not below it.
+    @FormTest
+    void aTextThatNeverFitsEndsAtTheSmallestFont() {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < 400; i++) {
+            b.append('m');
+        }
+        Label l = sized(b.toString(), 60);
+        assertTrue(fontSize(l) == 1, "the font is " + fontSize(l));
+    }
+
+    @FormTest
+    void theLimitsHold() {
+        Label l = new Label("Go");
+        l.getAllStyles().setFont(Font.createTrueTypeFont(Font.NATIVE_MAIN_REGULAR, Font.NATIVE_MAIN_REGULAR)
+                .derive(10, Font.STYLE_PLAIN));
+        l.setAutoSizeMode(true);
+        l.setMaxAutoSize(3);
+        Form hi = new Form("AutoSize", BoxLayout.y());
+        hi.add(l);
+        hi.show();
+        hi.revalidate();
+        assertTrue(fontSize(l) <= CN.convertToPixels(3f), "the font is " + fontSize(l) + ", over 3 millimeters");
+    }
+
+    @FormTest
+    void aLabelWithoutTextIsLeftInPeace() {
+        Label l = sized("", 12);
+        assertTrue(fontSize(l) >= 1, "the font is " + fontSize(l));
+    }
 }
