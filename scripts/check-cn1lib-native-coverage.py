@@ -129,6 +129,13 @@ def triggers_for(text, lib):
     return bool(NIGHTLY.search(indented_block(on_block, 'schedule:', 2)))
 
 
+# A job can keep its workflow's nightly cron and still skip the scheduled run in
+# its own `if:`; the cron alone then proves nothing about that job.
+SKIPS_SCHEDULE = re.compile(
+    r"^    if:.*(github\.event_name\s*!=\s*'schedule'|github\.event_name\s*==\s*'(?!schedule')\w+')",
+    re.M)
+
+
 def compiles_cn1lib_natives(body):
     """True when a job stages a cn1lib's Objective-C and builds it.
 
@@ -158,6 +165,10 @@ def covered_libraries():
         found = set()
         for body in jobs(text):
             if not compiles_cn1lib_natives(body):
+                continue
+            if SKIPS_SCHEDULE.search(body):
+                # Not compiled nightly; it fails the nightly rule like a
+                # workflow without the cron, so it is left uncounted.
                 continue
             found.update(re.findall(r'run: python3 scripts/ci/check-ios-cn1lib\.py (cn1-[\w-]+)\s*$', body, re.M))
             found.update(MATRIX_ENTRY.findall(body))
@@ -214,9 +225,10 @@ def main():
         elif lib not in covered:
             findings.append(
                 '%s ships Objective-C under maven/%s/ios/src/main/objectivec '
-                'but no workflow both compiles it and triggers on its path, so '
-                'nothing compiles it before a customer does. Add it to a '
-                'native-check workflow.'
+                'but no workflow both compiles it and triggers on its path, '
+                'with the job also running on the nightly schedule, so nothing '
+                'compiles it before a customer does. Add it to a native-check '
+                'workflow (and do not skip that job on schedule).'
                 % (lib, lib))
         findings.extend(pod_findings(lib))
 
