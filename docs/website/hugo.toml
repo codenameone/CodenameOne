@@ -62,10 +62,10 @@ url = "/vs/"
 weight = 12
 
 [[menu.main]]
-parent = "product"
-name = "Vibe for Your Business"
+identifier = "vibe"
+name = "Vibe"
 url = "/vibe/"
-weight = 13
+weight = 5
 
 [[menu.main]]
 identifier = "docs"

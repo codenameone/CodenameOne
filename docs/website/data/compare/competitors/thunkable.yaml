@@ -1,0 +1,122 @@
+name: Thunkable
+slug: thunkable
+category: lowcode
+license: Proprietary hosted no-code platform
+languages:
+- Visual blocks
+website: https://thunkable.com
+summary: Hosted no-code platform for building and publishing iOS, Android and web apps.
+blurb: Hosted no-code platform with AI generation and visual blocks for mobile and web apps.
+cells:
+  make.start:
+    v: Short prompt that generates a working project, or build in the visual builder
+    r: par
+    src: https://docs.thunkable.com/
+    at: 2026-12-25
+  make.ai_choice:
+    v: Built-in AI tools; model choice and bringing your own key are not mentioned
+    r: win
+    src: https://docs.thunkable.com/getting-started/gen-ai/omnibar.md
+    at: 2026-12-25
+  make.ai_cost:
+    v: 'AI tokens per month: Free 2,000; Accelerator ($19 monthly, $18 a month yearly) 20,000. Price of more not
+      listed'
+    r: win
+    src: https://thunkable.com/pricing
+    at: 2026-12-25
+  make.by_hand:
+    v: Visual builder for screens and drag-and-drop blocks
+    r: par
+    src: https://docs.thunkable.com/
+    at: 2026-12-25
+  make.kinds:
+    v: Mobile and web apps; games documented, with a gaming section and maze, Pong-like and Flappy Bird-like examples
+    r: par
+    src: https://docs.thunkable.com/gaming/gaming.md
+    at: 2026-12-25
+  own.source:
+    v: Source code download not listed; the download page covers iOS and Android app downloads
+    r: win
+    src: https://docs.thunkable.com/settings/manage-your-projects/download.md
+    at: 2026-12-25
+  own.store_price:
+    v: Accelerator, $19 monthly or $18 a month yearly, publishes one app to Google Play. The App Store starts on
+      Builder, $59 monthly or $37 a month yearly, for one app
+    r: win
+    src: https://thunkable.com/pricing
+    at: 2026-12-25
+  own.stores:
+    v: Apple App Store (through TestFlight) and Google Play
+    r: win
+    src: https://docs.thunkable.com/publishing/publish-to-play-store-android/user-guide
+    at: 2026-12-25
+  reach.ios:
+    v: 'Yes: App Store publishing'
+    r: par
+    src: https://docs.thunkable.com/
+    at: 2026-12-25
+  reach.android:
+    v: 'Yes: Google Play publishing'
+    r: par
+    src: https://docs.thunkable.com/
+    at: 2026-12-25
+  reach.web:
+    v: 'Yes: web app publishing'
+    r: par
+    src: https://docs.thunkable.com/
+    at: 2026-12-25
+  reach.windows:
+    v: 'No: not listed; the platforms given are iOS, Android and web'
+    r: win
+    src: https://docs.thunkable.com/
+    at: 2026-12-25
+  reach.macos:
+    v: 'No: not listed; the platforms given are iOS, Android and web'
+    r: win
+    src: https://docs.thunkable.com/
+    at: 2026-12-25
+  reach.linux:
+    v: 'No: not listed; the platforms given are iOS, Android and web'
+    r: win
+    src: https://docs.thunkable.com/
+    at: 2026-12-25
+  reach.watch:
+    v: 'No: not listed; the platforms given are iOS, Android and web'
+    r: win
+    src: https://docs.thunkable.com/
+    at: 2026-12-25
+  reach.tv:
+    v: 'No: not listed; the platforms given are iOS, Android and web'
+    r: win
+    src: https://docs.thunkable.com/
+    at: 2026-12-25
+  lang.primary:
+    v: 'No-code platform: visual blocks'
+    r: par
+    src: https://docs.thunkable.com/
+    at: 2026-12-25
+edge:
+- claim: Both stores for $25 a month billed yearly, with three live apps. Thunkable's App Store publishing starts
+    at $37, for one app
+  src: https://thunkable.com/pricing
+  at: 2026-12-25
+- claim: 'Your own AI and no tokens: Thunkable''s free plan has 2,000 AI tokens a month'
+  src: https://thunkable.com/pricing
+  at: 2026-12-25
+- claim: Source code you can continue in. Thunkable's download page covers the finished iOS and Android apps
+  src: https://docs.thunkable.com/settings/manage-your-projects/download.md
+  at: 2026-12-25
+abstract: |-
+  Thunkable snaps blocks together into a phone app, and can start one from a prompt.
+
+  Codename One Vibe is for the app you mean to keep. It uses your own AI, comes with accounts, a server and a website, and turns into a real code project the day you need one.
+story:
+- title: Blocks end somewhere
+  body: |-
+    Blocks are a fine way to learn how a program works. A program of a few hundred of them is hard to read, and it can't leave the editor. In Vibe you describe or press on what you want, and what's underneath is Java in a [Codename One](/introduction/) project that any developer or coding agent can read.
+- title: The AI you already have
+  body: |-
+    Thunkable's plans come with a number of AI tokens. Vibe has none to count: Claude, ChatGPT, your coding assistant or a model in your browser does the work.
+- title: Games too
+  body: |-
+    Thunkable documents simple games made from blocks. With Codename One you write games in 2D and 3D, and start from [complete ones](/demos/) that come with their source. A coding agent works on them as it does on any project.

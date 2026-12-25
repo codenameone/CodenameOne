@@ -1,0 +1,160 @@
+name: Bubble
+slug: bubble
+category: lowcode
+license: Proprietary hosted platform; no code export
+languages:
+- Visual workflows
+website: https://bubble.io
+summary: Hosted no-code platform with a visual editor and AI agent for web and native mobile apps.
+blurb: 'Hosted no-code platform: visual editor and AI agent for web, iOS and Android apps.'
+cells:
+  make.start:
+    v: Generate an app from a prompt with Bubble AI, then edit it
+    r: par
+    src: https://manual.bubble.io/help-guides/ai/ai-credits.md
+    at: 2026-12-25
+  make.ai_choice:
+    v: Built-in Bubble AI Agent, or your own Claude, ChatGPT, Codex or VS Code Copilot over Bubble MCP, billed by
+      that AI provider
+    r: par
+    src: https://manual.bubble.io/help-guides/ai/bubble-mcp.md
+    at: 2026-12-25
+  make.ai_cost:
+    v: 'AI credits per month: Free 500, Starter 1,000 ($32 a month billed annually). Bubble MCP work uses no Bubble
+      AI credits. Price of extra credits not listed'
+    r: par
+    src: https://bubble.io/pricing
+    at: 2026-12-25
+  make.by_hand:
+    v: Visual editor; editing in it is free and uses no AI credits
+    r: par
+    src: https://manual.bubble.io/help-guides/ai/ai-credits.md
+    at: 2026-12-25
+  make.kinds:
+    v: Web apps and native iOS and Android apps; games are not mentioned
+    r: win
+    src: https://bubble.io/blog/how-to-build-app-for-iphone/
+    at: 2026-12-25
+  make.debug:
+    v: Built-in debugger and native mobile debugger; version control on paid plans; unit tests not listed
+    r: win
+    src: https://manual.bubble.io/llms.txt
+    at: 2026-12-25
+  own.source:
+    v: 'No: apps cannot be exported as code'
+    r: win
+    src: https://manual.bubble.io/account-and-marketplace/application-and-data-ownership
+    at: 2026-12-25
+  own.continue:
+    v: 'Nothing to continue in code: apps run only on Bubble, and moving off means rebuilding the logic'
+    r: win
+    src: https://manual.bubble.io/account-and-marketplace/application-and-data-ownership
+    at: 2026-12-25
+  own.server:
+    v: Data exports as CSV or through the API; no self-hosting, except a promised open-source release if Bubble
+      is discontinued
+    r: win
+    src: https://manual.bubble.io/account-and-marketplace/application-and-data-ownership
+    at: 2026-12-25
+  own.free_live:
+    v: 'No: the free plan has a development version only; live websites start at Starter'
+    r: win
+    src: https://bubble.io/pricing
+    at: 2026-12-25
+  own.store_price:
+    v: Starter Mobile, $49 monthly or $42 a month billed annually; native apps built on React Native
+    r: win
+    src: https://bubble.io/blog/how-to-build-app-for-iphone/
+    at: 2026-12-25
+  own.stores:
+    v: Apple App Store and Google Play
+    r: win
+    src: https://manual.bubble.io/help-guides/publishing-your-app/native-mobile-app/publishing-faq.md
+    at: 2026-12-25
+  reach.ios:
+    v: 'Yes: native app built on React Native'
+    r: par
+    src: https://bubble.io/blog/how-to-build-app-for-iphone/
+    at: 2026-12-25
+  reach.android:
+    v: 'Yes: native app built on React Native'
+    r: par
+    src: https://manual.bubble.io/help-guides/publishing-your-app/native-mobile-app.md
+    at: 2026-12-25
+  reach.web:
+    v: 'Yes: web apps'
+    r: par
+    src: https://bubble.io/pricing
+    at: 2026-12-25
+  reach.windows:
+    v: 'No: not listed; publishing documentation covers web, the Apple App Store and Google Play'
+    r: win
+    src: https://manual.bubble.io/llms.txt
+    at: 2026-12-25
+  reach.macos:
+    v: 'No: not listed; publishing documentation covers web, the Apple App Store and Google Play'
+    r: win
+    src: https://manual.bubble.io/llms.txt
+    at: 2026-12-25
+  reach.linux:
+    v: 'No: not listed; publishing documentation covers web, the Apple App Store and Google Play'
+    r: win
+    src: https://manual.bubble.io/llms.txt
+    at: 2026-12-25
+  reach.watch:
+    v: 'No: not listed; publishing documentation covers web, the Apple App Store and Google Play'
+    r: win
+    src: https://manual.bubble.io/llms.txt
+    at: 2026-12-25
+  reach.tv:
+    v: 'No: not listed; publishing documentation covers web, the Apple App Store and Google Play'
+    r: win
+    src: https://manual.bubble.io/llms.txt
+    at: 2026-12-25
+  lang.primary:
+    v: Visual editor and workflows; no application code is produced
+    r: par
+    src: https://manual.bubble.io/account-and-marketplace/application-and-data-ownership
+    at: 2026-12-25
+  ui.model:
+    v: React Native for mobile apps; web page in the browser
+    r: par
+    src: https://bubble.io/blog/how-to-build-app-for-iphone/
+    at: 2026-12-25
+  perf.runtime:
+    v: React Native on phones; web apps run on the Bubble platform
+    r: win
+    src: https://bubble.io/blog/how-to-build-app-for-iphone/
+    at: 2026-12-25
+  build.ios_without_mac:
+    v: 'Yes: no Mac or Xcode needed'
+    r: par
+    src: https://bubble.io/blog/how-to-build-app-for-iphone/
+    at: 2026-12-25
+edge:
+- claim: You can take the app with you. Bubble says there is no way of exporting an application as code; a Vibe
+    app is a complete project on every plan
+  src: https://manual.bubble.io/account-and-marketplace/application-and-data-ownership
+  at: 2026-12-25
+- claim: A live app for free. Bubble's free plan has a development version only
+  src: https://bubble.io/pricing
+  at: 2026-12-25
+- claim: Stores from $25 a month instead of $42, both billed yearly, and to 27 stores instead of two
+  src: https://bubble.io/blog/how-to-build-app-for-iphone/
+  at: 2026-12-25
+abstract: |-
+  Bubble is a no-code platform with a visual editor, a database and workflows, and now an AI agent. An app made with it runs on Bubble and nowhere else.
+
+  Codename One Vibe is as visual and works with the same assistants, but underneath is a real project in an open source framework. You can leave with all of it on any day, on the free plan too.
+story:
+- title: The door out
+  body: |-
+    Bubble's manual says it plainly: "there's no way of exporting your application as code", and moving off means rebuilding the logic. That is a decision about your company, made on the day you pick a tool.
+
+    With Vibe you press Project and have the app, the website, the server and the database code. Codename One is open source, so nobody can take the ground away under it.
+- title: When it grows
+  body: |-
+    Every no-code app meets a wish the editor doesn't have. On Bubble that's a plugin or a workaround. A Vibe app goes on in code from the very point it's at, in an IDE with a debugger and tests, by you, a developer or a coding agent.
+- title: Native, on more than phones
+  body: |-
+    Bubble's mobile apps are built on React Native. A Vibe app is compiled to native code for iPhone and Android, and for Windows, Mac and Linux too, and the same app runs on the web.

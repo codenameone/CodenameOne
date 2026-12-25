@@ -8,6 +8,11 @@ summary: Low-code platform for web and mobile apps that generates standard code 
 blurb: 'Hosted low-code platform. Codename One is code you own: a complete Java, Kotlin or Python source tree that compiles
   as it stands, built where you choose.'
 cells:
+  own.source:
+    v: 'Source download withholds configuration, secrets and proprietary code, and does not compile as delivered'
+    r: win
+    src: https://success.outsystems.com/documentation/11/reference/outsystems_apis/lifetime_api_v2/lifetime_api_examples/download_source_code/
+    at: 2026-12-25
   reach.web:
     v: 'Yes: Reactive Web apps run in the browser'
     r: par
@@ -85,6 +90,9 @@ cells:
     src: https://success.outsystems.com/documentation/outsystems_developer_cloud/building_apps/mobile_apps/create_mobile_app_package/
     at: 2026-12-16
 edge:
+- claim: 'An app builder that leaves you with everything: [Vibe](/vibe/) works with your own AI, and its apps are complete Codename One projects. The OutSystems source download does not compile as delivered'
+  src: https://success.outsystems.com/documentation/11/reference/outsystems_apis/lifetime_api_v2/lifetime_api_examples/download_source_code/
+  at: 2026-12-25
 - claim: Code you own. A Codename One app is Java or Kotlin source in your own repository, built with Maven or Gradle
     locally or on BuildCloud; nothing runs on a vendor platform.
   src: ev:doc-intro

@@ -1,175 +1,175 @@
 ---
-title: "Your Website, Your Booking App and the Desk You Run It From"
-seoTitle: "Vibe: An App and a Website for Your Business"
+title: "Say it. Shape it. Ship it."
+seoTitle: "Codename One Vibe: describe an app and get a real one"
 url: /vibe/
 layout: product
-description: "Pick your kind of business and get a working app, a website and a booking desk, already joined up. Change anything by pressing on it. Free, with no AI credits and no cut of what you sell."
+description: "Describe an app and Vibe builds it with the AI you already use: website, app and server. Shape it by hand, publish it, and take it all as a full Codename One project."
 keywords:
-  - "make an app for my business"
+  - "vibe coding"
+  - "AI app builder"
   - "app builder without AI credits"
-  - "yoga studio booking system"
+  - "Lovable alternative"
 product:
-  eyebrow: "Vibe: an app and a website for your business"
-  sub: "Pick your kind of business. The website, the app and the desk open finished and joined up, and you change anything by pressing on it."
+  eyebrow: "Codename One Vibe"
+  sub: "Describe an app and watch it appear. Vibe works with the AI you already have, lets you change anything by hand, and gives you a complete Codename One project underneath. Yours from the first minute, on the free plan too."
   ctas:
   - label: Get an invitation
     href: https://cloud.codenameone.com/launch/vibe
     event: vibe-hero-waitlist
-  - label: See the prices
-    href: "#prices"
-    event: vibe-hero-prices
+  - label: Compare Vibe
+    href: /vs/#vibe
+    event: vibe-hero-compare
     variant: secondary
   visual:
-    label: See another business
-    tabs:
-    - eyebrow: Classes
-      title: Yoga studio
-      text: "Classes with places, class cards, memberships and a waitlist."
-      img: /img/vibe/yoga-web.webp
-      alt: "The website of a yoga studio, with its classes and a button to book"
-      width: 1204
-      height: 775
-    - eyebrow: Appointments
-      title: Hair salon
-      text: "Services, stylists and free times, with nobody booked twice."
-      img: /img/vibe/salon-web.webp
-      alt: "The website of a hair salon, with its services and prices"
-      width: 1204
-      height: 775
-    - eyebrow: Members
-      title: Gym
-      text: "Memberships that renew, classes and trainers."
-      img: /img/vibe/gym-web.webp
-      alt: "The website of a gym, with its classes and trainers"
-      width: 1204
-      height: 775
-    - eyebrow: Tables
-      title: Restaurant
-      text: "The menu, the hours and a table for tonight."
-      img: /img/vibe/restaurant-web.webp
-      alt: "The website of a restaurant, with its menu and a button to book a table"
-      width: 1204
-      height: 775
+    img: /img/vibe/describe.webp
+    alt: "The first screen of Vibe, with an app described in a sentence"
   tldr:
-  - big: Finished
-    text: "It opens with its pages, prices, booking rules and messages in place."
-  - big: $0
-    text: "One live app and its website, for your first 100 people. No card."
-  - big: No cut
-    text: "Card payments go to your own Stripe account. We take nothing on the way."
-  - big: Yours
-    text: "Download the whole project on every plan, whenever you like."
+  - big: Your AI
+    text: "Claude, ChatGPT, Claude Code, Codex, Cursor, Gemini CLI, a local model, or a free one in your browser."
+  - big: 0 credits
+    text: "Vibe never meters AI. Try a change ten times and it costs the same: nothing from us."
+  - big: Real code
+    text: "Every app is a Codename One project. Download it, open it in your IDE and keep going."
+  - big: Everywhere
+    text: "Web, iPhone, Android, Windows, Mac and Linux from the same app."
   sections:
   - kind: split
-    eyebrow: The app
-    title: They book on their phone, in a minute
-    sub: "A link opens it on any phone. Nobody has to install anything."
-    body: "Customers see what is free, book, pay and find their class card or membership in one place. When you want it in the App Store and Google Play too, it goes there under your name."
+    id: ai
+    eyebrow: Built with AI
+    title: Bring your own AI
+    sub: "Other builders rent you an AI by the credit. Vibe plugs into yours."
+    body: |-
+      Connect Claude, ChatGPT or your coding assistant once, and it works inside Vibe while you watch. It has a tool for each job: the look, a page, a price, a rule, a message, a language. So it changes the one thing you asked for and leaves the rest alone.
+
+      The book club here was one sentence to Claude Code: "the next meeting, who is coming, and a vote on what we read".
+
+      No subscription? A model that runs in your browser does the work for free, and what you write never leaves your computer. Ollama, LM Studio and your own API key work too.
     visual:
-      img: /img/vibe/yoga-first.webp
-      alt: "The booking app of a yoga studio on a phone"
-      phone: true
+      img: /img/vibe/assistant.webp
+      alt: "Vibe with Claude Code connected, and the book club app it made from one sentence"
+  - kind: split
+    reverse: true
+    eyebrow: Built by hand
+    title: Touch it and it changes
+    sub: "Some things are faster to do than to explain."
+    body: "Press a headline and write over it. Swap the colors, the fonts, a photo. Edit the content in a table, like a spreadsheet. Every change by hand or by AI is one step, and Undo takes back either."
+    visual:
+      img: /img/vibe/make-site.webp
+      alt: "Changing a website in Vibe by writing on it"
+  - kind: split
+    id: codename-one
+    eyebrow: Every Vibe app is a Codename One app
+    title: You never outgrow it
+    sub: "Most builders are a room with one door. Vibe opens onto a whole framework."
+    body: |-
+      Press **Project** and the complete app is on your computer: screens, server, database and store listing, in Java. Open it in IntelliJ, VS Code, Eclipse or NetBeans. Debug it, test it, put it in Git, hand it to a developer, or let Claude Code carry on in it.
+
+      From there you have all of [Codename One](/introduction/): Java and Kotlin, native code, maps, payments, on-device AI, [2D and 3D games](/skirmish/), watches and TV. It's open source and free for commercial use, and your project builds without Vibe.
+    visual:
+      code: |-
+        unzip small-steps.zip && cd small-steps
+        ./run.sh                       # the simulator
+        ./build.sh ios_cloud           # iPhone, no Mac needed
+        ./build.sh android_cloud
+        ./build.sh windows_native_cloud
+        ./build.sh linux_native_cloud
+      lang: bash
+  - kind: cards
+    id: kinds
+    eyebrow: What people build
+    title: Start with a sentence, or with a finished app
+    sub: "Each of these opens complete, with its pages, rules and messages in place."
+    cards:
+    - title: For you
+      text: "Habits, a reading log, the family's recipes and shopping list."
+    - title: For your people
+      text: "A wedding, a sports club, the neighbors: who is coming, what's new, who lends what."
+    - title: For your team
+      text: "Projects and tasks, who does what and until when."
+    - title: For your business
+      text: "Classes, appointments, tables, rentals, orders and memberships, with a desk to run them from."
+    - title: For the web
+      text: "A website alone: pages, photos and a form people write to you with."
+    - title: For anything else
+      text: "Describe it. And when it needs its own code, it already is a Codename One project."
   - kind: wide
-    eyebrow: The desk
-    title: The whole day in one place
-    sub: "A booking on the website or in the app is on your desk the same moment. See who comes, who paid and what is free, and let your staff do the same from their phones."
+    eyebrow: The whole product
+    title: "App, website, server and desk, already joined up"
+    sub: "A booking on the website is in the app and on your desk the same moment. Accounts, payments, reminders and nine languages are built in, so your AI doesn't have to invent them."
     visual:
       img: /img/vibe/yoga-desk.webp
       alt: "The desk of a yoga studio, with today's classes and bookings"
-      caption: "These are real screens, just as Vibe makes them. The people and bookings in them are examples."
+      caption: "A real screen, as Vibe makes it. The people and bookings in it are examples."
   - kind: steps
-    eyebrow: How it works
-    title: It starts finished. You make it yours
+    id: ship
+    eyebrow: From idea to the stores
+    title: Shipping is part of the product
     steps:
-    - title: Pick what you do
-      text: "Yoga studio, salon, clinic, restaurant, shop, rental and more, or a website alone."
-    - title: Press it to change it
-      text: "Write on the page. Swap colors, fonts and photos. Set your prices and hours."
-    - title: Put it online
-      text: "One button gives your website and app their address. Share the link or print the QR code."
-    visual:
-      img: /img/vibe/make-site.webp
-      alt: "Changing the website of a yoga studio in Vibe"
+    - title: Online in one press
+      text: "Your app and website get an address. Share the link or a QR code, and nobody has to install anything."
+    - title: Into 27 stores
+      text: "App Store, Google Play and 25 more. Vibe prepares the listing, the pictures and the signing, and shows you each step."
+    - title: Grown from one place
+      text: "Launch pages, sharing and analytics come from the same Codename One account."
   - kind: cards
-    eyebrow: The rules
-    title: It knows how a small business runs
-    sub: "These hold from the first day, on the website and in the app."
+    id: weak-spots
+    eyebrow: Why not one of the others?
+    title: The questions to ask any app builder
     cards:
-    - title: Nobody is booked twice
-      text: "One groomer, one dog, one time. Two people tapping at the same second included."
-    - title: Twelve places means twelve
-      text: "Every class counts its own places. When it is full, the next person joins the waitlist."
-    - title: A card of ten counts itself
-      text: "Every booking takes one off, and nobody books on a card that is not paid."
-    - title: Memberships renew themselves
-      text: "The next month is paid with the same card until the member stops it, with one tap."
-    - title: Your cancellation rule holds
-      text: "Free until 12 hours before, for example. After that, only you can cancel."
-    - title: Nine languages
-      text: "English, Spanish, French, German, Portuguese, Italian, Russian, Hebrew and Arabic."
-  - kind: split
-    reverse: true
-    eyebrow: Getting paid
-    title: What you sell is yours
-    sub: "By card when they book, or in person when they come. You choose for each thing you sell."
-    body: "Cards are paid on a page run by Stripe, into an account that is yours. Vibe walks you through opening it. Stripe takes its usual card fee, and pays out to your bank by itself, usually every few days."
-    visual:
-      img: /img/vibe/make-prices.webp
-      alt: "Choosing how customers pay, in Vibe"
-  - kind: split
-    eyebrow: No AI credits
-    title: Everything can be changed by hand
-    sub: "Nothing stops because an AI ran out."
-    body: "Have an AI you like? Connect Claude, Claude Code, Codex, Gemini CLI or Cursor once and ask for what you want. It works in Vibe while you watch, and one press takes a change back."
-    visual:
-      code: |-
-        Add a Saturday class at 10:00 with 12 places,
-        and make the card of ten classes $110.
-      lang: text
+    - title: "What does a fix cost?"
+      text: "With credits, you pay for the AI's mistakes too. In Vibe a change by hand is free, and so is one by your own AI."
+    - title: "Can I take all of it?"
+      text: "App, server, database and data, on every plan. Not a sample, not the front end alone."
+    - title: "What do I continue in?"
+      text: "A framework with an IDE, a debugger, tests and an open source license, not a pile of generated files."
+    - title: "Is it a real app?"
+      text: "Compiled to native for each phone and computer. Not a web page in a wrapper."
   - kind: cards
     id: prices
     eyebrow: Prices
-    title: Start free. Pay when it has your name on it
-    sub: "Your first 100 staff are free on every plan."
+    title: Start free
+    sub: "AI isn't on this list, because we don't sell you any."
     cards:
     - big: "$0"
       title: Free
-      text: "One live app and its website, 100 people, 50 MB for data and photos, and an address from us. Sign-in codes go out by email, everything else as notifications. It carries a small \"Made with Vibe\" line."
+      text: "One live app with its website, 100 people, 50 MB, an address from us and the whole project to download. It carries a small \"Made with Vibe\" line."
     - big: "$12 a month"
       title: Your name
       text: "Your own web address, 1,000 people, 5,000 emails a month and 1 GB, without the \"Made with Vibe\" line. $144 billed yearly, or $15 month by month."
     - big: "$25 a month"
       title: In the stores
-      text: "Your apps in the App Store, Google Play and 25 more, under your name. Three live apps, 5,000 people, 25,000 emails a month and 5 GB in each, and 5 releases a month to as many stores as you like. $300 billed yearly, or $29 month by month."
-    detail_title: What is the same on every plan
+      text: "Your apps in the App Store, Google Play and 25 more, under your name. Three live apps, 5,000 people, 25,000 emails a month and 5 GB in each. $300 billed yearly, or $29 month by month."
+    detail_title: What is the same on every plan, and the small print
     detail: |-
-      - **No fee on what you sell.**
-      - **The whole project to download**, and your data as a second file that goes into it. Any developer can carry on from there.
-      - **Nobody is locked out.** At the limit, everyone already in stays in and goes on booking. New people and new photos wait until you move up.
+      - **No cut of what you sell.** Card payments go to your own Stripe account. Stripe takes its usual fee.
+      - **The whole project to download**, and your data as a second file that goes into it.
+      - **Nobody is locked out.** At a limit, everyone already in your app stays in. New people and new photos wait until you move up.
       - **30 days to change your mind.** Ask within 30 days of paying and we give the money back.
 
-      *In the stores* is the Codename One Basic plan, with hosting added. The stores want an
+      Free apps send sign-in codes by email, and everything else as notifications. Up to 100 staff are not counted as people on any plan.
+      *In the stores* is the Codename One Basic plan with hosting added, and has 5 releases a month to as many stores as you like. The stores want an
       account in your own name: Apple's is $99 a year and Google's $25 once, both paid to them.
+      If you go back to a smaller plan, one app of your choice stays open and the others close, with everything in them kept.
   - kind: cards
     id: questions
     eyebrow: Questions
     title: What people ask first
     cards:
-    - title: "Do I need to know anything about computers?"
-      text: "If you can write a text message, you can do this. There is no code anywhere, and nothing to install."
-    - title: "Do I need an AI?"
-      text: "No. Everything is made by pressing and writing. If you have one you like, connect it and it does the pressing for you."
-    - title: "I only want a website. Is that all right?"
-      text: "Yes. Pick \"Just a website\": pages, photos and a form people write to you with. You can add booking, a shop or memberships on any later day."
-    - title: "Can I change it after people have started using it?"
-      text: "Yes, as often as you like. Bookings and customers stay as they are."
-    - title: "What if it can't do something I ask for?"
-      text: "Take the whole project with you, free, and any developer can add it. Underneath is [Codename One](/introduction/), the open source tool developers use to make one project run on every device."
+    - title: "Do I need to know how to code?"
+      text: "No. Describe it and press on things. If you do know, all of the code is there."
+    - title: "Which AI is best?"
+      text: "The one you like. A strong assistant makes bigger changes in one go. The free one in your browser is good for one change at a time."
+    - title: "Can I use Vibe without AI?"
+      text: "Yes. Everything the AI does has a button too."
+    - title: "Can it make games?"
+      text: "Games are made in the framework: Codename One has 2D and 3D gaming, and [complete games](/demos/) to start from with their source. A coding assistant works in those as it does in any project."
+    - title: "Can I change it once people use it?"
+      text: "Yes, as often as you like. Accounts and data stay as they are."
     - title: "What if I stop paying?"
-      text: "Your app goes back to the free plan and to an address from us. Everybody who is in it stays in it, and you can download everything at any time. If you have more than one app online, one stays open, and you choose which. The others close, with everything in them kept."
+      text: "Your app goes back to the free plan, and you can download everything at any time. A project you downloaded needs neither us nor Vibe to run."
   final:
-    title: What does your business do?
-    text: "Vibe opens to a few businesses at a time. Leave your email address, and say what you run."
+    title: What do you want to build?
+    text: "Vibe is opening a few invitations at a time. Leave your email address, and say what you have in mind."
     ctas:
     - label: Get an invitation
       href: https://cloud.codenameone.com/launch/vibe

@@ -1,0 +1,122 @@
+name: Glide
+slug: glide
+category: lowcode
+license: Proprietary hosted platform; code export on Enterprise only
+languages:
+- Visual builder
+website: https://www.glideapps.com
+summary: Hosted AI platform that builds business web apps from prompts or spreadsheets.
+blurb: Hosted AI builder for business web apps, started from a prompt or a spreadsheet.
+cells:
+  make.start:
+    v: Prompt, spreadsheet, document, image or a combination
+    r: par
+    src: https://www.glideapps.com/docs
+    at: 2026-12-25
+  make.ai_choice:
+    v: Several models built in; Claude, ChatGPT, Cursor or another agent can build over MCP on your plan with that
+      provider
+    r: par
+    src: https://www.glideapps.com/docs/mcp
+    at: 2026-12-25
+  make.ai_cost:
+    v: 'Credits: Free has a limited amount; Basic ($25 a month) 100. Extra credits on paid plans only; MCP agent
+      work runs on your AI provider plan'
+    r: par
+    src: https://www.glideapps.com/pricing
+    at: 2026-12-25
+  make.kinds:
+    v: 'Business apps: trackers, portals, dashboards and field apps; games are not mentioned'
+    r: win
+    src: https://www.glideapps.com/
+    at: 2026-12-25
+  own.source:
+    v: 'Enterprise only: view and export the code and project files'
+    r: win
+    src: https://www.glideapps.com/blog/the-best-app-builders-in-2027-10-honest-picks
+    at: 2026-12-25
+  own.continue:
+    v: On plans below Enterprise the app runs only on Glide
+    r: win
+    src: https://www.glideapps.com/blog/the-best-app-builders-in-2027-10-honest-picks
+    at: 2026-12-25
+  own.free_live:
+    v: 'No: the free plan cannot publish'
+    r: win
+    src: https://www.glideapps.com/blog/the-best-app-builders-in-2027-10-honest-picks
+    at: 2026-12-25
+  own.store_price:
+    v: 'None: apps are not published to the App Store or Google Play'
+    r: win
+    src: https://www.glideapps.com/blog/the-best-app-builders-in-2027-10-honest-picks
+    at: 2026-12-25
+  own.stores:
+    v: None; apps run in the browser and can be added to the home screen
+    r: win
+    src: https://www.glideapps.com/blog/the-best-app-builders-in-2027-10-honest-picks
+    at: 2026-12-25
+  reach.ios:
+    v: 'No: web app added to the home screen, not an App Store app'
+    r: win
+    src: https://www.glideapps.com/blog/the-best-app-builders-in-2027-10-honest-picks
+    at: 2026-12-25
+  reach.android:
+    v: 'No: web app added to the home screen, not a Google Play app'
+    r: win
+    src: https://www.glideapps.com/blog/the-best-app-builders-in-2027-10-honest-picks
+    at: 2026-12-25
+  reach.web:
+    v: 'Yes: apps run in the browser'
+    r: par
+    src: https://www.glideapps.com/blog/the-best-app-builders-in-2027-10-honest-picks
+    at: 2026-12-25
+  reach.windows:
+    v: 'No: no native Windows app is listed; apps run in the browser'
+    r: win
+    src: https://www.glideapps.com/blog/the-best-app-builders-in-2027-10-honest-picks
+    at: 2026-12-25
+  reach.macos:
+    v: 'No: no native Mac app is listed; apps run in the browser'
+    r: win
+    src: https://www.glideapps.com/blog/the-best-app-builders-in-2027-10-honest-picks
+    at: 2026-12-25
+  reach.linux:
+    v: 'No: no native Linux app is listed; apps run in the browser'
+    r: win
+    src: https://www.glideapps.com/blog/the-best-app-builders-in-2027-10-honest-picks
+    at: 2026-12-25
+  ui.model:
+    v: Web page
+    r: win
+    src: https://www.glideapps.com/blog/the-best-app-builders-in-2027-10-honest-picks
+    at: 2026-12-25
+  perf.runtime:
+    v: Browser; apps are not published to app stores
+    r: win
+    src: https://www.glideapps.com/blog/the-best-app-builders-in-2027-10-honest-picks
+    at: 2026-12-25
+edge:
+- claim: Apps in the stores. Glide apps are not published to the App Store or Google Play; Vibe's go to both and
+    25 more
+  src: https://www.glideapps.com/blog/the-best-app-builders-in-2027-10-honest-picks
+  at: 2026-12-25
+- claim: The code is yours on the free plan. On Glide only Enterprise customers can export it
+  src: https://www.glideapps.com/blog/the-best-app-builders-in-2027-10-honest-picks
+  at: 2026-12-25
+- claim: Publish for free. Glide's free plan can't publish
+  src: https://www.glideapps.com/blog/the-best-app-builders-in-2027-10-honest-picks
+  at: 2026-12-25
+abstract: |-
+  Glide turns a spreadsheet or a prompt into a web app for a team. It says itself that it gives up store publishing and code export for that.
+
+  Codename One Vibe gives up neither. Content is edited like a spreadsheet here too, and the result is a website, native apps in the stores and a project that is yours.
+story:
+- title: A web app or an app
+  body: |-
+    A Glide app runs in the browser and can be put on the home screen. For customers who look for you in the App Store there's nothing to find. A Vibe app starts on the web as well, with a link and a QR code, and the same app then goes into the stores, compiled to native code.
+- title: Spreadsheets, and what comes after
+  body: |-
+    Vibe has the table too: type into it, paste from it, and the app has changed. Around it are the things a list isn't, such as bookings that can't be double, payments, reminders and roles.
+- title: Who owns it
+  body: |-
+    Below Enterprise a Glide app runs only on Glide. A Vibe app is a [Codename One](/introduction/) project from the start. Download it on the free plan and run it anywhere.

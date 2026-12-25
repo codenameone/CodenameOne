@@ -8,6 +8,16 @@ summary: Google's no-code app builder for apps over spreadsheets, cloud files an
 blurb: Google's no-code builder over spreadsheets and databases. Codename One is code you own, with device APIs
   in the browser build and desktop, watch and TV targets.
 cells:
+  own.source:
+    v: 'Apps are defined in the AppSheet editor and run on Google''s service'
+    r: win
+    src: https://support.google.com/appsheet/answer/10105385?hl=en
+    at: 2026-12-25
+  own.free_live:
+    v: 'No: up to 10 test users at no cost, then from $5 a user a month'
+    r: win
+    src: https://about.appsheet.com/pricing/
+    at: 2026-12-25
   reach.embedded_windows:
     v: 'Via: only as far as its Windows build goes; Windows IoT Enterprise runs standard Windows desktop apps'
     r: win
@@ -75,6 +85,9 @@ cells:
     src: https://support.google.com/appsheet/answer/10105385?hl=en
     at: '2026-12-17'
 edge:
+- claim: 'An app builder without a price for each user: [Vibe](/vibe/) has a free plan for 100 people, and its apps are complete Codename One projects. An AppSheet app is a definition that runs on Google''s service'
+  src: https://support.google.com/appsheet/answer/10105385?hl=en
+  at: 2026-12-25
 - claim: Code you own. A Codename One app is Java or Kotlin source in your own repository, built with Maven or Gradle
     locally or on BuildCloud; nothing runs on a vendor platform.
   src: ev:doc-intro

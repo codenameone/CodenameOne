@@ -8,6 +8,16 @@ summary: Low-code platform whose server runtime serves a model's pages and logic
 blurb: Hosted low-code platform with React Native mobile apps. Codename One is Java, Kotlin or Python you own, and builds
   iOS in the cloud without a Mac.
 cells:
+  own.source:
+    v: 'Apps are models in Mendix Studio Pro, run by the Mendix Runtime'
+    r: win
+    src: https://docs.mendix.com/refguide/runtime/
+    at: 2026-12-25
+  own.continue:
+    v: 'A model in Mendix Studio Pro, run by the Mendix Runtime'
+    r: win
+    src: https://docs.mendix.com/refguide/runtime/
+    at: 2026-12-25
   reach.windows:
     v: 'No: no Windows desktop target is listed'
     r: win
@@ -90,6 +100,9 @@ cells:
     src: https://docs.mendix.com/releasenotes/mobile/mendix-native-mobile-builder/
     at: 2026-12-16
 edge:
+- claim: 'An app builder with source underneath: [Vibe](/vibe/) works with your own AI, and its apps are complete Codename One projects. A Mendix app is a model that needs the Mendix Runtime'
+  src: https://docs.mendix.com/refguide/runtime/
+  at: 2026-12-25
 - claim: Code you own. A Codename One app is Java or Kotlin source in your own repository, built with Maven or Gradle
     locally or on BuildCloud; nothing runs on a vendor platform.
   src: ev:doc-intro

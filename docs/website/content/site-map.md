@@ -15,7 +15,7 @@ Use this page to quickly navigate the most important parts of the Codename One w
 - [Getting Started](/getting-started/)
 - [Introduction](/introduction/)
 - [Developing in Codename One](/developing-in-codename-one/)
-- [Vibe: an app and a website for your business](/vibe/)
+- [Codename One Vibe: describe an app and get a real one](/vibe/)
 
 ## Documentation
 

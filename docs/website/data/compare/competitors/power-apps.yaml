@@ -8,6 +8,16 @@ summary: Microsoft low-code app builder whose canvas apps run in a web browser, 
 blurb: Microsoft's hosted app builder. Codename One is code you own, compiled to a native binary that runs offline
   on the device.
 cells:
+  own.source:
+    v: 'Exported apps are .msapp or package files only Power Apps imports; editing an exported package is not supported'
+    r: win
+    src: https://learn.microsoft.com/en-us/power-apps/maker/canvas-apps/export-import-app-package
+    at: 2026-12-25
+  own.stores:
+    v: 'Wrapped apps go out through Google Play, Apple Business Manager or Microsoft Intune'
+    r: win
+    src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/overview
+    at: 2026-12-25
   reach.macos:
     v: 'No: the wrap feature builds iOS and Android apps; desktops use the browser'
     r: win
@@ -79,6 +89,9 @@ cells:
     src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/wrap-how-to
     at: 2026-12-16
 edge:
+- claim: 'An app builder for apps anybody can install: [Vibe](/vibe/) publishes to the App Store, Google Play and 25 more, and its apps are complete Codename One projects. A Power Apps export opens only in Power Apps'
+  src: https://learn.microsoft.com/en-us/power-apps/maker/canvas-apps/export-import-app-package
+  at: 2026-12-25
 - claim: Code you own. A Codename One app is Java or Kotlin source in your own repository, built with Maven or Gradle
     locally or on BuildCloud; nothing runs on a vendor platform.
   src: ev:doc-intro

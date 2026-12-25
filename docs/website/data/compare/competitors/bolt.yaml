@@ -1,0 +1,169 @@
+name: Bolt.new
+slug: bolt
+category: vibe
+license: Proprietary hosted AI app builder
+languages:
+- JavaScript
+- TypeScript
+website: https://bolt.new
+summary: Hosted AI builder, that creates websites, web apps and Expo mobile apps from chat prompts.
+blurb: Hosted AI builder that turns chat prompts into JavaScript web apps and Expo mobile apps.
+cells:
+  make.start:
+    v: Prompt typed into the chat
+    r: par
+    src: https://support.bolt.new/get-started/intro-bolt
+    at: 2026-12-25
+  make.ai_choice:
+    v: Standard and Max agents; Bolt selects the model. Max needs a paid plan; a Lite plan offers open-source models
+      through Bolt Forge
+    r: win
+    src: https://support.bolt.new/building/agents
+    at: 2026-12-25
+  make.ai_cost:
+    v: 'Tokens. Free: 1M a month, 300K a day. Pro $25/month: from 10M a month with rollover, no daily limit'
+    r: win
+    src: https://bolt.new/pricing
+    at: 2026-12-25
+  make.by_hand:
+    v: Editing files in Code view uses no tokens
+    r: par
+    src: https://support.bolt.new/building/code-view
+    at: 2026-12-25
+  make.kinds:
+    v: Websites, web apps and mobile apps; games are listed among mobile apps
+    r: par
+    src: https://support.bolt.new/get-started/intro-bolt
+    at: 2026-12-25
+  make.debug:
+    v: Code view includes a terminal for running commands
+    r: win
+    src: https://support.bolt.new/building/code-view
+    at: 2026-12-25
+  own.source:
+    v: Download the project as a zip file from desktop, or connect a GitHub repository
+    r: par
+    src: https://support.bolt.new/managing-projects/projects-files
+    at: 2026-12-25
+  own.continue:
+    v: JavaScript web projects with Node.js backends; Expo projects for mobile
+    r: par
+    src: https://support.bolt.new/reference/supported-technologies
+    at: 2026-12-25
+  own.server:
+    v: Bolt Database can be claimed into your own Supabase account
+    r: par
+    src: https://support.bolt.new/bolt-cloud/database/advanced
+    at: 2026-12-25
+  own.free_live:
+    v: 'Yes: a .bolt.host site with a Made in Bolt badge; it goes offline when the monthly hosting limit is reached'
+    r: par
+    src: https://support.bolt.new/bolt-cloud/hosting
+    at: 2026-12-25
+  own.store_price:
+    v: Native Expo app; the Expo page states no paid Bolt plan requirement. Apple and Google developer accounts
+      are paid separately
+    r: loss
+    src: https://support.bolt.new/integrations/expo
+    at: 2026-12-25
+  own.stores:
+    v: App Store (through TestFlight) and Google Play, using Expo's eas build commands run by you
+    r: win
+    src: https://support.bolt.new/integrations/expo
+    at: 2026-12-25
+  reach.ios:
+    v: 'Yes: through Expo'
+    r: par
+    src: https://support.bolt.new/integrations/expo
+    at: 2026-12-25
+  reach.android:
+    v: 'Yes: through Expo'
+    r: par
+    src: https://support.bolt.new/integrations/expo
+    at: 2026-12-25
+  reach.web:
+    v: 'Yes: Bolt hosting'
+    r: par
+    src: https://support.bolt.new/bolt-cloud/hosting
+    at: 2026-12-25
+  reach.server:
+    v: 'Yes: Node.js backends; JavaScript only'
+    r: par
+    src: https://support.bolt.new/reference/supported-technologies
+    at: 2026-12-25
+  lang.primary:
+    v: JavaScript and TypeScript
+    r: par
+    src: https://support.bolt.new/reference/supported-technologies
+    at: 2026-12-25
+  ui.model:
+    v: Web pages on the web; React Native (Expo) on phones
+    r: par
+    src: https://support.bolt.new/integrations/expo
+    at: 2026-12-25
+  perf.runtime:
+    v: Expo (React Native) app
+    r: win
+    src: https://support.bolt.new/integrations/expo
+    at: 2026-12-25
+  reach.windows:
+    v: 'No: not listed; the mobile guide lists web, iOS and Android'
+    r: win
+    src: https://support.bolt.new/integrations/expo
+    at: 2026-12-25
+  reach.macos:
+    v: 'No: not listed; the mobile guide lists web, iOS and Android'
+    r: win
+    src: https://support.bolt.new/integrations/expo
+    at: 2026-12-25
+  reach.linux:
+    v: 'No: not listed; the mobile guide lists web, iOS and Android'
+    r: win
+    src: https://support.bolt.new/integrations/expo
+    at: 2026-12-25
+  reach.watch:
+    v: 'No: not listed; the mobile guide lists web, iOS and Android'
+    r: win
+    src: https://support.bolt.new/integrations/expo
+    at: 2026-12-25
+  reach.tv:
+    v: 'No: not listed; the mobile guide lists web, iOS and Android'
+    r: win
+    src: https://support.bolt.new/integrations/expo
+    at: 2026-12-25
+  reach.embedded:
+    v: 'No: not listed; the mobile guide lists web, iOS and Android'
+    r: win
+    src: https://support.bolt.new/integrations/expo
+    at: 2026-12-25
+edge:
+- claim: No tokens. Bolt measures the AI's work in tokens, 300K a day on the free plan; Vibe uses the AI you have
+    and charges nothing for it
+  src: https://bolt.new/pricing
+  at: 2026-12-25
+- claim: Your app stays online. A Bolt site stops showing until the next billing cycle when it reaches its hosting
+    limit; at a Vibe limit everybody already in your app stays in
+  src: https://support.bolt.new/bolt-cloud/hosting
+  at: 2026-12-25
+- claim: Store releases are part of Vibe. With Bolt you download the code, set up a development environment and
+    run Expo's build commands yourself
+  src: https://support.bolt.new/integrations/expo
+  at: 2026-12-25
+abstract: |-
+  Bolt.new builds web apps from a chat, and Expo apps for phones when you say "mobile app" at the start. Its unit is the token, and the last mile to the app stores is yours.
+
+  Codename One Vibe has no tokens to sell. Your own AI does the work, the web app and the native apps are the same app, and putting it into the stores is a page in Vibe.
+story:
+- title: The AI you already have
+  body: |-
+    Bolt picks the model and counts the tokens: 1 million a month on the free plan with a daily limit, 10 million from $25 a month. A project that grows makes every later message read more.
+
+    Vibe connects to Claude, ChatGPT, Claude Code, Codex, Cursor, Gemini CLI or a model on your own computer. It gives them tools instead of a pile of files: change this price, add this page, translate this. That is less to read, less to break, and Undo takes back each step.
+- title: Web or mobile? Both
+  body: |-
+    Bolt's guide asks you to say "mobile app" in the very first prompt, because a web project doesn't easily switch over. In Vibe there's nothing to decide. One app opens in the browser, installs on iPhone and Android, and builds for Windows, Mac and Linux.
+- title: The last mile
+  body: |-
+    To reach the stores from Bolt you download the code, open it in an editor and run Expo's build and submit commands. Vibe builds in the cloud, with no Mac, prepares the listing and pictures and leads you through signing, for the App Store, Google Play and 25 more.
+
+    And when you want the code, it's a whole [Codename One](/introduction/) project with its server, a simulator and tests.

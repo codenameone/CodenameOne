@@ -1,0 +1,182 @@
+name: Base44
+slug: base44
+category: vibe
+license: Proprietary hosted AI app builder
+languages:
+- TypeScript
+website: https://base44.com
+summary: Hosted AI builder that creates web apps with a managed backend from chat prompts and can package them for
+  app stores.
+blurb: AI builder that turns prompts into web apps with a managed backend, store-packaged as web views.
+cells:
+  make.start:
+    v: Prompt, or a game or app template
+    r: par
+    src: https://docs.base44.com/Getting-Started/building-a-game
+    at: 2026-12-25
+  make.ai_choice:
+    v: Your own coding agent, including Claude or ChatGPT web chats, can work in an app's sandbox on Builder or
+      higher
+    r: win
+    src: https://docs.base44.com/developers/app-code/sandbox/bring-your-own-agent
+    at: 2026-12-25
+  make.ai_cost:
+    v: 'Message credits (building) and integration credits (running). Free: 25 and 100 a month. Starter $16/month
+      billed annually: 100 and 2,000'
+    r: win
+    src: https://base44.com/pricing
+    at: 2026-12-25
+  make.by_hand:
+    v: Design edits to text and styles in Select mode use no credits
+    r: par
+    src: https://docs.base44.com/Getting-Started/Prompt-guide
+    at: 2026-12-25
+  make.kinds:
+    v: Apps and games; the game guide says it works best for 2D browser games run by rules, timing and scoring
+    r: par
+    src: https://docs.base44.com/Getting-Started/building-a-game
+    at: 2026-12-25
+  make.debug:
+    v: Testing agent runs browser-based tests on key flows
+    r: win
+    src: https://docs.base44.com/documentation/managing-app-data/testing-agent
+    at: 2026-12-25
+  own.source:
+    v: ZIP download or GitHub sync on Builder or higher
+    r: win
+    src: https://docs.base44.com/Building-your-app/using-your-app-on-mobile
+    at: 2026-12-25
+  own.continue:
+    v: TanStack Start, a React framework, for new apps
+    r: par
+    src: https://docs.base44.com/changelog/developers
+    at: 2026-12-25
+  own.server:
+    v: Exported code still uses Base44 for data, logins and integrations
+    r: win
+    src: https://docs.base44.com/Building-your-app/using-your-app-on-mobile
+    at: 2026-12-25
+  own.free_live:
+    v: 'Yes: with an Edit with Base44 badge that lets anyone who clicks it copy the app into their own account;
+      paid plans can hide it'
+    r: win
+    src: https://docs.base44.com/Setting-up-your-app/Managing-access
+    at: 2026-12-25
+  own.store_price:
+    v: Builder, $40/month billed annually, to create store files; the store apps run the published web app in a
+      web view
+    r: win
+    src: https://docs.base44.com/documentation/building-your-app/preparing-your-app-for-app-stores
+    at: 2026-12-25
+  own.stores:
+    v: App Store and Google Play
+    r: win
+    src: https://docs.base44.com/Building-your-app/using-your-app-on-mobile
+    at: 2026-12-25
+  own.sales_fee:
+    v: No fee from Base44 on PayPal payments; PayPal charges its own fees
+    r: par
+    src: https://docs.base44.com/Setting-up-your-app/setting-up-paypal
+    at: 2026-12-25
+  reach.ios:
+    v: 'Yes: published web app in a web view, submitted to the App Store'
+    r: par
+    src: https://docs.base44.com/Building-your-app/using-your-app-on-mobile
+    at: 2026-12-25
+  reach.android:
+    v: 'Yes: published web app in a web view, submitted to Google Play'
+    r: par
+    src: https://docs.base44.com/Building-your-app/using-your-app-on-mobile
+    at: 2026-12-25
+  reach.web:
+    v: 'Yes: opens in any phone''s browser and can be added to the home screen'
+    r: par
+    src: https://docs.base44.com/Building-your-app/using-your-app-on-mobile
+    at: 2026-12-25
+  reach.server:
+    v: 'Yes: data, logins and integrations run on Base44'
+    r: par
+    src: https://docs.base44.com/Building-your-app/using-your-app-on-mobile
+    at: 2026-12-25
+  lang.primary:
+    v: JavaScript and TypeScript (React)
+    r: par
+    src: https://docs.base44.com/changelog/developers
+    at: 2026-12-25
+  ui.model:
+    v: Web page, shown in a web view in store apps
+    r: win
+    src: https://docs.base44.com/Building-your-app/using-your-app-on-mobile
+    at: 2026-12-25
+  perf.runtime:
+    v: Web view running the published app
+    r: win
+    src: https://docs.base44.com/Building-your-app/using-your-app-on-mobile
+    at: 2026-12-25
+  build.ios_without_mac:
+    v: 'Yes: the app owner or a workspace owner or admin can upload from Base44; others need a Mac and Transporter'
+    r: par
+    src: https://docs.base44.com/documentation/building-your-app/submitting-to-the-app-store
+    at: 2026-12-25
+  reach.windows:
+    v: 'No: not listed; the mobile page covers browsers, the App Store and Google Play'
+    r: win
+    src: https://docs.base44.com/Building-your-app/using-your-app-on-mobile
+    at: 2026-12-25
+  reach.macos:
+    v: 'No: not listed; the mobile page covers browsers, the App Store and Google Play'
+    r: win
+    src: https://docs.base44.com/Building-your-app/using-your-app-on-mobile
+    at: 2026-12-25
+  reach.linux:
+    v: 'No: not listed; the mobile page covers browsers, the App Store and Google Play'
+    r: win
+    src: https://docs.base44.com/Building-your-app/using-your-app-on-mobile
+    at: 2026-12-25
+  reach.tv:
+    v: 'No: not listed; the mobile page covers browsers, the App Store and Google Play'
+    r: win
+    src: https://docs.base44.com/Building-your-app/using-your-app-on-mobile
+    at: 2026-12-25
+  reach.embedded:
+    v: 'No: not listed; the mobile page covers browsers, the App Store and Google Play'
+    r: win
+    src: https://docs.base44.com/Building-your-app/using-your-app-on-mobile
+    at: 2026-12-25
+  reach.watch:
+    v: 'No: not listed; the mobile page covers browsers, the App Store and Google Play'
+    r: win
+    src: https://docs.base44.com/Building-your-app/using-your-app-on-mobile
+    at: 2026-12-25
+edge:
+- claim: Native apps, not a web view. Base44's store apps show the published web app in a web view; Vibe's are compiled
+    to native code
+  src: https://docs.base44.com/Building-your-app/using-your-app-on-mobile
+  at: 2026-12-25
+- claim: Exported code that runs without us. Base44's still uses Base44 for data, logins and integrations; a Vibe
+    project has its own server in it
+  src: https://docs.base44.com/Building-your-app/using-your-app-on-mobile
+  at: 2026-12-25
+- claim: Your app stays yours on the free plan. Base44's free badge lets anyone who clicks it copy your app into
+    their own account
+  src: https://docs.base44.com/Setting-up-your-app/Managing-access
+  at: 2026-12-25
+- claim: App stores for $25 a month instead of $40, both billed yearly
+  src: https://docs.base44.com/documentation/building-your-app/preparing-your-app-for-app-stores
+  at: 2026-12-25
+abstract: |-
+  Base44 makes a web app with a managed backend from a chat, and can wrap that web app for the stores.
+
+  Codename One Vibe makes an app that is native in the stores and a website on the web, from one project. And what you download is all of it, the server too, on every plan.
+story:
+- title: What is in the store
+  body: |-
+    Base44's documentation is clear about it: the App Store and Google Play apps run your published web app in a web view. A Vibe app is compiled for each device.
+- title: Try to leave
+  body: |-
+    With Base44, code download starts on the Builder plan, and the exported code still uses Base44 for its data, logins and integrations. So the export is a front end.
+
+    A Vibe project has the app, the website, the server and the database code in it, and your data is a file that goes along. It needs neither us nor Vibe to run.
+- title: The AI you already have
+  body: |-
+    Base44 has two kinds of credits: one for building and one for what the finished app does. Your own coding agent can work on an app from the Builder plan up. In Vibe your own AI is the normal way, on the free plan too, and there are no credits of any kind.

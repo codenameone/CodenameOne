@@ -22,15 +22,14 @@ hero:
     href: /python/getting-started/
     event: python-home-getting-started
     variant: secondary
-  - label: View source on GitHub
-    href: https://github.com/codenameone/CodenameOne?utm_source=codenameone&utm_medium=website&utm_campaign=python-home&utm_content=source
-    event: python-home-source
+  - label: Build with Vibe
+    href: /vibe/
+    event: python-home-hero-vibe
     variant: secondary
-    external: true
   note: GPLv2 with the Classpath Exception. Free for commercial use. No royalties.
   compare:
     title: How does Codename One compare?
-    text: "Flutter, React Native, .NET MAUI, Compose, Qt, Electron, Spring Boot, Rust and more: the features each one has, and our own measurements where we built the same app in both."
+    text: "Flutter, React Native, .NET MAUI, Compose, Qt, Electron, Spring Boot, Rust, Lovable, Bubble and more: the features each one has, and our own measurements where we built the same app in both."
     label: Compare frameworks
     href: /vs/
   code:
@@ -47,6 +46,7 @@ hero:
       form.add(button).add(out)
       form.show()
 sections:
+- kind: vibe
 - kind: agent
   source: Python source
 - kind: templates
@@ -55,7 +55,7 @@ sections:
     eyebrow: Apps and templates in Python
     title: Start with an application. Make it yours.
     text:
-    - Create a project from any of eleven templates with <code>cn1 new --template</code>, or choose one in the Initializr. Each is an app and its server, and the app is Python you can read in an afternoon. Making one for your own business, without code? <a href='/vibe/'>Vibe</a> gives you one that is already finished.
+    - Create a project from any of eleven templates with <code>cn1 new --template</code>, or choose one in the Initializr. Each is an app and its server, and the app is Python you can read in an afternoon.
     ctas:
     - label: Create a Python project
       href: /initializr/

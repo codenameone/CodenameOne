@@ -1,0 +1,177 @@
+name: Lovable
+slug: lovable
+category: vibe
+license: Proprietary hosted AI app builder
+languages:
+- TypeScript
+website: https://lovable.dev
+summary: Hosted AI app builder that creates websites, web apps and Expo and React Native mobile apps from chat prompts.
+blurb: Hosted AI builder that turns chat prompts into web apps and React Native apps for iPhone and Android.
+cells:
+  make.start:
+    v: Prompt in plain language, or a Lovable template
+    r: par
+    src: https://docs.lovable.dev/introduction/getting-started
+    at: 2026-12-25
+  make.ai_choice:
+    v: Lovable runs the AI. ChatGPT, Claude or Cursor can drive it over MCP, and what they do can use your Lovable
+      credits
+    r: win
+    src: https://docs.lovable.dev/integrations/lovable-mcp-server
+    at: 2026-12-25
+  make.ai_cost:
+    v: 'Credits, usage-based per message. Free: 5 build credits a day, up to 30 a month. Pro $25/month: 100 credits
+      plus the daily grant; on-demand top-ups on paid plans, price not shown'
+    r: win
+    src: https://lovable.dev/pricing
+    at: 2026-12-25
+  make.by_hand:
+    v: Code editor; editing code needs Pro or higher
+    r: win
+    src: https://docs.lovable.dev/introduction/subscription-plans
+    at: 2026-12-25
+  make.kinds:
+    v: Websites and web apps, plus iPhone and Android apps from the same project
+    r: par
+    src: https://docs.lovable.dev/features/mobile-apps
+    at: 2026-12-25
+  make.debug:
+    v: Lovable writes and runs tests, including browser testing in a remote browser
+    r: par
+    src: https://docs.lovable.dev/features/testing
+    at: 2026-12-25
+  own.source:
+    v: Sync to GitHub, GitLab, Bitbucket or Azure DevOps on all plans; code download needs Pro or higher
+    r: par
+    src: https://docs.lovable.dev/introduction/subscription-plans
+    at: 2026-12-25
+  own.continue:
+    v: Web code plus, for mobile apps, a standard Expo and React Native project in the expo folder
+    r: par
+    src: https://docs.lovable.dev/features/mobile-apps
+    at: 2026-12-25
+  own.server:
+    v: 'The frontend and backend can be self-hosted: database, storage and configuration can be exported, for example
+      to your own Supabase project'
+    r: par
+    src: https://docs.lovable.dev/tips-tricks/deployment-hosting-ownership
+    at: 2026-12-25
+  own.free_live:
+    v: 'Yes: publishes to lovable.app addresses; removing the Edit with Lovable badge needs Pro or higher'
+    r: par
+    src: https://docs.lovable.dev/introduction/subscription-plans
+    at: 2026-12-25
+  own.store_price:
+    v: Mobile apps are native Expo and React Native builds, not wrapped web pages; the mobile apps page names no
+      required plan. Apple US$99 a year and Google US$25 once are extra
+    r: par
+    src: https://docs.lovable.dev/features/mobile-apps
+    at: 2026-12-25
+  own.stores:
+    v: App Store (Lovable builds, signs and uploads) and Google Play (Lovable builds and signs, you upload)
+    r: win
+    src: https://docs.lovable.dev/features/mobile-apps
+    at: 2026-12-25
+  reach.ios:
+    v: 'Yes: native Expo and React Native app'
+    r: par
+    src: https://docs.lovable.dev/features/mobile-apps
+    at: 2026-12-25
+  reach.android:
+    v: 'Yes: native Expo and React Native app'
+    r: par
+    src: https://docs.lovable.dev/features/mobile-apps
+    at: 2026-12-25
+  reach.web:
+    v: 'Yes: published to a lovable.app address or, on paid plans, a custom domain'
+    r: par
+    src: https://docs.lovable.dev/features/publish
+    at: 2026-12-25
+  reach.watch:
+    v: 'No: watch apps are listed under what it cannot build'
+    r: win
+    src: https://docs.lovable.dev/features/mobile-apps
+    at: 2026-12-25
+  reach.server:
+    v: 'Yes: built-in backend with database, storage and compute, billed in credits'
+    r: par
+    src: https://docs.lovable.dev/introduction/credits-and-usage
+    at: 2026-12-25
+  lang.primary:
+    v: JavaScript and TypeScript (React Native with Expo for mobile)
+    r: par
+    src: https://docs.lovable.dev/features/mobile-apps
+    at: 2026-12-25
+  ui.model:
+    v: Web pages on the web; React Native on phones
+    r: par
+    src: https://docs.lovable.dev/features/mobile-apps
+    at: 2026-12-25
+  perf.runtime:
+    v: React Native app built with Expo; not built from the web pages
+    r: win
+    src: https://docs.lovable.dev/features/mobile-apps
+    at: 2026-12-25
+  build.ios_without_mac:
+    v: 'Yes: Lovable builds and signs on its own build machines'
+    r: par
+    src: https://docs.lovable.dev/features/mobile-apps
+    at: 2026-12-25
+  reach.windows:
+    v: 'No: not listed; the mobile apps page covers iPhone and Android beside the web app'
+    r: win
+    src: https://docs.lovable.dev/features/mobile-apps
+    at: 2026-12-25
+  reach.macos:
+    v: 'No: not listed; the mobile apps page covers iPhone and Android beside the web app'
+    r: win
+    src: https://docs.lovable.dev/features/mobile-apps
+    at: 2026-12-25
+  reach.linux:
+    v: 'No: not listed; the mobile apps page covers iPhone and Android beside the web app'
+    r: win
+    src: https://docs.lovable.dev/features/mobile-apps
+    at: 2026-12-25
+  reach.tv:
+    v: 'No: not listed; the mobile apps page covers iPhone and Android beside the web app'
+    r: win
+    src: https://docs.lovable.dev/features/mobile-apps
+    at: 2026-12-25
+  reach.embedded:
+    v: 'No: not listed; the mobile apps page covers iPhone and Android beside the web app'
+    r: win
+    src: https://docs.lovable.dev/features/mobile-apps
+    at: 2026-12-25
+edge:
+- claim: Your AI is enough. Vibe works through your own Claude, ChatGPT or coding assistant and sells no credits;
+    a client connected to Lovable over MCP can use your Lovable credits
+  src: https://docs.lovable.dev/integrations/lovable-mcp-server
+  at: 2026-12-25
+- claim: Changing things by hand is free. Lovable keeps code editing and code download for Pro and higher; Vibe
+    has editing and the whole project on every plan
+  src: https://docs.lovable.dev/introduction/subscription-plans
+  at: 2026-12-25
+- claim: Widgets, Live Activities and watch apps are on Lovable's list of what it cannot build. Codename One has
+    all three, and Windows, Mac and Linux apps
+  src: https://docs.lovable.dev/features/mobile-apps
+  at: 2026-12-25
+abstract: |-
+  Lovable turns a chat into a web app, and since late 2026 into iPhone and Android apps too. Its AI is metered: every message that builds something takes credits.
+
+  Codename One Vibe does the same job with the AI you already have, and sells no credits. What it makes is a Codename One project: one app for phones, desktops and the web with its server, yours to download on the free plan.
+story:
+- title: Who pays for the mistakes
+  body: |-
+    An AI rarely gets it right the first time. On Lovable each round costs credits: 5 build credits a day on the free plan, up to 30 a month, and 100 a month for $25 on Pro. Connecting your own Claude or ChatGPT doesn't change that, because the work can still use your Lovable credits.
+
+    Vibe takes no part in the bill. Your assistant works in it on the plan you have with Claude or OpenAI, or a free model runs inside your browser. And for a headline, a price or a color you don't need an AI at all: press it and change it.
+- title: Two apps or one
+  body: |-
+    A Lovable mobile app is a second app: an Expo and React Native project beside the web code, which uses the website as its backend. A new screen on the web is not on the phone until it's built there as well.
+
+    A Vibe app is one app. The same screens and the same Java run in the browser, on phones and on desktops, and the server uses the same data classes.
+- title: Where it goes next
+  body: |-
+    Lovable syncs its code to GitHub on every plan, which is good. What arrives is TypeScript for the web and React Native for phones, to be kept in step from then on.
+
+    From Vibe you continue in [Codename One](/introduction/), an open source framework: a simulator, a debugger, unit tests, native code where you want it, [games](/demos/), watches, TV and embedded Linux. Your coding agent can carry on in it, and so can a Java developer you hire.

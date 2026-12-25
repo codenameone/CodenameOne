@@ -1,0 +1,167 @@
+name: Rork
+slug: rork
+category: vibe
+license: Proprietary hosted AI app builder; generated code is owned and exportable on paid plans
+languages:
+- Swift
+- Kotlin
+- TypeScript
+website: https://rork.com
+summary: Hosted AI app builder that generates Swift, Kotlin and React apps from chat prompts.
+blurb: Hosted AI builder that writes Swift, Kotlin or React apps from a chat prompt.
+cells:
+  make.start:
+    v: Describe the app in chat (prompt); free Design mode proposes screens and styling before building
+    r: par
+    src: https://docs.rork.com/introduction/subscriptions.md
+    at: 2026-12-25
+  make.ai_choice:
+    v: Rork-hosted AI with a model picker; other HTTPS MCP servers can be connected on paid plans
+    r: win
+    src: https://docs.rork.com/features/mcp.md
+    at: 2026-12-25
+  make.ai_cost:
+    v: 'Credits: about one per design, build or edit request. Free: up to 5 design credits a day, 35 a month in
+      major markets. Starter $20 a month: 100. More: $0.22 per credit on paid plans'
+    r: win
+    src: https://docs.rork.com/introduction/subscriptions.md
+    at: 2026-12-25
+  make.by_hand:
+    v: Code can be edited by hand on a paid plan; the free plan editor is read-only
+    r: win
+    src: https://docs.rork.com/features/code-and-logs.md
+    at: 2026-12-25
+  make.kinds:
+    v: iPhone, Android and web apps; games documented for iPhone (SpriteKit, RealityKit) and browser (canvas, three.js),
+      not for Android
+    r: par
+    src: https://docs.rork.com/games/build-a-game.md
+    at: 2026-12-25
+  make.debug:
+    v: Logs panel for the running preview; debugger and tests are not mentioned
+    r: win
+    src: https://docs.rork.com/features/code-and-logs.md
+    at: 2026-12-25
+  own.source:
+    v: 'Paid plans: two-way GitHub sync; no separate ZIP download from Rork'
+    r: win
+    src: https://docs.rork.com/faq/code-export.md
+    at: 2026-12-25
+  own.continue:
+    v: Swift with SwiftUI (iPhone), Kotlin with Compose (Android), Vite and React (web)
+    r: par
+    src: https://docs.rork.com/swift-vs-react-native/whats-the-difference.md
+    at: 2026-12-25
+  own.server:
+    v: Rork Cloud is a managed backend; a one-way transfer moves it, with data, into your own Supabase organization
+    r: par
+    src: https://docs.rork.com/backend/rork-cloud.md
+    at: 2026-12-25
+  own.free_live:
+    v: 'No: the free plan covers Design mode only; building needs a paid plan'
+    r: win
+    src: https://docs.rork.com/introduction/subscriptions.md
+    at: 2026-12-25
+  own.store_price:
+    v: Starter, $20 a month; native Swift and Kotlin apps; Apple and Google developer accounts are separate
+    r: loss
+    src: https://docs.rork.com/introduction/subscriptions.md
+    at: 2026-12-25
+  own.stores:
+    v: Apple App Store and Google Play
+    r: win
+    src: https://docs.rork.com/faq/code-export.md
+    at: 2026-12-25
+  reach.ios:
+    v: 'Yes: Swift with SwiftUI, iPhone and iPad'
+    r: par
+    src: https://docs.rork.com/swift-vs-react-native/whats-the-difference.md
+    at: 2026-12-25
+  reach.android:
+    v: 'Yes: Kotlin with Compose, phones and tablets'
+    r: par
+    src: https://docs.rork.com/swift-vs-react-native/whats-the-difference.md
+    at: 2026-12-25
+  reach.web:
+    v: 'Yes: Vite and React, published to a rork.app address'
+    r: par
+    src: https://docs.rork.com/swift-vs-react-native/whats-the-difference.md
+    at: 2026-12-25
+  reach.watch:
+    v: 'Yes: Apple Watch, from the iPhone app type'
+    r: par
+    src: https://docs.rork.com/swift-vs-react-native/whats-the-difference.md
+    at: 2026-12-25
+  reach.tv:
+    v: 'No: not listed among the app types'
+    r: win
+    src: https://docs.rork.com/swift-vs-react-native/whats-the-difference.md
+    at: 2026-12-25
+  reach.windows:
+    v: 'No: no Windows app type is listed; web apps run in the browser'
+    r: win
+    src: https://docs.rork.com/swift-vs-react-native/whats-the-difference.md
+    at: 2026-12-25
+  reach.macos:
+    v: 'No: no Mac app type is listed; web apps run in the browser'
+    r: win
+    src: https://docs.rork.com/swift-vs-react-native/whats-the-difference.md
+    at: 2026-12-25
+  reach.linux:
+    v: 'No: no Linux app type is listed; web apps run in the browser'
+    r: win
+    src: https://docs.rork.com/swift-vs-react-native/whats-the-difference.md
+    at: 2026-12-25
+  reach.embedded:
+    v: 'No: no embedded target is listed'
+    r: win
+    src: https://docs.rork.com/swift-vs-react-native/whats-the-difference.md
+    at: 2026-12-25
+  lang.primary:
+    v: Swift, Kotlin, or TypeScript for web
+    r: par
+    src: https://docs.rork.com/web/rork-web.md
+    at: 2026-12-25
+  ui.model:
+    v: SwiftUI on Apple devices, Jetpack Compose on Android, React in the browser
+    r: par
+    src: https://docs.rork.com/swift-vs-react-native/whats-the-difference.md
+    at: 2026-12-25
+  perf.runtime:
+    v: Native Swift and Kotlin apps; web apps run in the browser
+    r: par
+    src: https://docs.rork.com/swift-vs-react-native/whats-the-difference.md
+    at: 2026-12-25
+  build.ios_without_mac:
+    v: 'Yes: iOS builds run on Rork machines; no Mac or Xcode needed'
+    r: par
+    src: https://docs.rork.com/faq/publishing.md
+    at: 2026-12-25
+edge:
+- claim: Build for free. Rork's free plan covers design; building, testing and publishing need a paid plan. Vibe's
+    free plan has a live app and the whole project
+  src: https://docs.rork.com/introduction/subscriptions.md
+  at: 2026-12-25
+- claim: One codebase. Rork writes Swift for iPhone, Kotlin for Android and React for the web; a Vibe app is one
+    project for all of them and the desktop
+  src: https://docs.rork.com/swift-vs-react-native/whats-the-difference.md
+  at: 2026-12-25
+- claim: 'No credits: about one goes with every request on Rork'
+  src: https://docs.rork.com/introduction/subscriptions.md
+  at: 2026-12-25
+abstract: |-
+  Rork writes phone apps from a chat: Swift for iPhone, Kotlin for Android, React for the web. The results are native, and there is one codebase for each.
+
+  Codename One Vibe makes one app that is compiled to native code everywhere: iPhone, Android, Windows, Mac, Linux and the web, with its server. It uses your own AI, and building is free.
+story:
+- title: Three codebases or one
+  body: |-
+    A Swift app, a Kotlin app and a React app don't share a line. Every feature is written three times, every fix is made three times, and with credits each of those is paid for. A year later they no longer behave the same.
+
+    In a Vibe app the feature exists once. Change it, and it has changed on every device and on the web.
+- title: What free means
+  body: |-
+    On Rork's free plan you design. To build, test or publish you need a paid plan, from $20 a month for 100 credits. Vibe's free plan builds the app, puts it online for up to 100 people and lets you download the project.
+- title: Where it goes next
+  body: |-
+    Rork's code goes to GitHub on a paid plan, and what you continue is a Swift project, a Kotlin project and a website. A Vibe app continues as one [Codename One](/introduction/) project in Java, with a simulator for every device in it, one test suite and one server that shares its classes.
