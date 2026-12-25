@@ -714,12 +714,32 @@
                                     <goal>run</goal>
                                 </goals>
                                 <configuration>
+                                    <!--
+                                    Shallow, like setup-workspace.sh: nothing reads the history.
+                                    A clone that stalls is abandoned after 60 seconds below
+                                    1 KB/s and tried again from an empty directory; a bare
+                                    clone once sat 39 minutes on a stalled connection until the
+                                    CI job's timeout killed it. failonerror, because a build
+                                    without cn1-binaries fails later and far from the cause.
+                                    -->
                                     <target>
                                         <mkdir dir="${maven.multiModuleProjectDirectory}/target"/>
-                                        <exec executable="git" dir="${maven.multiModuleProjectDirectory}/target">
-                                            <arg value="clone"/>
-                                            <arg value="https://github.com/codenameone/cn1-binaries"/>
-                                        </exec>
+                                        <retry retrycount="2" retrydelay="15000">
+                                            <sequential>
+                                                <delete dir="${cn1.binaries}" quiet="true"/>
+                                                <exec executable="git" dir="${maven.multiModuleProjectDirectory}/target"
+                                                      failonerror="true" timeout="900000">
+                                                    <arg value="-c"/>
+                                                    <arg value="http.lowSpeedLimit=1000"/>
+                                                    <arg value="-c"/>
+                                                    <arg value="http.lowSpeedTime=60"/>
+                                                    <arg value="clone"/>
+                                                    <arg value="--depth=1"/>
+                                                    <arg value="https://github.com/codenameone/cn1-binaries"/>
+                                                    <arg value="${cn1.binaries}"/>
+                                                </exec>
+                                            </sequential>
+                                        </retry>
                                     </target>
                                 </configuration>
                             </execution>
