@@ -4107,6 +4107,11 @@
         "status": "submitted",
         "published": false,
         "syndicated_at": "2026-12-25T01:01:40+00:00"
+      },
+      "devto": {
+        "id": 5368660,
+        "url": "https://dev.to/codenameone/and-now-for-something-completely-different-2a23",
+        "syndicated_at": "2026-12-25T14:02:41+00:00"
       }
     }
   }

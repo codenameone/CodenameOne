@@ -79,7 +79,7 @@ int cn1TestHeapRemoval(void) {
         ARRAY_DESCRIPTORS(JAVA_INT), ARRAY_DESCRIPTORS(JAVA_LONG),
         ARRAY_DESCRIPTORS(JAVA_FLOAT), ARRAY_DESCRIPTORS(JAVA_DOUBLE),
         ARRAY_DESCRIPTORS(java_lang_Class), ARRAY_DESCRIPTORS(GetClassApp_Entry),
-        &class__GetClassApp_Entry, &class__java_lang_Class, &ClazzClazz
+        &class__GetClassApp_Entry, &class__java_lang_Class
     };
     CN1_OBJ_SET_CLASS(&(heapRemovalDisplay), &class__GetClassApp_Entry);
     CN1_OBJ_SET_MARK(&(heapRemovalDisplay), 2);
@@ -94,23 +94,24 @@ int cn1TestHeapRemoval(void) {
     unsigned count = sizeof(descriptors) / sizeof(descriptors[0]);
     for (unsigned i = 0; i < count; i++) {
         struct clazz *descriptor = descriptors[i];
-        // First use the unmodified runtime/generated initializer, including
-        // null-parent primitive arrays and java.lang.Class arrays.
+        // First use the unmodified runtime/generated initializer: each names
+        // java.lang.Class, for primitive arrays and Class itself too.
+        HEAP_CHECK(CN1_OBJ_CLASS(descriptor) == &class__java_lang_Class);
         if (checkDescriptorRemoval(descriptor, 1)
                 || checkDescriptorRemoval(descriptor, 0)) return 1;
-        // Then execute the real getClass rewrite before a later static-final
-        // store. An object's own class parent changing must not unroot it.
+        // Then the real getClass before a later static-final store: it leaves
+        // the descriptor as it is.
         struct JavaObjectPrototype instance = {0};
         CN1_OBJ_SET_CLASS(&(instance), descriptor);
         HEAP_CHECK(java_lang_Object_getClassImpl___R_java_lang_Class(
                 &heapRemovalState, &instance) == (JAVA_OBJECT)descriptor);
-        HEAP_CHECK(CN1_OBJ_CLASS(descriptor) == &ClazzClazz);
+        HEAP_CHECK(CN1_OBJ_CLASS(descriptor) == &class__java_lang_Class);
         if (checkDescriptorRemoval(descriptor, 1)
                 || checkDescriptorRemoval(descriptor, 0)) return 1;
     }
 
     // Prove this is not an unconditional no-op: genuine heap objects whose
-    // class descriptor now has a ClazzClazz parent must still be removed/rooted.
+    // class is an ordinary one must still be removed/rooted.
     struct clazz *descriptor = &class__GetClassApp_Entry;
     allObjectsInHeap = heapRemovalSlots;
     HEAP_CHECK(removeObjectFromHeapCollection(&heapRemovalState,

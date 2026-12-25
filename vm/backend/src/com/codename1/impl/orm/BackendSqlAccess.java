@@ -277,8 +277,13 @@ public final class BackendSqlAccess implements SqlAccess, TenantSource {
     }
 
     @Override
-    public String orderBy(String expression, boolean ascending, int kind) {
-        return dialect.orderBy(expression, ascending, kind == Attribute.TEXT);
+    public String indexTerm(String quotedColumn, int kind, boolean nonNull) {
+        return dialect.indexTerm(quotedColumn, kind == Attribute.TEXT, nonNull);
+    }
+
+    @Override
+    public String orderBy(String expression, boolean ascending, int kind, boolean nonNull) {
+        return dialect.orderBy(expression, ascending, kind == Attribute.TEXT, nonNull);
     }
 
     @Override

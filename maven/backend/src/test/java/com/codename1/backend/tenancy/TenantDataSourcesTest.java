@@ -48,6 +48,33 @@ class TenantDataSourcesTest {
         return ((Number) ((Map) rows.get(0)).get("n")).longValue();
     }
 
+    /// The name of the tenant stays in the address until there is one, and the
+    /// statement is the shared pool's when the tenants have none.
+    @Test
+    void theConfigurationNamesTheTenant(@TempDir File dir) throws Exception {
+        java.util.Properties set = new java.util.Properties();
+        set.setProperty("cn1.tenancy.datasource.url", new File(dir, "t_${tenant}.db").getPath());
+        set.setProperty("cn1.datasource.init", "PRAGMA cache_size=321");
+        TenantDataSources tenants = TenantDataSources.fromConfig(com.codename1.backend.Config.of(set, "production"));
+        TenantContext.set("acme");
+        assertEquals("321", "" + tenants.current().queryOne("PRAGMA cache_size", null).get("cache_size"));
+        tenants.close();
+        assertTrue(new File(dir, "t_acme.db").isFile());
+        // One of their own is enough, whatever the shared one refers to; also an empty one, which is none.
+        set.setProperty("cn1.datasource.init", "${NOT_SET_ANYWHERE}");
+        for (String own : new String[] {"PRAGMA cache_size=123", ""}) {
+            set.setProperty("cn1.tenancy.datasource.init", own);
+            tenants = TenantDataSources.fromConfig(com.codename1.backend.Config.of(set, "production"));
+            assertEquals(own.length() > 0, "123".equals("" + tenants.current().queryOne("PRAGMA cache_size", null).get("cache_size")));
+            tenants.close();
+        }
+        set.remove("cn1.datasource.init");
+        // Anywhere else it is a reference that nothing answers.
+        set.setProperty("cn1.datasource.url", "t_${tenant}.db");
+        assertThrows(java.io.IOException.class,
+                () -> DataSource.fromConfig(com.codename1.backend.Config.of(set, "production")));
+    }
+
     @Test
     void eachTenantGetsItsOwnDatabaseAndInitStatement() throws Exception {
         String url = new File(dir, "t_${tenant}.db").getAbsolutePath();

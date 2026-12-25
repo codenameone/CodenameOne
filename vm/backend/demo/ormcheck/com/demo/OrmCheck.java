@@ -1086,6 +1086,16 @@ public class OrmCheck {
                     String.valueOf(next > 0L));
             check("and both rows are there", "2",
                     String.valueOf(pool.query("SELECT name FROM " + table, null).size()));
+            // A session need not see every row, as under row-level security. Rows
+            // that are gone stand in for those here: their keys are not given
+            // out again by a resync either.
+            pool.execute("DELETE FROM " + table + " WHERE id > 0", null);
+            if(resync != null) {
+                pool.query(resync, null);
+            }
+            long later = pool.insert("INSERT INTO " + table + " (name) VALUES (?)",
+                    new Object[] {"after the resync"}, "id");
+            check("a resync never moves the sequence back", "true", String.valueOf(later > next));
         } finally {
             pool.execute("DROP TABLE IF EXISTS " + table, null);
         }

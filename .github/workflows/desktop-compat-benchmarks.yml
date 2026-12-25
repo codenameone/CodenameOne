@@ -108,7 +108,11 @@ jobs:
           if-no-files-found: ignore
 
   macos:
-    if: ${{ github.event.pull_request.draft != true }}
+    # Not on the nightly: GitHub's macOS arm64 pool cannot serve twenty Mac
+    # jobs at 00:11, and its queue was dropping jobs, the core Apple suite's
+    # among them. The nightly's Mac budget is scripts-ios.yml alone; this job
+    # still runs on the pull requests that touch its files, and on dispatch.
+    if: ${{ github.event.pull_request.draft != true && github.event_name != 'schedule' }}
     name: macOS (arm64)
     runs-on: macos-latest
     timeout-minutes: 240

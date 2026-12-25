@@ -48,23 +48,92 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  download:
+  # Which legs run. Every leg is a cold build from an empty repository, about
+  # half an hour, and the full set is 19 of them: on 2026-12-23..24 this
+  # workflow took 8,099 Linux job-minutes on pull requests, more than half of
+  # what all of ci.yml's pull request runs took, and the Linux queue was hours
+  # deep. The nightly, a dispatch, the release version bump
+  # (automation/website-cn1-version-*, the pull request this exists to vet)
+  # and a change to this workflow or e2e-shipped.sh run every leg. Any other
+  # pull request runs the two starters (BAREBONES on 17, KOTLIN on 25), which
+  # exercise everything the templates share, plus each template whose own files
+  # it changes: scripts/initializr/common/src/main/resources/<name>-* or
+  # <name>.*, and scripts/<name>/.
+  plan:
     if: ${{ github.event.pull_request.draft != true }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # A file, not a variable: a few thousand paths pass the kernel's
+          # limit for one environment string and python would not start.
+          # A renamed file counts under its old name too.
+          export FILES="$RUNNER_TEMP/changed-files.txt"
+          : > "$FILES"
+          if [ "$EVENT" = "pull_request" ]; then
+            gh api "repos/$REPO/pulls/$PR/files" --paginate \
+              --jq '.[] | .filename, (.previous_filename // empty)' > "$FILES"
+          fi
+          python3 - <<'PY'
+          import json, os
+          TEMPLATES = ["BAREBONES", "KOTLIN", "WAYLINE", "SAVOR", "SKIRMISH", "DASH",
+                       "SPLAT", "PAPERCUT", "PARLEY", "BASTION", "REEL", "PULSE", "SLATE",
+                       "FIELDLINE", "BAZAAR", "LEDGE", "TELLS"]
+          # Developers download on current JDKs too: Kotlin 1.6.0 crashed on 25
+          # ("IllegalArgumentException: 25") while every 17 leg was green.
+          ON_25 = {"KOTLIN", "SKIRMISH"}
+          def legs(names):
+              out = [{"template": t, "java": "17"} for t in TEMPLATES if t in names]
+              out += [{"template": t, "java": "25"} for t in TEMPLATES if t in names and t in ON_25]
+              return out
+          with open(os.environ["FILES"]) as listing:
+              files = [f for f in listing.read().splitlines() if f]
+          # GitHub lists at most 3,000 files of a pull request, so a list that
+          # long may be missing the very file that selects a template.
+          full = (os.environ["EVENT"] != "pull_request"
+                  or len(files) >= 3000
+                  or os.environ["HEAD_REF"].startswith("automation/website-cn1-version-")
+                  or any(f in (".github/workflows/initializr-e2e.yml",
+                               "scripts/initializr/e2e-shipped.sh") for f in files))
+          if full:
+              include = legs(set(TEMPLATES))
+          else:
+              res = "scripts/initializr/common/src/main/resources/"
+              picked = set()
+              for t in TEMPLATES:
+                  low = t.lower()
+                  for f in files:
+                      if (f.startswith(res + low + "-") or f.startswith(res + low + ".")
+                              or f.startswith("scripts/" + low + "/")):
+                          picked.add(t)
+              include = [{"template": "BAREBONES", "java": "17"}, {"template": "KOTLIN", "java": "25"}]
+              include += [l for l in legs(picked) if l not in include]
+          print("legs:", ", ".join("%s/%s" % (l["template"], l["java"]) for l in include))
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write("matrix=" + json.dumps({"include": include}) + "\n")
+          PY
+
+  download:
+    needs: plan
     name: ${{ matrix.template }} (JDK ${{ matrix.java }})
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     strategy:
       fail-fast: false
-      matrix:
-        template: [BAREBONES, KOTLIN, WAYLINE, SAVOR, SKIRMISH, DASH, SPLAT, PAPERCUT, PARLEY, BASTION, REEL, PULSE, SLATE, FIELDLINE, BAZAAR, LEDGE, TELLS]
-        java: ['17']
-        # Developers download on current JDKs too: Kotlin 1.6.0 crashed on 25
-        # ("IllegalArgumentException: 25") while every 17 leg was green.
-        include:
-          - template: KOTLIN
-            java: '25'
-          - template: SKIRMISH
-            java: '25'
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v6
 

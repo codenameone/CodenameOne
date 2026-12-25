@@ -650,6 +650,60 @@ class ManagedSessionTest {
         }
     }
 
+    /// Oracle keeps the '' of a required name as NULL, and `<>` still finds it: also in an
+    /// entity a LEFT JOIN found, while where it found none there is no name at all.
+    @Test void anEmptyNameOfAJoinedEntityDiffersOnOracle() throws Exception {
+        java.util.List<String> statements=new java.util.ArrayList<String>();
+        com.codename1.impl.orm.BackendSqlAccess adapter=new com.codename1.impl.orm.BackendSqlAccess(null,null,com.codename1.db.sql.Dialect.ORACLE);
+        com.codename1.impl.orm.SqlAccess access=(com.codename1.impl.orm.SqlAccess)java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),new Class[]{com.codename1.impl.orm.SqlAccess.class},(proxy,method,args)-> {
+            if(method.getName().equals("query")) { statements.add((String)args[0]);return java.util.Collections.emptyList(); }
+            return method.invoke(adapter,args);
+        });
+        for(boolean nullable:new boolean[]{false,true}) {
+            java.util.Map<String,EntityModel<?>> models=new java.util.LinkedHashMap<String,EntityModel<?>>();models.put(Record.class.getName(),new Model() {
+                public Attribute[] attributes() {
+                    Attribute[] all=super.attributes().clone();all[3]=new Attribute("name","name",Attribute.TEXT,false,false,nullable,false,null);return all;
+                }
+                public com.codename1.impl.orm.Relationship[] relationships() {
+                    return new com.codename1.impl.orm.Relationship[]{new com.codename1.impl.orm.Relationship("peers",Record.class,true,true,-1,"","record_peers","owner_id","target_id",0,false)};
+                }
+            });
+            Session s=new com.codename1.impl.orm.SessionImpl(access,models);
+            try {
+                String joins=" from ManagedSessionTest$Record r left join r.peers p left join ManagedSessionTest$Record e on e.id = r.counter ";
+                String kept=" is null and ? is not null",key=" and [^ ]*\\.\"id\" is not null\\)";
+                for(String of:new String[]{"p","e"}) {
+                    String differs="case when "+of+".name <> :n then 1 else 0 end",inner=" from ManagedSessionTest$Record i ";
+                    // What groups is the query the name belongs to, not one inside it or around it.
+                    for(String[] c:new String[][]{
+                            {"select "+differs+joins+"where exists (select i.id"+inner+"group by i.id)","key"},
+                            {"select "+of+".name"+joins+"group by "+of+".name having exists (select i.id"+inner+"where "+of+".name <> :n)","none"},
+                            {"select r.id"+joins+"where exists (select i.id"+inner+"where "+of+".name <> :n group by i.id)","key"},
+                            {"select r.id"+joins+"where exists (select i.id"+inner+"group by i.id having "+of+".name <> :n)","key"},
+                            {"select r.id, sum("+differs+")"+joins+"group by r.id","key"},
+                            // The column is the same on either side.
+                            {"select r"+joins+"where :n <> "+of+".name","key"}}) {
+                        s.createQuery(c[0],Object.class).setParameter("n","bob").list();
+                        String sql=statements.get(statements.size()-1).toLowerCase(java.util.Locale.ROOT);
+                        assertEquals(!nullable && c[1].equals("key"),java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(kept)+key).matcher(sql).find(),sql);
+                        assertEquals(!nullable && c[1].equals("key"),sql.contains(kept),sql);
+                    }
+                }
+                for(String of:new String[]{"r","p","e"}) {
+                    // Where the query groups, nothing may be named that it does not group by.
+                    for(String rest:new String[]{"select r"+joins+"where "+of+".name <> :n","select case when "+of+".name <> :n then 1 else 0 end"+joins,
+                            "select "+of+".name"+joins+"group by "+of+".name having "+of+".name <> :n"}) {
+                        s.createQuery(rest,Object.class).setParameter("n","bob").list();
+                        String sql=statements.get(statements.size()-1);
+                        java.util.regex.Matcher empty=java.util.regex.Pattern.compile("OR \\((\\w+)\\.\"name\" IS NULL AND \\? IS NOT NULL( AND (\\w+)\\.\"id\" IS NOT NULL)?\\)",java.util.regex.Pattern.CASE_INSENSITIVE).matcher(sql);
+                        assertEquals(!nullable && (of.equals("r") || !rest.contains("group by")),empty.find(),sql);
+                        if(!nullable && !rest.contains("group by")) assertEquals(of.equals("r")?null:empty.group(1),empty.group(3),sql);
+                    }
+                }
+            } finally { s.close(); }
+        }
+    }
+
     @Test void managedOrderingUsesDialectForTextNumericAndExpressionTerms() throws Exception {
         for(com.codename1.db.sql.Dialect dialect:new com.codename1.db.sql.Dialect[]{com.codename1.db.sql.Dialect.SQLITE,com.codename1.db.sql.Dialect.POSTGRES,com.codename1.db.sql.Dialect.MYSQL,com.codename1.db.sql.Dialect.MARIADB}) {
             java.util.List<String> statements=new java.util.ArrayList<String>();
@@ -673,11 +727,11 @@ class ManagedSessionTest {
                 for(boolean ascending:new boolean[]{true,false}) {
                     s.query(Record.class).orderBy("name",ascending).orderBy("counter",!ascending).limit(2).offset(1).list();
                     String builder=statements.get(statements.size()-1);String alias=ascending?"q0":"q2";
-                    String expected=dialect.orderBy(alias+"."+dialect.quote("name"),ascending,true)+", "+dialect.orderBy(alias+"."+dialect.quote("counter"),!ascending,false);
+                    String expected=dialect.orderBy(alias+"."+dialect.quote("name"),ascending,true)+", "+dialect.orderBy(alias+"."+dialect.quote("counter"),!ascending,false,true);
                     assertTrue(builder.contains(" ORDER BY "+expected),builder);
                     s.createQuery("select r from ManagedSessionTest$Record r order by lower(r.name) "+(ascending?"asc":"desc")+", r.counter "+(ascending?"desc":"asc"),Record.class).limit(2).offset(1).list();
                     String jpql=statements.get(statements.size()-1);alias=ascending?"q1":"q3";
-                    expected=dialect.orderBy("LOWER("+alias+"."+dialect.quote("name")+")",ascending,true)+", "+dialect.orderBy(alias+"."+dialect.quote("counter"),!ascending,false);
+                    expected=dialect.orderBy("LOWER("+alias+"."+dialect.quote("name")+")",ascending,true)+", "+dialect.orderBy(alias+"."+dialect.quote("counter"),!ascending,false,true);
                     assertTrue(jpql.contains(" ORDER BY "+expected),jpql);
                 }
                 s.query(Record.class).join("peers").orderBy("name",true).list();
@@ -695,6 +749,13 @@ class ManagedSessionTest {
                 assertTrue(division.contains("mysql".equals(dialect.getName())?"1e0 *":"CAST("),division);
                 s.createQuery("select sum(r.counter) from ManagedSessionTest$Record r",Long.class).list();String sum=statements.get(statements.size()-1);
                 assertTrue(sum.contains("CAST(SUM("),sum);assertTrue(sum.contains("mysql".equals(dialect.getName())?" AS SIGNED)":" AS BIGINT)"),sum);
+                // Never null in the table, and null all the same where nothing was joined, or the expression makes it so.
+                for(String path:new String[]{"nullif(r.counter, 3)","p.id","e.id"}) {
+                    s.createQuery("select r from ManagedSessionTest$Record r left join r.peers p left join ManagedSessionTest$Record e on e.id = r.counter order by "+path,Record.class).list();
+                    String ordered=statements.get(statements.size()-1);ordered=ordered.substring(ordered.indexOf(" ORDER BY ")+10);
+                    String places=dialect.orderBy("x",true,false).replaceFirst(".*x ASC","");
+                    assertTrue(places.length()==0?ordered.startsWith("(")||ordered.endsWith(" ASC"):ordered.endsWith(places),ordered);
+                }
             } finally { s.close(); }
         }
     }

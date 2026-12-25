@@ -1230,11 +1230,8 @@ public class ByteCodeClass {
         // object fields so class will be compatible to object
         
         // The header's first value is a class INDEX (classId + 1; see CN1_OBJ_HEADER_FIELDS).
-        if(clsName.equals("java_lang_Class")) {
-            b.append("  DEBUG_GC_INIT 0, 0, 0, ");
-        } else {
-            b.append("  DEBUG_GC_INIT cn1_class_id_java_lang_Class + 1, 0, 0, ");
-        }
+        // The class of a class object is java.lang.Class, for Class itself too.
+        b.append("  DEBUG_GC_INIT cn1_class_id_java_lang_Class + 1, 0, 0, ");
         // finalizerFunction: null unless a real finalize() exists in the hierarchy (the
         // __FINALIZER_<class> chain is still emitted for classes that DO, so subclass
         // chaining is unaffected).
@@ -1344,11 +1341,7 @@ public class ByteCodeClass {
             b.append(iter);
             b.append("__");
             b.append(clsName);
-            if(clsName.equals("java_lang_Class")) {
-                b.append(" = {\n DEBUG_GC_INIT 0, 0, 0, 0, &arrayFinalizerFunction, &gcMarkArrayObject, 0, cn1_array_");
-            } else {
-                b.append(" = {\n DEBUG_GC_INIT cn1_class_id_java_lang_Class + 1, 0, 0, 0, &arrayFinalizerFunction, &gcMarkArrayObject, 0, cn1_array_");
-            }
+            b.append(" = {\n DEBUG_GC_INIT cn1_class_id_java_lang_Class + 1, 0, 0, 0, &arrayFinalizerFunction, &gcMarkArrayObject, 0, cn1_array_");
             b.append(iter);
             b.append("_id_");
             b.append(clsName);
@@ -2153,42 +2146,37 @@ public class ByteCodeClass {
             appendDefaultInterfaceStubs(b, bm);
         }
         int offset = 0;
-        if(clsName.equals("java_lang_Class")) {
-            // special case for Class which can't have a vtable since it has no class of its own...
-            appendClassVFunctions(b);
-        } else {
-            if(isInterface) {
-                // special case, object virtual calls on interfaces should act
-                // as if they are regular virtual calls
-                for(BytecodeMethod m : virtualMethodList) {
-                    if(m.getClsName().equals("java_lang_Object")) {
-                        // Object methods use the receiver's class vtable, not
-                        // the interface map. The latter excludes inherited
-                        // Object methods and may redeclare equals/hashCode,
-                        // so its running offset is not an Object slot.
-                        ByteCodeClass objectClass = findClass("java_lang_Object", allClasses);
-                        int objectOffset = objectClass.virtualMethodList.indexOf(m);
-                        if (objectOffset < 0) {
-                            throw new IllegalStateException("Missing Object vtable slot for " + m);
-                        }
-                        m.appendVirtualMethodC(clsName, b, "" + objectOffset, true);
-                    } else {
-                        // we pretend to have a virtual method here but the optimizer says its not really needed
-                        if(!m.isVirtualOverriden()) {
-                            m.setThunkCases(thunkCasesFor(m));
-                            m.appendVirtualMethodC(clsName, b, interfaceSlot(offset), true);
-                            m.setThunkCases(null);
-                        }
-                        offset++;
+        if(isInterface) {
+            // special case, object virtual calls on interfaces should act
+            // as if they are regular virtual calls
+            for(BytecodeMethod m : virtualMethodList) {
+                if(m.getClsName().equals("java_lang_Object")) {
+                    // Object methods use the receiver's class vtable, not
+                    // the interface map. The latter excludes inherited
+                    // Object methods and may redeclare equals/hashCode,
+                    // so its running offset is not an Object slot.
+                    ByteCodeClass objectClass = findClass("java_lang_Object", allClasses);
+                    int objectOffset = objectClass.virtualMethodList.indexOf(m);
+                    if (objectOffset < 0) {
+                        throw new IllegalStateException("Missing Object vtable slot for " + m);
                     }
-                }
-            } else {
-                for(BytecodeMethod m : virtualMethodList) {
-                    if(!inheritsThunk(m, offset)) {
-                        m.appendVirtualMethodC(clsName, b, offset);
+                    m.appendVirtualMethodC(clsName, b, "" + objectOffset, true);
+                } else {
+                    // we pretend to have a virtual method here but the optimizer says its not really needed
+                    if(!m.isVirtualOverriden()) {
+                        m.setThunkCases(thunkCasesFor(m));
+                        m.appendVirtualMethodC(clsName, b, interfaceSlot(offset), true);
+                        m.setThunkCases(null);
                     }
                     offset++;
                 }
+            }
+        } else {
+            for(BytecodeMethod m : virtualMethodList) {
+                if(!inheritsThunk(m, offset)) {
+                    m.appendVirtualMethodC(clsName, b, offset);
+                }
+                offset++;
             }
         }
         if(!isInterface) {
@@ -2878,7 +2866,6 @@ public class ByteCodeClass {
     private boolean inheritsThunk(BytecodeMethod m, int slot) {
         ByteCodeClass base = baseClassObject;
         return !isInterface && base != null && !base.isInterface
-                && !"java_lang_Class".equals(clsName) && !"java_lang_Class".equals(base.clsName)
                 && !m.isVirtualOverriden()
                 // A base whose vtable was never built (a class generated on its
                 // own, outside a whole translation) shares no thunk.
@@ -4192,52 +4179,6 @@ public class ByteCodeClass {
      */
     public void setIsAbstract(boolean isAbstract) {
         this.isAbstract = isAbstract;
-    }
-
-    private void appendClassVFunctions(StringBuilder b) {
-        // special case, class has no Class object within it so no real virtual functions
-        b.append("JAVA_BOOLEAN virtual_java_lang_Class_equals___java_lang_Object_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT __cn1ThisObject, JAVA_OBJECT __cn1Arg1) {\n" +
-            "    return java_lang_Object_equals___java_lang_Object_R_boolean(threadStateData, __cn1ThisObject, __cn1Arg1);\n" +
-            "}\n" +
-            "\n" +
-            "\n" +
-            "JAVA_OBJECT virtual_java_lang_Class_getClass___R_java_lang_Class(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT __cn1ThisObject) {\n" +
-            "    return java_lang_Object_getClass___R_java_lang_Class(threadStateData, __cn1ThisObject);\n" +
-            "}\n" +
-            "\n" +
-            "\n" +
-            "JAVA_INT virtual_java_lang_Class_hashCode___R_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT __cn1ThisObject) {\n" +
-            "    return java_lang_Object_hashCode___R_int(threadStateData, __cn1ThisObject);\n" +
-            "}\n" +
-            "\n" +
-            "\n" +
-            "JAVA_VOID virtual_java_lang_Class_notify__(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT __cn1ThisObject) {\n" +
-            "    java_lang_Object_notify__(threadStateData, __cn1ThisObject);\n" +
-            "}\n" +
-            "\n" +
-            "JAVA_VOID virtual_java_lang_Class_notifyAll__(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT __cn1ThisObject) {\n" +
-            "    java_lang_Object_notifyAll__(threadStateData, __cn1ThisObject);\n" +
-            "}\n" +
-            "\n" +
-            "\n" +
-            "JAVA_OBJECT virtual_java_lang_Class_toString___R_java_lang_String(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT __cn1ThisObject) {\n" +
-            "    return java_lang_Object_toString___R_java_lang_String(threadStateData, __cn1ThisObject);\n" +
-            "}\n" +
-            "\n" +
-            "\n" +
-            "JAVA_VOID virtual_java_lang_Class_wait__(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT __cn1ThisObject) {\n" +
-            "    java_lang_Object_wait__(threadStateData, __cn1ThisObject);\n" +
-            "}\n" +
-            "\n" +
-            "\n" +
-            "JAVA_VOID virtual_java_lang_Class_wait___long(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT __cn1ThisObject, JAVA_LONG __cn1Arg1) {\n" +
-            "    java_lang_Object_wait___long(threadStateData, __cn1ThisObject, __cn1Arg1);\n" +
-            "}\n" +
-            "\n" +
-            "\n" +
-            "JAVA_VOID virtual_java_lang_Class_wait___long_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT __cn1ThisObject, JAVA_LONG __cn1Arg1, JAVA_INT __cn1Arg2) {\n" +
-            "    java_lang_Object_wait___long_int(threadStateData, __cn1ThisObject, __cn1Arg1, __cn1Arg2);\n" +
-            "}\n");
     }
 
     /**

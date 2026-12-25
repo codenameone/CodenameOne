@@ -3120,7 +3120,8 @@ public final class Backend {
                 return DataSource.open(dataSourceUrl,
                         config.getInt(Config.DATASOURCE_POOL_SIZE, 0),
                         config.getInt(Config.DATASOURCE_BUSY_MILLIS, 5000),
-                        config.getInt(Config.DATASOURCE_BORROW_MILLIS, 10000));
+                        config.getInt(Config.DATASOURCE_BORROW_MILLIS, 10000),
+                        config.get(Config.DATASOURCE_CONNECTION_INIT, null));
             }
             // Resolves rather than get: a compiled-in ${DATABASE_URL} that this
             // process does not set is not a database it was asked for, and a

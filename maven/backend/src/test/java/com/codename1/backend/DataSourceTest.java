@@ -425,6 +425,51 @@ class DataSourceTest {
     }
 
     @Test
+    @DisplayName("a configured statement runs on every connection as it opens")
+    void everyConnectionRunsTheConfiguredStatement() throws Exception {
+        java.io.File file = java.io.File.createTempFile("init", ".db");
+        Properties set = new Properties();
+        set.setProperty(Config.DATASOURCE_URL, file.getPath());
+        set.setProperty(Config.DATASOURCE_POOL_SIZE, "2");
+        set.setProperty(Config.DATASOURCE_CONNECTION_INIT, "PRAGMA cache_size=321");
+        DataSource pool = DataSource.fromConfig(Config.of(set, "production"));
+        try {
+            // Past borrow(), which runs it again: this is what opening one did.
+            Database one = pool.borrowFromPool();
+            Database two = pool.borrowFromPool();
+            for (Database db : new Database[] {one, two}) {
+                assertEquals("321", cacheSize(db));
+                db.execute("PRAGMA cache_size=5", null);
+            }
+            pool.releaseToPool(one);
+            pool.releaseToPool(two);
+            // Whoever had it before may have set something else.
+            Database again = pool.borrow();
+            assertEquals("321", cacheSize(again));
+            // The transaction gets this one next, and it is what makes it right.
+            again.execute("PRAGMA cache_size=5", null);
+            pool.release(again);
+            Transactions.Transaction tx = Transactions.begin(Transactions.REQUIRED, false, -1);
+            assertEquals("321", cacheSize(Transactions.joined(pool)));
+            Transactions.commit(tx);
+        } finally {
+            pool.close();
+        }
+        set.setProperty(Config.DATASOURCE_CONNECTION_INIT, "");
+        pool = DataSource.fromConfig(Config.of(set, "production"));
+        try {
+            assertEquals(1, pool.query("SELECT 1 AS n", null).size(), "an empty statement is none");
+        } finally {
+            pool.close();
+            file.delete();
+        }
+    }
+
+    private static String cacheSize(Database db) throws Exception {
+        return "" + db.queryOne("PRAGMA cache_size", null).get("cache_size");
+    }
+
+    @Test
     @DisplayName("an insert that inserted nothing answers no key")
     void anIgnoredInsertHasNoKey() throws Exception {
         // last_insert_rowid() answers for the CONNECTION, not the statement, so

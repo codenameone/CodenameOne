@@ -29,7 +29,10 @@ import com.codename1.maven.annotations.JavaSourceCompiler;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Opcodes;
 
+import com.codename1.maven.annotations.ProcessorContext;
 import java.io.File;
 import java.util.Arrays;
 import java.util.Collections;
@@ -92,6 +95,76 @@ public class AnnotationProcessingDependencyTest {
         assertTrue(client.isFile());
         assertTrue(bootstrap.isFile());
         assertTrue(new File(classes, "com/example/shared/NoteCn1Mapper.class").isFile());
+    }
+
+    /// A migration callback carries no annotation. It is found by its interface,
+    /// also where a class of the module implements that for it.
+    @Test(timeout = 300000)
+    public void aMigrationCallbackIsFoundByItsInterface() throws Exception {
+        File classes = tmp.newFolder("server");
+        File backend = new File(com.codename1.backend.Database.class.getProtectionDomain()
+                .getCodeSource().getLocation().toURI());
+        Map<String, String> sources = new LinkedHashMap<String, String>();
+        String handles = "  public boolean supports(String event) { return true; }\n"
+                + "  public void handle(String event, com.codename1.migration.MigrationContext to) { }\n";
+        sources.put("com.example.server.Direct", "package com.example.server;\npublic class Direct "
+                + "implements com.codename1.migration.MigrationCallback {\n" + handles + "}\n");
+        sources.put("com.example.server.Base", "package com.example.server;\npublic abstract class Base "
+                + "implements com.codename1.migration.MigrationCallback {\n" + handles + "}\n");
+        sources.put("com.example.server.Inherited",
+                "package com.example.server;\npublic class Inherited extends Base {\n}\n");
+        sources.put("com.example.server.ByHand", "package com.example.server;\npublic class ByHand {\n"
+                + "  public Object it() { return new com.codename1.migration.MigrationCallback() {\n" + handles + "  }; }\n"
+                + "  public static class Nested extends Base { public Nested(int n) { } }\n}\n");
+        // Generated code could not compile a call to either of these.
+        sources.put("Loose", "public class Loose implements com.codename1.migration.MigrationCallback {\n" + handles + "}\n");
+        sources.put("com.example.server.Throwing", "package com.example.server;\npublic class Throwing extends Base {\n"
+                + "  public Throwing() throws java.io.IOException { }\n}\n");
+        sources.put("com.example.server.Other", "package com.example.server;\npublic class Other {\n}\n");
+        JavaSourceCompiler.compile(sources, classes, Arrays.asList(backend));
+        ladder(classes);
+
+        List<String> classpath = Arrays.asList(classes.getPath(), backend.getPath());
+        run(classes, classpath);
+        onlyTheTwoAreRegistered(classes);
+
+        // The packaging of the native server has its own pass over its own classes.
+        File packaged = tmp.newFolder("packaged");
+        JavaSourceCompiler.compile(sources, packaged, Arrays.asList(backend));
+        ladder(packaged);
+        ProcessorContext ctx = new ProcessorContext(packaged, tmp.newFolder(), ClassScanner.scan(packaged),
+                new SystemStreamLog(), tmp.newFolder(), new Properties(), null,
+                Collections.<String>emptyList(), "UTF-8", classpath);
+        BackendPackager.generateEntities(ctx, ctx.getClassIndex());
+        assertFalse(ctx.getErrors().toString(), ctx.hasErrors());
+        onlyTheTwoAreRegistered(packaged);
+    }
+
+    /// Interfaces with two ways to each, so all ways together are two to the power
+    /// of their number. Written as classes: javac itself walks every way.
+    private static void ladder(File classes) throws Exception {
+        File dir = new File(classes, "com/example/server");
+        for (int i = 0; i < 60; i++) {
+            String name = "com/example/server/I";
+            String[] above = i == 0 ? new String[0] : i == 1 ? new String[] {name + 0}
+                    : new String[] {name + (i - 1), name + (i - 2)};
+            ClassWriter w = new ClassWriter(0);
+            w.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_INTERFACE,
+                    name + i, null, "java/lang/Object", above);
+            w.visitEnd();
+            java.nio.file.Files.write(new File(dir, "I" + i + ".class").toPath(), w.toByteArray());
+        }
+    }
+
+    private static void onlyTheTwoAreRegistered(File classes) throws Exception {
+        File migrations = new File(classes, "cn1app/BackendMigrations.class");
+        assertTrue("the generated migrations", migrations.isFile());
+        String named = new String(java.nio.file.Files.readAllBytes(migrations.toPath()), "ISO-8859-1");
+        assertTrue(named.contains("com/example/server/Direct"));
+        assertTrue(named.contains("com/example/server/Inherited"));
+        assertFalse(named.contains("com/example/server/Base"));
+        assertFalse(named.contains("com/example/server/ByHand"));
+        assertFalse(named.contains("com/example/server/Other"));
     }
 
     /// Without the client runtime the module is not an application, and code
