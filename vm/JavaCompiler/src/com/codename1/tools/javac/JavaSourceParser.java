@@ -417,8 +417,10 @@ final class JavaSourceParser {
         } else if (tree instanceof Tree.VarDef) {
             localType = simpleName(((Tree.VarDef) tree).vartype);
         }
-        ScriptPart part = new ScriptPart(kind, source.text.substring(from, start), source.text.substring(start, partsEnd),
-                name, superclass, localType);
+        // The last statement may do without its semicolon in a script.
+        String semicolon = tree instanceof Tree.ExpressionStatement && tokens.get(last).kind != Kind.SEMI ? ";" : "";
+        ScriptPart part = new ScriptPart(kind, source.text.substring(from, start),
+                source.text.substring(start, end) + semicolon + source.text.substring(end, partsEnd), name, superclass, localType);
         parts.add(part);
         return part;
     }

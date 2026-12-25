@@ -68,24 +68,31 @@ final class PlaygroundConsole extends Container {
                 }
             }
         }
-        if (!shown.isEmpty() && continues(shown)) {
-            addRows(shown.size());
+        int kept = kept(shown);
+        if (kept > 0) {
+            addRows(kept);
         } else {
             rebuild();
         }
     }
 
-    /// Whether the messages are the ones shown and more, as while a program keeps printing.
-    private boolean continues(List<PlaygroundRunner.InlineMessage> shown) {
-        if (shown.size() > messages.size()) {
-            return false;
+    /// How many of the messages are on show already, from the first: while a program keeps
+    /// printing the list grows at its end, and loses its oldest once it is long.
+    private int kept(List<PlaygroundRunner.InlineMessage> shown) {
+        int dropped = 0;
+        while (dropped < shown.size() && (messages.isEmpty() || shown.get(dropped) != messages.get(0))) {
+            dropped++;
         }
-        for (int i = 0; i < shown.size(); i++) {
-            if (shown.get(i) != messages.get(i)) {
-                return false;
+        int kept = shown.size() - dropped;
+        if (kept > messages.size()) {
+            return 0;
+        }
+        for (int i = 0; i < kept; i++) {
+            if (shown.get(dropped + i) != messages.get(i)) {
+                return 0;
             }
         }
-        return true;
+        return kept;
     }
 
     /// Follows the output only for a reader who is at its end, or for an error.
@@ -95,7 +102,7 @@ final class PlaygroundConsole extends Container {
             rows.add(row(messages.get(i)));
             follow |= "error".equals(messages.get(i).kind);
         }
-        while (rows.getComponentCount() > MAX_ROWS) {
+        while (rows.getComponentCount() > Math.min(MAX_ROWS, messages.size())) {
             rows.removeComponent(rows.getComponentAt(0));
         }
         if (follow) {

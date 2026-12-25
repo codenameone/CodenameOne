@@ -121,6 +121,10 @@ public final class PlaygroundSyntaxMatrixHarness {
                     paintError = tryPaintHeadless(result.getComponent());
                     if (paintError != null) paintFailures++;
                 }
+                if (outcomeOk && testCase.expectedOutcome == ExpectedOutcome.SUCCESS) {
+                    PlaygroundSamplesHarness.checkDownload("[" + testCase.category + "/" + testCase.name + "]",
+                            testCase.sourceSnippet, null, failures);
+                }
                 if (outcomeOk && diagnosticOk && paintError == null) {
                     passed++;
                     continue;

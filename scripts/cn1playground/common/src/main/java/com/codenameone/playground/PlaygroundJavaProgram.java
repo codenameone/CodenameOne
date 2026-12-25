@@ -105,7 +105,6 @@ final class PlaygroundJavaProgram {
     private PlaygroundJavaProgram(List<ScriptPart> parts) {
         this(null, null);
         for (ScriptPart part : parts) {
-            endsInReturn = false;
             switch (part.kind) {
                 case IMPORT:
                     append(imports, part, part.text, "");
@@ -231,7 +230,7 @@ final class PlaygroundJavaProgram {
                 + "    private static Object runProgram() throws Throwable {\n");
         if (!onlyTypes) {
             out.append("        PlaygroundProgram script = new PlaygroundProgram();\n");
-            out.append("        Object values = script.run();\n");
+            out.append("        Object values = script.runPlaygroundScript();\n");
         }
         out.append(call == null ? onlyTypes ? "        return null;\n" : "        return values;\n"
                 : ctx ? call : StringUtil.replaceAll(call, "(Object) ctx", "(Object) null"));
@@ -241,7 +240,7 @@ final class PlaygroundJavaProgram {
             if (members.length() > 0) {
                 out.append('\n');
             }
-            out.append("    Object run() throws Throwable {\n")
+            out.append("    Object runPlaygroundScript() throws Throwable {\n")
                     .append(logToConsole(statements.toString()));
             if (!endsInReturn) {
                 out.append("        return new Object[] {").append(value != null ? logToConsole(value) : list(locals))

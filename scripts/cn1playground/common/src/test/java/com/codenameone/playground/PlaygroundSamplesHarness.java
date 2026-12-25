@@ -116,6 +116,11 @@ public final class PlaygroundSamplesHarness {
                 + "class Item {\n    String name = ctx.getTheme() == null ? \"Item\" : \"Item\";\n}\n"
                 + "Form f = new Form(new Item().name);\nf.add(title());\nf.show();\n", "Item", failures);
         checkSettings(failures);
+        checkDownload("no final semicolon", "Form f = new Form(\"Hi\");\nf.show() // now", "Hi", failures);
+        checkDownload("a method after the return", "Form f = new Form(\"Early\");\nf.add(row(\"x\"));\nreturn f;\n"
+                + "Label row(String s) {\n    return new Label(s);\n}\n", "Early", failures);
+        checkDownload("a method called run", "void run() {\n    new Form(\"Run\" + (ctx.getTheme() == null ? \"\" : \"\")).show();\n}\n"
+                + "run();\n", "Run", failures);
         checkDownload("ctx.setTitle", "ctx.setTitle(\"Demo\");\nForm f = new Form(\"Titled\");\nf.show();\n", "Titled", failures);
         checkDownload("ctx in a Lifecycle", "import com.codename1.system.Lifecycle;\npublic class MyApp extends Lifecycle {\n"
                 + "    public void runApp() {\n        new Form(ctx.getTheme() == null ? \"App\" : \"App\").show();\n    }\n}\n",
@@ -190,7 +195,7 @@ public final class PlaygroundSamplesHarness {
 
     /// The project Download makes of a script is plain Java: it has to compile without
     /// what the Playground adds, and to show the form the preview shows when a title says which.
-    private static void checkDownload(String title, String script, String shows, List<String> failures) {
+    static void checkDownload(String title, String script, String shows, List<String> failures) {
         try {
             JavaCompiler compiler = new JavaCompiler(PlaygroundApi.library());
             String root = "common/src/main/java/";
