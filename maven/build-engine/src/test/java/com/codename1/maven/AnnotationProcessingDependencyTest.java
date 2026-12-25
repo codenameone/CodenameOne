@@ -30,6 +30,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
+import com.codename1.maven.annotations.ProcessorContext;
 import java.io.File;
 import java.util.Arrays;
 import java.util.Collections;
@@ -92,6 +93,54 @@ public class AnnotationProcessingDependencyTest {
         assertTrue(client.isFile());
         assertTrue(bootstrap.isFile());
         assertTrue(new File(classes, "com/example/shared/NoteCn1Mapper.class").isFile());
+    }
+
+    /// A migration callback carries no annotation. It is found by its interface,
+    /// also where a class of the module implements that for it.
+    @Test
+    public void aMigrationCallbackIsFoundByItsInterface() throws Exception {
+        File classes = tmp.newFolder("server");
+        File backend = new File(com.codename1.backend.Database.class.getProtectionDomain()
+                .getCodeSource().getLocation().toURI());
+        Map<String, String> sources = new LinkedHashMap<String, String>();
+        String handles = "  public boolean supports(String event) { return true; }\n"
+                + "  public void handle(String event, com.codename1.migration.MigrationContext to) { }\n";
+        sources.put("com.example.server.Direct", "package com.example.server;\npublic class Direct "
+                + "implements com.codename1.migration.MigrationCallback {\n" + handles + "}\n");
+        sources.put("com.example.server.Base", "package com.example.server;\npublic abstract class Base "
+                + "implements com.codename1.migration.MigrationCallback {\n" + handles + "}\n");
+        sources.put("com.example.server.Inherited",
+                "package com.example.server;\npublic class Inherited extends Base {\n}\n");
+        sources.put("com.example.server.ByHand", "package com.example.server;\npublic class ByHand {\n"
+                + "  public Object it() { return new com.codename1.migration.MigrationCallback() {\n" + handles + "  }; }\n"
+                + "  public static class Nested extends Base { public Nested(int n) { } }\n}\n");
+        sources.put("com.example.server.Other", "package com.example.server;\npublic class Other {\n}\n");
+        JavaSourceCompiler.compile(sources, classes, Arrays.asList(backend));
+
+        List<String> classpath = Arrays.asList(classes.getPath(), backend.getPath());
+        run(classes, classpath);
+        onlyTheTwoAreRegistered(classes);
+
+        // The packaging of the native server has its own pass over its own classes.
+        File packaged = tmp.newFolder("packaged");
+        JavaSourceCompiler.compile(sources, packaged, Arrays.asList(backend));
+        ProcessorContext ctx = new ProcessorContext(packaged, tmp.newFolder(), ClassScanner.scan(packaged),
+                new SystemStreamLog(), tmp.newFolder(), new Properties(), null,
+                Collections.<String>emptyList(), "UTF-8", classpath);
+        BackendPackager.generateEntities(ctx, ctx.getClassIndex());
+        assertFalse(ctx.getErrors().toString(), ctx.hasErrors());
+        onlyTheTwoAreRegistered(packaged);
+    }
+
+    private static void onlyTheTwoAreRegistered(File classes) throws Exception {
+        File migrations = new File(classes, "cn1app/BackendMigrations.class");
+        assertTrue("the generated migrations", migrations.isFile());
+        String named = new String(java.nio.file.Files.readAllBytes(migrations.toPath()), "ISO-8859-1");
+        assertTrue(named.contains("com/example/server/Direct"));
+        assertTrue(named.contains("com/example/server/Inherited"));
+        assertFalse(named.contains("com/example/server/Base"));
+        assertFalse(named.contains("com/example/server/ByHand"));
+        assertFalse(named.contains("com/example/server/Other"));
     }
 
     /// Without the client runtime the module is not an application, and code

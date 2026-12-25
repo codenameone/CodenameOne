@@ -151,6 +151,8 @@ public class GetClassApp {
 
         // An array of primitives is an array, not a primitive.
         Object ints = new int[1];
+        say("intsDimensionsDiffer", Boolean.valueOf(!int[].class.getName().equals(int[][].class.getName())
+                && !int[][].class.getName().equals(int[][][].class.getName())));
         say("intsPrimitive", Boolean.valueOf(int[].class.isPrimitive()));
         say("intsInstance", Boolean.valueOf(int[].class.isInstance(ints)));
         say("intsNotLongs", Boolean.valueOf(long[].class.isInstance(ints)));

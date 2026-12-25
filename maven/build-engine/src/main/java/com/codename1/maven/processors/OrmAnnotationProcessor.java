@@ -67,11 +67,13 @@ import java.util.zip.ZipFile;
 /// `-Dcn1.backendOrm=true|false`. The entity source is identical either way,
 /// which is the point: one class, stored in the app's SQLite file and in the
 /// server's PostgreSQL.
-public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor {
+public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
+        implements com.codename1.maven.annotations.ProcessesInterfaces {
 
     public static final String ENTITY_DESC = "Lcom/codename1/annotations/Entity;";
     /// A Java migration, registered beside the project's migration scripts.
     static final String MIGRATION_DESC = "Lcom/codename1/annotations/db/Migration;";
+    private static final String MIGRATION_CALLBACK = "com/codename1/migration/MigrationCallback";
     public static final String ID_DESC = "Lcom/codename1/annotations/Id;";
     public static final String COLUMN_DESC = "Lcom/codename1/annotations/Column;";
     public static final String DB_TRANSIENT_DESC = "Lcom/codename1/annotations/DbTransient;";
@@ -140,6 +142,12 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor {
     @Override
     public Set<String> getAnnotationDescriptors() {
         return DESCRIPTORS;
+    }
+
+    /// A migration callback has no annotation: it is known by its interface.
+    @Override
+    public Set<String> getInterfaceInternalNames() {
+        return java.util.Collections.singleton(MIGRATION_CALLBACK);
     }
 
     @Override
@@ -348,9 +356,12 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor {
         if (cls.isInterface() || cls.isAbstract()) {
             return;
         }
-        if (!cls.isPublic() || !cls.getSourceName().equals(cls.getBinaryName())) {
-            ctx.error(cls, "MigrationCallback " + cls.getBinaryName() + " must be a public, top-level class "
-                    + "with a public no-argument constructor: the generated migration set constructs it.");
+        if (!cls.isPublic() || !cls.getSourceName().equals(cls.getBinaryName())
+                || !hasPublicNoArgConstructor(cls)) {
+            // Not an error: the application may well construct this one itself and
+            // hand it to a migration set of its own, as with an anonymous class.
+            ctx.getLog().info("MigrationCallback " + cls.getBinaryName() + " is not registered by the build: "
+                    + "that takes a public, top-level class with a public no-argument constructor.");
             return;
         }
         MigrationGenerator.Item item = new MigrationGenerator.Item();
@@ -371,7 +382,7 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor {
         if (fromThisModule && cls.getClassAnnotation(MIGRATION_DESC) != null) {
             collectJavaMigration(cls, ctx);
         }
-        if (fromThisModule && cls.getInterfaceInternalNames().contains("com/codename1/migration/MigrationCallback")) {
+        if (fromThisModule && ctx.isImplementedBy(MIGRATION_CALLBACK, cls)) {
             collectMigrationCallback(cls, ctx);
         }
         AnnotationValues entityAnn = cls.getClassAnnotation(ENTITY_DESC);
@@ -1844,7 +1855,7 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor {
         sb.append("  };\n  public Class<").append(ec.binaryName).append("> type() { return ")
           .append(ec.binaryName).append(".class; }\n")
           .append("  public String table() { return \"").append(escape(ec.tableName)).append("\"; }\n")
-          .append("  public ").append(pkg).append("Attribute[] attributes() { return ATTRS.clone(); }\n")
+          .append("  public ").append(pkg).append("Attribute[] attributes() { return ATTRS; }\n")
           .append("  public ").append(ec.binaryName).append(" create() { ").append(ec.abstractClass?"throw new IllegalStateException(\"Abstract entity\");":ec.record?"throw new UnsupportedOperationException(\"A record is built with hydrate\");":"return new "+ec.binaryName+"();").append(" }\n")
           .append("  public Object get(").append(ec.binaryName).append(" e, int index) {\n    switch(index) {\n");
         for (int i = 0; i < ec.fields.size(); i++) {

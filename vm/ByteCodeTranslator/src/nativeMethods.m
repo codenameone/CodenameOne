@@ -2678,9 +2678,7 @@ static inline int cn1IsPrimitiveClass(const struct clazz* c) {
 JAVA_BOOLEAN java_lang_Class_isAssignableFrom___java_lang_Class_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT cls, JAVA_OBJECT cls2) {
     struct clazz* clz1 = (struct clazz*)cls;
     struct clazz* clz2 = (struct clazz*)cls2;
-    // A primitive class carries CN1_PRIMITIVE_CLASS_ID, which indexes no row of
-    // the instanceof tables, so it must never reach instanceofFunction. The JDK
-    // rule is also simply identity: int is assignable only from int.
+    // A primitive class is a type of its own: int is assignable only from int.
     if(cn1IsPrimitiveClass(clz1) || cn1IsPrimitiveClass(clz2)) {
         return clz1 == clz2 ? JAVA_TRUE : JAVA_FALSE;
     }
@@ -2691,8 +2689,7 @@ JAVA_BOOLEAN java_lang_Class_isAssignableFrom___java_lang_Class_R_boolean(CODENA
 JAVA_BOOLEAN java_lang_Class_isInstance___java_lang_Object_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT cls, JAVA_OBJECT obj) {
     if(obj == JAVA_NULL) { return JAVA_FALSE; }
     struct clazz* clz1 = (struct clazz*)cls;
-    // No object is ever an instance of a primitive class, and its sentinel
-    // classId indexes no instanceof table row -- see isAssignableFrom above.
+    // No object is ever an instance of a primitive class.
     if(cn1IsPrimitiveClass(clz1)) { return JAVA_FALSE; }
     struct clazz* clz2 = (struct clazz*)CN1_CLASS_OF(obj); // tag-aware: a tagged Integer has no header
     // A.isInstance(o): target is A, the class under test is o's class. These were

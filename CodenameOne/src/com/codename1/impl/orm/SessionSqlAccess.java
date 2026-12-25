@@ -104,7 +104,11 @@ public final class SessionSqlAccess implements SqlAccess {
         return expression;
     }
     @Override
-    public String orderBy(String expression, boolean ascending, int kind) {
+    public String indexTerm(String quotedColumn, int kind, boolean nonNull) {
+        return quotedColumn;
+    }
+    @Override
+    public String orderBy(String expression, boolean ascending, int kind, boolean nonNull) {
         // SQLite already sorts nulls low and text in binary order. Avoid the
         // NULLS FIRST/LAST syntax unavailable on older supported devices.
         return expression + (ascending ? " ASC" : " DESC");

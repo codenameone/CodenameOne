@@ -673,11 +673,11 @@ class ManagedSessionTest {
                 for(boolean ascending:new boolean[]{true,false}) {
                     s.query(Record.class).orderBy("name",ascending).orderBy("counter",!ascending).limit(2).offset(1).list();
                     String builder=statements.get(statements.size()-1);String alias=ascending?"q0":"q2";
-                    String expected=dialect.orderBy(alias+"."+dialect.quote("name"),ascending,true)+", "+dialect.orderBy(alias+"."+dialect.quote("counter"),!ascending,false);
+                    String expected=dialect.orderBy(alias+"."+dialect.quote("name"),ascending,true)+", "+dialect.orderBy(alias+"."+dialect.quote("counter"),!ascending,false,true);
                     assertTrue(builder.contains(" ORDER BY "+expected),builder);
                     s.createQuery("select r from ManagedSessionTest$Record r order by lower(r.name) "+(ascending?"asc":"desc")+", r.counter "+(ascending?"desc":"asc"),Record.class).limit(2).offset(1).list();
                     String jpql=statements.get(statements.size()-1);alias=ascending?"q1":"q3";
-                    expected=dialect.orderBy("LOWER("+alias+"."+dialect.quote("name")+")",ascending,true)+", "+dialect.orderBy(alias+"."+dialect.quote("counter"),!ascending,false);
+                    expected=dialect.orderBy("LOWER("+alias+"."+dialect.quote("name")+")",ascending,true)+", "+dialect.orderBy(alias+"."+dialect.quote("counter"),!ascending,false,true);
                     assertTrue(jpql.contains(" ORDER BY "+expected),jpql);
                 }
                 s.query(Record.class).join("peers").orderBy("name",true).list();
@@ -695,6 +695,13 @@ class ManagedSessionTest {
                 assertTrue(division.contains("mysql".equals(dialect.getName())?"1e0 *":"CAST("),division);
                 s.createQuery("select sum(r.counter) from ManagedSessionTest$Record r",Long.class).list();String sum=statements.get(statements.size()-1);
                 assertTrue(sum.contains("CAST(SUM("),sum);assertTrue(sum.contains("mysql".equals(dialect.getName())?" AS SIGNED)":" AS BIGINT)"),sum);
+                // Never null in the table, and null all the same where nothing was joined, or the expression makes it so.
+                for(String path:new String[]{"nullif(r.counter, 3)","p.id"}) {
+                    s.createQuery("select r from ManagedSessionTest$Record r left join r.peers p order by "+path,Record.class).list();
+                    String ordered=statements.get(statements.size()-1);ordered=ordered.substring(ordered.indexOf(" ORDER BY ")+10);
+                    String places=dialect.orderBy("x",true,false).replaceFirst(".*x ASC","");
+                    assertTrue(places.length()==0?ordered.startsWith("(")||ordered.endsWith(" ASC"):ordered.endsWith(places),ordered);
+                }
             } finally { s.close(); }
         }
     }

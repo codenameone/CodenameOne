@@ -60,8 +60,11 @@ public interface SqlAccess {
     String limit(int limit, int offset);
     /// Applies ordering collation to a selected expression so DISTINCT can order it.
     String orderValue(String expression, int kind);
+    /// Renders a column of an index so that an ordering term can be read from it.
+    String indexTerm(String quotedColumn, int kind, boolean nonNull);
     /// Renders an ordering term with portable null placement and text collation.
-    String orderBy(String expression, boolean ascending, int kind);
+    /// `nonNull` when no row has a null there.
+    String orderBy(String expression, boolean ascending, int kind, boolean nonNull);
     /// Returns a portable LIKE operator with one pattern placeholder.
     String likeOperator(boolean escaped);
     /// Converts a bound LIKE pattern; null escape means no escape character.

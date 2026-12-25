@@ -227,7 +227,7 @@ public final class QueryImpl<T> implements com.codename1.orm.session.Query<T> {
         if (order.length() > 0) {
             order.append(", ");
         }
-        order.append(session.orderBy(name, ascending, sqlKind(field)));
+        order.append(session.orderBy(name, ascending, sqlKind(field), stored(field)));
         return this;
     }
     @Override
@@ -455,6 +455,12 @@ public final class QueryImpl<T> implements com.codename1.orm.session.Query<T> {
     boolean nonNull(String field) {
         Field resolved = resolveField(field);
         return !resolved.join.left && resolved.join.model.nonNullQueryValue(resolved.index);
+    }
+    /// Whether no row of this query has a null in the field's column. Only for a
+    /// column of the root itself: a join can leave out what it should have found.
+    boolean stored(String field) {
+        Field resolved = resolveField(field);
+        return rootAlias.equals(resolved.join.alias) && SessionImpl.stored(resolved.join.model, resolved.index);
     }
     String mapping(String field) {
         Field resolved = validatePath(field, true);

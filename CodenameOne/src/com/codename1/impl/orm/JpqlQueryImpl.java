@@ -900,7 +900,11 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                             }
                         }
                     }
-                    String rendered = session.orderBy(sorted, ascending, sqlKind(term));
+                    // The column itself: NULLIF(x.id, 1) knows its column too, and
+                    // is null where that never is.
+                    boolean nonNull = term.query != null && term.field != null
+                            && term.sql.equals(term.query.column(term.field)) && term.query.stored(term.field);
+                    String rendered = session.orderBy(sorted, ascending, sqlKind(term), nonNull);
                     out.append(rendered);
                 } while (take(","));
                 order = " ORDER BY " + out;

@@ -450,6 +450,28 @@ public abstract class Dialect {
         return quotedColumn + (ascending ? " ASC NULLS FIRST" : " DESC NULLS LAST");
     }
 
+    /// The term of a column in an index that [#orderBy(String, boolean, boolean)]
+    /// can read. PostgreSQL keeps the nulls last unless told otherwise, which is
+    /// neither the order that asks for nor its reverse, and such an index is
+    /// then of no use to any sorted query.
+    public String indexTerm(String quotedColumn, boolean text, boolean nonNull) {
+        return quotedColumn;
+    }
+
+    /// [#orderBy(String, boolean, boolean)] for a value that may be known never
+    /// to be null, `nonNull`.
+    ///
+    /// Then there is no null to place, and saying where it goes costs the index:
+    /// PostgreSQL keeps an index with the nulls last and reads it for that order
+    /// and its reverse only, so `ORDER BY id DESC NULLS LAST LIMIT 100` read and
+    /// sorted every row of the table although `id` is its key.
+    ///
+    /// An engine that does not need it keeps the usual term. Oracle has to:
+    /// it stores "" as NULL, so a text column declared non-null does hold them.
+    public String orderBy(String quotedColumn, boolean ascending, boolean text, boolean nonNull) {
+        return orderBy(quotedColumn, ascending, text);
+    }
+
     /// The left side of an ORDERING comparison -- >, >=, <, <= -- on a
     /// column of this kind.
     ///
@@ -1338,8 +1360,20 @@ public abstract class Dialect {
             // COLLATE "C" is byte order, which is what the other two already
             // give. Without it a locale-aware database ordered "a" before "Z"
             // and the other two ordered "Z" first.
-            return (text ? quotedColumn + " COLLATE \"C\"" : quotedColumn)
-                    + (ascending ? " ASC NULLS FIRST" : " DESC NULLS LAST");
+            return orderBy(quotedColumn, ascending, text, false);
+        }
+
+        @Override
+        public String indexTerm(String quotedColumn, boolean text, boolean nonNull) {
+            // Text keeps the usual term: it is sorted by COLLATE "C" and found
+            // by the column's own collation, and an index can have only one.
+            return quotedColumn + (text || nonNull ? "" : " NULLS FIRST");
+        }
+
+        @Override
+        public String orderBy(String quotedColumn, boolean ascending, boolean text, boolean nonNull) {
+            return comparison(quotedColumn, text) + (ascending ? " ASC" : " DESC")
+                    + (nonNull ? "" : ascending ? " NULLS FIRST" : " NULLS LAST");
         }
 
         @Override
@@ -1390,9 +1424,9 @@ public abstract class Dialect {
         /// truncated name is one of them.
         ///
         /// The third argument of setval is false so the NEXT value is the one
-        /// given: coalesce(max, 0) + 1 on an empty table is 1, which is where a
-        /// fresh identity starts. Passing the max with the default true would skip
-        /// a key on an empty table, which is harmless but wrong.
+        /// given: on an empty table with a fresh identity that is 1, where it
+        /// starts. Passing the max with the default true would skip a key there,
+        /// which is harmless but wrong.
         @Override
         public String resyncGeneratedKey(String table, String column) {
             // RAW NAMES IN, and each one spelled for the position it lands in.
@@ -1416,11 +1450,20 @@ public abstract class Dialect {
             // escape a PostgreSQL literal needs. The identifier positions below
             // keep the quoted forms.
             //
-            // CLAMPED TO 1, because an import can carry negative keys and
+            // NEVER BACK. max(id) is the highest key this session can SEE, and
+            // under row-level security that is one tenant's: moved to there, the
+            // sequence hands out keys that rows of other tenants have. So the
+            // sequence's own next value counts too. (With the CACHE of 1 that
+            // identity columns have. A session of a sequence that somebody gave a
+            // larger one answers from the block it holds.) nextval takes it, and setval
+            // with false gives it back, so a resync that changes nothing leaves
+            // no gap either.
+            //
+            // That is also at least 1, which it has to be: an import can carry negative keys and
             // PostgreSQL accepts them: max(id) + 1 is then zero or negative, and
             // setval refuses that outright because the identity's sequence starts
             // at 1. SQLite and MySQL are left ready to generate a positive key
-            // after such an import, so without the clamp the resync turns a
+            // after such an import, so without it the resync turns a
             // portable capability into one that throws on one engine only -- the
             // exact shape it was added to remove.
             String quotedTable = quote(table);
@@ -1433,7 +1476,8 @@ public abstract class Dialect {
             return "SELECT setval(pg_get_serial_sequence(" + postgresLiteral(quotedTable)
                     + ", " + postgresLiteral(column) + "), "
                     + "greatest(coalesce((SELECT max(" + quotedColumn + ") FROM "
-                    + quotedTable + "), 0) + 1, 1), false)";
+                    + quotedTable + "), 0) + 1, nextval(pg_get_serial_sequence("
+                    + postgresLiteral(quotedTable) + ", " + postgresLiteral(column) + "))), false)";
         }
 
         /// EXCLUSIVE, which is the weakest mode that excludes an insert: it
@@ -1646,6 +1690,12 @@ public abstract class Dialect {
             // COLLATE here, because these columns already carry a binary one.
             return "(" + quotedColumn + " IS NULL) " + (ascending ? "DESC" : "ASC")
                     + ", " + quotedColumn + (ascending ? " ASC" : " DESC");
+        }
+
+        @Override
+        public String orderBy(String quotedColumn, boolean ascending, boolean text, boolean nonNull) {
+            return nonNull ? quotedColumn + (ascending ? " ASC" : " DESC")
+                    : orderBy(quotedColumn, ascending, text);
         }
 
         @Override

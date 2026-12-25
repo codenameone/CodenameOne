@@ -438,11 +438,7 @@ public class Parser extends ClassVisitor {
             // installed.
             //
             // A class that is genuinely final in its class file is exempt --
-            // nothing can subclass it, interpreted or not. That exemption is
-            // load-bearing rather than an optimization: java.lang.Class is
-            // final and is the one class ParparVM gives no vtable at all (see
-            // ByteCodeClass's appendClassVFunctions), so a virtual call on it
-            // has no symbol to link against.
+            // nothing can subclass it, interpreted or not.
             return null;
         }
         cn1EnsureSubclassIndex();

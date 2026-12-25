@@ -119,8 +119,8 @@ public final class TenantDataSources {
     }
 
     /// Reads `cn1.tenancy.datasource.url` (falling back to `cn1.datasource.url`),
-    /// `cn1.tenancy.datasource.init`, `cn1.tenancy.datasource.pool.size` and
-    /// `cn1.tenancy.datasource.maxPools`.
+    /// `cn1.tenancy.datasource.init` (falling back to `cn1.datasource.init`),
+    /// `cn1.tenancy.datasource.pool.size` and `cn1.tenancy.datasource.maxPools`.
     /// @param config the configuration
     /// @return the pools
     /// @throws IOException when no URL is configured
@@ -134,7 +134,8 @@ public final class TenantDataSources {
                     + " to a URL with ${tenant} in it, or " + Config.DATASOURCE_URL + " and "
                     + Config.TENANCY_CONNECTION_INIT + " for a schema per tenant.");
         }
-        return new TenantDataSources(url, config.get(Config.TENANCY_CONNECTION_INIT, null),
+        return new TenantDataSources(url, config.get(Config.TENANCY_CONNECTION_INIT,
+                        config.get(Config.DATASOURCE_CONNECTION_INIT, null)),
                 config.getInt(Config.TENANCY_POOL_SIZE, 0), config.getInt(Config.TENANCY_MAX_POOLS, 32));
     }
 
