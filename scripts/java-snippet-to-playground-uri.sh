@@ -73,7 +73,8 @@ mkdir -p "$BUILD_DIR"
 # Java compiler, against the API stub library the Playground build generates from
 # the framework and ParparVM's class library. Both come from the Maven build of
 # scripts/cn1playground/common, which needs the framework SNAPSHOT installed in the
-# local repository (scripts/setup-workspace.sh). The build and its classpath are
+# local repository (scripts/setup-workspace.sh, then with JDK 17
+# "mvn install -pl python-runtime -DskipTests" in maven/). The build and its classpath are
 # cached and redone only when a source under the playground or the compiler changes.
 # Extra Maven arguments (a -Dmaven.repo.local, say) go in SNIPPET_MVN_ARGS.
 PLAYGROUND_DIR="$ROOT_DIR/scripts/cn1playground"

@@ -17,6 +17,7 @@ $ vm/selfhost/verify-selfhost-js.sh "$CORPUS" \
 // end::java-in-the-browser-bash-002[]
 
 // tag::java-in-the-browser-bash-003[]
+$ (cd maven && mvn install -pl python-runtime -DskipTests)   # with JDK 17
 $ cd scripts/cn1playground
 $ tools/run-playground-smoke-tests.sh
 $ tools/run-playground-browser-tests.sh

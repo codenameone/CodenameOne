@@ -396,6 +396,51 @@ final class PlaygroundRunner {
         return added;
     }
 
+    /// A project has none of the imports a script gets by itself, so the ones the
+    /// source of {@code className} needs are written into it, after its package line.
+    static String addMissingImports(String className, String source) throws IOException {
+        StubLibrary api = PlaygroundApi.library();
+        List<String> added = new ArrayList<String>();
+        String out = source;
+        for (int round = 0; round <= AUTO_IMPORT_ROUNDS; round++) {
+            JavaCompiler jc = new JavaCompiler(api);
+            jc.addSource(className + ".java", out);
+            JavaCompiler.Result r = jc.compile();
+            StringBuilder imports = new StringBuilder();
+            for (com.codename1.tools.javac.Diagnostic d : r.getDiagnostics()) {
+                String name = d.error ? missingSymbol(d.message) : null;
+                String cls = name == null ? null : defaultImport(api, name);
+                if (name != null && cls == null) {
+                    cls = PlaygroundApi.uniqueClassForSimpleName(name);
+                }
+                if (cls != null && !added.contains(cls)) {
+                    added.add(cls);
+                    imports.append("import ").append(cls).append(";\n");
+                }
+            }
+            if (imports.length() == 0) {
+                break;
+            }
+            int at = out.indexOf('\n', out.indexOf("package ")) + 1;
+            out = out.substring(0, at) + (round == 0 ? "\n" : "") + imports + out.substring(at);
+        }
+        return out;
+    }
+
+    /// The class {@link #DEFAULT_IMPORTS} give a simple name, or null.
+    private static String defaultImport(StubLibrary api, String name) {
+        for (String d : DEFAULT_IMPORTS) {
+            if (d.startsWith("static ")) {
+                continue;
+            }
+            String cls = d.endsWith(".*") ? d.substring(0, d.length() - 1) + name : d;
+            if (cls.endsWith("." + name) && !CONTEXT.equals(cls) && api.classBytes(cls.replace('.', '/')) != null) {
+                return cls;
+            }
+        }
+        return null;
+    }
+
     /// The name in javac's "cannot find symbol ... symbol: class X" (or
     /// "variable X", for a static call on a class: ``Log.p(...)``), when it is
     /// capitalised like a class. Parsed by hand: this runs in the browser.

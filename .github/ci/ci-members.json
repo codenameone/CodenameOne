@@ -889,6 +889,9 @@
         "maven/python-transpiler/**",
         "maven/python-runtime/**",
         "vm/JavaCompiler/**",
+        "vm/ByteCodeTranslator/src/com/codename1/tools/translator/JavascriptIncremental.java",
+        "vm/ByteCodeTranslator/src/com/codename1/tools/translator/JavascriptMethodGenerator.java",
+        "vm/ByteCodeTranslator/src/javascript/**",
         "maven/javac/**",
         ".github/workflows/cn1playground-language.yml"
       ],

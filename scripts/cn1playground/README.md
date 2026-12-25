@@ -217,6 +217,7 @@ The JavaScript port runs in a browser and is subject to [Same-Origin Policy (SOP
 ## Building
 
 ```bash
+(cd maven && mvn install -pl python-runtime -DskipTests)   # JDK 17; setup-workspace.sh leaves it out
 cd scripts/cn1playground
 mvn clean install
 ./build.sh javascript   # the browser bundle

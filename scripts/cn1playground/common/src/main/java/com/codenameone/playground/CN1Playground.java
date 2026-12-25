@@ -115,6 +115,7 @@ public class CN1Playground extends Lifecycle {
     private int editSequence;
     private int autoRunSequence;
     private int historySequence;
+    private boolean historyPending;
     private int pythonLoadSequence;
     private static final int MAX_MESSAGES = 200;
     /// The log of the run in progress, and of the last one; see showLateMessage.
@@ -784,6 +785,7 @@ public class CN1Playground extends Lifecycle {
     /// Opens a script the reader picked. On a phone the panel it was picked from covers
     /// the editor, so it closes.
     private void openScript(String script, PlaygroundLanguage scriptLanguage) {
+        recordHistory();
         applyLanguage(scriptLanguage);
         if (isMobileLayout()) {
             handleActivitySelected(PlaygroundActivityBar.NONE);
@@ -797,6 +799,7 @@ public class CN1Playground extends Lifecycle {
         if (selected == language) {
             return;
         }
+        recordHistory();
         persistCurrentState();
         String script = PlaygroundStateStore.scriptAfterSwitch(currentScript, language, selected);
         applyLanguage(selected);
@@ -1120,7 +1123,6 @@ public class CN1Playground extends Lifecycle {
             return sharedScript == null ? "" : sharedScript;
         }
         if (sharedScript != null) {
-            PlaygroundStateStore.saveLanguage(language);
             PlaygroundStateStore.saveCurrentState(language, sharedScript, resolveInitialCss(), PlaygroundStateStore.loadCurrentOutput());
             return sharedScript;
         }
@@ -1132,8 +1134,14 @@ public class CN1Playground extends Lifecycle {
     private PlaygroundLanguage resolveInitialLanguage() {
         String href = browserHref();
         String lang = href == null ? null : queryParam(href, "lang");
+        PlaygroundExamples.Sample sample = href == null || queryParam(href, "code") != null ? null
+                : PlaygroundExamples.findBySlug(queryParam(href, "sample"));
         if (lang != null) {
             PlaygroundLanguage asked = PlaygroundLanguage.of(lang);
+            if (sample != null && sample.in(asked) == null) {
+                // It exists in the other language alone.
+                return asked == PlaygroundLanguage.PYTHON ? PlaygroundLanguage.JAVA : PlaygroundLanguage.PYTHON;
+            }
             // The site's own language links; one that opens somebody's code decides for that code alone.
             if (!inlineMode && queryParam(href, "code") == null && queryParam(href, "sample") == null) {
                 PlaygroundStateStore.saveLanguage(asked);
@@ -1141,8 +1149,6 @@ public class CN1Playground extends Lifecycle {
             return asked;
         }
         if (inlineMode || href != null && (queryParam(href, "code") != null || queryParam(href, "sample") != null)) {
-            PlaygroundExamples.Sample sample = href == null ? null
-                    : PlaygroundExamples.findBySlug(queryParam(href, "sample"));
             return sample != null && sample.script == null ? PlaygroundLanguage.PYTHON : PlaygroundLanguage.JAVA;
         }
         // The website's language setting is where a visitor starts; a choice made here stays.
@@ -1542,14 +1548,25 @@ public class CN1Playground extends Lifecycle {
             return;
         }
         final int snapshot = ++historySequence;
+        historyPending = true;
         UITimer.timer(2000, false, appForm, () -> {
             if (snapshot == historySequence) {
-                List<PlaygroundStateStore.HistoryEntry> updated = PlaygroundStateStore.pushHistory(currentScript, language);
-                if (historyPanel != null) {
-                    historyPanel.setEntries(updated);
-                }
+                recordHistory();
             }
         });
+    }
+
+    /// Records the edit still waiting for its pause in typing. Called before another
+    /// program takes its place, too.
+    private void recordHistory() {
+        if (!historyPending) {
+            return;
+        }
+        historyPending = false;
+        List<PlaygroundStateStore.HistoryEntry> updated = PlaygroundStateStore.pushHistory(currentScript, language);
+        if (historyPanel != null) {
+            historyPanel.setEntries(updated);
+        }
     }
 
     private void scheduleAutoRun() {

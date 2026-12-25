@@ -53,16 +53,15 @@ final class PlaygroundProjectExporter {
     private static final String TEMPLATE_PACKAGE_PATH = TEMPLATE_PACKAGE.replace('.', '/');
     private static final String CN1_PLUGIN_VERSION = "7.0.291";
 
+    private static final String[] HELPERS = {"GameScripting", "GpuScripting"};
+
     void export(String script, PlaygroundLanguage language, String css) {
-        ExportModel model = language == PlaygroundLanguage.PYTHON
-                ? new ExportModel(FALLBACK_APP_NAME, FALLBACK_APP_NAME, script, css)
-                : ExportModel.fromScript(script, css);
-        String filePath = model.appName.toLowerCase() + ".zip";
-        try (OutputStream output = openFileOutputStream(filePath)) {
-            if (language == PlaygroundLanguage.PYTHON) {
-                writeEntries(output, pythonProject(model));
-            } else {
-                writeZip(output, model);
+        try {
+            ExportModel model = model(script, language, css);
+            Map<String, byte[]> files = projectFiles(model, language);
+            String filePath = model.appName.toLowerCase() + ".zip";
+            try (OutputStream output = openFileOutputStream(filePath)) {
+                writeEntries(output, files);
             }
             execute(filePath);
             ToastBar.showInfoMessage("Downloaded " + model.appName + ".zip");
@@ -72,7 +71,22 @@ final class PlaygroundProjectExporter {
         }
     }
 
-    private void writeZip(OutputStream out, ExportModel model) throws IOException {
+    /// The files of the project a download holds, by path.
+    Map<String, byte[]> projectFiles(String script, PlaygroundLanguage language, String css) throws IOException {
+        return projectFiles(model(script, language, css), language);
+    }
+
+    private Map<String, byte[]> projectFiles(ExportModel model, PlaygroundLanguage language) throws IOException {
+        return language == PlaygroundLanguage.PYTHON ? pythonProject(model) : javaProject(model);
+    }
+
+    private static ExportModel model(String script, PlaygroundLanguage language, String css) throws IOException {
+        return language == PlaygroundLanguage.PYTHON
+                ? new ExportModel(FALLBACK_APP_NAME, FALLBACK_APP_NAME, pythonMain(script), css)
+                : ExportModel.fromScript(script, css);
+    }
+
+    private Map<String, byte[]> javaProject(ExportModel model) throws IOException {
         Map<String, byte[]> entries = new LinkedHashMap<String, byte[]>();
 
         copyZipResource("/idea.zip", entries);
@@ -83,14 +97,31 @@ final class PlaygroundProjectExporter {
         putText(entries, "common/pom.xml", readResourceToString("/barebones-pom.xml"));
         putText(entries, "common/codenameone_settings.properties", codenameOneSettings(model.appName));
         putText(entries, "common/src/main/css/theme.css", themeCss(model.css));
-        putText(entries, "common/src/main/java/" + TEMPLATE_PACKAGE_PATH + "/" + TEMPLATE_APP_NAME + ".java", model.javaSource);
+        putText(entries, "common/src/main/java/" + TEMPLATE_PACKAGE_PATH + "/" + TEMPLATE_APP_NAME + ".java", model.source);
+        addHelpers(entries, "common/src/main/java/", model.source);
+        if (model.programClass != null) {
+            putText(entries, "common/src/main/java/" + TEMPLATE_PACKAGE_PATH + "/" + model.programClass + ".java",
+                    model.programSource);
+            addHelpers(entries, "common/src/main/java/", model.programSource);
+        }
 
         Map<String, byte[]> files = new LinkedHashMap<String, byte[]>();
         for (Map.Entry<String, byte[]> fileEntry : entries.entrySet()) {
             String path = applyPathReplacements(fileEntry.getKey(), model);
             files.put(path, applyDataReplacements(path, fileEntry.getValue(), model));
         }
-        writeEntries(out, files);
+        return files;
+    }
+
+    /// The drawing helpers are the Playground's own classes: a program that uses one
+    /// takes its source along.
+    private void addHelpers(Map<String, byte[]> files, String sourceRoot, String source) throws IOException {
+        for (String helper : HELPERS) {
+            if (source.indexOf(helper) >= 0) {
+                putText(files, sourceRoot + "com/codenameone/playground/" + helper + ".java",
+                        readResourceToString("/" + helper + ".java.txt"));
+            }
+        }
     }
 
     private static void writeEntries(OutputStream out, Map<String, byte[]> files) throws IOException {
@@ -126,7 +157,8 @@ final class PlaygroundProjectExporter {
             }
             files.put(name, data);
         }
-        putText(files, "src/main.py", model.javaSource);
+        putText(files, "src/main.py", model.source);
+        addHelpers(files, "java/", model.source);
         if (model.css.trim().length() > 0) {
             putText(files, "css/theme.css", StringUtil.newString(files.get("css/theme.css"))
                     + "\n/* Playground CSS */\n" + model.css + "\n");
@@ -138,6 +170,53 @@ final class PlaygroundProjectExporter {
                 + "`cn1 build ios`, `cn1 build android` and the other targets build it for devices.\n"
                 + "The guide is at https://www.codenameone.com/developer-guide/\n");
         return files;
+    }
+
+    /// The preview shows a form or component that was only assigned to a variable, or
+    /// returned by `start()`. An application shows nothing by itself, so a program that
+    /// does not call `show()` gets that rule as code of its own.
+    private static String pythonMain(String script) {
+        boolean start = false;
+        boolean inStart = false;
+        for (String line : Util.split(script, "\n")) {
+            boolean topLevel = line.length() > 0 && !Character.isWhitespace(line.charAt(0)) && line.charAt(0) != '#';
+            if (topLevel) {
+                inStart = line.startsWith("def start(");
+                start |= inStart;
+            }
+            if ((topLevel || inStart) && line.trim().endsWith(".show()")) {
+                return script;
+            }
+        }
+        StringBuilder out = new StringBuilder(script);
+        if (!script.endsWith("\n")) {
+            out.append('\n');
+        }
+        out.append("\n\ndef show_first(values):\n"
+                + "    \"\"\"Shows the form, or the first component, among the values, unless one is showing.\"\"\"\n"
+                + "    from java.com.codename1.ui import Component, Display, Form\n"
+                + "    from java.com.codename1.ui.layouts import BorderLayout\n"
+                + "    if Display.getInstance().getCurrent() is not None:\n"
+                + "        return\n"
+                + "    for value in values:\n"
+                + "        if isinstance(value, Form):\n"
+                + "            value.show()\n"
+                + "            return\n"
+                + "    for value in values:\n"
+                + "        if isinstance(value, Component):\n"
+                + "            value.remove()\n"
+                + "            form = Form(\"" + FALLBACK_APP_NAME + "\", BorderLayout())\n"
+                + "            form.add(BorderLayout.CENTER, value)\n"
+                + "            form.show()\n"
+                + "            return\n\n\n");
+        if (start) {
+            out.append("start_program = start\n\n\n"
+                    + "def start():\n"
+                    + "    show_first([start_program(), *globals().values()])\n");
+        } else {
+            out.append("show_first(list(globals().values()))\n");
+        }
+        return out.toString();
     }
 
     private void copyZipResource(String resourcePath, Map<String, byte[]> entries) throws IOException {
@@ -375,25 +454,88 @@ final class PlaygroundProjectExporter {
     private static final class ExportModel {
         final String appName;
         final String mainClassName;
-        final String javaSource;
+        /** The main class, or the main module. */
+        final String source;
         final String css;
+        /** The script's own class, which the main class starts; null when the script is not one. */
+        String programClass;
+        String programSource;
 
-        private ExportModel(String appName, String mainClassName, String javaSource, String css) {
+        private ExportModel(String appName, String mainClassName, String source, String css) {
             this.appName = appName;
             this.mainClassName = mainClassName;
-            this.javaSource = javaSource;
+            this.source = source;
             this.css = css == null ? "" : css;
         }
 
-        static ExportModel fromScript(String script, String css) {
-            String safeScript = script == null ? "" : script;
+        static ExportModel fromScript(String script, String css) throws IOException {
+            String safeScript = logToConsole(script == null ? "" : script);
             String lifecycleClassName = findLifecycleClassName(safeScript);
             if (lifecycleClassName != null) {
-                String source = normalizeLifecycleSource(safeScript);
+                String source = PlaygroundRunner.addMissingImports(lifecycleClassName,
+                        normalizeLifecycleSource(safeScript));
                 return new ExportModel(lifecycleClassName, lifecycleClassName, source, css);
             }
-            String source = buildSnippetLifecycle(safeScript);
+            String startClass = findStartClassName(safeScript);
+            if (startClass != null) {
+                String launcher = "package " + PACKAGE_NAME + ";\n\n"
+                        + "import com.codename1.system.Lifecycle;\n\n"
+                        + "public class " + FALLBACK_APP_NAME + " extends Lifecycle {\n"
+                        + "    private final " + startClass + " program = new " + startClass + "();\n\n"
+                        + "    @Override\n"
+                        + "    public void runApp() {\n"
+                        + (findMethod(stripCommentsAndStrings(safeScript), "init", "Object") ? "        program.init(null);\n" : "")
+                        + "        program.start();\n"
+                        + "    }\n"
+                        + "}\n";
+                ExportModel model = new ExportModel(FALLBACK_APP_NAME, FALLBACK_APP_NAME, launcher, css);
+                model.programClass = startClass;
+                model.programSource = PlaygroundRunner.addMissingImports(startClass, normalizeLifecycleSource(safeScript));
+                return model;
+            }
+            String source = PlaygroundRunner.addMissingImports(FALLBACK_APP_NAME,
+                    buildSnippetLifecycle(safeScript));
             return new ExportModel(FALLBACK_APP_NAME, FALLBACK_APP_NAME, source, css);
+        }
+
+        /// `ctx` is the Playground's; what a script logs through it goes to the application's log.
+        private static String logToConsole(String source) {
+            StringBuilder out = new StringBuilder();
+            int from = 0;
+            for (int at = indexOfWord(source, "ctx", 0); at >= 0; at = indexOfWord(source, "ctx", at + 3)) {
+                if (source.startsWith(".log(", at + 3) && !source.startsWith("ctx.log(\"Preview built", at)) {
+                    out.append(source.substring(from, at)).append("com.codename1.io.Log.p");
+                    from = at + "ctx.log".length();
+                }
+            }
+            return out.append(source.substring(from)).toString();
+        }
+
+        /// The class of a script that is nothing but classes, one of them with a
+        /// `void start()`: the public one, else the first.
+        private static String findStartClassName(String source) {
+            String cleaned = stripCommentsAndStrings(source);
+            StringBuilder body = new StringBuilder();
+            for (String line : Util.split(cleaned, "\n")) {
+                String trimmed = line.trim();
+                if (!trimmed.startsWith("import ") && !trimmed.startsWith("package ")) {
+                    body.append(trimmed).append('\n');
+                }
+            }
+            String classes = body.toString().trim();
+            if (!classes.startsWith("public class ") && !classes.startsWith("class ") && !classes.startsWith("final class ")
+                    || indexOfWord(classes, "void start", 0) < 0) {
+                return null;
+            }
+            int publicClass = classes.indexOf("public class ");
+            int name = publicClass >= 0 ? publicClass + "public class ".length() : indexOfWord(classes, "class", 0) + 6;
+            String found = readIdentifier(classes, skipWhitespace(classes, name));
+            return FALLBACK_APP_NAME.equals(found) ? null : found;
+        }
+
+        private static boolean findMethod(String cleaned, String name, String parameter) {
+            int at = indexOfWord(cleaned, "void " + name, 0);
+            return at >= 0 && cleaned.substring(at).startsWith("void " + name + "(" + parameter + " ");
         }
 
         private static String findLifecycleClassName(String source) {

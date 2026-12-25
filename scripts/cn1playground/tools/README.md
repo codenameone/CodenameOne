@@ -2,6 +2,13 @@
 
 Helpers for building and checking the Playground.
 
+Besides the framework (`scripts/setup-workspace.sh`), the Playground is built from the
+Python runtime, which compiles at release 17 and is installed on its own with JDK 17:
+
+```bash
+cd maven && mvn install -pl python-runtime -DskipTests
+```
+
 `run-playground-smoke-tests.sh` builds the `common` module against the locally
 installed framework SNAPSHOT and runs the JavaSE harnesses: the smoke checks
 (including the API stub library the build generates), the syntax matrix, the

@@ -22,6 +22,8 @@
  */
 package com.codenameone.playground;
 
+import com.codename1.tools.javac.Diagnostic;
+import com.codename1.tools.javac.JavaCompiler;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Display;
@@ -29,6 +31,7 @@ import com.codename1.ui.Form;
 import com.codename1.ui.layouts.BorderLayout;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Smoke test: every curated sample in {@link PlaygroundExamples} must compile
@@ -84,7 +87,10 @@ public final class PlaygroundSamplesHarness {
             } catch (Exception e) {
                 failures.add(sample.title + ": compiler failed: " + e);
             }
+            checkDownload(sample.title, sample.script, failures);
         }
+        checkDownload("a snippet with no imports",
+                "Form f = new Form(\"x\", BoxLayout.y());\nList<String> l = new ArrayList<>();\nLog.p(\"\" + l);\n", failures);
         for (int i = 0; i < SLUGS.length; i++) {
             String slug = SLUGS[i];
             PlaygroundExamples.Sample sample = PlaygroundExamples.findBySlug(slug);
@@ -117,6 +123,29 @@ public final class PlaygroundSamplesHarness {
         System.out.println("All " + passed + " sample scripts evaluated cleanly.");
         System.out.flush();
         System.exit(0);
+    }
+
+    /// The project Download makes of a script is plain Java: it has to compile without
+    /// what the Playground adds.
+    private static void checkDownload(String title, String script, List<String> failures) {
+        try {
+            JavaCompiler compiler = new JavaCompiler(PlaygroundApi.library());
+            String root = "common/src/main/java/";
+            for (Map.Entry<String, byte[]> file : new PlaygroundProjectExporter()
+                    .projectFiles(script, PlaygroundLanguage.JAVA, "").entrySet()) {
+                if (file.getKey().startsWith(root)) {
+                    compiler.addSource(file.getKey().substring(root.length()), new String(file.getValue(), "UTF-8"));
+                }
+            }
+            for (Diagnostic d : compiler.compile().getDiagnostics()) {
+                if (d.error) {
+                    failures.add(title + ": the downloaded project does not compile: " + d.file + ":" + d.line
+                            + " " + d.message);
+                }
+            }
+        } catch (Exception e) {
+            failures.add(title + ": download failed: " + e);
+        }
     }
 
     private static String evaluate(String script) {

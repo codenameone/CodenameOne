@@ -234,6 +234,8 @@ public class SkinDesigner extends Lifecycle {
 
     private void restart() {
         step = STEP_DEVICE;
+        deviceQuery = "";
+        deviceFilter = "all";
         device = null;
         source = null;
         skin = new SkinModel();
@@ -386,8 +388,8 @@ public class SkinDesigner extends Lifecycle {
             statusSpec.setText("");
         } else {
             statusName.setText(skin.name + ".skin");
-            statusSpec.setText(device.resolutionW + " × " + device.resolutionH
-                    + " · " + device.ppi + " ppi" + (isNarrow() ? "" : " \u00b7 Saved locally"));
+            statusSpec.setText(device.resolutionW + " \u00d7 " + device.resolutionH
+                    + " \u00b7 " + device.ppi + " ppi" + (isNarrow() ? "" : " \u00b7 Saved locally"));
         }
         if (statusName.getComponentForm() != null) {
             statusName.getParent().revalidate();

@@ -23,6 +23,7 @@
 package com.codenameone.playground;
 
 import com.codename1.ui.Display;
+import com.codename1.ui.Form;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -95,6 +96,7 @@ public final class PlaygroundPythonHarness {
                 "def f():\n    raise ValueError('a')\ntry:\n    f()\nexcept ValueError:\n    pass\nraise KeyError('b')\n", 7);
 
         checkLanguageSwitch();
+        checkDownloads();
 
         System.out.println(FAILURES.isEmpty() ? "All Python checks passed." : "FAILURES: " + FAILURES);
         System.out.flush();
@@ -119,6 +121,49 @@ public final class PlaygroundPythonHarness {
                         PlaygroundStateStore.scriptAfterSwitch(sample.python, python, java)), "another script");
             }
         }
+    }
+
+    /// An application shows nothing by itself: the downloaded program has to show what
+    /// the preview found.
+    private static void checkDownloads() throws Exception {
+        for (PlaygroundExamples.Sample sample : PlaygroundExamples.SAMPLES) {
+            if (sample.python != null) {
+                checkDownload(sample.title, sample.python, null);
+            }
+        }
+        String imports = "from java.com.codename1.ui import Form, Label\n";
+        checkDownload("a component", imports + "a = 1\nroot = Label('x')\n", "PlaygroundSnippet");
+        checkDownload("a form nobody shows", imports + "root = Label('x')\nf = Form('Mine')\nf.add(root)", "Mine");
+        checkDownload("start() that returns a form",
+                imports + "def start():\n    return Form('Started')\n", "Started");
+        checkDownload("start() that builds a form",
+                imports + "f = None\ndef start():\n    global f\n    f = Form('Global')\n", "Global");
+        String shows = imports + "f = Form('Shown')\nf.show()\n";
+        check("a program that shows its form is downloaded as written", shows.equals(new String(
+                new PlaygroundProjectExporter().projectFiles(shows, PlaygroundLanguage.PYTHON, "").get("src/main.py"),
+                "UTF-8")), "changed");
+        check("the drawing helper is downloaded with its user", new PlaygroundProjectExporter().projectFiles(
+                PlaygroundPythonExamples.BOUNCING_BALLS, PlaygroundLanguage.PYTHON, "")
+                .containsKey("java/com/codenameone/playground/GameScripting.java"), "missing");
+    }
+
+    private static void checkDownload(String name, String script, String title) throws Exception {
+        String main = new String(new PlaygroundProjectExporter().projectFiles(script, PlaygroundLanguage.PYTHON, "")
+                .get("src/main.py"), "UTF-8");
+        // An application starts with nothing showing; this harness has a form up already.
+        String nothingShowing = "Display.getInstance().getCurrent() is not None";
+        check(name + " asks for the current form only when it does not show one",
+                main.equals(script) != main.contains(nothingShowing), main);
+        main = main.replace(nothingShowing, "False");
+        final String program = main;
+        PlaygroundContext context = HarnessSupport.context(new ArrayList<String>());
+        PlaygroundRunner.RunResult[] result = new PlaygroundRunner.RunResult[1];
+        Display.getInstance().callSeriallyAndWait(
+                () -> result[0] = new PlaygroundRunner().run(program, PlaygroundLanguage.PYTHON, context));
+        // Not what the runner picked: what the program itself showed.
+        Form shown = context.getShownForm();
+        check(name + ", downloaded, shows a form", errorLine(result[0]) == 0 && shown != null
+                && (title == null || title.equals(shown.getTitle())), HarnessSupport.summarize(result[0]));
     }
 
     private static void expectError(String name, String script, int line) {

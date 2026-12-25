@@ -577,6 +577,14 @@
                                         <include name="python-project.zip"/>
                                     </fileset>
                                 </copy>
+                                <!-- The drawing helpers a downloaded program takes along. -->
+                                <copy todir="${project.build.outputDirectory}">
+                                    <fileset dir="${project.basedir}/src/main/java/com/codenameone/playground">
+                                        <include name="GameScripting.java"/>
+                                        <include name="GpuScripting.java"/>
+                                    </fileset>
+                                    <globmapper from="*.java" to="*.java.txt"/>
+                                </copy>
                             </target>
                         </configuration>
                     </execution>
