@@ -128,6 +128,8 @@ final class ForkedBackend {
         if (nativeServer != null && nativeServer.length() > 0) {
             cmd.add(new File(nativeServer).getAbsolutePath());
             builder = new ProcessBuilder(cmd);
+            // the inherited flag is cleared first: a setting below may set it again
+            builder.environment().remove("OFFICE_DEMO_ACCOUNTS");
             for (String[] setting : settings) {
                 builder.environment().put(environmentName(setting[0]), setting[1]);
             }
@@ -143,8 +145,8 @@ final class ForkedBackend {
             }
             cmd.add("com.codenameone.office.api.BackendApplication");
             builder = new ProcessBuilder(cmd);
+            builder.environment().remove("OFFICE_DEMO_ACCOUNTS");
         }
-        builder.environment().remove("OFFICE_DEMO_ACCOUNTS");
         if (profile == null) {
             builder.environment().remove("CN1_PROFILE");
         } else {

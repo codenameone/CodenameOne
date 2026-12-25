@@ -277,8 +277,19 @@ public final class CollabClient {
             file.setPartData(file.getRoot().getId(), e.save());
             return null;
         });
+        // a new provider reads the device's keys on a background thread; the app's provider
+        // has long had them by the time anyone creates a document, so this one waits too, or
+        // the save is kept on the device under an outbox entry the server does not know
+        final ServerStorageProvider p = edt(ServerStorageProvider::new);
+        final java.util.concurrent.CountDownLatch keys = new java.util.concurrent.CountDownLatch(1);
+        edt(() -> {
+            p.whenKeysReady(keys::countDown);
+            return null;
+        });
+        if (!keys.await(30, java.util.concurrent.TimeUnit.SECONDS)) {
+            throw new IOException("the device's keys did not load");
+        }
         return edt(() -> {
-            ServerStorageProvider p = new ServerStorageProvider();
             String id = p.save(null, title, file.toBytes());
             if (serverProcessed) {
                 p.setServerProcessing(id, title, true, file.toBytes());

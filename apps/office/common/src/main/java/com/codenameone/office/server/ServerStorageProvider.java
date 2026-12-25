@@ -1039,12 +1039,31 @@ public final class ServerStorageProvider implements StorageProvider {
     ///
     /// #### Parameters
     ///
-    /// - `id`: the document
+    /// - `kept`: the document as it was saved: its id, or the outbox entry it is kept under
     /// - `title`: its title
     /// - `allow`: true to let the server read and process it
     /// - `data`: the document as it is now
-    public void setServerProcessing(final String id, final String title, boolean allow, byte[] data)
+    public void setServerProcessing(final String kept, final String title, boolean allow, byte[] data)
             throws IOException {
+        // a document made while the keys were loading is kept here under an outbox entry,
+        // which the server has never heard of: the server's id once it was sent
+        final String id = serverIdOf(kept);
+        if (id == null) {
+            if (!allow || uploading.contains(kept)) {
+                // kept documents are sealed when they are sent, which is what was asked; one
+                // on its way is converted once it arrived
+                if (allow) {
+                    throw new IOException("This document is still being sent to the server. Try again in a moment.");
+                }
+                return;
+            }
+            // processed by the server: it needs no keys, so it is sent now, in that form
+            final String b64 = Base64.encodeNoNewline(data);
+            DocumentDto doc = await((a, d) -> a.create(new NewDocumentDto(title, b64, false), d));
+            sent(kept, doc.id(), data);
+            remember(doc);
+            return;
+        }
         if (allow) {
             final String b64 = Base64.encodeNoNewline(data);
             DocumentDto doc = await((a, d) -> a.convert(id, new NewDocumentDto(title, b64, false), d));

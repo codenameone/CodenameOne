@@ -109,6 +109,12 @@ public class PopupAuditTest {
             Thread.sleep(300);
             shoot(problems, "tell-" + mode, () -> Ask.tell("Export", "The file was exported to Documents."));
             shoot(problems, "confirm-" + mode, () -> Ask.confirm("Delete", "Delete Budget.xlsx? This cannot be undone.", "Delete"));
+            // a message of several lines: the text area measured itself before it had a width
+            // and was cut off after the first
+            shoot(problems, "confirm-long-" + mode, () -> Ask.confirm("Signed out of Quantum Office",
+                    "The server no longer accepts this device's sign-in. Sign in again to keep your files"
+                    + " in sync and edit with others. Documents you opened stay open, and nothing you"
+                    + " typed is lost.", "Sign in"));
             shoot(problems, "value-" + mode, () -> Ask.value("Rename", "Name", "Quarterly report"));
             shoot(problems, "choose-" + mode, () -> Ask.choose(null, "Paper size",
                     new String[] {"Letter", "A4", "Legal"}, 1, new Runnable[] {() -> { }, () -> { }, () -> { }}));
@@ -411,6 +417,15 @@ public class PopupAuditTest {
         for (Component k : c) {
             if (k instanceof Label && k.isVisible() && cut((Label) k)) {
                 problems.add(name + ": \"" + ((Label) k).getText() + "\" is cut short");
+            }
+            if (k instanceof com.codename1.ui.TextArea && k.isVisible()) {
+                com.codename1.ui.TextArea t = (com.codename1.ui.TextArea) k;
+                Style ts = t.getStyle();
+                int need = t.getLines() * (ts.getFont().getHeight() + t.getRowsGap()) + ts.getVerticalPadding();
+                if (t.getHeight() > 0 && need > t.getHeight() + 1) {
+                    problems.add(name + ": \"" + t.getText() + "\" shows " + t.getHeight() + "px of the "
+                            + need + "px its " + t.getLines() + " lines need");
+                }
             }
             if (k instanceof Container) {
                 truncated(problems, name, (Container) k);

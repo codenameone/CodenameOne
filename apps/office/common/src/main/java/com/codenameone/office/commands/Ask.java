@@ -238,7 +238,12 @@ public final class Ask {
         d.setDisposeWhenPointerOutOfBounds(secondary != null);
         int w = com.codename1.ui.CN.getDisplayWidth();
         int width = Math.min(w - com.codename1.ui.CN.convertToPixels(8), com.codename1.ui.CN.convertToPixels(110));
-        body.setPreferredW(width);
+        // a text area wraps at the width it has, and before it is shown it has none, so it
+        // measured its lines at its column count: a message wider than one line got the
+        // height of fewer lines and was cut off mid-sentence. Measured at the real width.
+        body.setWidth(width);
+        body.setShouldCalcPreferredSize(true);
+        body.setPreferredSize(new com.codename1.ui.geom.Dimension(width, body.getPreferredH()));
         d.showPacked(com.codename1.ui.layouts.BorderLayout.CENTER, true);
         return yes[0];
     }

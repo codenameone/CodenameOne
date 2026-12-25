@@ -217,4 +217,46 @@ class ServerStorageOutboxTest {
             onEdt(() -> DeviceIdentity.useStorage(null));
         }
     }
+
+    /// Letting the server process a document made while the keys were loading. It was kept
+    /// under an outbox entry, and the conversion was sent for that entry, which the server
+    /// had never heard of: "The server answered 404". It is sent now, in the clear as asked,
+    /// and the keys arriving later do not send it a second time.
+    @Test
+    void processingADocumentStillKeptSendsItInTheClearOnce() throws Exception {
+        final String user = "outbox-process-" + System.nanoTime() + "@example.com";
+        final OfficeTestServer server = new OfficeTestServer();
+        final NeverAnsweringSecureStorage keychain = new NeverAnsweringSecureStorage();
+        final ServerStorageProvider[] p = new ServerStorageProvider[1];
+        final String[] kept = new String[1];
+        final byte[] data = file("Notes", "for everyone");
+        assertTrue(onEdt(() -> DeviceIdentity.useStorage(keychain)));
+        try {
+            assertTrue(onEdt(() -> {
+                p[0] = server.keysPending(user);
+                kept[0] = p[0].save(null, "Notes", data);
+                assertTrue(p[0].isKept(kept[0]));
+                p[0].setServerProcessing(kept[0], "Notes", true, data);
+                assertEquals(1, server.documents(), "sent at once: it needs no keys");
+                assertFalse(server.allSealed(), "in the clear, as the owner allowed");
+                assertEquals(server.onlyId(), p[0].serverIdOf(kept[0]));
+                assertFalse(p[0].isKept(kept[0]));
+                assertFalse(p[0].isEndToEnd(kept[0]));
+            }));
+        } finally {
+            keychain.release();
+        }
+        long end = System.currentTimeMillis() + 20000;
+        final boolean[] ready = new boolean[1];
+        while (!ready[0] && System.currentTimeMillis() < end) {
+            Thread.sleep(50);
+            onEdt(() -> ready[0] = !p[0].keysPending());
+        }
+        assertTrue(ready[0], "the keys never came");
+        assertTrue(onEdt(() -> {
+            assertEquals(1, server.documents(), "the keys arriving did not send it again");
+            assertArrayEquals(data, p[0].load(kept[0]));
+            DeviceIdentity.useStorage(null);
+        }));
+    }
 }
