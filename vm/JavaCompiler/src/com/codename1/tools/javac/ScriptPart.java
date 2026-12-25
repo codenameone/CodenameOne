@@ -23,6 +23,7 @@
 package com.codename1.tools.javac;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -43,18 +44,13 @@ public final class ScriptPart {
         VALUE
     }
 
-    public final Kind kind;
-    /** Comments and blank lines before it. */
-    public final String leading;
-    public final String text;
-    /** The name of a type or method, else null. */
-    public final String name;
-    /** The simple name of a class's superclass, else null. */
-    public final String superclass;
-    /** The variables a statement declares with an initializer. */
-    public final List<String> locals = new ArrayList<String>();
-    /** The simple name of those variables' type; null for {@code var}. */
-    public final String localType;
+    private final Kind kind;
+    private final String leading;
+    private final String text;
+    private final String name;
+    private final String superclass;
+    private final String localType;
+    private final List<String> locals = new ArrayList<String>();
 
     ScriptPart(Kind kind, String leading, String text, String name, String superclass, String localType) {
         this.kind = kind;
@@ -63,5 +59,42 @@ public final class ScriptPart {
         this.name = name;
         this.superclass = superclass;
         this.localType = localType;
+    }
+
+    public Kind getKind() {
+        return kind;
+    }
+
+    /** Comments and blank lines before it. */
+    public String getLeading() {
+        return leading;
+    }
+
+    public String getText() {
+        return text;
+    }
+
+    /** The name of a type or method, else null. */
+    public String getName() {
+        return name;
+    }
+
+    /** The simple name of a class's superclass, else null. */
+    public String getSuperclass() {
+        return superclass;
+    }
+
+    /** The variables a statement declares with an initializer. */
+    public List<String> getLocals() {
+        return Collections.unmodifiableList(locals);
+    }
+
+    /** The simple name of those variables' type; null for {@code var}. */
+    public String getLocalType() {
+        return localType;
+    }
+
+    void addLocal(String local) {
+        locals.add(local);
     }
 }

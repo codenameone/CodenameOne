@@ -331,7 +331,7 @@ final class JavaSourceParser {
                             ? ScriptPart.Kind.RETURN : ScriptPart.Kind.STATEMENT, start, first);
                     for (int i = before; part != null && i < stats.size(); i++) {
                         if (stats.get(i) instanceof Tree.VarDef && ((Tree.VarDef) stats.get(i)).init != null) {
-                            part.locals.add(((Tree.VarDef) stats.get(i)).name);
+                            part.addLocal(((Tree.VarDef) stats.get(i)).name);
                         }
                     }
                 }

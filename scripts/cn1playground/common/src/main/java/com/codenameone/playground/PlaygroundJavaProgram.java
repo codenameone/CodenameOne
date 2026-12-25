@@ -105,29 +105,29 @@ final class PlaygroundJavaProgram {
     private PlaygroundJavaProgram(List<ScriptPart> parts) {
         this(null, null);
         for (ScriptPart part : parts) {
-            switch (part.kind) {
+            switch (part.getKind()) {
                 case IMPORT:
-                    append(imports, part, part.text, "");
+                    append(imports, part, part.getText(), "");
                     break;
                 case TYPE:
                     append(types, part, withoutPublic(part), "");
                     break;
                 case MEMBER:
-                    append(members, part, part.text, "    ");
-                    apart |= part.name != null && TAKEN.indexOf(" " + part.name + " ") >= 0;
+                    append(members, part, part.getText(), "    ");
+                    apart |= part.getName() != null && TAKEN.indexOf(" " + part.getName() + " ") >= 0;
                     break;
                 case VALUE:
-                    value = part.text;
+                    value = part.getText();
                     break;
                 default:
-                    append(statements, part, part.text, "        ");
-                    locals.addAll(part.locals);
-                    if (form == null && !part.locals.isEmpty() && "Form".equals(part.localType)) {
-                        form = part.locals.get(0);
+                    append(statements, part, part.getText(), "        ");
+                    locals.addAll(part.getLocals());
+                    if (form == null && !part.getLocals().isEmpty() && "Form".equals(part.getLocalType())) {
+                        form = part.getLocals().get(0);
                     }
-                    endsInReturn = part.kind == ScriptPart.Kind.RETURN;
+                    endsInReturn = part.getKind() == ScriptPart.Kind.RETURN;
                     returns |= endsInReturn;
-                    shows |= isShow(part.text);
+                    shows |= isShow(part.getText());
                     break;
             }
         }
@@ -146,12 +146,12 @@ final class PlaygroundJavaProgram {
         String lifecycle = null;
         String mainClass = name;
         for (ScriptPart part : parts) {
-            onlyTypes &= part.kind == ScriptPart.Kind.IMPORT || part.kind == ScriptPart.Kind.TYPE;
-            if (part.kind == ScriptPart.Kind.TYPE) {
-                if (lifecycle == null && "Lifecycle".equals(part.superclass)) {
-                    lifecycle = part.name;
+            onlyTypes &= part.getKind() == ScriptPart.Kind.IMPORT || part.getKind() == ScriptPart.Kind.TYPE;
+            if (part.getKind() == ScriptPart.Kind.TYPE) {
+                if (lifecycle == null && "Lifecycle".equals(part.getSuperclass())) {
+                    lifecycle = part.getName();
                 }
-                if (name.equals(part.name)) {
+                if (name.equals(part.getName())) {
                     mainClass = "PlaygroundApp";
                 }
             }
@@ -159,8 +159,8 @@ final class PlaygroundJavaProgram {
         if (onlyTypes && lifecycle != null) {
             StringBuilder out = new StringBuilder(pkg);
             for (ScriptPart part : parts) {
-                append(out, part, lifecycle.equals(part.name) || part.kind == ScriptPart.Kind.IMPORT
-                        ? part.text : withoutPublic(part), "");
+                append(out, part, lifecycle.equals(part.getName()) || part.getKind() == ScriptPart.Kind.IMPORT
+                        ? part.getText() : withoutPublic(part), "");
             }
             String source = logToConsole(out.toString());
             if (usesContext(source)) {
@@ -299,15 +299,15 @@ final class PlaygroundJavaProgram {
 
     /// A file has one public class, the main one.
     private static String withoutPublic(ScriptPart type) {
-        int at = indexOfWord(type.text, "public", 0);
-        return at >= 0 && at < indexOfWord(type.text, type.name, 0)
-                ? type.text.substring(0, at) + type.text.substring(at + "public ".length()) : type.text;
+        int at = indexOfWord(type.getText(), "public", 0);
+        return at >= 0 && at < indexOfWord(type.getText(), type.getName(), 0)
+                ? type.getText().substring(0, at) + type.getText().substring(at + "public ".length()) : type.getText();
     }
 
     private static void append(StringBuilder out, ScriptPart part, String text, String indent) {
-        String leading = part.leading.trim();
-        int gap = part.leading.length() == 0 ? 0 : Util.split(part.leading, "\n").length;
-        if (part.kind == ScriptPart.Kind.TYPE || out.length() > 0 && (part.kind == ScriptPart.Kind.MEMBER
+        String leading = part.getLeading().trim();
+        int gap = part.getLeading().length() == 0 ? 0 : Util.split(part.getLeading(), "\n").length;
+        if (part.getKind() == ScriptPart.Kind.TYPE || out.length() > 0 && (part.getKind() == ScriptPart.Kind.MEMBER
                 || leading.length() == 0 && gap > 2)) {
             out.append('\n');
         }
