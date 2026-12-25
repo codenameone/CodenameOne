@@ -38,9 +38,11 @@ import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -113,8 +115,11 @@ public final class PythonToolchain implements PlaygroundPythonToolchain {
      */
     static String trackLines(String java) {
         StringBuilder out = new StringBuilder(java.length() + java.length() / 4);
-        int function = -1;
-        boolean marked = false;
+        // The functions around the current line, outermost first: where the body begins, whether
+        // a statement of it was marked, and how far in the brace that ends it is. A nested one
+        // is a class of its own, written where it is made or, when its instances are reused,
+        // beside the methods.
+        List<int[]> functions = new ArrayList<int[]>();
         int start = 0;
         while (start < java.length()) {
             int end = java.indexOf('\n', start);
@@ -123,22 +128,28 @@ public final class PythonToolchain implements PlaygroundPythonToolchain {
             }
             String line = java.substring(start, end);
             start = end + 1;
-            if (line.startsWith("    ") && line.length() > 5 && line.charAt(4) != ' ' && line.endsWith(") {")) {
-                function = out.length() + line.length();
-                marked = false;
-            } else if (function >= 0 && line.equals("    }")) {
-                if (marked) {
-                    out.insert(function, " final int cn1Line = " + LINE + ".current; try {");
+            String code = line.trim();
+            int indent = code.length() == 0 ? -1 : line.indexOf(code.charAt(0));
+            int[] function = functions.isEmpty() ? null : functions.get(functions.size() - 1);
+            if (function != null && function[2] < 0 && indent >= 4) {
+                function[2] = indent - 4;
+            }
+            boolean inline = line.indexOf("{ public Object run(") >= 0;
+            if (code.endsWith(") {") && (indent == 4 || inline || line.startsWith("        public Object run("))) {
+                if (indent == 4) {
+                    functions.clear();
+                }
+                functions.add(new int[] {out.length() + line.length(), 0, inline ? -1 : indent});
+            } else if (function != null && indent == function[2] && code.charAt(0) == '}') {
+                functions.remove(functions.size() - 1);
+                if (function[1] != 0) {
+                    out.insert(function[0], " final int cn1Line = " + LINE + ".current; try {");
                     line = "    } catch (RuntimeException cn1Ex) { " + LINE + ".raised(cn1Ex); throw cn1Ex; } finally { "
-                            + LINE + ".current = cn1Line; } }";
+                            + LINE + ".current = cn1Line; } " + code;
                 }
-                function = -1;
-            } else {
-                String mark = line.trim();
-                if (mark.startsWith(MARK) && mark.endsWith(" */")) {
-                    line = LINE + ".current = " + mark.substring(MARK.length(), mark.length() - 3) + ";";
-                    marked = true;
-                }
+            } else if (function != null && code.startsWith(MARK) && code.endsWith(" */")) {
+                line = LINE + ".current = " + code.substring(MARK.length(), code.length() - 3) + ";";
+                function[1] = 1;
             }
             out.append(line).append('\n');
         }
@@ -172,8 +183,11 @@ public final class PythonToolchain implements PlaygroundPythonToolchain {
             + "            }\n"
             + "            return values;\n"
             + "        } finally {\n"
-            + "            StdModules.runExitHandlers();\n"
-            + "            Gil.exit();\n"
+            + "            try {\n"
+            + "                StdModules.runExitHandlers();\n"
+            + "            } finally {\n"
+            + "                Gil.exit();\n"
+            + "            }\n"
             + "        }\n"
             + "    }\n"
             + "}\n";
@@ -181,6 +195,8 @@ public final class PythonToolchain implements PlaygroundPythonToolchain {
     @Override
     public void beginRun(PlaygroundContext.Logger out) {
         PyModule.resetAll();
+        // One interpreter has one stdout: a timer an earlier program left running prints
+        // to the program on show, as it does in Python's own prompt.
         output = new LineOutput(out);
         Builtins.setOutput(output);
     }

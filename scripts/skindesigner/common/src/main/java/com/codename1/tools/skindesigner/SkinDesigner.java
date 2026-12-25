@@ -237,6 +237,7 @@ public class SkinDesigner extends Lifecycle {
         deviceQuery = "";
         deviceFilter = "all";
         device = null;
+        previewedDevice = null;
         source = null;
         skin = new SkinModel();
         bodyImage = null;
@@ -480,6 +481,11 @@ public class SkinDesigner extends Lifecycle {
         heading.add(h1);
         heading.add(sub);
 
+        if (searchDebounce != null) {
+            // It belongs to the step this one replaces.
+            searchDebounce.cancel();
+            searchDebounce = null;
+        }
         TextField search = new TextField(deviceQuery, "Search devices", 24, TextField.ANY);
         search.setUIID(themedUiid("SkinDesignerSearchField", websiteDarkMode));
         searchField = search;
@@ -538,7 +544,11 @@ public class SkinDesigner extends Lifecycle {
         }
 
         search.addActionListener(e -> refresh.run());
-        search.addDataChangedListener((type, index) -> debouncedRefresh.run());
+        search.addDataChangedListener((type, index) -> {
+            // Only the grid waits: a resize before then builds the field again from this.
+            deviceQuery = search.getText();
+            debouncedRefresh.run();
+        });
 
         Container topInner = BoxLayout.encloseY(heading, FlowLayout.encloseCenter(search), filterRow,
                 FlowLayout.encloseCenter(deviceCountLabel));
@@ -946,6 +956,8 @@ public class SkinDesigner extends Lifecycle {
     // ====================================================================
 
     private DevicePreview livePreview;
+    /** What {@link #livePreview} shows, to tell a rebuilt editor from one for another device. */
+    private Object previewedDevice;
     private Container cutoutListHolder;
     private int selectedCutout = -1;
 
@@ -953,8 +965,12 @@ public class SkinDesigner extends Lifecycle {
         Container root = new Container(new BorderLayout());
         root.setUIID("SkinDesignerStepRoot");
 
+        String posture = livePreview != null && previewedDevice == device && skin.foldable
+                ? livePreview.getPosture() : DevicePreview.POSTURE_FLAT;
+        previewedDevice = device;
         livePreview = new DevicePreview(false);
         livePreview.setSkin(skin);
+        livePreview.setPosture(posture);
         if (SkinModel.SOURCE_IMAGE.equals(source) && bodyImage != null) {
             livePreview.setBodyImage(bodyImage);
         }

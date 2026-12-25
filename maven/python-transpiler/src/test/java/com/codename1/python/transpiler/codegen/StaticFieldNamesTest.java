@@ -66,6 +66,14 @@ class StaticFieldNamesTest {
         assertEquals(-1, out.indexOf("Constants.FIRST"), "the one it does not name");
     }
 
+    @Test
+    void allOfThemForAFormatStringInPieces() throws Exception {
+        for (String format : new String[] {"'{0.' + 'SECOND}'", "'{0.%s}' % 'SECOND'"}) {
+            assertTrue(generate("fmt = " + format + "\nprint(fmt.format(Constants))\n").contains("Constants.SECOND"), format);
+        }
+        assertEquals(-1, generate("print(Constants.FIRST, '{')\n").indexOf("Constants.SECOND"), "a brace alone");
+    }
+
     private static String generate(String program) throws Exception {
         File classes = new File(Constants.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         ClassPathReader cp = new ClassPathReader(JvmClassSource.of(Collections.singletonList(classes)));

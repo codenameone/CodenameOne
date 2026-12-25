@@ -125,7 +125,7 @@ final class PlaygroundCompletionModel {
         return receiverType(code, cursor, true, 0);
     }
 
-    private String receiverType(String code, int cursor, boolean python, int depth) {
+    String receiverType(String code, int cursor, boolean python, int depth) {
         int end = Math.max(0, Math.min(cursor, code.length()));
         int p = end;
         while (p > 0 && isIdentPart(code.charAt(p - 1))) {
@@ -232,20 +232,25 @@ final class PlaygroundCompletionModel {
             return type;
         }
         String assigned = null;
-        for (String line : splitLines(code.substring(0, before))) {
-            String t = line.trim();
+        int assignedAt = 0;
+        int next = 0;
+        for (int at = 0; at < before; at = next) {
+            int nl = code.indexOf('\n', at);
+            next = nl < 0 || nl >= before ? before : nl + 1;
+            String t = code.substring(at, next).trim();
             if (t.startsWith(name)) {
                 String rest = t.substring(name.length()).trim();
                 if (rest.startsWith("=") && !rest.startsWith("==")) {
                     assigned = rest.substring(1).trim();
+                    assignedAt = at;
                 }
             }
         }
         if (assigned == null || assigned.length() == 0) {
             return "";
         }
-        // The value is typed as the receiver of a member access on it.
-        String probe = code + "\n" + assigned + ".";
+        // The value is typed as the receiver of a member access on it, where it is assigned.
+        String probe = code.substring(0, assignedAt) + "\n" + assigned + ".";
         return receiverType(probe, probe.length(), true, depth + 1);
     }
 

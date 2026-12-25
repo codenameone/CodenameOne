@@ -404,7 +404,8 @@ final class JavaSourceParser {
         }
         if (kind != ScriptPart.Kind.VALUE && source.text.startsWith("//", comment)) {
             int eol = source.text.indexOf('\n', comment);
-            partsEnd = eol < 0 ? source.text.length() : eol;
+            // An escaped line break ends the comment as well, and the next token follows it.
+            partsEnd = Math.min(eol < 0 ? source.text.length() : eol, Math.max(end, tokens.get(p).pos));
         }
         String name = null;
         String superclass = null;

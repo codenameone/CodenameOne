@@ -172,7 +172,10 @@ final class PlaygroundProjectExporter {
     /// returned by `start()`. An application shows nothing by itself, so a program that
     /// does not call `show()` gets that rule as code of its own.
     private static String pythonMain(String script) {
-        boolean start = script.startsWith("def start(") || script.indexOf("\ndef start(") >= 0;
+        boolean start = false;
+        for (String line : Util.split(script, "\n")) {
+            start |= definesStart(line);
+        }
         boolean inStart = false;
         int bodyIndent = -1;
         for (String line : Util.split(script, "\n")) {
@@ -182,7 +185,7 @@ final class PlaygroundProjectExporter {
             }
             int indent = line.indexOf(code.charAt(0));
             if (indent == 0) {
-                inStart = line.startsWith("def start(");
+                inStart = definesStart(line);
                 bodyIndent = -1;
             } else if (inStart && bodyIndent < 0) {
                 bodyIndent = indent;
@@ -196,12 +199,18 @@ final class PlaygroundProjectExporter {
         if (!script.endsWith("\n")) {
             out.append('\n');
         }
-        out.append("\n\ndef show_first(values):\n"
-                + "    \"\"\"Shows the form, or the first component, among the values, unless one is showing.\"\"\"\n"
+        String showFirst = unused("show_first", script);
+        String startProgram = unused("start_program", script);
+        // What start() returns is shown whatever it showed before, as in the preview.
+        out.append("\n\ndef " + showFirst + "(values, result=None):\n"
+                + "    \"\"\"Shows the result, or else the form or first component among the values unless one is showing.\"\"\"\n"
                 + "    from java.com.codename1.ui import Component, Display, Form\n"
                 + "    from java.com.codename1.ui.layouts import BorderLayout\n"
-                + "    if Display.getInstance().getCurrent() is not None:\n"
+                + "    if Display.getInstance().getCurrent() is not None and (not isinstance(result, Component)\n"
+                + "            or result.getComponentForm() == Display.getInstance().getCurrent()):\n"
                 + "        return\n"
+                + "    if isinstance(result, Component):\n"
+                + "        values = [result]\n"
                 + "    for value in values:\n"
                 + "        if isinstance(value, Form):\n"
                 + "            value.show()\n"
@@ -214,13 +223,31 @@ final class PlaygroundProjectExporter {
                 + "            form.show()\n"
                 + "            return\n\n\n");
         if (start) {
-            out.append("start_program = start\n\n\n"
+            out.append(startProgram + " = start\n\n\n"
                     + "def start():\n"
-                    + "    show_first([start_program(), *globals().values()])\n");
+                    + "    result = " + startProgram + "()\n"
+                    + "    " + showFirst + "(list(globals().values()), result)\n");
         } else {
-            out.append("show_first(list(globals().values()))\n");
+            out.append(showFirst + "(list(globals().values()))\n");
         }
         return out.toString();
+    }
+
+    private static boolean definesStart(String line) {
+        if (!line.startsWith("def ")) {
+            return false;
+        }
+        String name = line.substring("def ".length()).trim();
+        return name.startsWith("start") && name.substring("start".length()).trim().startsWith("(");
+    }
+
+    /// The name, made longer until the program does not have it.
+    private static String unused(String name, String script) {
+        String out = name;
+        while (script.indexOf(out) >= 0) {
+            out += "_";
+        }
+        return out;
     }
 
     private void copyZipResource(String resourcePath, Map<String, byte[]> entries) throws IOException {

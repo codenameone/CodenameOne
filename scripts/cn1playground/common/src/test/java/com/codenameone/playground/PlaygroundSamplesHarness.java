@@ -116,6 +116,17 @@ public final class PlaygroundSamplesHarness {
                 + "class Item {\n    String name = ctx.getTheme() == null ? \"Item\" : \"Item\";\n}\n"
                 + "Form f = new Form(new Item().name);\nf.add(title());\nf.show();\n", "Item", failures);
         checkSettings(failures);
+        checkDownload("a result after another form", "Form first = new Form(\"First\");\nfirst.show();\n"
+                + "Form form = new Form(\"Result\");\nform;\n", "Result", failures);
+        checkDownload("a returned form after another", "Form first = new Form(\"First\");\nfirst.show();\n"
+                + "return new Form(\"Returned\");\n", "Returned", failures);
+        checkDownload("ctx.log in a literal", "// ctx.log(1)\nctx.log(\"x\");\nnew Form(\"ctx.log(\").show();\n",
+                "ctx.log(", failures);
+        checkDownload("public in an annotation", "import com.codename1.system.Lifecycle;\n"
+                + "@SuppressWarnings(\"public\") class Helper {}\npublic class MyApp extends Lifecycle {\n"
+                + "    public void runApp() {\n        new Form(\"Public\").show();\n    }\n}\n", "Public", failures);
+        checkDownload("an escaped line break", "int a = 1; // comment\\u000aint b = 2;\nnew Form(\"Break\" + (a + b)).show();\n",
+                "Break3", failures);
         checkDownload("no final semicolon", "Form f = new Form(\"Hi\");\nf.show() // now", "Hi", failures);
         checkDownload("a method after the return", "Form f = new Form(\"Early\");\nf.add(row(\"x\"));\nreturn f;\n"
                 + "Label row(String s) {\n    return new Label(s);\n}\n", "Early", failures);

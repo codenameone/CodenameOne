@@ -80,7 +80,7 @@ final class PlaygroundJavaProgram {
     private static final String CONTEXT_IMPORT = "import static " + CONTEXT_CLASS + ".ctx;\n";
     /// Members the main class has from `Lifecycle` or gets here; a script's own of the
     /// same name go into a class apart.
-    private static final String TAKEN = " init start stop destroy runApp showFirst runProgram ";
+    private static final String TAKEN = " init start stop destroy runApp showFirst showResult runProgram ";
 
     final String mainClass;
     final String source;
@@ -195,8 +195,7 @@ final class PlaygroundJavaProgram {
         out.append("    @Override\n    public void runApp() {\n").append(statements);
         boolean showFirst = false;
         if (value != null) {
-            out.append("        showFirst(").append(value).append(");\n");
-            showFirst = true;
+            out.append("        showResult(").append(value).append(");\n");
         } else if (!shows && form != null && !mentions(".show()")) {
             out.append("        ").append(form).append(".show();\n");
         } else if (!shows && !locals.isEmpty()) {
@@ -205,7 +204,10 @@ final class PlaygroundJavaProgram {
         }
         out.append("    }\n");
         if (showFirst) {
-            out.append(showFirst(name));
+            out.append(SHOW_FIRST);
+        }
+        if (showFirst || value != null) {
+            out.append(showResult(name));
         }
         return out.append("}\n").append(types).toString();
     }
@@ -222,7 +224,11 @@ final class PlaygroundJavaProgram {
         out.append("    @Override\n    public void runApp() {\n"
                 + "        try {\n"
                 + "            Object result = runProgram();\n"
-                + "            showFirst(result instanceof Object[] ? (Object[]) result : new Object[] {result});\n"
+                + "            if (result instanceof Object[]) {\n"
+                + "                showFirst((Object[]) result);\n"
+                + "            } else {\n"
+                + "                showResult(result);\n"
+                + "            }\n"
                 + "        } catch (Throwable t) {\n"
                 + "            com.codename1.io.Log.e(t);\n"
                 + "        }\n"
@@ -234,7 +240,7 @@ final class PlaygroundJavaProgram {
         }
         out.append(call == null ? onlyTypes ? "        return null;\n" : "        return values;\n"
                 : ctx ? call : StringUtil.replaceAll(call, "(Object) ctx", "(Object) null"));
-        out.append("    }\n").append(showFirst(name)).append("}\n");
+        out.append("    }\n").append(SHOW_FIRST).append(showResult(name)).append("}\n");
         if (!onlyTypes) {
             out.append("\nclass PlaygroundProgram {\n").append(logToConsole(members.toString()));
             if (members.length() > 0) {
@@ -243,8 +249,8 @@ final class PlaygroundJavaProgram {
             out.append("    Object runPlaygroundScript() throws Throwable {\n")
                     .append(logToConsole(statements.toString()));
             if (!endsInReturn) {
-                out.append("        return new Object[] {").append(value != null ? logToConsole(value) : list(locals))
-                        .append("};\n");
+                out.append(value != null ? "        return " + logToConsole(value) + ";\n"
+                        : "        return new Object[] {" + list(locals) + "};\n");
             }
             out.append("    }\n}\n");
         }
@@ -256,29 +262,46 @@ final class PlaygroundJavaProgram {
                 .append("\npublic class ").append(name).append(" extends Lifecycle {\n");
     }
 
-    private static String showFirst(String title) {
-        return "\n    /** Shows the first form, or the first component, of these unless a form is showing. */\n"
-                + "    private static void showFirst(Object... values) {\n"
-                + "        if (com.codename1.ui.Display.getInstance().getCurrent() != null) {\n"
+    private static final String SHOW_FIRST =
+            "\n    /** Shows the first form, or the first component, of these unless a form is showing. */\n"
+            + "    private static void showFirst(Object... values) {\n"
+            + "        if (com.codename1.ui.Display.getInstance().getCurrent() != null) {\n"
+            + "            return;\n"
+            + "        }\n"
+            + "        for (Object value : values) {\n"
+            + "            if (value instanceof com.codename1.ui.Form) {\n"
+            + "                showResult(value);\n"
+            + "                return;\n"
+            + "            }\n"
+            + "        }\n"
+            + "        for (Object value : values) {\n"
+            + "            if (value instanceof com.codename1.ui.Component) {\n"
+            + "                showResult(value);\n"
+            + "                return;\n"
+            + "            }\n"
+            + "        }\n"
+            + "    }\n";
+
+    /// What a script answers is shown whatever it showed before, as in the preview.
+    private static String showResult(String title) {
+        return "\n    /** Shows a form, or a component in a form of its own. */\n"
+                + "    private static void showResult(Object value) {\n"
+                + "        if (!(value instanceof com.codename1.ui.Component)) {\n"
                 + "            return;\n"
                 + "        }\n"
-                + "        for (Object value : values) {\n"
-                + "            if (value instanceof com.codename1.ui.Form) {\n"
-                + "                ((com.codename1.ui.Form) value).show();\n"
-                + "                return;\n"
-                + "            }\n"
+                + "        com.codename1.ui.Component component = (com.codename1.ui.Component) value;\n"
+                + "        com.codename1.ui.Form form = component.getComponentForm();\n"
+                + "        if (form != null && form == com.codename1.ui.Display.getInstance().getCurrent()) {\n"
+                + "            return;\n"
                 + "        }\n"
-                + "        for (Object value : values) {\n"
-                + "            if (value instanceof com.codename1.ui.Component) {\n"
-                + "                com.codename1.ui.Component component = (com.codename1.ui.Component) value;\n"
-                + "                component.remove();\n"
-                + "                com.codename1.ui.Form form = new com.codename1.ui.Form(\"" + title + "\",\n"
-                + "                        new com.codename1.ui.layouts.BorderLayout());\n"
-                + "                form.add(com.codename1.ui.layouts.BorderLayout.CENTER, component);\n"
-                + "                form.show();\n"
-                + "                return;\n"
-                + "            }\n"
+                + "        if (component instanceof com.codename1.ui.Form) {\n"
+                + "            form = (com.codename1.ui.Form) component;\n"
+                + "        } else {\n"
+                + "            component.remove();\n"
+                + "            form = new com.codename1.ui.Form(\"" + title + "\", new com.codename1.ui.layouts.BorderLayout());\n"
+                + "            form.add(com.codename1.ui.layouts.BorderLayout.CENTER, component);\n"
                 + "        }\n"
+                + "        form.show();\n"
                 + "    }\n";
     }
 
@@ -299,8 +322,9 @@ final class PlaygroundJavaProgram {
 
     /// A file has one public class, the main one.
     private static String withoutPublic(ScriptPart type) {
-        int at = indexOfWord(type.getText(), "public", 0);
-        return at >= 0 && at < indexOfWord(type.getText(), type.getName(), 0)
+        String code = code(type.getText());
+        int at = indexOfWord(code, "public", 0);
+        return at >= 0 && at < indexOfWord(code, type.getName(), 0)
                 ? type.getText().substring(0, at) + type.getText().substring(at + "public ".length()) : type.getText();
     }
 
@@ -335,10 +359,11 @@ final class PlaygroundJavaProgram {
 
     /// What a script logs through `ctx` goes to the application's log.
     private static String logToConsole(String source) {
+        String code = code(source);
         StringBuilder out = new StringBuilder();
         int from = 0;
-        for (int at = indexOfWord(source, "ctx", 0); at >= 0; at = indexOfWord(source, "ctx", at + 3)) {
-            if (source.startsWith(".log(", at + 3)) {
+        for (int at = indexOfWord(code, "ctx", 0); at >= 0; at = indexOfWord(code, "ctx", at + 3)) {
+            if (code.startsWith(".log(", at + 3)) {
                 out.append(source.substring(from, at)).append("com.codename1.io.Log.p");
                 from = at + "ctx.log".length();
             }
@@ -347,7 +372,49 @@ final class PlaygroundJavaProgram {
     }
 
     private static boolean usesContext(String source) {
-        return indexOfWord(source, "ctx", 0) >= 0 || indexOfWord(source, CONTEXT, 0) >= 0;
+        String code = code(source);
+        return indexOfWord(code, "ctx", 0) >= 0 || indexOfWord(code, CONTEXT, 0) >= 0;
+    }
+
+    /// The source with blanks for its comments and for what its literals say, each
+    /// character where it was.
+    private static String code(String source) {
+        StringBuilder out = new StringBuilder(source.length());
+        int i = 0;
+        while (i < source.length()) {
+            char ch = source.charAt(i);
+            int end;
+            if (source.startsWith("//", i)) {
+                end = source.indexOf('\n', i);
+            } else if (source.startsWith("/*", i)) {
+                end = after(source, "*/", i + 2);
+            } else if (source.startsWith("\"\"\"", i)) {
+                end = after(source, "\"\"\"", i + 3);
+            } else if (ch == '"' || ch == '\'') {
+                end = after(source, String.valueOf(ch), i + 1);
+            } else {
+                out.append(ch);
+                i++;
+                continue;
+            }
+            for (end = end < 0 ? source.length() : end; i < end; i++) {
+                out.append(source.charAt(i) == '\n' ? '\n' : ' ');
+            }
+        }
+        return out.toString();
+    }
+
+    /// Where the text after `close` begins, or -1; a backslash hides what follows it.
+    private static int after(String source, String close, int from) {
+        for (int i = from; i < source.length(); i++) {
+            if (source.startsWith(close, i)) {
+                return i + close.length();
+            }
+            if (source.charAt(i) == '\\' && close.charAt(0) != '*') {
+                i++;
+            }
+        }
+        return -1;
     }
 
     private static int indexOfWord(String text, String word, int from) {

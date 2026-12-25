@@ -57,6 +57,12 @@ public final class PlaygroundCompletionHarness {
         expect(doc + "double d = 1.", null);
         expect(doc + "hi.add(", null);
 
+        // A Python name has the type it was given where it was assigned.
+        String python = "from java.com.codename1.ui import Button, TextField\nbutton = Button(\"Run\")\nalias = button\n"
+                + "button = TextField()\nalias.";
+        String got = PlaygroundCompletionModel.get().receiverType(python, python.length(), true, 0);
+        check("an alias keeps its type (got " + got + ")", "com.codename1.ui.Button".equals(got));
+
         List<String> members = PlaygroundCompletionModel.get().memberSignatures("com.codename1.ui.plaf.Style");
         check("Style members include setBorder", members.contains("setBorder(Border)"));
         check("Style members include TEXT_DECORATION_UNDERLINE", members.contains("TEXT_DECORATION_UNDERLINE"));

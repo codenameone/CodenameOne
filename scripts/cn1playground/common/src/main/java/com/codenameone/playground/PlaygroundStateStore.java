@@ -189,7 +189,7 @@ final class PlaygroundStateStore {
         ArrayList<HistoryEntry> history = new ArrayList<HistoryEntry>(loadHistory());
         for (int i = 0; i < history.size(); i++) {
             HistoryEntry existing = history.get(i);
-            if (normalized.equals(normalizeScript(existing.script))) {
+            if (existing.language == language && normalized.equals(normalizeScript(existing.script))) {
                 return history;
             }
         }

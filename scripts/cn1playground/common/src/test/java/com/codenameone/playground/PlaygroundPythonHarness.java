@@ -22,8 +22,11 @@
  */
 package com.codenameone.playground;
 
+import com.codename1.ui.Button;
 import com.codename1.ui.Display;
 import com.codename1.ui.Form;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -95,6 +98,38 @@ public final class PlaygroundPythonHarness {
         expectError("an exception after a handled one",
                 "def f():\n    raise ValueError('a')\ntry:\n    f()\nexcept ValueError:\n    pass\nraise KeyError('b')\n", 7);
 
+        // An event calls a nested function after the one that made it has returned.
+        expectError("an exception in a nested function",
+                "def outer(items):\n    def go(e):\n        n = 4\n        return items[n]\n    return go\n\n"
+                + "go = outer([1])\ngo(1)\n", 4);
+        checkListenerLine();
+        // The transpiler writes a nested function in several ways: by its arguments, what it
+        // captures and whether it is typed, decorated, a generator or a method.
+        String[] nested = {
+            "    def go(e, *rest, **more):\n        return items[e]\n",
+            "    def go(e, by=2):\n        n = by\n        return items[e + n]\n",
+            "    def go(e: int) -> int:\n        n: int = e\n        return items[n]\n",
+            "    @keep\n    def go(e):\n        return items[e]\n",
+            "    class K:\n        def __call__(self, e):\n            return items[e]\n    go = K()\n",
+            "    def go(e):\n        def deeper():\n            return items[e]\n        return deeper()\n",
+            "    def go(e):\n        for i in each(e):\n            pass\n    def each(e):\n        yield items[e]\n",
+            "    count = 0\n    def go(e):\n        nonlocal count\n        count += 1\n        return items[e]\n",
+        };
+        for (String function : nested) {
+            String program = "def keep(f):\n    return f\ndef make(items):\n" + function + "    return go\n";
+            // A generator is reported where it is read.
+            int failing = program.indexOf("items[");
+            failing = program.indexOf(" in each(") > 0 ? program.indexOf(" in each(") : failing;
+            int line = 1;
+            for (int at = 0; at < failing; at++) {
+                line += program.charAt(at) == '\n' ? 1 : 0;
+            }
+            log.clear();
+            run(program + "print('answer', make([1, 2, 3, 4])(1))\n", log);
+            check("runs: " + function.trim(), log.toString().indexOf("answer") >= 0, log.toString());
+            expectError(function.trim(), program + "go = make([1])\ngo(7)\n", line);
+        }
+
         checkLanguageSwitch();
         checkDownloads();
 
@@ -102,6 +137,26 @@ public final class PlaygroundPythonHarness {
         System.out.flush();
         // The EDT is not a daemon thread.
         System.exit(FAILURES.isEmpty() ? 0 : 1);
+    }
+
+    /// A listener runs after the program has, so nothing but its own code can say where it failed.
+    private static void checkListenerLine() {
+        PlaygroundRunner.RunResult result = run("from java.com.codename1.ui import Button, Form\n"
+                + "def build(items):\n    f = Form('Listener')\n    b = Button('Go')\n"
+                + "    def go(e):\n        return items[4]\n    b.addActionListener(go)\n    f.add(b)\n    return f\n"
+                + "def start():\n    return build([1])\n", new ArrayList<String>());
+        int[] line = {-1};
+        Display.getInstance().callSeriallyAndWait(() -> {
+            Button button = (Button) ((Form) result.getComponent()).getContentPane().getComponentAt(0);
+            for (Object listener : button.getListeners()) {
+                try {
+                    ((ActionListener) listener).actionPerformed(new ActionEvent(button));
+                } catch (RuntimeException e) {
+                    line[0] = PlaygroundPythonLine.of(e);
+                }
+            }
+        });
+        check("a listener's exception is reported at line 6", line[0] == 6, String.valueOf(line[0]));
     }
 
     /// A look at the other language keeps the program on both sides; a sample nobody
@@ -114,6 +169,10 @@ public final class PlaygroundPythonHarness {
         PlaygroundStateStore.saveCurrentState(java, welcome, "", "");
         check("a program survives a look at the other language",
                 "mine = 1\n".equals(PlaygroundStateStore.scriptAfterSwitch(welcome, java, python)), "replaced by a sample");
+        PlaygroundStateStore.pushHistory("42", java);
+        check("history keeps a script of each language", PlaygroundStateStore.pushHistory("42", python).size()
+                == PlaygroundStateStore.pushHistory("42", python).size()
+                && PlaygroundStateStore.loadHistory().get(0).language == python, "one entry");
         for (PlaygroundExamples.Sample sample : PlaygroundExamples.SAMPLES) {
             if (sample.python != null && sample.script != null) {
                 PlaygroundStateStore.saveCurrentState(python, sample.python, "", "");
@@ -142,6 +201,11 @@ public final class PlaygroundPythonHarness {
                 + "def start():\n    form = Form('First')\n    def go(e):\n        d = Form('Second')\n        d.show()\n"
                 + "    b = Button('Go')\n    b.addActionListener(go)\n    form.add(b)\n    # form.show()\n    return form\n",
                 "First");
+        checkDownload("start () that returns a form", imports + "def start ():\n    return Form('Spaced')\n", "Spaced");
+        checkDownload("start() that returns a component beside a form",
+                imports + "unused = Form('Unused')\ndef start():\n    return Label('Result')\n", "PlaygroundSnippet");
+        checkDownload("names the download uses", imports + "def start_program():\n    return Form('Names')\n"
+                + "def show_first():\n    return start_program()\ndef start():\n    return show_first()\n", "Names");
         String shows = imports + "f = Form('Shown')\nf.show()\n";
         check("a program that shows its form is downloaded as written", shows.equals(new String(
                 new PlaygroundProjectExporter().projectFiles(shows, PlaygroundLanguage.PYTHON, "").get("src/main.py"),

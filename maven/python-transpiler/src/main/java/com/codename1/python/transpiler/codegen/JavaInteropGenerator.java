@@ -80,6 +80,7 @@ public final class JavaInteropGenerator {
     private void formatFields(String text) {
         for (int open = text.indexOf('{'); open >= 0; open = text.indexOf('{', open + 1)) {
             int end = text.indexOf('}', open);
+            formatPieces |= end < 0;
             for (int dot = text.indexOf('.', open); dot >= 0 && dot < end; dot = text.indexOf('.', dot + 1)) {
                 int stop = dot + 1;
                 while (stop < end && Character.isJavaIdentifierPart(text.charAt(stop))) {
@@ -88,6 +89,8 @@ public final class JavaInteropGenerator {
                 if (stop > dot + 1) {
                     names.add(text.substring(dot + 1, stop));
                 }
+                // "{0.%s}" % name
+                formatPieces |= stop < end && text.charAt(stop) == '%';
             }
         }
     }
@@ -98,6 +101,8 @@ public final class JavaInteropGenerator {
     /// Whether the program may read an attribute whose name it does not
     /// spell: `getattr(FontImage, "MATERIAL_" + icon)`.
     private boolean looksUpNames;
+    /// Whether a literal is a piece of a format string: `"{0." + name + "}"`.
+    private boolean formatPieces;
     /// Every public class whose instances the bridge dispatches on.
     private final Set<String> universe = new LinkedHashSet<String>();
     private final Map<String, Integer> adapters = new LinkedHashMap<String, Integer>();
@@ -357,6 +362,7 @@ public final class JavaInteropGenerator {
                 }
             }
         }
+        looksUpNames |= formatPieces && (names.contains("format") || names.contains("format_map"));
         // A class nested in an imported one, named through it
         // (Toolbar.BackCommandPolicy.AS_ARROW): imported too, and answered by
         // the outer class's attribute of that name (nestedClass).
