@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026, Codename One and/or its affiliates. Licensed under GPLv2 with the Classpath exception. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quantum Office questions</title>
+<meta name="description" content="Answers about Quantum Office: cost, the public beta, accounts, where files are stored, end-to-end encryption, file formats, self-hosting, devices and getting help.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+<script>try{var t=localStorage.getItem("qo-theme");if(t==="dark"||t==="light"){document.documentElement.setAttribute("data-theme",t);}}catch(e){}document.documentElement.className+=" js";</script>
+<script src="theme.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="icon.svg" alt="" width="32" height="32">Quantum Office<span class="beta">Beta</span></a>
+    <nav class="site-nav" aria-label="Main">
+      <ul>
+        <li><a href="index.html">Home</a></li>
+        <li><a href="tutorials.html">Tutorials</a></li>
+        <li><a href="faq.html" aria-current="page">FAQ</a></li>
+        <li><a href="storage.html">Storage</a></li>
+        <li><a href="self-host.html">Self-host</a></li>
+        <li><a href="privacy.html">Privacy</a></li>
+        <li><a class="nav-cta" href="app/">Open web app</a></li>
+      </ul>
+    </nav>
+    <button class="theme-toggle" type="button" aria-label="Switch theme">
+      <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="main">
+  <div class="wrap page">
+    <article class="prose faq">
+      <span class="eyebrow">FAQ</span>
+      <h1>Questions and answers</h1>
+      <p class="lead">Short answers about cost, the beta, accounts, storage, privacy, file formats and devices.</p>
+
+      <details>
+        <summary>Is Quantum Office free?</summary>
+        <p>Yes. The app and the server are free and open source. Every account starts with 100 MB of free hosted storage, and you can connect storage of your own when you need more. Paid plans with pooled storage for teams and organizations are coming; see <a href="storage.html#teams">Storage</a>.</p>
+      </details>
+
+      <details>
+        <summary>What does "beta" mean here?</summary>
+        <p>Quantum Office is ready for everyday use, and we are still smoothing out rough edges. Some screens and behavior may still change. When something goes wrong, tell us from Help &gt; Contact Us in the app.</p>
+      </details>
+
+      <details>
+        <summary>Do I need an account?</summary>
+        <p>Not to start. You can open the app, create a document and edit files without signing in. You need an account on a Quantum Office server for hosted storage, sharing, groups and submitting assignments. OneDrive and Google Drive use your own Microsoft or Google account.</p>
+      </details>
+
+      <details>
+        <summary>Where are my files stored? Can I use my own storage?</summary>
+        <p>Wherever you choose:</p>
+        <ul>
+          <li>on your device;</li>
+          <li>in the free hosted storage that comes with an account;</li>
+          <li>in your own S3-compatible storage, such as Cloudflare R2, Backblaze, Wasabi, Linode/Akamai, AWS, MinIO, Azure or Google Cloud;</li>
+          <li>in OneDrive, or in Google Drive through Google Drive for desktop (see the <a href="tutorials.html#drives">tutorial</a>).</li>
+        </ul>
+        <p>You can move your files from one provider to another at any time. See <a href="storage.html">Storage</a>.</p>
+      </details>
+
+      <details>
+        <summary>Can the server read my documents?</summary>
+        <p>Documents are encrypted on your device, and edits are encrypted before they are sent, so the server that stores and relays them, and the storage provider that holds your files, see only encrypted data. Each device you sign in on has keys of its own, the private key never leaves it, and a new device has to be approved before it can read your documents. A password-protected file is encrypted before it reaches any storage. What you choose to send out, such as an exported copy, a public link or a submitted assignment, can be read by whoever receives it. See the <a href="privacy.html">privacy summary</a>.</p>
+      </details>
+
+      <details>
+        <summary>Which file formats does it open and save?</summary>
+        <p>Word (.docx), Excel (.xlsx), PowerPoint (.pptx) and OpenDocument files open and save in place, so you can keep working with people who use other office suites. Markdown and plain-text files open too.</p>
+        <p>You can also export a copy:</p>
+        <ul>
+          <li><strong>Documents:</strong> Word, PDF, OpenDocument text, RTF, Markdown, AsciiDoc, LaTeX, HTML, plain text, or PNG images of the pages.</li>
+          <li><strong>Spreadsheets:</strong> Excel, OpenDocument spreadsheet, PDF, or CSV (first sheet only).</li>
+          <li><strong>Presentations:</strong> PowerPoint, OpenDocument presentation, PDF, or PNG images of the slides.</li>
+          <li><strong>Drawings:</strong> SVG, layered Photoshop (.psd) or PNG.</li>
+        </ul>
+        <p>Some formats can't hold every feature, so a copy may be simplified; for Markdown, AsciiDoc and LaTeX the app lists what will be left out before it writes anything. Quantum Office does not export Keynote files and does not open Numbers files. Files in Google's own Docs, Sheets and Slides format open in your browser; download them from Google as Word, Excel or PowerPoint files to edit them here.</p>
+      </details>
+
+      <details>
+        <summary>Can I run my own server?</summary>
+        <p>Yes. The server is open source. Run it on your own infrastructure with your own sign-in over OpenID Connect, OAuth 2 or SAML, and provision accounts with SCIM. The same server serves this website and the browser version of the app. See <a href="self-host.html">Self-host</a>.</p>
+      </details>
+
+      <details>
+        <summary>Which devices does it run on?</summary>
+        <p>iPhone, iPad, Android, Mac, Windows, Linux and the web. You can <a href="app/">open it in your browser</a> today. Store and download links for the other platforms will be listed on the <a href="index.html#get">home page</a>.</p>
+      </details>
+
+      <details>
+        <summary>Is it open source?</summary>
+        <p>Yes. The app and the server are open source under the GPL with the Classpath Exception, so anyone can read the code and check what it does. Quantum Office is built with <a href="https://www.codenameone.com/">Codename One</a>, and its source is in the <a href="https://github.com/codenameone/CodenameOne">Codename One repository</a>.</p>
+      </details>
+
+      <details>
+        <summary>How do I get help?</summary>
+        <p>Choose Help &gt; Contact Us in the app to open a support chat with us. The Help menu also has guided tours and step-by-step guides, and this site has <a href="tutorials.html">tutorials</a> for common tasks.</p>
+      </details>
+    </article>
+  </div>
+</main>
+
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Quantum Office, by <a href="https://www.codenameone.com/">Codename One</a>. Open source under the GPL with the Classpath Exception. Public beta.</p>
+    <ul aria-label="Site">
+      <li><a href="app/">Open web app</a></li>
+      <li><a href="tutorials.html">Tutorials</a></li>
+      <li><a href="faq.html">FAQ</a></li>
+      <li><a href="storage.html">Storage</a></li>
+      <li><a href="self-host.html">Self-host</a></li>
+      <li><a href="privacy.html">Privacy</a></li>
+    </ul>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026, Codename One and/or its affiliates. Licensed under GPLv2 with the Classpath exception. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quantum Office tutorials</title>
+<meta name="description" content="Step-by-step guides for Quantum Office: get started, track changes, share from a server, submit an assignment, join a group, encrypt a file, connect OneDrive or Google Drive, and record a macro.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+<script>try{var t=localStorage.getItem("qo-theme");if(t==="dark"||t==="light"){document.documentElement.setAttribute("data-theme",t);}}catch(e){}document.documentElement.className+=" js";</script>
+<script src="theme.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="icon.svg" alt="" width="32" height="32">Quantum Office<span class="beta">Beta</span></a>
+    <nav class="site-nav" aria-label="Main">
+      <ul>
+        <li><a href="index.html">Home</a></li>
+        <li><a href="tutorials.html" aria-current="page">Tutorials</a></li>
+        <li><a href="faq.html">FAQ</a></li>
+        <li><a href="storage.html">Storage</a></li>
+        <li><a href="self-host.html">Self-host</a></li>
+        <li><a href="privacy.html">Privacy</a></li>
+        <li><a class="nav-cta" href="app/">Open web app</a></li>
+      </ul>
+    </nav>
+    <button class="theme-toggle" type="button" aria-label="Switch theme">
+      <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="main">
+  <div class="wrap page">
+    <article class="prose">
+      <span class="eyebrow">Tutorials</span>
+      <h1>Quantum Office tutorials</h1>
+      <p class="lead">Short, step-by-step guides to the things people do most. The app's Help menu has guides too.</p>
+      <p class="tip">Menus are laid out differently on a phone. If you can't find a command named here, type part of its name in <strong>Search commands</strong> at the top of the editor and pick it from the list.</p>
+      <nav aria-label="Tutorials on this page">
+        <ul class="toc">
+          <li><a href="#start">Get started</a></li>
+          <li><a href="#track">Track changes and review</a></li>
+          <li><a href="#share">Share a file from a server</a></li>
+          <li><a href="#submit">Submit an assignment</a></li>
+          <li><a href="#join">Join a group or classroom</a></li>
+          <li><a href="#encrypt">Encrypt a file with a password</a></li>
+          <li><a href="#drives">Connect OneDrive or Google Drive</a></li>
+          <li><a href="#macro">Record a macro</a></li>
+        </ul>
+      </nav>
+
+      <section class="tutorial" id="start" aria-labelledby="start-h">
+        <h2 id="start-h">Get started</h2>
+        <p class="what">Open the app, start a document and send a copy to someone else.</p>
+        <ol class="steps">
+          <li><a href="app/">Open Quantum Office in your browser</a>. It runs from this site, with nothing to install. Apps for phones, tablets and desktops will be linked from the <a href="index.html#get">home page</a> once they are in the stores.</li>
+          <li>Choose <strong>New</strong> in the File menu to start a document, or <strong>Open</strong> to pick an existing file. You can start without signing in.</li>
+          <li>Write. Quantum Office saves your changes as you work. <strong>Save As</strong> in the File menu saves a copy under a new title and leaves the original untouched.</li>
+          <li>To send a file to someone who uses another office suite, export a copy from the File menu, for example as a Word file or a PDF.</li>
+          <li>Sign in when you need what a server provides: hosted storage, sharing, groups and submitting work.</li>
+        </ol>
+        <figure class="shot"><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="shots/site-doc-dark-desktop.png"><img src="shots/site-doc-light-desktop.png" width="1200" height="791" alt="The Docs editor with a Word file open: a field trip plan with a title, an Overview section and a schedule table, under a toolbar with Styles, Font, Bold, Bullets, a magnifier for Search commands, and Format" loading="lazy" decoding="async"></picture><figcaption>A Word file opened in Docs. Search commands, the magnifier in the toolbar, finds any command by name.</figcaption></figure>
+      </section>
+
+      <section class="tutorial" id="track" aria-labelledby="track-h">
+        <h2 id="track-h">Track changes and review</h2>
+        <p class="what">Record every edit with its author, so others can accept or reject each one.</p>
+        <ol class="steps">
+          <li>Set your author name in <strong>Tracking options</strong> on the Review tab. Every change you make is recorded under it.</li>
+          <li>Turn on <strong>Track changes</strong> on the Review tab before you edit. While it is on, every insertion and deletion is recorded.</li>
+          <li>To review, use <strong>Next change</strong> and <strong>Previous change</strong> to step through the edits.</li>
+          <li>Choose <strong>Accept</strong> or <strong>Reject</strong> for the change at the caret, or <strong>Accept all</strong> and <strong>Reject all</strong> for every change at once.</li>
+          <li><strong>Changes</strong> lists every change with its author. <strong>Markup</strong> chooses how much of the markup the page shows.</li>
+        </ol>
+      </section>
+
+      <section class="tutorial" id="share" aria-labelledby="share-h">
+        <h2 id="share-h">Share a file from a server</h2>
+        <p class="what">Let other people view or edit a file, or send them a link to it.</p>
+        <ol class="steps">
+          <li>Sign in to a Quantum Office server and save the file there.</li>
+          <li>Choose <strong>Share</strong> in the File menu.</li>
+          <li>In the sharing dialog, choose who can view the file and who can edit it, or create a link to it.</li>
+        </ol>
+        <p class="tip">A sensitivity label on the file, and your organization's privacy settings, can limit what the dialog allows. A student account may not be allowed to create public links.</p>
+      </section>
+
+      <section class="tutorial" id="submit" aria-labelledby="submit-h">
+        <h2 id="submit-h">Submit an assignment</h2>
+        <p class="what">Hand in finished work from the editor, without attaching it to an e-mail.</p>
+        <ol class="steps">
+          <li>Open the assignment's file. It has to be the file your teacher or organization handed out.</li>
+          <li>Choose <strong>Submit</strong> in the File menu. The file is sent for review in the workflow it belongs to.</li>
+          <li>Check what you have handed in on the <strong>Submissions</strong> screen in the File menu.</li>
+        </ol>
+        <p class="tip">A file you created yourself is not part of a workflow, so it can't be submitted this way. The app tells you when that is the case.</p>
+      </section>
+
+      <section class="tutorial" id="join" aria-labelledby="join-h">
+        <h2 id="join-h">Join a group or classroom</h2>
+        <p class="what">Join a class, department or team with the code your teacher or group lead gives you.</p>
+        <h3>On a server</h3>
+        <ol class="steps">
+          <li>Sign in to the server, then choose <strong>Join a group</strong> in the File tab.</li>
+          <li>Type the invite code your teacher or group lead gave you. You join at once, or, if the code needs approval, your request waits until a lead approves it.</li>
+          <li><strong>Groups</strong> in the File tab then lists the classes, departments and teams you belong to, with your role in each.</li>
+        </ol>
+        <h3>In a classroom without a server</h3>
+        <ol class="steps">
+          <li>On the Tools tab, under Classroom, choose <strong>Join a classroom</strong>.</li>
+          <li>Pick your teacher's device from the ones in range.</li>
+          <li>Type the code your teacher shows.</li>
+        </ol>
+      </section>
+
+      <section class="tutorial" id="encrypt" aria-labelledby="encrypt-h">
+        <h2 id="encrypt-h">Encrypt a file with a password</h2>
+        <p class="what">Make a file unreadable to anyone who doesn't have the password, wherever it is stored.</p>
+        <ol class="steps">
+          <li>With the file open, choose <strong>Encrypt</strong> in the File menu.</li>
+          <li>Set a password. From then on the file can't be opened without it.</li>
+          <li>To remove the password, run <strong>Encrypt</strong> again.</li>
+        </ol>
+        <div class="callout"><p><strong>Keep the password somewhere safe.</strong> Nobody can recover a lost password, including us.</p></div>
+        <p class="tip">An exported copy of a protected file is encrypted with the same password. Formats that can't be encrypted refuse the export rather than write a readable copy.</p>
+      </section>
+
+      <section class="tutorial" id="drives" aria-labelledby="drives-h">
+        <h2 id="drives-h">Connect OneDrive or Google Drive</h2>
+        <p class="what">Open and save Word, Excel and PowerPoint files that live in your cloud drive.</p>
+        <h3>OneDrive (installed app)</h3>
+        <ol class="steps">
+          <li>Choose <strong>OneDrive</strong> under Locations in the sidebar, <strong>Connect OneDrive</strong> in the File menu, or OneDrive in Settings, Accounts.</li>
+          <li>If your copy of the app has no Microsoft app registration, the app first walks you through creating your own, which Microsoft requires of every app that opens your files. Each step opens the right page and lists the values to enter, with Copy buttons. Paste the client ID and choose <strong>Connect</strong>.</li>
+          <li>Your browser opens Microsoft's sign-in page. Choose your account and allow access; the app continues by itself. If you closed the browser, choose <strong>Open the browser again</strong>.</li>
+        </ol>
+        <p class="tip">The registration stays on your computer, and sign-in goes straight to Microsoft with no server in between. To save a copy into a particular OneDrive folder, use <strong>Save a copy</strong>: tap a folder to open it, or type a name and choose New folder, then <strong>Save here</strong>.</p>
+        <h3>Google Drive (desktop app)</h3>
+        <ol class="steps">
+          <li>Install Google Drive for desktop, Google's own app for macOS and Windows, and sign in. If you choose Google Drive in Quantum Office first, it walks you through installing it and notices the folder by itself.</li>
+          <li>Your Drive folder appears under Locations in the sidebar. Word, Excel and PowerPoint files there open and save in place, and Google Docs can still open them.</li>
+          <li>A Google Docs, Sheets or Slides file is in Google's own format and lives online, so it opens in your browser. To edit one in Quantum Office, download it from Google as a Word, Excel or PowerPoint file into the Drive folder.</li>
+        </ol>
+      </section>
+
+      <section class="tutorial" id="macro" aria-labelledby="macro-h">
+        <h2 id="macro-h">Record a macro</h2>
+        <p class="what">Turn steps you repeat by hand into a script saved with the file.</p>
+        <ol class="steps">
+          <li>On the Tools tab, choose <strong>Record macro</strong>.</li>
+          <li>Run the commands you want to repeat.</li>
+          <li>Choose <strong>Record macro</strong> again to stop. The recording opens in the script editor.</li>
+          <li>Name it and save it with the file.</li>
+        </ol>
+        <p class="tip"><strong>Macros</strong> on the Tools tab opens the script editor, where you write, run and manage the file's scripts. A script can run any command by its id; the in-app guide shows the id on every command's page.</p>
+      </section>
+
+      <p style="margin-top:3rem">More questions? See the <a href="faq.html">FAQ</a>, or ask us from Help &gt; Contact Us in the app.</p>
+    </article>
+  </div>
+</main>
+
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Quantum Office, by <a href="https://www.codenameone.com/">Codename One</a>. Open source under the GPL with the Classpath Exception. Public beta.</p>
+    <ul aria-label="Site">
+      <li><a href="app/">Open web app</a></li>
+      <li><a href="tutorials.html">Tutorials</a></li>
+      <li><a href="faq.html">FAQ</a></li>
+      <li><a href="storage.html">Storage</a></li>
+      <li><a href="self-host.html">Self-host</a></li>
+      <li><a href="privacy.html">Privacy</a></li>
+    </ul>
+  </div>
+</footer>
+</body>
+</html>

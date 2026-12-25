@@ -734,6 +734,94 @@ class JavaScriptRuntimeFacadeTest {
         assertTrue(hoverCalls.contains("setCursor:1"));
     }
 
+    // SHEET-1: the browser's keyCode names a key, not a character. Typed on a selected cell,
+    // "=SUM(A1:A2)" was stored as "\u00bbSUM(A1:A2)", "-7" as "\u00bd7", F2 wrote "q" and
+    // Delete wrote ".".
+    @Test
+    void aKeyThatTypesIsTheCharacterItTypes() throws Exception {
+        Path sourceDir = Files.createTempDirectory("js-keyboard-translate-src");
+        Path classesDir = Files.createTempDirectory("js-keyboard-translate-classes");
+        Path packageDir = sourceDir.resolve(Paths.get("com", "codename1", "impl", "html5"));
+        Files.createDirectories(packageDir);
+        Files.copy(KEYBOARD_INTERACTION_ADAPTER_SOURCE, packageDir.resolve("JavaScriptKeyboardInteractionAdapter.java"));
+        CompilerHelper.CompilerConfig config = CompilerHelper.getAvailableCompilers("1.8").get(0);
+        assertEquals(0, CompilerHelper.compile(config.jdkHome, java.util.Arrays.asList(
+                "-source", config.targetVersion, "-target", config.targetVersion,
+                "-d", classesDir.toString(),
+                packageDir.resolve("JavaScriptKeyboardInteractionAdapter.java").toString())));
+        URLClassLoader loader = new URLClassLoader(new URL[]{classesDir.toUri().toURL()});
+        Class<?> adapter = loader.loadClass("com.codename1.impl.html5.JavaScriptKeyboardInteractionAdapter");
+        Method t = adapter.getMethod("translateKeyCode", int.class, int.class, int.class, int.class, boolean.class);
+
+        // keyCode, key -> the code Codename One sees
+        assertEquals((int) '=', t.invoke(null, 187, (int) '=', 0, 0, true));
+        assertEquals((int) '-', t.invoke(null, 189, (int) '-', 0, 0, true));
+        assertEquals((int) '.', t.invoke(null, 190, (int) '.', 0, 0, true));
+        assertEquals((int) '+', t.invoke(null, 187, (int) '+', 0, 0, true));
+        assertEquals((int) '\'', t.invoke(null, 222, (int) '\'', 0, 0, true));
+        assertEquals((int) '(', t.invoke(null, 57, (int) '(', 0, 0, true));
+        assertEquals((int) '@', t.invoke(null, 50, (int) '@', 0, 0, true));
+        assertEquals((int) 'a', t.invoke(null, 65, (int) 'a', 0, 'z', true), "the key's own letter, not the last keypress's");
+        assertEquals((int) 'Q', t.invoke(null, 81, (int) 'Q', 0, 0, true));
+        assertEquals(0x1F600, t.invoke(null, 0, 0x1F600, 0, 0, true));
+        // the arrows cannot be mistaken for % & ' (
+        assertEquals(-93, t.invoke(null, 37, -1, 0, 0, true));
+        assertEquals(-91, t.invoke(null, 38, -1, 0, 0, true));
+        assertEquals(-94, t.invoke(null, 39, -1, 0, 0, true));
+        assertEquals(-92, t.invoke(null, 40, -1, 0, 0, true));
+        assertEquals(127, t.invoke(null, 46, -1, 0, 0, true), "Delete is the desktop's 127, not '.'");
+        assertEquals(-0xF2, t.invoke(null, 113, -3, 0, 0, true), "F2 edits the cell (DataGrid.KEY_CODE_F2)");
+        int f2Elsewhere = (Integer) t.invoke(null, 113, -3, 0, 0, false);
+        assertTrue(f2Elsewhere < 0, "F2 is never the letter q");
+        assertTrue((Integer) t.invoke(null, 116, -1, 0, 0, true) < 0, "F5 is never the letter t");
+        assertTrue((Integer) t.invoke(null, 36, -1, 0, 0, true) < 0, "Home is never '$'");
+        assertEquals(13, t.invoke(null, 13, -1, 0, 0, true));
+        assertEquals(8, t.invoke(null, 8, -1, 0, 0, true));
+        assertEquals(27, t.invoke(null, 27, -1, 0, 0, true));
+        assertEquals(9, t.invoke(null, 9, -1, 0, 0, true));
+        // a browser without `key` keeps the old reading
+        assertEquals((int) 'b', t.invoke(null, 66, -2, 'b', 0, true));
+
+        // a key that went down before a text session began is still down until it comes up,
+        // and the keyup listener hands its release on: a release dropped left the key held, and
+        // the framework repeated it into the cell
+        Class<?> pressedType = Class.forName(adapter.getName() + "$PressedKeys", true, adapter.getClassLoader());
+        java.lang.reflect.Constructor<?> make = pressedType.getDeclaredConstructor();
+        make.setAccessible(true);
+        Object pressed = make.newInstance();
+        Method press = pressedType.getDeclaredMethod("pressed", int.class, int.class);
+        Method release = pressedType.getDeclaredMethod("released", int.class, int.class);
+        Method down = pressedType.getDeclaredMethod("isDown", int.class);
+        press.setAccessible(true);
+        release.setAccessible(true);
+        down.setAccessible(true);
+        press.invoke(pressed, 85, (int) 'U');
+        assertEquals(Boolean.TRUE, down.invoke(pressed, 85));
+        assertEquals(Boolean.FALSE, down.invoke(pressed, 83));
+        assertEquals((int) 'U', release.invoke(pressed, 85, 0));
+        assertEquals(Boolean.FALSE, down.invoke(pressed, 85));
+
+        String html5 = new String(Files.readAllBytes(HTML5_SOURCE), StandardCharsets.UTF_8);
+        assertTrue(html5.contains("if (lightweightTextInputClient != null && !pressedKeys.isDown(kevt.getKeyCode())) {"),
+                "a session drops only the releases of keys it saw go down");
+        assertTrue(html5.contains("public boolean isNativeKeyRepeat() {\n        return true;"),
+                "the browser repeats a held key itself, so the framework must not repeat it again");
+        int declared = html5.indexOf("private static native int keyPoint(");
+        assertTrue(declared > 0, "HTML5Implementation reads the key through keyPoint");
+        int body = html5.lastIndexOf("script=\"", declared);
+        String script = html5.substring(body + "script=\"".length(), html5.lastIndexOf("\")", declared))
+                .replaceAll("\"\\s*\\+\\s*\"", "");
+        assertEquals(adapter.getField("KEY_POINT_SCRIPT").get(null), script,
+                "keyPoint runs the script the adapter documents");
+        assertTrue(html5.contains("JavaScriptKeyboardInteractionAdapter.translateKeyCode("),
+                "HTML5Implementation translates key codes through the adapter");
+        assertTrue(html5.contains("case JavaScriptKeyboardInteractionAdapter.GAME_KEY_LEFT:"),
+                "the game actions read the codes the translation produces");
+        String grid = new String(Files.readAllBytes(Paths.get("..", "..", "CodenameOne", "src", "com",
+                "codename1", "ui", "table", "DataGrid.java")), StandardCharsets.UTF_8);
+        assertTrue(grid.contains("KEY_CODE_F2 = -0xF2;"), "the adapter's grid F2 is DataGrid's");
+    }
+
     @Test
     void extractedKeyboardInteractionAdapterCompilesAndPreservesMinimalBehavior() throws Exception {
         Path sourceDir = Files.createTempDirectory("js-keyboard-adapter-src");

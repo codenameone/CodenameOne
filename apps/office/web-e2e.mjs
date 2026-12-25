@@ -129,6 +129,70 @@ try {
   await waitFor('the spreadsheet editor', stepSeconds, labelled(/^Share$/));
   await page.waitForTimeout(1500);
   await page.screenshot({ path: path.join(out, '3-sheet.png') });
+
+  // Typed at a typist's pace into a selected cell: the first key opens the cell, and the keys
+  // after it once went in front of the text, were repeated until the cell filled, or were
+  // lost while the cell's input took the keyboard -- "=SUM(1,2)" read "SUM=", "UUUU..." or
+  // "=SM(1,2)". Enter enters it and goes to the cell below.
+  say('typing into cells');
+  await click(await waitFor('cell A1', stepSeconds, labelled(/^A1$/)));
+  await page.waitForTimeout(500);
+  const typed = ['=SUM(1,2)', 'Revenue', '-7'];
+  for (const text of typed) {
+    await page.keyboard.type(text, { delay: 40 });
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(700);
+  }
+  for (let i = 0; i < typed.length; i++) {
+    await page.keyboard.press('ArrowUp');
+    await page.waitForTimeout(250);
+  }
+  for (let i = 0; i < typed.length; i++) {
+    const want = 'A' + (i + 1) + '=' + typed[i];
+    // the formula bar's field, named after the cell it shows, holds what the cell was given
+    await waitFor(want + ' in the formula bar', 5, () => page.evaluate(w => {
+      const field = Array.from(document.querySelectorAll('input[aria-label]'))
+          .find(e => /^[A-Z]+[0-9]+$/.test(e.getAttribute('aria-label')));
+      const now = field ? field.getAttribute('aria-label') + '=' + field.value : null;
+      return now === w ? now : null;
+    }, want));
+    await page.keyboard.press('ArrowDown');
+    await page.waitForTimeout(250);
+  }
+  await page.screenshot({ path: path.join(out, '3-sheet-typed.png') });
+
+  // A page never sees Set-Cookie or a redirect it did not follow: the sign-in used to
+  // read both, so every web sign-in was answered "That e-mail and password do not
+  // match an account" though the server had accepted it.
+  say('signing in as a demonstration account');
+  await click(await waitFor('the way back to the files', stepSeconds, labelled(/^All files$/)));
+  const back = await waitFor('the file list or a save question', stepSeconds, async () =>
+      (await labelled(/^Open a file$/)()) || (await labelled(/^(Don't save|Discard|Close without saving)$/i)()));
+  if (back.label !== 'Open a file') {
+    await click(back);
+    await waitFor('the file list', stepSeconds, labelled(/^Open a file$/));
+  }
+  await click(await waitFor('the sign-in row', stepSeconds, labelled(/^Sign in/)));
+  await click(await waitFor('the e-mail field', stepSeconds, labelled(/^E-mail/)));
+  await page.keyboard.type('alice@office.example', { delay: 15 });
+  await click(await waitFor('the password field', stepSeconds, labelled(/^Password/)));
+  await page.keyboard.type('office-demo', { delay: 15 });
+  await page.keyboard.press('Enter');
+  const outcome = await waitFor('the sign-in to finish', stepSeconds, async () => {
+    const all = await components();
+    const refused = all.find(c => c.width > 0
+        && /do not match|Signing in failed|not encrypted|Could not reach/i.test(c.label));
+    if (refused) {
+      return { refused: refused.label };
+    }
+    const form = all.find(c => c.width > 0 && /^E-mail/.test(c.label));
+    return !form && all.find(c => c.width > 0 && /alice@office\.example/i.test(c.label))
+        ? { signedIn: true } : null;
+  });
+  await page.screenshot({ path: path.join(out, '4-signed-in.png') });
+  if (outcome.refused) {
+    throw new Error('the sign-in was refused: ' + outcome.refused);
+  }
   say('passed');
 } catch (err) {
   failed = true;

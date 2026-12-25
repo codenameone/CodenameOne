@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quantum Office: Docs, Sheets, Slides and Draw on every device</title>
-<meta name="description" content="Quantum Office is a free, open-source office suite for phones, tablets, desktops and the web. It opens and saves Word, Excel, PowerPoint, Keynote and OpenDocument files in place, with real-time collaboration and end-to-end encryption.">
+<meta name="description" content="Quantum Office is a free, open-source office suite for phones, tablets, desktops and the web. It opens and saves Word, Excel, PowerPoint and OpenDocument files in place, with end-to-end encryption. Now in public beta.">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="site.css">
@@ -20,9 +20,12 @@
     <nav class="site-nav" aria-label="Main">
       <ul>
         <li><a href="index.html" aria-current="page">Home</a></li>
+        <li><a href="tutorials.html">Tutorials</a></li>
+        <li><a href="faq.html">FAQ</a></li>
         <li><a href="storage.html">Storage</a></li>
         <li><a href="self-host.html">Self-host</a></li>
         <li><a href="privacy.html">Privacy</a></li>
+        <li><a class="nav-cta" href="app/">Open web app</a></li>
       </ul>
     </nav>
     <button class="theme-toggle" type="button" aria-label="Switch theme">
@@ -42,47 +45,35 @@
           <li class="chip slides">Slides</li>
           <li class="chip draw">Draw</li>
         </ul>
+        <p class="beta-note">Public beta</p>
         <h1>An office suite that works on your phone, not just on your desk.</h1>
-        <p class="lead">Quantum Office is a free, open-source suite of Docs, Sheets, Slides and Draw in one app. Write a report on your phone, finish it on your laptop, and send it as a Word file. It opens and saves Word, Excel, PowerPoint, Keynote and OpenDocument files in place.</p>
+        <p class="lead">Quantum Office is a free, open-source suite of Docs, Sheets, Slides and Draw in one app. Write a report on your phone, finish it on your laptop, and send it as a Word file. Word, Excel, PowerPoint and OpenDocument files open and save in place.</p>
         <div class="actions">
-          <a class="btn btn-primary" href="#get">Get Quantum Office</a>
+          <a class="btn btn-primary" href="app/">Open Quantum Office in your browser</a>
           <a class="btn btn-secondary" href="self-host.html">Self-host for your organization</a>
         </div>
+        <p class="fineprint">The browser version runs from this site, with nothing to install. You can start a document without signing in.</p>
         <p class="fineprint">Quantum Office is in public beta: it is ready to use, and we are still smoothing out rough edges. Tell us what you find from Help &gt; Contact Us in the app.</p>
         <p class="fineprint">Free and open source under the GPL with the Classpath Exception. Built with Codename One.</p>
       </div>
       <div>
-        <svg class="illustration" viewBox="0 0 560 400" role="img" aria-labelledby="hero-t">
-          <title id="hero-t">The same document open on a laptop and on a phone</title>
-          <rect class="p-surface" x="20" y="30" width="420" height="280" rx="16"/>
-          <rect class="k-border" x="20" y="30" width="420" height="280" rx="16"/>
-          <rect class="p-alt" x="20" y="30" width="420" height="36" rx="16"/>
-          <circle class="p-slide" cx="44" cy="48" r="5"/><circle class="p-sheet" cx="62" cy="48" r="5"/><circle class="p-accent" cx="80" cy="48" r="5"/>
-          <rect class="p-text" x="60" y="92" width="200" height="14" rx="4"/>
-          <rect class="p-line" x="60" y="122" width="320" height="8" rx="4"/>
-          <rect class="p-line" x="60" y="140" width="300" height="8" rx="4"/>
-          <rect class="p-line" x="60" y="158" width="330" height="8" rx="4"/>
-          <rect class="p-soft" x="60" y="182" width="150" height="96" rx="8"/>
-          <path class="k-accent" d="M74 260l34-34 24 20 30-36 34 50"/>
-          <rect class="p-line" x="228" y="186" width="150" height="8" rx="4"/>
-          <rect class="p-line" x="228" y="204" width="130" height="8" rx="4"/>
-          <rect class="p-line" x="228" y="222" width="145" height="8" rx="4"/>
-          <rect class="p-line" x="228" y="240" width="110" height="8" rx="4"/>
-          <rect class="p-line" x="0" y="310" width="460" height="14" rx="7"/>
-          <rect class="p-surface" x="380" y="110" width="160" height="280" rx="24"/>
-          <rect class="k-border" x="380" y="110" width="160" height="280" rx="24"/>
-          <rect class="p-line" x="435" y="122" width="50" height="6" rx="3"/>
-          <rect class="p-text" x="400" y="150" width="90" height="10" rx="3"/>
-          <rect class="p-line" x="400" y="172" width="120" height="6" rx="3"/>
-          <rect class="p-line" x="400" y="186" width="110" height="6" rx="3"/>
-          <rect class="p-line" x="400" y="200" width="118" height="6" rx="3"/>
-          <rect class="p-soft" x="400" y="220" width="120" height="70" rx="6"/>
-          <path class="k-accent" d="M410 278l22-22 16 12 20-24 22 32"/>
-          <rect class="p-line" x="400" y="304" width="100" height="6" rx="3"/>
-          <rect class="p-line" x="400" y="318" width="116" height="6" rx="3"/>
-          <circle class="p-accent" cx="498" cy="356" r="18"/>
-          <path d="M490 356h16M498 348v16" stroke="var(--on-accent)" stroke-width="3" stroke-linecap="round"/>
-        </svg>
+        <div class="device-pair">
+          <figure class="shot"><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="shots/site-doc-dark-desktop.png"><img src="shots/site-doc-light-desktop.png" width="1200" height="791" alt="The Docs editor on a desktop with a Word file open: a field trip plan with a large title, an italic subtitle, an Overview section and a schedule table, under a toolbar with Styles, Font, Bold, Bullets and Format" decoding="async"></picture></figure>
+          <figure class="shot phone"><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="shots/site-doc-dark-phone.png"><img src="shots/site-doc-light-phone.png" width="295" height="638" alt="The same field trip plan on a phone, its text reflowed to the narrow screen under a compact toolbar" decoding="async"></picture></figure>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="apps" aria-labelledby="apps-h">
+    <div class="wrap">
+      <span class="eyebrow">Four editors, one app</span>
+      <h2 id="apps-h">Docs, Sheets, Slides and Draw share one way of working.</h2>
+      <p class="lead">Every editor has the same Search commands field: type part of a command's name and run it from the list.</p>
+      <div class="gallery">
+        <figure class="shot"><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="shots/site-sheet-dark-desktop.png"><img src="shots/site-sheet-light-desktop.png" width="1200" height="791" alt="The Sheets editor with an Excel budget open: quarterly costs for a community garden under a green header row, with SUM totals for each row and column and a percentage share column" loading="lazy" decoding="async"></picture><figcaption>Sheets</figcaption></figure>
+        <figure class="shot"><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="shots/site-deck-dark-desktop.png"><img src="shots/site-deck-light-desktop.png" width="1200" height="791" alt="The Slides editor with a PowerPoint deck open: four slide thumbnails on the left and a Results slide of bulleted reading-program figures in the middle" loading="lazy" decoding="async"></picture><figcaption>Slides</figcaption></figure>
+        <figure class="shot"><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="shots/site-draw-dark-desktop.png"><img src="shots/site-draw-light-desktop.png" width="1200" height="791" alt="The Draw editor with an SVG garden plan open: labelled rectangles, a circle, a triangle and an ellipse on the canvas, shape and color tools above it and the Layers panel on the right" loading="lazy" decoding="async"></picture><figcaption>Draw</figcaption></figure>
       </div>
     </div>
   </section>
@@ -99,34 +90,8 @@
           <li><strong>Built for a classroom.</strong> A teacher hands out a worksheet, and students fill it in and hand it back from their phones.</li>
         </ul>
       </div>
-      <div class="art">
-        <svg class="illustration" viewBox="0 0 440 300" role="img" aria-labelledby="scan-t">
-          <title id="scan-t">A phone camera scanning a receipt into a spreadsheet</title>
-          <rect class="p-alt" x="20" y="40" width="130" height="220" rx="6"/>
-          <rect class="k-border" x="20" y="40" width="130" height="220" rx="6"/>
-          <rect class="p-muted" x="40" y="64" width="70" height="8" rx="3"/>
-          <rect class="p-line" x="40" y="90" width="90" height="6" rx="3"/>
-          <rect class="p-line" x="40" y="108" width="90" height="6" rx="3"/>
-          <rect class="p-line" x="40" y="126" width="90" height="6" rx="3"/>
-          <rect class="p-line" x="40" y="144" width="90" height="6" rx="3"/>
-          <rect class="p-muted" x="40" y="176" width="90" height="8" rx="3"/>
-          <path class="k-muted" d="M155 150h40"/>
-          <rect class="p-surface" x="200" y="20" width="150" height="260" rx="22"/>
-          <rect class="k-border" x="200" y="20" width="150" height="260" rx="22"/>
-          <path class="k-accent" d="M222 70v-20h20M328 70v-20h-20M222 220v20h20M328 220v20h-20"/>
-          <g transform="translate(232 82)">
-            <rect class="p-soft" width="86" height="126" rx="4"/>
-            <rect class="p-sheet" x="0" y="0" width="86" height="18" rx="4"/>
-            <rect class="p-line" x="8" y="30" width="40" height="8" rx="2"/><rect class="p-line" x="56" y="30" width="22" height="8" rx="2"/>
-            <rect class="p-line" x="8" y="48" width="40" height="8" rx="2"/><rect class="p-line" x="56" y="48" width="22" height="8" rx="2"/>
-            <rect class="p-line" x="8" y="66" width="40" height="8" rx="2"/><rect class="p-line" x="56" y="66" width="22" height="8" rx="2"/>
-            <rect class="p-line" x="8" y="84" width="40" height="8" rx="2"/><rect class="p-line" x="56" y="84" width="22" height="8" rx="2"/>
-            <rect class="p-sheet" x="56" y="104" width="22" height="10" rx="2"/>
-          </g>
-          <path class="k-muted" d="M355 150h30"/>
-          <circle class="p-soft" cx="408" cy="150" r="22"/>
-          <path class="k-accent" d="M398 150l7 7 13-14"/>
-        </svg>
+      <div>
+        <figure class="shot phone"><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="shots/doc-insert-menu-dark-phone.png"><img src="shots/doc-insert-menu-light-phone.png" width="295" height="640" alt="The Insert menu on a phone, with Text from photo under Camera, then page breaks, blank and cover pages, and tables" loading="lazy" decoding="async"></picture><figcaption>The Insert menu on a phone. Text from photo reads a printed page into the document.</figcaption></figure>
       </div>
     </div>
   </section>
@@ -237,7 +202,7 @@
       <div>
         <span class="eyebrow">Forms and apps on a sheet</span>
         <h2 id="forms-h">Turn a spreadsheet into an app by configuring it.</h2>
-        <p>Start from a sheet and configure a form-driven app on top of it. It works like Google Forms with more room to grow, and the answers land in a spreadsheet you can sort, filter and calculate on. You build it by configuration, not code. Agents are optional.</p>
+        <p>Start from a sheet and configure a form-driven app on top of it. It works like Google Forms with more room to grow, and the answers land in a spreadsheet you can sort, filter and calculate on. You build it by configuration, not code.</p>
       </div>
       <div class="art">
         <svg class="illustration" viewBox="0 0 440 240" role="img" aria-labelledby="form-t">
@@ -327,11 +292,11 @@
     <div class="wrap">
       <span class="eyebrow">Everywhere you work</span>
       <h2 id="platforms-h">One app on every device.</h2>
-      <p class="lead">Docs, Sheets, Slides and Draw run on phones, tablets, desktops and in the browser. Real-time collaboration and offline editing work on all of them: edits you make offline are sent when you reconnect.</p>
+      <p class="lead">Docs, Sheets, Slides and Draw run on phones, tablets, desktops and in the browser. Offline editing works on all of them: edits you make offline are sent when you reconnect.</p>
       <ul class="platforms" aria-label="Supported platforms">
         <li>iPhone</li><li>iPad</li><li>Android</li><li>Mac</li><li>Windows</li><li>Linux</li><li>Web</li>
       </ul>
-      <p class="fineprint">Files open and save in place as Word, Excel, PowerPoint, Keynote and OpenDocument.</p>
+      <p class="fineprint">Word, Excel, PowerPoint and OpenDocument files open and save in place. Copies can also be exported to PDF and, depending on the editor, to formats such as RTF, Markdown, HTML, CSV, SVG and PNG.</p>
     </div>
   </section>
 
@@ -339,10 +304,11 @@
     <div class="wrap">
       <div class="cta">
         <h2 id="get-h">Get Quantum Office</h2>
-        <p class="lead">Quantum Office is free. Store and download links for each platform will be listed here. Until then, your organization can run its own server, which also serves the web version of the app at its own address.</p>
+        <p class="lead">Quantum Office is free. Open it in your browser now. Store and download links for phones, tablets and desktops will be listed here. Your organization can also run its own server, which serves the browser version at its own address.</p>
         <div class="actions">
-          <a class="btn btn-primary" href="self-host.html">Self-host for your organization</a>
-          <a class="btn btn-secondary" href="https://github.com/codenameone/CodenameOne">Get the source</a>
+          <a class="btn btn-primary" href="app/">Open Quantum Office in your browser</a>
+          <a class="btn btn-secondary" href="tutorials.html">Read the tutorials</a>
+          <a class="btn btn-secondary" href="faq.html">Questions and answers</a>
         </div>
       </div>
     </div>
@@ -378,8 +344,11 @@
 
 <footer class="site-footer">
   <div class="wrap">
-    <p>Quantum Office, by <a href="https://www.codenameone.com/">Codename One</a>. Open source under the GPL with the Classpath Exception.</p>
-    <ul>
+    <p>Quantum Office, by <a href="https://www.codenameone.com/">Codename One</a>. Open source under the GPL with the Classpath Exception. Public beta.</p>
+    <ul aria-label="Site">
+      <li><a href="app/">Open web app</a></li>
+      <li><a href="tutorials.html">Tutorials</a></li>
+      <li><a href="faq.html">FAQ</a></li>
       <li><a href="storage.html">Storage</a></li>
       <li><a href="self-host.html">Self-host</a></li>
       <li><a href="privacy.html">Privacy</a></li>

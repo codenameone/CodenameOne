@@ -20,9 +20,12 @@
     <nav class="site-nav" aria-label="Main">
       <ul>
         <li><a href="index.html">Home</a></li>
+        <li><a href="tutorials.html">Tutorials</a></li>
+        <li><a href="faq.html">FAQ</a></li>
         <li><a href="storage.html">Storage</a></li>
         <li><a href="self-host.html" aria-current="page">Self-host</a></li>
         <li><a href="privacy.html">Privacy</a></li>
+        <li><a class="nav-cta" href="app/">Open web app</a></li>
       </ul>
     </nav>
     <button class="theme-toggle" type="button" aria-label="Switch theme">
@@ -41,8 +44,8 @@
 
       <h2 id="what">What you run</h2>
       <ul>
-        <li>One server, built with the Codename One Backend. It stores documents, relays real-time edits between collaborators and keeps each document's history.</li>
-        <li>A container image that runs the server and also serves the web version of the app at the server's own address. People can use Quantum Office in a browser with nothing installed.</li>
+        <li>One server, built with the Codename One Backend. It stores documents, passes edits between devices and keeps each document's history.</li>
+        <li>A container image that runs the server and also serves this website at its root and the web version of the app under <code>/app/</code>. People can use Quantum Office in a browser with nothing installed.</li>
         <li>The server can also be compiled to a native binary.</li>
         <li>Its database and secrets are read from the environment.</li>
       </ul>
@@ -70,8 +73,11 @@ docker build -t cn1-office backend</code></pre>
 
 <footer class="site-footer">
   <div class="wrap">
-    <p>Quantum Office, by <a href="https://www.codenameone.com/">Codename One</a>. Open source under the GPL with the Classpath Exception.</p>
-    <ul>
+    <p>Quantum Office, by <a href="https://www.codenameone.com/">Codename One</a>. Open source under the GPL with the Classpath Exception. Public beta.</p>
+    <ul aria-label="Site">
+      <li><a href="app/">Open web app</a></li>
+      <li><a href="tutorials.html">Tutorials</a></li>
+      <li><a href="faq.html">FAQ</a></li>
       <li><a href="storage.html">Storage</a></li>
       <li><a href="self-host.html">Self-host</a></li>
       <li><a href="privacy.html">Privacy</a></li>

@@ -130,6 +130,21 @@ public final class AccountSecurity {
     public static RegisteredClientRepository clients(DataSource db, final String id,
             final String clientId, String clientName,
             final AuthorizationServerSettings.IssuerSource issuer) throws IOException {
+        return clients(db, id, clientId, clientName, issuer, WEB_REDIRECT_PATH);
+    }
+
+    /// [#clients(DataSource, String, String, String, AuthorizationServerSettings.IssuerSource)]
+    /// with the paths on this server a code may be sent back to named: [#WEB_REDIRECT_PATH]
+    /// for a password sign-in from the app in a browser, and the page that answers a
+    /// sign-in the app opened in a popup -- the JavaScript port's `oauth-redirect.html`,
+    /// beside wherever the server mounts the app's web build.
+    ///
+    /// @param webPaths absolute paths on this server, each added to the registration
+    public static RegisteredClientRepository clients(DataSource db, final String id,
+            final String clientId, String clientName,
+            final AuthorizationServerSettings.IssuerSource issuer, String... webPaths)
+            throws IOException {
+        final String[] paths = webPaths == null ? new String[0] : webPaths.clone();
         final JdbcRegisteredClientRepository clients = new JdbcRegisteredClientRepository(db);
         if (clients.findByClientId(clientId) == null) {
             clients.save(RegisteredClient.withId(id).clientId(clientId)
@@ -153,12 +168,13 @@ public final class AccountSecurity {
 
             @Override
             public RegisteredClient findByClientId(String wanted) {
-                return withWebRedirect(clients.findByClientId(wanted), clientId, issuer.issuer());
+                return withWebRedirects(clients.findByClientId(wanted), clientId, issuer.issuer(),
+                        paths);
             }
 
             @Override
             public RegisteredClient findById(String wanted) {
-                return withWebRedirect(clients.findById(wanted), clientId, issuer.issuer());
+                return withWebRedirects(clients.findById(wanted), clientId, issuer.issuer(), paths);
             }
         };
     }
@@ -179,6 +195,12 @@ public final class AccountSecurity {
     /// to the server the browser was already talking to.
     public static RegisteredClient withWebRedirect(RegisteredClient client, String clientId,
             String issuer) {
+        return withWebRedirects(client, clientId, issuer, WEB_REDIRECT_PATH);
+    }
+
+    /// [#withWebRedirect(RegisteredClient, String, String)] for each of `paths`.
+    public static RegisteredClient withWebRedirects(RegisteredClient client, String clientId,
+            String issuer, String... paths) {
         if (client == null || !clientId.equals(client.getClientId())) {
             return client;
         }
@@ -190,8 +212,10 @@ public final class AccountSecurity {
                 .clientId(client.getClientId())
                 .clientName(client.getClientName())
                 .clientSettings(client.getClientSettings())
-                .tokenSettings(client.getTokenSettings())
-                .redirectUri(here + WEB_REDIRECT_PATH);
+                .tokenSettings(client.getTokenSettings());
+        for (String path : paths) {
+            copy.redirectUri(here + path);
+        }
         for (ClientAuthenticationMethod method : client.getClientAuthenticationMethods()) {
             copy.clientAuthenticationMethod(method);
         }

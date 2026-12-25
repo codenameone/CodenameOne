@@ -19,9 +19,12 @@
 #
 # `web` builds the app for the browser and stages it in target/webapp, which
 # takes about a minute; `--web` does that as part of a build or a run. A server
-# that finds the app there serves it at /, so http://localhost:8080/ is Quantum Office
-# with nothing installed. It stays staged until the next `mvn clean`: build it
-# once, and again when the app changed.
+# that finds the app there serves it at /app/, so http://localhost:8080/app/ is
+# Quantum Office with nothing installed. It stays staged until the next `mvn clean`:
+# build it once, and again when the app changed.
+#
+# Every build and run also stages the website (../site, with the in-app guide's
+# screenshots under shots/) in target/site, which the server serves at /.
 #
 # The server prints "listening on http port N" when it accepts connections.
 set -euo pipefail
@@ -55,10 +58,24 @@ build_web() {
       cn1:backend-webapp >&2
 }
 
-# The server looks for the app in `webapp` beside its settings; here it is build
-# output, so it is under target and the server is told. An address set by the
-# caller is left alone.
+# The website is static files, copied rather than built. Its product shots are
+# its own (site/shots/site-*.png, the app holding real documents); the in-app
+# guide's shots are copied in beside them for the pictures they share. Copying over the previous stage leaves a file deleted from the
+# site behind until the next `mvn clean`; it is never linked, so it is harmless.
+stage_site() {
+  mkdir -p "$APP/backend/target/site/shots"
+  cp -R "$APP/site/." "$APP/backend/target/site/"
+  cp "$APP/common/src/main/resources/usage/shots/"*.png "$APP/backend/target/site/shots/"
+}
+
+# The server looks for the app in `webapp` and the website in `site` beside its
+# settings; here both are build output, so they are under target and the server is
+# told. An address set by the caller is left alone.
 serve_web() {
+  stage_site
+  if [ -z "${CN1_STATIC_ROOT:-}" ]; then
+    export CN1_STATIC_ROOT="target/site"
+  fi
   if [ -z "${CN1_WEBAPP_ROOT:-}" ] && [ -f "$APP/backend/target/webapp/index.html" ]; then
     export CN1_WEBAPP_ROOT="target/webapp"
     log "serving the web app in backend/target/webapp"
@@ -87,6 +104,7 @@ case "$command" in
   build)
     if [ "$mode" = "native" ]; then build_native; else build_jvm; fi
     [ "$web" = 0 ] || build_web
+    stage_site
     ;;
   web)
     build_web

@@ -32,6 +32,96 @@ public final class JavaScriptKeyboardInteractionAdapter {
         boolean isShiftKey();
     }
 
+    /// The arrows, as the desktop port reports them. The browser's own codes (37 to 40) are
+    /// also the characters `%`, `&`, `'` and `(`, so a typed parenthesis read as Down.
+    public static final int GAME_KEY_UP = -91;
+    public static final int GAME_KEY_DOWN = -92;
+    public static final int GAME_KEY_LEFT = -93;
+    public static final int GAME_KEY_RIGHT = -94;
+
+    /// Delete, as the desktop port reports it. The browser's 46 is also the character `.`.
+    public static final int KEY_DELETE = 127;
+
+    /// F2 while a grid has the focus: `com.codename1.ui.table.DataGrid.KEY_CODE_F2`.
+    public static final int KEY_GRID_F2 = -0xF2;
+
+    /// What [#keyPoint] answers for an event without a `key`, as old browsers send.
+    public static final int KEY_ABSENT = -2;
+
+    /// What [#keyPoint] answers for a named key (`Home`, `F5`, `Dead`): it types nothing.
+    public static final int KEY_NAMED = -1;
+
+    /// What [#keyPoint] answers for F2.
+    public static final int KEY_NAMED_F2 = -3;
+
+    /// The event's `key`, read in the page as a number: the code point a key types, or one
+    /// of [#KEY_ABSENT], [#KEY_NAMED] and [#KEY_NAMED_F2]. Telling a character from a key
+    /// name is done where the string is, so a name such as `Shift` or `F5` can never be taken
+    /// for its first letter, and a character outside the Basic Multilingual Plane arrives as
+    /// one code point.
+    public static final String KEY_POINT_SCRIPT = "var k = evt.key; if (typeof k !== 'string' || k.length === 0) return -2;"
+            + " if (k === 'F2') return -3; if (k.length === 1) return k.charCodeAt(0);"
+            + " var c = k.codePointAt(0); return k.length === 2 && c > 0xFFFF ? c : -1;";
+
+    /// The code Codename One sees for a key that went down.
+    ///
+    /// A key that types something is the character it types, read from the event's `key`,
+    /// as the desktop port reports the key's character. The browser's `keyCode` names a
+    /// key, not a character: it was passed on for everything but the letters, so `=`
+    /// arrived as 187 (`»`) and `-` as 189, and a letter took its character from the last
+    /// keypress, which an overlapping key had already replaced. A key that types nothing
+    /// keeps a code that can never be read as a character.
+    ///
+    /// @param keyCode the event's `keyCode`
+    /// @param keyPoint the event's `key` as [#KEY_POINT_SCRIPT] reads it
+    /// @param charCode the event's `charCode`
+    /// @param lastCharCode the character of the last keypress, for a browser without `key`
+    /// @param gridFocused whether a grid has the focus, which takes F2 as "edit the cell"
+    public static int translateKeyCode(int keyCode, int keyPoint, int charCode, int lastCharCode,
+            boolean gridFocused) {
+        switch (keyCode) {
+            case 37:
+                return GAME_KEY_LEFT;
+            case 38:
+                return GAME_KEY_UP;
+            case 39:
+                return GAME_KEY_RIGHT;
+            case 40:
+                return GAME_KEY_DOWN;
+            case 8:
+            case 9:
+            case 13:
+            case 27:
+            case 16:
+            case 17:
+            case 18:
+            case 91:
+            case 92:
+            case 93:
+            case 224:
+                // Backspace, Tab, Enter, Escape and the modifiers keep the codes they always had
+                return keyCode;
+            case 46:
+                return KEY_DELETE;
+            default:
+                break;
+        }
+        if (keyPoint >= 0) {
+            return keyPoint;
+        }
+        if (keyPoint == KEY_NAMED_F2 && gridFocused) {
+            return KEY_GRID_F2;
+        }
+        if (keyPoint != KEY_ABSENT) {
+            // Home, End, the page keys, the function keys, a dead key: a name, never a character
+            return -Math.abs(keyCode == 0 ? 1 : keyCode);
+        }
+        if (keyCode >= 'A' && keyCode <= 'Z') {
+            return charCode != 0 ? charCode : lastCharCode;
+        }
+        return keyCode;
+    }
+
     public interface EditingState {
         boolean isEditing();
     }
@@ -85,6 +175,16 @@ public final class JavaScriptKeyboardInteractionAdapter {
             codes[n] = code;
             count = n + 1;
             return code;
+        }
+
+        /// Whether `keyCode` went down here and has not come up.
+        boolean isDown(int keyCode) {
+            for (int i = 0; i < count; i++) {
+                if (keyCodes[i] == keyCode) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// The code `keyCode` went down with, forgotten now that it is up, or `code` when

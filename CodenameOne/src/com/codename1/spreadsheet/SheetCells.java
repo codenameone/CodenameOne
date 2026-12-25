@@ -22,6 +22,7 @@
  */
 package com.codename1.spreadsheet;
 
+import com.codename1.ui.CodeEditor;
 import com.codename1.ui.Component;
 import com.codename1.ui.Font;
 import com.codename1.ui.Graphics;
@@ -310,7 +311,7 @@ final class SheetCells {
             ed.setText(text);
             ed.setCursorPosition(text.length());
             ed.putClientProperty(SHOWN, text);
-            ed.setEditing(new FormulaEditing(sheet, grid, ed, text, new Commit(grid, true), new Commit(grid, false)));
+            ed.setEditing(new FormulaEditing(sheet, grid, ed, text, new Commit(grid, ed, true), new Commit(grid, ed, false)));
             return ed;
         }
 
@@ -326,21 +327,41 @@ final class SheetCells {
         }
     }
 
+    /// Ends a cell's edit. Entered with Enter it goes on to the cell below, with Tab to the next
+    /// one and with Shift+Tab back, as a spreadsheet does: the grid only entered the text, and
+    /// the next value typed replaced the one just entered in the same cell. The grid ignores a
+    /// cell outside it, so the last row and column stay where they are.
     private static final class Commit implements Runnable {
         private final DataGrid grid;
+        private final FormulaEditing.CellEditor editor;
         private final boolean commit;
 
-        Commit(DataGrid grid, boolean commit) {
+        Commit(DataGrid grid, FormulaEditing.CellEditor editor, boolean commit) {
             this.grid = grid;
+            this.editor = editor;
             this.commit = commit;
         }
 
         @Override
         public void run() {
-            if (commit) {
-                grid.commitEdit();
-            } else {
+            if (!commit) {
                 grid.cancelEdit();
+                return;
+            }
+            int row = grid.getSelectedRow();
+            int column = grid.getSelectedColumn();
+            FormulaEditing editing = editor.getEditing();
+            int key = editing == null ? 0 : editing.committedBy();
+            grid.commitEdit();
+            if (grid.isEditing() || row < 0) {
+                return;
+            }
+            if (key == CodeEditor.KEY_ENTER) {
+                grid.setSelectedCell(row + 1, column);
+            } else if (key == CodeEditor.KEY_TAB) {
+                grid.setSelectedCell(row, column + 1);
+            } else if (key == CodeEditor.KEY_BACK_TAB) {
+                grid.setSelectedCell(row, column - 1);
             }
         }
     }

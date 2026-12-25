@@ -110,11 +110,27 @@ public class SecurityConfig {
     public RegisteredClientRepository clients(DataSource db, Config config,
             @Value("${" + AccountSecurity.ISSUER_KEY + ":}") String issuer,
             @Value("${cn1.server.port:8080}") int port,
+            @Value("${cn1.webapp.path:/}") String webApp,
             ServerSettings settings) throws IOException {
         // read per request from the source the signing chain uses, so the web
         // redirect follows a stored "Public address" without a restart
         return AccountSecurity.clients(db, "cn1office", CLIENT_ID, "Quantum Office",
-                issuerSource(settings, issuer, config, port));
+                issuerSource(settings, issuer, config, port),
+                AccountSecurity.WEB_REDIRECT_PATH, webAppRedirect(webApp));
+    }
+
+    /// The page beside the app's web build that answers a sign-in the app opened in a
+    /// popup (the organization sign-in): the JavaScript port's `oauth-redirect.html`,
+    /// under wherever `cn1.webapp.path` mounts the build.
+    static String webAppRedirect(String webApp) {
+        String path = webApp == null ? "" : webApp.trim();
+        while (path.endsWith("/")) {
+            path = path.substring(0, path.length() - 1);
+        }
+        if (path.length() > 0 && path.charAt(0) != '/') {
+            path = "/" + path;
+        }
+        return path + "/oauth-redirect.html";
     }
 
     @Bean
@@ -149,6 +165,8 @@ public class SecurityConfig {
     @Order(0)
     public SecurityFilterChain discovery(HttpSecurity http) throws IOException {
         http.securityMatcher(WellKnown.PATH, Pages.REGISTER, OPENAPI, API_DOCS,
+                // the end of a sign-in from the app in a browser (SignInCodePage)
+                AccountSecurity.WEB_REDIRECT_PATH,
                 com.codenameone.office.server.workflow.LtiJwksEndpoint.PATH,
                 com.codenameone.office.server.workflow.LtiFileEndpoint.PREFIX + "**",
                 // a public link: one segment, the token, and nothing below it

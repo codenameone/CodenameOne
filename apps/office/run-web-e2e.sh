@@ -63,13 +63,16 @@ if [ "$ready" != "1" ]; then
   exit 1
 fi
 
-headers="$(curl -fsS -D - -o /dev/null "http://localhost:$PORT/")" || {
-  echo "[office-web] FAILED: the server did not answer at /" >&2; exit 1; }
-echo "$headers" | grep -qi '^content-type: text/html' || {
-  echo "[office-web] FAILED: / is not served as a page" >&2; exit 1; }
+# The website at /, the app beneath it at /app/
+for path in / /app/; do
+  headers="$(curl -fsS -D - -o /dev/null "http://localhost:$PORT$path")" || {
+    echo "[office-web] FAILED: the server did not answer at $path" >&2; exit 1; }
+  echo "$headers" | grep -qi '^content-type: text/html' || {
+    echo "[office-web] FAILED: $path is not served as a page" >&2; exit 1; }
+done
 
 set +e
-URL="http://localhost:$PORT/" OUT="$OUT" node "$HERE/web-e2e.mjs"
+URL="http://localhost:$PORT/app/" OUT="$OUT" node "$HERE/web-e2e.mjs"
 STATUS=$?
 set -e
 if [ "$STATUS" != 0 ]; then

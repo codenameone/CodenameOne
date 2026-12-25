@@ -427,6 +427,86 @@ section { padding: 4rem 0; }
   .btn, .site-nav a, .theme-toggle { transition: background-color .15s, color .15s, border-color .15s; }
 }
 
+/* Header call to action, inside the nav list so it wraps with it. */
+.site-nav a.nav-cta {
+  display: inline-block;
+  color: var(--on-accent);
+  background: var(--accent);
+  border-radius: 8px;
+  padding: .2rem .7rem;
+  font-weight: 600;
+}
+.site-nav a.nav-cta:hover { color: var(--on-accent); background: var(--accent-strong); }
+.beta-note {
+  display: inline-block;
+  font-size: .9rem;
+  font-weight: 600;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border-radius: 999px;
+  padding: .2rem .8rem;
+  margin: 0 0 1rem;
+}
+/* App screenshots */
+.shot {
+  margin: 0;
+  min-width: 0;
+}
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  background: var(--surface);
+}
+.shot figcaption { font-size: .92rem; color: var(--muted); margin-top: .6rem; }
+.shot.phone { max-width: 260px; margin: 0 auto; }
+.shot.phone img { border-radius: 18px; }
+.device-pair { position: relative; padding: 0 0 2.5rem; }
+.device-pair .phone {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 30%;
+  max-width: 180px;
+  margin: 0;
+}
+.device-pair > .shot:first-child { width: 88%; }
+.gallery {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  margin-top: 2rem;
+}
+.prose .shot { margin: 1.25rem 0 1.5rem; }
+.prose .shot.phone { margin-left: 0; }
+/* Tutorials */
+.toc {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: .5rem 1.5rem;
+  padding-left: 1.2rem;
+  margin: 1.5rem 0 0;
+}
+.tutorial { border-top: 1px solid var(--border); margin-top: 2.5rem; padding: .5rem 0 0; }
+.tutorial .what { color: var(--muted); }
+.tip { font-size: .95rem; color: var(--muted); }
+/* FAQ */
+.faq details {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  margin: 0 0 .75rem;
+}
+.faq summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: .9rem 1.1rem;
+}
+.faq details > :not(summary) { margin: 0 1.1rem 1rem; }
+.faq details ul { padding-left: 1.2rem; }
 /* Inline illustration paints, so the drawings follow the theme. */
 .p-surface { fill: var(--surface); }
 .p-alt { fill: var(--bg-alt); }

@@ -240,7 +240,14 @@ public final class JavaScriptSemanticOverlay {
             // Both persistent and legacy editors own their caret/selection. A field
             // using legacy editing may have no native overlay object; moving focus
             // to its hidden accessibility input would end that editing session.
-            boolean nativeEditing = focusedOwner instanceof TextArea && ((TextArea) focusedOwner).isEditing();
+            // An editor drawn by Codename One -- a spreadsheet cell's, a code editor --
+            // is not a TextArea and takes its keys through a text input session. Focusing
+            // its SET_TEXT control took the next key into that control, whose input event
+            // set the editor's whole text and put its caret at the start: the session then
+            // took the focus back, and everything typed after it went in front -- "=SUM"
+            // typed into a cell read "SUM=".
+            boolean nativeEditing = focusedOwner instanceof TextArea && ((TextArea) focusedOwner).isEditing()
+                    || HTML5Implementation.ownsTextInputSession(focusedOwner);
             pendingFocus = null;
             HTMLElement nativeEditor = HTML5Implementation.visibleSelectionEditor(focusedOwner);
             if (nativeEditor == null) {

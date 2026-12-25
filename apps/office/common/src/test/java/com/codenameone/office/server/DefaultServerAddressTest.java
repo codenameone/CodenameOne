@@ -71,4 +71,25 @@ public class DefaultServerAddressTest {
         assertNull(OfficeServer.plainHttpRefused("http://office.example.org", "mac"), "a desktop decides");
         assertNull(OfficeServer.plainHttpRefused("http://office.example.org", "HTML5"), "a browser decides");
     }
+
+    @Test
+    public void aPageOnPlainHttpSaysItCannotKeepASignIn() {
+        String why = OfficeServer.insecurePageRefused("http://office.example.org:8080");
+        assertNotNull(why);
+        assertTrue(why.indexOf("https://") >= 0, why);
+        assertNull(OfficeServer.insecurePageRefused("https://office.example.org"));
+        assertNull(OfficeServer.insecurePageRefused("http://localhost:8080"), "this computer");
+        assertNull(OfficeServer.insecurePageRefused("http://127.0.0.1:8080"), "this computer");
+        assertNull(OfficeServer.insecurePageRefused(null), "not a page");
+    }
+
+    @Test
+    public void aSignInRunsInTheBrowserOnlyOnTheServersOwnOrigin() {
+        assertTrue(OfficeServer.sameOrigin("http://localhost:8080", "http://localhost:8080"));
+        assertTrue(OfficeServer.sameOrigin("https://office.example.com/api", "https://Office.Example.com/"));
+        assertFalse(OfficeServer.sameOrigin("http://localhost:8080", "http://localhost:8095"));
+        assertFalse(OfficeServer.sameOrigin("https://office.example.com", "http://office.example.com"));
+        assertFalse(OfficeServer.sameOrigin(null, "http://localhost:8080"));
+        assertFalse(OfficeServer.sameOrigin("http://localhost:8080", null));
+    }
 }

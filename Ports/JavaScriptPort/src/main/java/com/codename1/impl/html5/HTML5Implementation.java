@@ -1379,6 +1379,89 @@ public class HTML5Implementation extends CodenameOneImplementation {
         return true;
     }
 
+    /// Hands a key to a session whose hidden input does not hold focus yet, as that input would
+    /// have. A session is bound on the EDT and its input focused a bridge call later, and a key
+    /// in between reached the page instead: it was dropped as the input's, and the input never
+    /// saw it -- "=SUM(1,2)" typed into a cell at a typist's pace came out "=SUM,2)", and an
+    /// Enter straight after the last key left the cell open. It goes through the session's own
+    /// queue, so it keeps its place among the keys the input takes once it has focus.
+    private void sendToSessionBeforeItsInputHasFocus(Event evt, KeyEvent key, final TextInputClient client) {
+        if (lightweightTextInputComposing) {
+            return;
+        }
+        final int modifiers = lightweightModifiers(key);
+        final int command = lightweightKeyCommand(key, modifiers);
+        final int keyCode = key.getKeyCode();
+        final int typed = key.isCtrlKey() || key.isMetaKey() || key.isAltKey() ? -1 : keyPoint(key);
+        if (command == 0 && keyCode != 9 && keyCode != 13 && keyCode != 8 && keyCode != 46 && typed < 32) {
+            return;
+        }
+        evt.preventDefault();
+        enqueueLightweightTextInput(client, new Runnable() {
+            @Override
+            public void run() {
+                if (client != lightweightTextInputClient) {
+                    return;
+                }
+                if (command != 0) {
+                    client.onKeyCommand(command, modifiers);
+                } else if (keyCode == 9) {
+                    client.onKeyCommand(TextInputClient.KEY_TAB, modifiers);
+                } else if (keyCode == 13) {
+                    applyLightweightBeforeInput(client, "insertLineBreak", null);
+                } else if (keyCode == 8) {
+                    applyLightweightBeforeInput(client, "deleteContentBackward", null);
+                } else if (keyCode == 46) {
+                    applyLightweightBeforeInput(client, "deleteContentForward", null);
+                } else {
+                    client.commitText(codePointString(typed));
+                }
+            }
+        });
+    }
+
+    private static String codePointString(int codePoint) {
+        StringBuilder b = new StringBuilder(2);
+        if (codePoint > 0xFFFF) {
+            int v = codePoint - 0x10000;
+            b.append((char) (0xD800 + (v >> 10))).append((char) (0xDC00 + (v & 0x3FF)));
+        } else {
+            b.append((char) codePoint);
+        }
+        return b.toString();
+    }
+
+    /// Whether a key event is aimed at an element that takes text itself -- the session's hidden
+    /// input, or any other field on the page -- and so is that element's to type. The page
+    /// answers when it copies the event for the worker (browser_bridge.js): the target the worker
+    /// is handed is a reference, compared against the session's input it did not always match,
+    /// and every key was then typed twice.
+    @JSBody(params={"evt"}, script="return evt.cn1TakesText === true;")
+    private static native boolean aimsAtTextEntry(KeyEvent evt);
+
+    /// Whether `c` is the editor a text input session is bound to, or holds it, or is held by it:
+    /// a `CodeEditor` is announced as one node while the `EditorView` inside it takes the keys.
+    /// Such an editor owns the keyboard through the session's hidden field, so nothing else may
+    /// take DOM focus from it.
+    static boolean ownsTextInputSession(Component c) {
+        Object client = instance == null ? null : instance.lightweightTextInputClient;
+        if (c == null || !(client instanceof Component)) {
+            return false;
+        }
+        Component editor = (Component) client;
+        for (Component p = editor; p != null; p = p.getParent()) {
+            if (p == c) {
+                return true;
+            }
+        }
+        for (Component p = c.getParent(); p != null; p = p.getParent()) {
+            if (p == editor) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static HTMLElement visibleSelectionEditor(Component c) {
         if (c != null && c.getNativeOverlay() instanceof SelectionTextOverlay) {
             SelectionTextOverlay overlay = (SelectionTextOverlay) c.getNativeOverlay();
@@ -3821,13 +3904,16 @@ public class HTML5Implementation extends CodenameOneImplementation {
 
             @Override
             public void handleEvent(Event evt) {
+                final KeyEvent kevt = (KeyEvent) evt;
                 if (lightweightTextInputClient != null) {
                     // The hidden input owns this event. Dispatching it through the regular CN1
                     // key pipeline as well lets Component focus traversal see navigation keys
                     // and can move focus away from the editor.
+                    if (!aimsAtTextEntry(kevt)) {
+                        sendToSessionBeforeItsInputHasFocus(evt, kevt, lightweightTextInputClient);
+                    }
                     return;
                 }
-                final KeyEvent kevt = (KeyEvent) evt;
                 if (editorConsumedEnter && (kevt.getKeyCode() == 10 || kevt.getKeyCode() == 13)) {
                     // The Enter that ends an edit. Its keyup is dropped below, so the framework took
                     // the key for one that is held down and repeated it: a DataGrid, which has the
@@ -3925,7 +4011,12 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     editorConsumedEnter = false;
                     return;
                 }
-                if (lightweightTextInputClient != null) {
+                // The hidden input owns the keys of a session -- but not the release of a key
+                // that went down before the session began. Its press reached the framework, and
+                // dropping its release left the key held there: the framework repeated it, and
+                // a key typed as a cell opened ("=SU" at a typist's pace) came back once the
+                // edit ended as "UUUUUU..." filling the cell.
+                if (lightweightTextInputClient != null && !pressedKeys.isDown(kevt.getKeyCode())) {
                     return;
                 }
                 JavaScriptKeyboardInteractionAdapter.handleKeyUp(new JavaScriptKeyboardInteractionAdapter.BacksideHooks() {
@@ -4977,22 +5068,23 @@ public class HTML5Implementation extends CodenameOneImplementation {
     }
     
    private int getCode(KeyEvent evt) {
-        int code = evt.getKeyCode();
-        if(code >= 'A' && code <= 'Z') {
-            int charCode = evt.getCharCode();
-            if (charCode == 0) {
-                charCode = lastCharCode;
-            }
-            return charCode;
-        }
-        return code;
+        Form f = getCurrentForm();
+        return JavaScriptKeyboardInteractionAdapter.translateKeyCode(evt.getKeyCode(), keyPoint(evt),
+                evt.getCharCode(), lastCharCode,
+                f != null && f.getFocused() instanceof com.codename1.ui.table.DataGrid);
     }
+
+    // JavaScriptKeyboardInteractionAdapter.KEY_POINT_SCRIPT, which a test holds this to
+    @JSBody(params={"evt"}, script="var k = evt.key; if (typeof k !== 'string' || k.length === 0) return -2;"
+            + " if (k === 'F2') return -3; if (k.length === 1) return k.charCodeAt(0);"
+            + " var c = k.codePointAt(0); return k.length === 2 && c > 0xFFFF ? c : -1;")
+    private static native int keyPoint(KeyEvent evt);
    
    /**
      * @inheritDoc
      */
     public int getClearKeyCode() {
-        return 46;
+        return JavaScriptKeyboardInteractionAdapter.KEY_DELETE;
     }
 
     /**
@@ -5059,13 +5151,13 @@ public class HTML5Implementation extends CodenameOneImplementation {
      */
     public int getGameAction(int keyCode) {
         switch (keyCode) {
-            case 38:
+            case JavaScriptKeyboardInteractionAdapter.GAME_KEY_UP:
                 return Display.GAME_UP;
-            case 40:
+            case JavaScriptKeyboardInteractionAdapter.GAME_KEY_DOWN:
                 return Display.GAME_DOWN;
-            case 39:
+            case JavaScriptKeyboardInteractionAdapter.GAME_KEY_RIGHT:
                 return Display.GAME_RIGHT;
-            case 37:
+            case JavaScriptKeyboardInteractionAdapter.GAME_KEY_LEFT:
                 return Display.GAME_LEFT;
             case 13:
                 return Display.GAME_FIRE;
@@ -5079,13 +5171,13 @@ public class HTML5Implementation extends CodenameOneImplementation {
     public int getKeyCode(int gameAction) {
         switch (gameAction) {
             case Display.GAME_UP:
-                return 38;
+                return JavaScriptKeyboardInteractionAdapter.GAME_KEY_UP;
             case Display.GAME_DOWN:
-                return 40;
+                return JavaScriptKeyboardInteractionAdapter.GAME_KEY_DOWN;
             case Display.GAME_RIGHT:
-                return 39;
+                return JavaScriptKeyboardInteractionAdapter.GAME_KEY_RIGHT;
             case Display.GAME_LEFT:
-                return 37;
+                return JavaScriptKeyboardInteractionAdapter.GAME_KEY_LEFT;
             case Display.GAME_FIRE:
                 return 13;
         }
@@ -6322,6 +6414,16 @@ public class HTML5Implementation extends CodenameOneImplementation {
     }
 
     private int isDesktop = -1;
+
+    /// A browser sends a held key again as repeated keydown events, at the user's own rate,
+    /// and every one reaches the framework as a press. A synthetic repeat on top of that is
+    /// stopped only by a release with the same code, and a release a text session took --
+    /// the session owns the keys while it edits -- left a key typed as a sheet cell opened
+    /// streaming into the cell ("=SUM(1,2)))))...") once the edit ended.
+    @Override
+    public boolean isNativeKeyRepeat() {
+        return true;
+    }
 
     @Override
     public boolean isDesktop() {

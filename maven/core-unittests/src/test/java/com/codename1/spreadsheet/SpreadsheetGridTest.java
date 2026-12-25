@@ -161,6 +161,89 @@ class SpreadsheetGridTest extends UITestBase {
         }
     }
 
+    // Enter in a cell enters what was typed and goes to the cell below, and Tab to the next one,
+    // as every spreadsheet does; Shift+Tab goes back. The grid only entered it, and the next
+    // number typed then replaced the one just entered in the same cell.
+    @FormTest
+    void enterGoesDownAndTabGoesAcross() {
+        open();
+        enterWith(0, 1, "42");
+        press(com.codename1.ui.CodeEditor.KEY_ENTER);
+        assertEquals(Double.valueOf(42), sheet.getValueAt(0, 1));
+        assertEquals(1, grid.getSelectedRow(), "Enter goes to the cell below");
+        assertEquals(1, grid.getSelectedColumn());
+        enterWith(1, 1, "7");
+        press(com.codename1.ui.CodeEditor.KEY_TAB);
+        assertEquals(Double.valueOf(7), sheet.getValueAt(1, 1));
+        assertEquals(1, grid.getSelectedRow());
+        assertEquals(2, grid.getSelectedColumn(), "Tab goes to the next cell");
+        enterWith(1, 2, "3");
+        press(com.codename1.ui.CodeEditor.KEY_BACK_TAB);
+        assertEquals(1, grid.getSelectedColumn(), "Shift+Tab goes back");
+        // the last row has no cell below to go to, and stays where it is
+        int last = grid.getRowCount() - 1;
+        enterWith(last, 1, "9");
+        press(com.codename1.ui.CodeEditor.KEY_ENTER);
+        assertEquals(last, grid.getSelectedRow());
+        assertNull(editor(), "and the edit is over");
+    }
+
+    private void enterWith(int row, int column, String text) {
+        grid.setSelectedCell(row, column);
+        assertTrue(grid.editCellAt(row, column));
+        editor().getEditing().setText(text);
+    }
+
+    private void press(int key) {
+        editor().getEditing().press(key);
+    }
+
+    // A formula typed into a cell in a browser, where the page's hidden text field mirrors the
+    // editor: it takes the caret the editor reports after every key. The editor reported the
+    // caret at the start once the first key after the opening one went in, so each later key
+    // went in front of the text -- "m" then "=SU" read "SUm=", and a formula typed at a
+    // keyboard's pace was entered backwards.
+    @FormTest
+    void theCaretThePlatformIsToldFollowsWhatIsTyped() {
+        implementation.setTextInputSessions(true);
+        implementation.setHardwareGameKeysSupported(false);
+        try {
+            open();
+            grid.setSelectedCell(0, 0);
+            grid.requestFocus();
+            grid.keyPressed('m');
+            grid.keyReleased('m');
+            for (int i = 0; i < 4; i++) {
+                flushSerialCalls();
+            }
+            FormulaEditing.CellEditor field = editor();
+            assertNotNull(field);
+            TextInputClient session = implementation.getTextInputClient();
+            assertNotNull(session, "the editor bound a session");
+            assertEquals(1, implementation.getTextInputState().getSelectionStart(), "after the opening key");
+            String typed = "m";
+            for (char c : "=SUM(1,2)".toCharArray()) {
+                // what the page's field does: the key goes in where its caret is
+                int at = implementation.getTextInputState().getSelectionStart();
+                session.setSelectionRange(at, at);
+                session.commitText(String.valueOf(c));
+                for (int i = 0; i < 4; i++) {
+                    flushSerialCalls();
+                }
+                typed += c;
+                // a bracket typed is closed for it, and its closing bracket typed over
+                assertTrue(field.currentText().startsWith(typed), field.currentText());
+                assertEquals(typed.length(), implementation.getTextInputState().getSelectionStart(),
+                        "the caret after " + typed);
+            }
+            assertEquals("m=SUM(1,2)", field.currentText());
+            grid.commitEdit();
+        } finally {
+            implementation.setTextInputSessions(false);
+            implementation.setHardwareGameKeysSupported(true);
+        }
+    }
+
     @FormTest
     void aFieldOpenedAndClosedChangesNothing() {
         open();

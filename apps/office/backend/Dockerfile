@@ -22,9 +22,11 @@ COPY target/classes/ classes/
 COPY target/server-lib/ server-lib/
 COPY application.properties ./
 COPY target/webapp/ webapp/
+COPY target/site/ site/
 
 ENV DATABASE_URL=/data/office.db \
     CN1_WEBAPP_ROOT=webapp \
+    CN1_STATIC_ROOT=site \
     PORT=8080
 VOLUME /data
 EXPOSE 8080

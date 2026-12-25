@@ -36,6 +36,17 @@
     return media && media.matches ? "dark" : "light";
   }
 
+  // Screenshots are <picture>s whose dark <source> carries data-dark. Its media
+  // query follows the system; point it at the theme actually showing so the
+  // toggle picks the matching image too. Without this script the query applies.
+  function pictures() {
+    var dark = current() === "dark";
+    var sources = document.querySelectorAll("source[data-dark]");
+    for (var i = 0; i < sources.length; i++) {
+      sources[i].setAttribute("media", dark ? "all" : "not all");
+    }
+  }
+
   function label(button) {
     var next = current() === "dark" ? "light" : "dark";
     button.setAttribute("aria-label", "Switch to " + next + " theme");
@@ -46,12 +57,14 @@
     // The inline head script normally does this; repeat it in case a content
     // security policy blocked that script.
     root.classList.add("js");
+    pictures();
     var button = document.querySelector(".theme-toggle");
     if (!button) {
       return;
     }
     // Keep the icon in step with the theme actually showing.
     root.setAttribute("data-theme", current());
+    pictures();
     label(button);
     button.addEventListener("click", function () {
       var next = current() === "dark" ? "light" : "dark";
@@ -61,6 +74,7 @@
       } catch (e) {
         // Storage blocked: the choice lasts for this page only.
       }
+      pictures();
       label(button);
     });
     if (media && media.addEventListener) {
@@ -73,6 +87,7 @@
         }
         if (!saved) {
           root.setAttribute("data-theme", media.matches ? "dark" : "light");
+          pictures();
           label(button);
         }
       });

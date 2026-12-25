@@ -158,6 +158,12 @@ public final class OfficeServer {
     public static final String CLIENT_ID = "office-app";
     /// The redirect the server's app-kit accepts from a native client.
     public static final String REDIRECT_URI = "http://127.0.0.1/callback";
+    /// Where the code of a sign-in from a browser is sent: a page on the server that hands
+    /// it straight back as JSON. A page cannot read a redirect it did not follow, so the
+    /// app in a browser follows this one to the end instead of stopping at the loopback
+    /// address the installed app reads its code off. The server registers it beside the
+    /// loopback address for this client.
+    public static final String WEB_REDIRECT_PATH = "/signin/code";
     /// The server the app connects to by itself ([#defaultServer]): Codename One's cloud
     /// server. Production will be `https://qc.codenameone.com`; until it is up this is the
     /// development server, run with `CN1_PROFILE=dev backend/server.sh run` on its default port.
@@ -284,17 +290,43 @@ public final class OfficeServer {
         if (!origin.regionMatches(true, 0, "http://", 0, 7) || !("and".equals(platform) || "ios".equals(platform))) {
             return null;
         }
-        String rest = origin.substring(7);
+        if (onThisComputer(origin.substring(7))) {
+            return null;
+        }
+        return origin + " is not encrypted (http://), so this app does not send your password to it. "
+                + "Use the server's https:// address; whoever runs the server can tell you what it is.";
+    }
+
+    // the host part of an http address (after "http://") names this machine
+    private static boolean onThisComputer(String rest) {
         String[] local = {"localhost", "127.0.0.1", "10.0.2.2"}; //NOPMD AvoidUsingHardCodedIP - the loopback and the emulator's host, matched, never dialled
         for (String l : local) {
             if (rest.regionMatches(true, 0, l, 0, l.length())
                     && (rest.length() == l.length() || rest.charAt(l.length()) == ':'
                     || rest.charAt(l.length()) == '/')) {
-                return null;
+                return true;
             }
         }
-        return origin + " is not encrypted (http://), so this app does not send your password to it. "
-                + "Use the server's https:// address; whoever runs the server can tell you what it is.";
+        return false;
+    }
+
+    // A browser does not refuse a plain http page; it withholds what keeps a sign-in safe
+    // (the Web Crypto API, which encrypts the stored tokens) on any http address but this
+    // computer's own. The sign-in then got as far as the tokens and stopped at
+    // "Signing in..." for good. Null in a page that can keep a sign-in.
+    static String insecurePageRefused(String pageOrigin) {
+        if (pageOrigin == null || !pageOrigin.regionMatches(true, 0, "http://", 0, 7)
+                || onThisComputer(pageOrigin.substring(7))) {
+            return null;
+        }
+        return "This page was opened at " + pageOrigin + ", which is not encrypted (http://). Browsers "
+                + "only let a page keep a sign-in at an https:// address or on this computer. Open "
+                + "the server's https:// address instead; whoever runs the server can tell you what it is.";
+    }
+
+    private static String insecurePage(String server) {
+        return inBrowser(server) ? insecurePageRefused(com.codename1.ui.Display.getInstance()
+                .getProperty("browser.window.location.origin", null)) : null;
     }
 
     static String origin(String host) {
@@ -363,7 +395,7 @@ public final class OfficeServer {
                         .jwksUri(base + "/oauth2/jwks")
                         .build())
                 .setClientId(CLIENT_ID)
-                .setRedirectUri(REDIRECT_URI)
+                .setRedirectUri(popupRedirect(api))
                 .setScopes("openid", "profile")
                 .setTokenStore(store)
                 .setStoreKey(storeKey(base));
@@ -525,6 +557,11 @@ public final class OfficeServer {
         final String server = base;
         if (server == null) {
             failed.failed(0, "Could not reach the server. Check your connection.");
+            return;
+        }
+        String insecure = insecurePage(server);
+        if (insecure != null) {
+            failed.failed(0, insecure);
             return;
         }
         final Step reg = new Step("POST", server + "/api/account/register");
@@ -740,6 +777,11 @@ public final class OfficeServer {
     /// - `done`: called on the EDT once signed in
     /// - `failed`: called on the EDT otherwise
     public static void signInWithBrowser(final Runnable done, final Failed failed) {
+        String insecure = insecurePage(base);
+        if (insecure != null) {
+            failed.failed(0, insecure);
+            return;
+        }
         client.authorize().ready(tokens -> {
             authorizer.setTokens(tokens);
             // the account name end-to-end encryption needs, from the id token the
@@ -802,6 +844,15 @@ public final class OfficeServer {
         final String server = base;
         final PkceChallenge pkce = PkceChallenge.generate();
         final String state = PkceChallenge.generate().getVerifier();
+        // In a browser the session cookie is the browser's: a script never sees Set-Cookie,
+        // and the browser sends the cookie back on its own, to this same origin only.
+        final boolean web = inBrowser(server);
+        String insecure = insecurePage(server);
+        if (insecure != null) {
+            failed.failed(0, insecure);
+            return;
+        }
+        final String redirect = web ? server + WEB_REDIRECT_PATH : REDIRECT_URI;
         final Step login = new Step("POST", server + "/login");
         login.addArgument("username", asciiLower(email.trim()));
         login.addArgument("password", password);
@@ -814,29 +865,44 @@ public final class OfficeServer {
                 failed.failed(429, "Too many attempts. Wait a minute and try again.");
                 return;
             }
-            if (login.session == null) {
+            if (login.status == 401) {
                 failed.failed(401, "That e-mail and password do not match an account.");
                 return;
             }
+            // Only a 401 is a wrong password. A sign-in the server accepted but whose session
+            // never reached the app -- the web page that looked for a cookie it is never shown
+            // -- said "do not match" too, and sent people to reset a password that was right.
+            if (login.status != 200 || (web ? !login.signedIn() : login.session == null)) {
+                failed.failed(login.status, "Signing in failed. Try again.");
+                return;
+            }
             final Step authorize = new Step("GET", server + "/oauth2/authorize");
-            authorize.addRequestHeader("Cookie", login.session);
+            authorize.cookie(login.session);
+            if (web) {
+                // a session that did not take is then refused, not answered with the sign-in page
+                authorize.addRequestHeader("Accept", "application/json");
+            }
             authorize.addArgument("response_type", "code");
             authorize.addArgument("client_id", CLIENT_ID);
-            authorize.addArgument("redirect_uri", REDIRECT_URI);
+            authorize.addArgument("redirect_uri", redirect);
             authorize.addArgument("scope", "openid profile");
             authorize.addArgument("state", state);
             authorize.addArgument("code_challenge", pkce.getChallenge());
             authorize.addArgument("code_challenge_method", pkce.getMethod());
             authorize.send(() -> {
-                String code = parameter(authorize.location, "code");
-                if (code == null || !state.equals(parameter(authorize.location, "state"))) {
+                // In a browser the redirect was followed to the server's code page, which
+                // answers the code and state as JSON; the installed app reads them off it.
+                String code = web ? authorize.answer("code") : parameter(authorize.location, "code");
+                String returned = web ? authorize.answer("state")
+                        : parameter(authorize.location, "state");
+                if (code == null || !state.equals(returned)) {
                     failed.failed(authorize.status, "Signing in failed. Try again.");
                     return;
                 }
                 final Step token = new Step("POST", server + "/oauth2/token");
                 token.addArgument("grant_type", "authorization_code");
                 token.addArgument("code", code);
-                token.addArgument("redirect_uri", REDIRECT_URI);
+                token.addArgument("redirect_uri", redirect);
                 token.addArgument("code_verifier", pkce.getVerifier());
                 token.addArgument("client_id", CLIENT_ID);
                 token.send(() -> {
@@ -850,7 +916,7 @@ public final class OfficeServer {
                     Preferences.set(USER_KEY, asciiLower(email.trim()));
                     // the browser session was only the way to the code
                     Step end = new Step("POST", server + "/logout");
-                    end.addRequestHeader("Cookie", login.session);
+                    end.cookie(login.session);
                     end.send(() -> { });
                     // a first-time sign-in has no policy yet: fetch it now
                     refreshPolicy();
@@ -901,6 +967,46 @@ public final class OfficeServer {
             at = end + 1;
         }
         return null;
+    }
+
+    /// Whether a sign-in to `server` runs in a browser page that server served, where the
+    /// browser keeps the session cookie and follows redirects itself.
+    ///
+    /// #### Parameters
+    ///
+    /// - `server`: the server signed in to
+    ///
+    /// #### Returns
+    ///
+    /// true in a browser on the server's own origin
+    static boolean inBrowser(String server) {
+        com.codename1.ui.Display d = com.codename1.ui.Display.getInstance();
+        return "HTML5".equals(d.getPlatformName())
+                && sameOrigin(server, d.getProperty("browser.window.location.origin", null));
+    }
+
+    // Where the organization sign-in, opened in the system browser, sends its code. In a
+    // browser that is a popup, which can never reach the installed app's loopback address:
+    // the port's own redirect page beside the app answers it instead, and the server
+    // registers that page for this client (SecurityConfig#webAppRedirect).
+    private static String popupRedirect(String api) {
+        String page = com.codename1.io.oidc.SystemBrowser.getPlatformRedirectUri();
+        return page != null && inBrowser(api) ? page : REDIRECT_URI;
+    }
+
+    // the scheme, host and port of both, compared without the path
+    static boolean sameOrigin(String server, String pageOrigin) {
+        if (!isHttp(server) || !isHttp(pageOrigin)) {
+            return false;
+        }
+        return schemeHostPort(server).equalsIgnoreCase(schemeHostPort(pageOrigin));
+    }
+
+    private static String schemeHostPort(String url) {
+        String u = url.trim();
+        int hostAt = u.indexOf("://") + 3;
+        int end = u.indexOf('/', hostAt);
+        return end < 0 ? u : u.substring(0, end);
     }
 
     /// One unauthenticated request of the sign-in, read whatever its status.
@@ -954,6 +1060,23 @@ public final class OfficeServer {
                 }
             });
             network.addToQueue(this);
+        }
+
+        // the session cookie by hand where the app holds it; a browser sends its own
+        void cookie(String value) {
+            if (value != null && value.length() > 0) {
+                addRequestHeader("Cookie", value);
+            }
+        }
+
+        boolean signedIn() {
+            return status == 200 && "true".equals(answer("signedIn"));
+        }
+
+        String answer(String name) {
+            Map<String, Object> json = json();
+            Object value = json == null ? null : json.get(name);
+            return value instanceof String || value instanceof Boolean ? String.valueOf(value) : null;
         }
 
         String text() {

@@ -2007,6 +2007,14 @@
         && evt.target.getAttribute('data-cn1-self-copy') === '1') {
       out.cn1SelfCopy = true;
     }
+    // Whether a key went to an element that types it itself. The worker cannot ask: the target
+    // it gets is a reference, and a session's hidden input it created is not always the same
+    // reference, so it typed a key the input had already taken a second time.
+    if ('key' in evt && evt.target) {
+      var keyTarget = evt.target;
+      out.cn1TakesText = keyTarget.tagName === 'TEXTAREA' || keyTarget.tagName === 'INPUT'
+          || keyTarget.tagName === 'SELECT' || keyTarget.isContentEditable === true;
+    }
     if (evt.currentTarget && typeof storeHostRef === 'function') {
       out.currentTarget = storeHostRef(evt.currentTarget);
     }

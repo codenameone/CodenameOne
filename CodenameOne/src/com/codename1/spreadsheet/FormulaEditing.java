@@ -58,6 +58,7 @@ final class FormulaEditing implements GridCellPicker, Painter, ActionListener {
     private final DataGrid grid;
     private final CodeEditor editor;
     private final Runnable commit;
+    private int committedBy;
     private final Runnable cancel;
     private final Popup popup = new Popup();
     private PopupLayer layer;
@@ -278,6 +279,12 @@ final class FormulaEditing implements GridCellPicker, Painter, ActionListener {
         return hintName == null || listShown() || error != null ? -1 : popup.current();
     }
 
+    /// The key that entered the text -- `CodeEditor.KEY_ENTER`, `KEY_TAB` or `KEY_BACK_TAB` --
+    /// or 0 while nothing has, or when leaving the field entered it.
+    int committedBy() {
+        return committedBy;
+    }
+
     /// Why the formula was not entered, or null.
     String error() {
         return error;
@@ -386,6 +393,7 @@ final class FormulaEditing implements GridCellPicker, Painter, ActionListener {
                 changed();
                 return;
             }
+            committedBy = key;
             commit.run();
         }
     }
