@@ -44,8 +44,8 @@ com.codename1.impl.html5.HTML5Implementation.triggerFocusIOS(JSObject) | global 
 com.codename1.impl.html5.HTML5Implementation.useBaselineTextRendering() | global cn1_use_baseline_text_rendering
 com.codename1.impl.html5.HTML5Implementation.wheelMultiplier() | global cn1WheelMultiplier
 com.codename1.impl.html5.HTML5Keyboard.initVirtualKeyboardDetector_(VirtualKeyboardVisibleHandler,VirtualKeyboardHiddenHandler) | global virtualKeyboardDetector
-com.codename1.impl.html5.HTML5MediaRecorder.createAudioRecorder(String,StringCallback,StringCallback,OnRecord) | global CN1AudioRecorder
-com.codename1.impl.html5.HTML5MediaRecorder.createAudioUnit(int,int,int,CN1AudioProcessor,StringCallback,StringCallback,OnRecord) | global CN1AudioUnit
+com.codename1.impl.html5.HTML5MediaRecorder.createAudioRecorder(String,StringCallback,StringCallback,OnRecord) | global CN1AudioRecorder; member onComplete.alias (StringCallback); member onError.alias (StringCallback); member onRecord.alias (OnRecord)
+com.codename1.impl.html5.HTML5MediaRecorder.createAudioUnit(int,int,int,CN1AudioProcessor,StringCallback,StringCallback,OnRecord) | global CN1AudioUnit; member onAudioProcess.alias (CN1AudioProcessor); member onComplete.alias (StringCallback); member onError.alias (StringCallback); member onRecord.alias (OnRecord)
 com.codename1.impl.html5.HTML5MediaRecorder.fireRecordRequestComplete() | global recordRequestComplete
 com.codename1.impl.html5.HTML5MediaRecorder.getPauseDelay() | global cn1HTML5MediaRecorderPauseDelay
 com.codename1.impl.html5.HTML5Peer.outerHeight(HTMLElement) | global jQuery
@@ -86,6 +86,7 @@ com.codename1.impl.html5.videojs.VideoJS.destroy_(Player) | member player.record
 com.codename1.impl.html5.videojs.VideoJS.fitVideo(HTMLVideoElement) | global innerHeight; global innerWidth; member video.height (HTMLVideoElement); member video.width (HTMLVideoElement)
 com.codename1.impl.html5.videojs.VideoJS.getDevice_(Player) | member player.record (Player)
 com.codename1.impl.html5.videojs.VideoJS.newPlayer(String,Options) | global videojs
+com.codename1.impl.html5.videojs.VideoJS.newPlugins(RecordOptions) | member recordOpts.alias (RecordOptions)
 com.codename1.impl.html5.videojs.VideoJS.on(Player,String,EventListener) | member player.on (Player)
 com.codename1.impl.html5.videojs.VideoJS.setDeviceButtonEnabled(Options,boolean) | member opts.controlBar (Options)
 com.codename1.teavm.ext.bootstrap.Popover.popover(HTMLElement,JSObject) | global jQuery

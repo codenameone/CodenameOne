@@ -193,6 +193,15 @@ def declared(toks):
                 if toks[j][0] == 'id':
                     names.add(toks[j][1])
                 j += 1
+        elif [t for _, t in toks[i + 1:i + 3]] == ['=', '>']:
+            names.add(text)
+    for i in range(len(toks) - 2):
+        if [t for _, t in toks[i:i + 3]] == [')', '=', '>']:
+            j = i - 1
+            while j >= 0 and toks[j][1] != '(':
+                if toks[j][0] == 'id':
+                    names.add(toks[j][1])
+                j -= 1
     return names
 
 
@@ -226,7 +235,8 @@ def findings(script, params, worker_defined, event_fields):
             elif text(i + 1) == '?' and text(i + 2) == '.':
                 m = '?.' + text(i + 3)
             elif m is None and text(i + 1) not in ('?', '=', '!', '<', '>') and (
-                    text(i - 1) == '[' or (text(i - 1) == '=' and text(i - 2) not in ('=', '!', '<', '>'))
+                    text(i - 1) in ('[', '?', ':') or (text(i - 1) == '{' and text(i + 1) in ('}', ','))
+                    or (text(i - 1) == ',' and text(i + 1) == '}') or (text(i - 1) == '=' and text(i - 2) not in ('=', '!', '<', '>'))
                     or (text(i - 1) == '(' and text(i + 1) == ')' and
                         (i == 1 or (toks[i - 2][0] == 'op' and text(i - 2) not in (')', ']'))))):
                 # Under another name its members would go unseen.
@@ -240,6 +250,8 @@ def findings(script, params, worker_defined, event_fields):
             m = member(i)
             if text(i + 1) == '[' and toks[i + 2][0] == 'lit':
                 m = text(i + 2)[1:-1]
+            if m is None and text(i - 1) == '=' and text(i - 2) not in ('=', '!', '<', '>') and text(i + 1) in (';', ',', ''):
+                out.append(('global', name + ' under another name'))
             if m is None or m in GLOBAL_NAMES:
                 continue
             if m == 'navigator':
@@ -445,6 +457,10 @@ def self_test():
         ('(el).play()', {'el': 'Media'}, ['member el.alias (Media)']),
         ('var x = 1; (el).play()', {'el': 'Media'}, ['member el.alias (Media)']),
         ('el?.play()', {'el': 'Media'}, ['member el.?.play (Media)']),
+        ('var x = a ? el : null', {'el': 'Media', 'a': 'boolean'}, ['member el.alias (Media)']),
+        ('return {el}', {'el': 'Media'}, ['member el.alias (Media)']),
+        ('var d = window; d.document.title', {}, ['global window under another name']),
+        ('a.forEach(x => console.log(x)); a.map((y, z) => y + z)', {'a': 'int[]'}, []),
         ('var v = [el];', {'el': 'Media'}, ['member el.alias (Media)']),
         ('var on = el === null; f(el); return el ? 1 : 0', {'el': 'Media', 'f': 'String'}, []),
         ("return window['document'].title", {}, ['global document']),

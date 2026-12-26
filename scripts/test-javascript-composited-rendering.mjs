@@ -507,7 +507,8 @@ async function within(ms, test) {
 // Sound through com.codename1.media (#6509). The page's own media elements are watched as well:
 // the app's word that a clip completed has to match an element that really played and ended.
 // `blocked` starts one before any gesture and has play() refuse it: 'autoplay' then plays from the
-// prompt, 'pauseprompt' pauses while the prompt is up. Either way the port has to hear
+// prompt, 'pauseprompt' pauses while the prompt is up, 'toggleprompt' plays, pauses and plays
+// before the first refusal, which only the second play may ask about. Every time the port has to hear
 // the refusal and offer its prompt. The refusal is made here: a browser's own policy cannot be
 // relied on, because every page.evaluate() counts as a gesture to it.
 async function media(name, browserType, blocked) {
@@ -560,10 +561,13 @@ async function media(name, browserType, blocked) {
       blocked ? 'play now' : 'play clip');
     if (blocked) {
       check(await within(15000, () => span(page, 'Play Now')), `${label}: a refused clip brings up the prompt`);
-      check((await page.evaluate(() => window.__cn1Media.refused)) === 1, `${label}: the clip was refused once`);
+      check((await page.evaluate(() => window.__cn1Media.refused)) === (blocked === 'toggleprompt' ? 2 : 1), `${label}: every play was refused`);
       await press('Play Now');
       if (blocked === 'autoplay') {
         check(await says('Clip completed'), `${label}: the clip plays from the prompt`);
+      } else if (blocked === 'toggleprompt') {
+        check(await says('Toggle true'), `${label}: play, pause, play ends up playing`);
+        check(await says('Toggle paused true'), `${label}: and can still be paused`);
       } else {
         check(await says('Prompt paused'), `${label}: a pause made while the prompt is up finishes`);
         // The form under the sheet takes no press until the sheet has gone.
@@ -580,6 +584,9 @@ async function media(name, browserType, blocked) {
       check(await says('Tone true'), `${label}: playAsync() reports that it plays`);
       await press('Release tone');
       check(await says('Tone paused true'), `${label}: pauseAsync() reports that it stopped`);
+      await press('Toggle tone');
+      check(await says('Toggle true'), `${label}: play, pause, play ends up playing`);
+      check(await says('Toggle paused true'), `${label}: and can still be paused`);
       await press('Bad clip');
       check(await says('Broken refused'), `${label}: a broken clip is an IOException`);
     }
@@ -858,7 +865,7 @@ try {
     if (wanted('desktop')) await desktop(name, types[name]);
     if (wanted('media')) {
       await Promise.all([media(name, types[name], ''), media(name, types[name], 'autoplay'),
-        media(name, types[name], 'pauseprompt')]);
+        media(name, types[name], 'pauseprompt'), media(name, types[name], 'toggleprompt')]);
     }
   }
   if (wanted('phone')) await phone();

@@ -58,7 +58,8 @@ public class CompositedApp extends Lifecycle {
             return;
         }
         if (query.indexOf("screen=media") >= 0) {
-            showMedia(query.indexOf("autoplay") >= 0, query.indexOf("pauseprompt") >= 0);
+            showMedia(query.indexOf("autoplay") >= 0, query.indexOf("pauseprompt") >= 0,
+                    query.indexOf("toggleprompt") >= 0);
             return;
         }
         Form hi = new Form("Hi World", BoxLayout.y());
@@ -135,7 +136,7 @@ public class CompositedApp extends Lifecycle {
     /// Sound through the plain Media API, which was silent in every browser (issue #6509): the
     /// port called play() and load() on the worker's stand-in for the audio element. Each label
     /// changes only on what the API reports back, so none of them can pass on a swallowed error.
-    private void showMedia(boolean autoplay, boolean pausePrompt) {
+    private void showMedia(boolean autoplay, boolean pausePrompt, boolean togglePrompt) {
         Form form = new Form("Media", BoxLayout.y());
         Label clip = new Label("Clip idle");
         Label tone = new Label("Tone idle");
@@ -167,6 +168,22 @@ public class CompositedApp extends Lifecycle {
             Display.getInstance().addMessageListener(e -> Display.getInstance().callSerially(() ->
                     ((AsyncMedia) held[0]).pauseAsync().ready(m -> say(tone, "Prompt paused"))));
         }
+        Button toggle = new Button("Toggle tone");
+        toggle.addActionListener(e -> {
+            // All three are made before the browser has answered the first.
+            try {
+                held[0] = MediaManager.createMedia(new ByteArrayInputStream(wav(20000)), "audio/wav");
+                AsyncMedia media = (AsyncMedia) held[0];
+                media.playAsync();
+                media.pauseAsync();
+                media.playAsync().ready(m -> {
+                    say(tone, "Toggle " + media.isPlaying());
+                    media.pauseAsync().ready(n -> say(tone, "Toggle paused " + !media.isPlaying()));
+                }).except(err -> say(tone, "Toggle failed " + err));
+            } catch (Exception err) {
+                say(tone, "Toggle failed " + err);
+            }
+        });
         Button bad = new Button("Bad clip");
         bad.addActionListener(e -> {
             try {
@@ -176,7 +193,7 @@ public class CompositedApp extends Lifecycle {
                 say(broken, "Broken refused");
             }
         });
-        form.addAll(playClip, clip, hold, release, resume, tone, bad, broken);
+        form.addAll(playClip, clip, hold, release, resume, toggle, tone, bad, broken);
         form.show();
         if (autoplay) {
             playClip(clip);
@@ -184,6 +201,10 @@ public class CompositedApp extends Lifecycle {
         if (pausePrompt) {
             hold.pressed();
             hold.released();
+        }
+        if (togglePrompt) {
+            toggle.pressed();
+            toggle.released();
         }
     }
 
