@@ -60,6 +60,11 @@ class MacNative {
     /// Cmd-Q or a window close does. See MacImplementation.exitApplication.
     native void requestTerminate();
 
+    /// The Character Viewer (Edit > Emoji & Symbols). `open` false only claims the entry:
+    /// AppKit stops adding its own to the Edit menu, so the application's one shows once.
+    /// True opens the viewer for the key window. Hops to the main queue itself.
+    native void macCharacterPalette(boolean open);
+
     native void macTitleBarInsets(int[] result);
     native void macSetTitleBarRegions(int windowId, int[] regions);
 
@@ -72,6 +77,11 @@ class MacNative {
     /// Sets NSWindow.documentEdited, the dot in the close button of a window whose
     /// document has unsaved changes. A negative slot is the main window.
     native void macWindowSetDocumentEdited(int slot, boolean edited);
+
+    /// Sets NSWindow.representedURL, the proxy icon in the title and the Command-click
+    /// menu of the folders the file is in. `path` is a path or `file:` URL; null clears
+    /// it. A negative slot is the main window.
+    native void macWindowSetRepresentedFile(int slot, String path);
 
     native void macWindowSetBounds(int slot, int x, int y, int width, int height);
 
@@ -91,6 +101,10 @@ class MacNative {
     native void macWindowSetMinimumSize(int slot, int width, int height);
 
     native void macWindowSetAlwaysOnTop(int slot, boolean alwaysOnTop);
+
+    /// Covers the window's display with it above the menu bar, hiding the menu bar
+    /// and the Dock, or gives them back and restores the window's level and frame.
+    native void macWindowSetFullScreen(int slot, boolean fullScreen);
 
     /// Switches the window between an `NSWindow` and an `NSPanel`. AppKit decides
     /// panel behaviour at creation, so this recreates the window; the caller sees
@@ -120,6 +134,10 @@ class MacNative {
     native boolean macWindowReopen(int slot);
 
     native void macWindowSetIcon(int slot, int[] argb, int width, int height);
+
+    /// Fills `argb` (size by size, not premultiplied) with Finder's icon for a file or
+    /// folder, from NSWorkspace; false when there is no such file.
+    native boolean macFileIcon(String path, int size, int[] argb);
 
     /// Directs the shared drawing pipeline at this window's Metal layer. Every
     /// operation queued after this and before the matching flush lands there.
@@ -180,6 +198,13 @@ class MacNative {
     native int macCurrentModifiers();
 
     native void macTextInputSetOwnerWindow(int windowId);
+
+    /// Selects the whole text of the live editing session; nothing when none is active.
+    native void macTextInputSelectAll();
+
+    /// The live session's selection as start in the high 32 bits and end in the low,
+    /// or -1 when no session is active.
+    native long macTextInputSelection();
 
     native int macMonitorForMainWindow();
 

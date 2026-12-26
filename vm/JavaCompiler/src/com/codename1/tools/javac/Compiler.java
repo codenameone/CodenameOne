@@ -108,6 +108,8 @@ final class Compiler {
     final List<String> defaultImports = new ArrayList<String>();
     /** Errors reported while parsing, before any name was resolved. */
     int syntaxErrors;
+    /** Emit a LocalVariableTable for named locals and parameters (off by default). */
+    boolean localVariableTable;
     /** Script specs by source, for sources added as scripts. */
     final Map<Source, ScriptSpec> scripts = new java.util.IdentityHashMap<Source, ScriptSpec>();
 

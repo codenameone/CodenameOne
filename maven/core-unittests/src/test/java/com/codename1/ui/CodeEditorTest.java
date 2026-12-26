@@ -153,6 +153,54 @@ class CodeEditorTest extends UITestBase {
     }
 
     @FormTest
+    void testGutterTapFiresBreakpointToggleForThatLine() {
+        implementation.setEditorNativePeerSupported(false);
+        CodeEditor editor = new CodeEditor("java", "a\nbb\nccc\ndddd\n");
+        Form f = new Form("code", new BorderLayout());
+        f.add(BorderLayout.CENTER, editor);
+        f.show();
+        pump();
+        com.codename1.ui.editor.CodeView view = (com.codename1.ui.editor.CodeView) editor.getComponentAt(0);
+        final java.util.List<Integer> lines = new java.util.ArrayList<Integer>();
+        editor.addBreakpointListener(new com.codename1.ui.events.ActionListener() {
+            @Override
+            public void actionPerformed(com.codename1.ui.events.ActionEvent evt) {
+                lines.add(Integer.valueOf(evt.getKeyEvent()));
+            }
+        });
+        int gx = view.getAbsoluteX() + view.getStyle().getPaddingLeftNoRTL() + 1;
+        // walking down the gutter visits every line in order, starting with the first
+        int last = 0;
+        for (int y = view.getAbsoluteY() + view.getStyle().getPaddingTop() + 1;
+                y < view.getAbsoluteY() + 2000 && last < 3; y++) {
+            int before = lines.size();
+            view.pointerPressed(gx, y);
+            view.pointerReleased(gx, y);
+            pump();
+            assertEquals(before + 1, lines.size(), "every gutter tap toggles");
+            int line = lines.get(lines.size() - 1).intValue();
+            assertTrue(line == last || line == last + 1, "lines in order, got " + line + " after " + last);
+            last = line;
+        }
+        assertEquals(1, lines.get(0).intValue());
+        assertEquals(3, last);
+        // a tap in the text places the caret and toggles nothing
+        int count = lines.size();
+        int tx = view.getAbsoluteX() + 300;
+        view.pointerPressed(tx, view.getAbsoluteY() + 2);
+        view.pointerReleased(tx, view.getAbsoluteY() + 2);
+        pump();
+        assertEquals(count, lines.size());
+        // hiding the gutter turns the gesture off
+        editor.setShowLineNumbers(false);
+        pump();
+        view.pointerPressed(gx, view.getAbsoluteY() + 2);
+        view.pointerReleased(gx, view.getAbsoluteY() + 2);
+        pump();
+        assertEquals(count, lines.size());
+    }
+
+    @FormTest
     void testReadOnlyMapsToEditable() {
         CodeEditor editor = showNativeEditor();
         editor.setReadOnly(true);

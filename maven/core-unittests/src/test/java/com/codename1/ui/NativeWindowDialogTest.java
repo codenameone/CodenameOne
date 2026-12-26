@@ -352,6 +352,35 @@ class NativeWindowDialogTest extends UITestBase {
     }
 
     @FormTest
+    void growOrShrinkResizesTheDialogsOwnWindow() {
+        TestWindowManager wm = implementation.setMultiWindowSupported(true);
+        new Form("main", new BorderLayout()).show();
+        DisplayTest.flushEdt();
+
+        Dialog d = newDialog("grows");
+        d.setNativeWindowMode(true);
+        d.showModeless();
+        DisplayTest.flushEdt();
+        TestWindowManager.FakeWindow peer = wm.getLastWindow();
+        assertNotNull(peer);
+        int before = wm.getHeight(peer);
+
+        // what a "Show details" toggle does: more content, then growOrShrink
+        Label more = new Label("details");
+        more.setPreferredH(60);
+        d.add(BorderLayout.SOUTH, more);
+        d.growOrShrink();
+        DisplayTest.flushEdt();
+        int after = wm.getHeight(peer);
+        assertTrue(after >= before + 60,
+                "showing more in a dialog with its own window left the window at the size it opened with: "
+                        + before + " -> " + after);
+
+        d.dispose();
+        DisplayTest.flushEdt();
+    }
+
+    @FormTest
     void closingTheWindowWithNoBackCommandDisposesTheDialog() {
         implementation.setMultiWindowSupported(true);
         new Form("main", new BorderLayout()).show();

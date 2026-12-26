@@ -109,6 +109,55 @@ final class BuildHintsGeneral {
                         + "the service signs with its own key; a response that fails the check "
                         + "is ignored and the app falls back to the store's receipts."));
 
+        h.add(new Hint("appProperties")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("A comma separated list of build hint names the builders copy into the "
+                        + "application's properties, read at run time with "
+                        + "`CN.getProperty(name, default)`, for example "
+                        + "`office.google.clientId,office.microsoft.clientId`. Only listed hints "
+                        + "are copied, so passwords and other build secrets never reach the "
+                        + "binary; a listed hint the build leaves unset is skipped, and a name "
+                        + "with anything but letters, digits, `.`, `_` or `-` fails the build."));
+
+        h.add(new Hint("office.google.clientId")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("The OAuth client id Codename One Office signs in to Google Drive with, "
+                        + "on the device alone (installed-app flow with PKCE, system browser, "
+                        + "loopback redirect on a desktop). Register a Desktop or iOS/Android "
+                        + "client in the Google Cloud console; the app reads it as the app "
+                        + "property of the same name, ahead of any id an Office server "
+                        + "advertises."));
+
+        h.add(new Hint("office.google.clientSecret")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("The secret Google issues with a Desktop-type OAuth client. Google "
+                        + "documents it as not confidential for an installed app and sends it "
+                        + "with every token request; leave it unset for an iOS or Android "
+                        + "client, which needs none."));
+
+        h.add(new Hint("office.microsoft.clientId")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("The Microsoft Entra application id Codename One Office signs in to "
+                        + "OneDrive and SharePoint with, registered as a public client (PKCE, no "
+                        + "client secret); read as the app property of the same name, which the "
+                        + "builders stamp when `appProperties` lists it."));
+
+        h.add(new Hint("office.oauth.redirect")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .def("http://localhost")
+                .platform("general")
+                .doc("The OAuth redirect URI Codename One Office registers with Google and "
+                        + "Microsoft for its sign-in."));
+
         h.add(new Hint("invite.domain")
                 .group(HintGroup.GENERAL)
                 .type(HintType.STRING)

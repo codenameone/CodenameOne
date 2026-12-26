@@ -628,6 +628,24 @@ public final class HttpProxy {
         }
     }
 
+    /// Whether a server-side request to `host` would reach this machine or a
+    /// private network: `localhost`, an internal address literal in any spelling
+    /// a resolver accepts, or a name that resolves to an internal address or not
+    /// at all. For any feature that connects to a host a user typed. It does not
+    /// stop DNS rebinding, since the connection resolves the name again.
+    ///
+    /// #### Parameters
+    ///
+    /// - `host`: the host name or address literal, without a port
+    ///
+    /// #### Returns
+    ///
+    /// true when the host must not be reached from a request a user controls
+    public static boolean isInternalHost(String host) {
+        String h = host == null ? "" : asciiLower(host.trim());
+        return CorsProxyRoute.isInternal(h) || CorsProxyRoute.resolvesInternal(h);
+    }
+
     static String asciiLower(String value) {
         char[] chars = value.toCharArray();
         for (int iter = 0 ; iter < chars.length ; iter++) {

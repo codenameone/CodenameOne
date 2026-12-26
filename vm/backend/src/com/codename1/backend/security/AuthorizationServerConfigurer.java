@@ -544,7 +544,8 @@ public final class AuthorizationServerConfigurer extends SecurityConfigurer {
                 issuer = configured == null ? null
                         : AuthorizationServerSettings.validIssuer(configured);
             }
-            if (issuer == null && !http.getConfig().isDevelopmentProfile()) {
+            if (issuer == null && s.getIssuerSource() == null
+                    && !http.getConfig().isDevelopmentProfile()) {
                 throw new IllegalStateException("The authorization server needs to be told its "
                         + "issuer: set " + AuthorizationServerSettings.ISSUER + " to the address "
                         + "clients reach this server at, such as https://id.example.com");

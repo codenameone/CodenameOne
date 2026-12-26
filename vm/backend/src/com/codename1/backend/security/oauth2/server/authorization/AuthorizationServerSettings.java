@@ -43,6 +43,7 @@ public final class AuthorizationServerSettings {
     public static final String AUDIENCE = "cn1.security.authorizationserver.audience";
 
     private final String issuer;
+    private final IssuerSource issuerSource;
     private final String defaultAudience;
     private final String authorizationEndpoint;
     private final String tokenEndpoint;
@@ -59,6 +60,7 @@ public final class AuthorizationServerSettings {
 
     private AuthorizationServerSettings(Builder b) {
         this.issuer = b.issuer;
+        this.issuerSource = b.issuerSource;
         this.defaultAudience = b.defaultAudience;
         this.authorizationEndpoint = b.authorizationEndpoint;
         this.tokenEndpoint = b.tokenEndpoint;
@@ -81,6 +83,19 @@ public final class AuthorizationServerSettings {
     /// The issuer, or null to read it from the configuration.
     public String getIssuer() {
         return issuer;
+    }
+
+    /// Where the issuer is read on every request, or null when it is fixed.
+    public IssuerSource getIssuerSource() {
+        return issuerSource;
+    }
+
+    /// An issuer that can change while the server runs: read on every request,
+    /// so tokens issued after a change name the new address. A source answering
+    /// null or an empty string falls back to the fixed issuer.
+    public interface IssuerSource {
+        /// The issuer now, in the form [#validIssuer] accepts.
+        String issuer();
     }
 
     /// The `aud` of an access token whose request named no `resource`, or
@@ -157,6 +172,7 @@ public final class AuthorizationServerSettings {
     /// Builds an [AuthorizationServerSettings].
     public static final class Builder {
         private String issuer;
+        private IssuerSource issuerSource;
         private String defaultAudience;
         private String authorizationEndpoint = "/oauth2/authorize";
         private String tokenEndpoint = "/oauth2/token";
@@ -185,6 +201,14 @@ public final class AuthorizationServerSettings {
 
         public Builder issuer(String issuer) {
             this.issuer = validIssuer(issuer);
+            return this;
+        }
+
+        /// Reads the issuer from `source` on every request instead of fixing it
+        /// at startup; see [IssuerSource]. It satisfies the requirement that a
+        /// production profile names an issuer.
+        public Builder issuerSource(IssuerSource source) {
+            this.issuerSource = source;
             return this;
         }
 

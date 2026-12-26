@@ -70,6 +70,8 @@ final class Code {
     boolean alive = true;
     final List<int[]> exceptionTable = new ArrayList<int[]>();
     final List<int[]> lineNumbers = new ArrayList<int[]>();
+    /** {start pc, slot, name index, descriptor index} per named local, when the table is on. */
+    final List<int[]> localVariables = new ArrayList<int[]>();
     private int lastLine = -1;
 
     Code(ConstPool pool) {

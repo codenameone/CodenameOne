@@ -39,6 +39,7 @@ import com.codename1.ui.Window;
 import com.codename1.ui.Tabs;
 import com.codename1.ui.TextArea;
 import com.codename1.ui.TextField;
+import com.codename1.ui.TextHolder;
 import com.codename1.ui.TopLevelContainer;
 import com.codename1.ui.geom.Rectangle;
 import com.codename1.ui.table.Table;
@@ -82,6 +83,15 @@ public final class AccessibilityManager {
     /// is queued as usual, which is what keeps a second window from going stale behind
     /// a refresh of the first.
     private Container buildingRoot;
+    /// The nodes of the topmost modal layer the walk met -- an open side menu -- or null.
+    /// When there is one the tree is that layer alone: the screen under a drawer kept its
+    /// nodes, at bounds the drawer covers, and a swipe past the last item of the menu
+    /// walked into the sheet it covered.
+    private List<BuildNode> modalLayer;
+    /// The labels the walk found naming another node -- "Opacity" over its slider. The control
+    /// says the name, so the label's own node is dropped: every labelled control of a form was
+    /// read twice, "Opacity", then "Opacity, 100 percent".
+    private List<Component> captions;
     private int pendingChanges = CHANGE_ALL;
     /// The root the cached snapshot describes. A `Container` rather than a `Form`,
     /// because a `com.codename1.ui.Window` is a root in its own right.
@@ -515,13 +525,25 @@ public final class AccessibilityManager {
         // getter that asks for a tree while this one is being walked -- cannot hand the
         // outer walk back an unguarded state for the rest of its own run.
         Container outerRoot = buildingRoot;
+        List<BuildNode> outerModal = modalLayer;
+        List<Component> outerCaptions = captions;
         buildingRoot = form;
+        modalLayer = null;
+        captions = null;
         try {
             resolveComponent(form, roots);
+            if (modalLayer != null) {
+                keepModalLayer(form, roots, modalLayer);
+            }
+            if (captions != null) {
+                dropCaptions(roots, captions);
+            }
             sortTree(roots);
             freeze(roots, -1, rootIds, nodes);
         } finally {
             buildingRoot = outerRoot;
+            modalLayer = outerModal;
+            captions = outerCaptions;
         }
         generation++;
         AccessibilityTreeSnapshot updatedSnapshot = new AccessibilityTreeSnapshot(generation, rootIds, nodes);
@@ -739,7 +761,64 @@ public final class AccessibilityManager {
         return id.longValue();
     }
 
+    // A node named by a label beside it: the label is said as part of the node, and is not
+    // read again on its own.
+    private void noteCaption(Component component, BuildNode node) {
+        Label named = component.getLabelForComponent();
+        if (named == null || named == component || isEmpty(named.getText()) //NOPMD CompareObjectsWithEquals
+                || !named.getText().equals(node.builder.label)) {
+            return;
+        }
+        if (captions == null) {
+            captions = new ArrayList<Component>();
+        }
+        captions.add(named);
+    }
+
+    // Only a caption that is text and nothing else: one that can be pressed keeps its node.
+    private static void dropCaptions(List<BuildNode> nodes, List<Component> captions) {
+        for (int i = nodes.size() - 1; i >= 0; i--) {
+            BuildNode n = nodes.get(i);
+            if (n.builder.actions.isEmpty() && n.children.isEmpty() && isCaption(n.component, captions)) {
+                nodes.remove(i);
+            } else {
+                dropCaptions(n.children, captions);
+            }
+        }
+    }
+
+    private static boolean isCaption(Component c, List<Component> captions) {
+        for (Component caption : captions) {
+            if (caption == c) { //NOPMD CompareObjectsWithEquals
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // The root keeps its own node -- the window and its title -- and holds the layer alone.
+    private static void keepModalLayer(Container root, List<BuildNode> roots, List<BuildNode> layer) {
+        if (roots.size() == 1 && roots.get(0).component == root) { //NOPMD CompareObjectsWithEquals
+            roots.get(0).children.clear();
+            roots.get(0).children.addAll(layer);
+        } else {
+            roots.clear();
+            roots.addAll(layer);
+        }
+    }
+
     private void resolveComponent(Component component, List<BuildNode> destination) {
+        int start = destination.size();
+        resolveComponentInto(component, destination);
+        // the last one met is the one on top: a layer paints over the components before it.
+        // Asked only of what produced nodes, so a hidden component is not given semantics.
+        if (destination.size() > start && component != buildingRoot //NOPMD CompareObjectsWithEquals
+                && component.getSemantics().isModal()) {
+            modalLayer = new ArrayList<BuildNode>(destination.subList(start, destination.size()));
+        }
+    }
+
+    private void resolveComponentInto(Component component, List<BuildNode> destination) {
         if (component == null || (!(component instanceof Form) && !component.isVisible()) || component.isHidden(true)) {
             return;
         }
@@ -748,7 +827,6 @@ public final class AccessibilityManager {
         if (grouping == AccessibilityGrouping.EXCLUDE_SUBTREE) {
             return;
         }
-
         BuildNode node = buildComponentNode(component, config);
         List<BuildNode> children = new ArrayList<BuildNode>();
         if (grouping != AccessibilityGrouping.LEAF && component instanceof Container) {
@@ -759,7 +837,10 @@ public final class AccessibilityManager {
         }
         if (grouping != AccessibilityGrouping.LEAF) {
             addVirtualChildren(component, config, "custom", children);
-            if (component instanceof com.codename1.ui.List) {
+            // A closed picker shows one choice and is adjusted through the others; its items as
+            // children were swiped through one by one after it, and are list items with no list
+            // over them on the web.
+            if (component instanceof com.codename1.ui.List && !(component instanceof com.codename1.ui.ComboBox)) {
                 addListChildren((com.codename1.ui.List) component, children);
             }
         }
@@ -814,8 +895,50 @@ public final class AccessibilityManager {
         if (expose) {
             node.children.addAll(children);
             destination.add(node);
+            noteCaption(component, node);
         } else {
             destination.addAll(children);
+        }
+    }
+
+    // Top to bottom, then left to right: the order the text is seen in, which is not the order
+    // a component keeps its parts in (a MultiButton holds its second line first).
+    private static void sortInReadingOrder(List<BuildNode> nodes) {
+        for (int i = 1; i < nodes.size(); i++) {
+            BuildNode moving = nodes.get(i);
+            int j = i - 1;
+            while (j >= 0 && readsAfter(nodes.get(j), moving)) {
+                nodes.set(j + 1, nodes.get(j));
+                j--;
+            }
+            nodes.set(j + 1, moving);
+        }
+    }
+
+    private static boolean readsAfter(BuildNode a, BuildNode b) {
+        Rectangle ra = a.builder.bounds;
+        Rectangle rb = b.builder.bounds;
+        if (ra == null || rb == null) {
+            return false;
+        }
+        if (ra.getY() != rb.getY()) {
+            return ra.getY() > rb.getY();
+        }
+        return ra.getX() > rb.getX();
+    }
+
+    // A label or button named by another label -- "Where" beside the place a file is in -- is
+    // called by that name, and its own text, what it says, was lost: a screen reader heard
+    // "Where" and nothing after it. The text is its value, read after the name.
+    private static void applyLabelledText(Component component, AccessibilityNodeSnapshot.Builder builder) {
+        Label named = component.getLabelForComponent();
+        if (builder.value != null || named == null || !(component instanceof TextHolder)) {
+            return;
+        }
+        String own = ((TextHolder) component).getText();
+        if (!isEmpty(own) && !isEmpty(builder.label) && !own.equals(builder.label)
+                && builder.label.equals(named.getText())) {
+            builder.value = own;
         }
     }
 
@@ -836,18 +959,49 @@ public final class AccessibilityManager {
         BuildNode leadNode = buildComponentNode(lead, lead.getSemantics());
         List<BuildNode> merging = new ArrayList<BuildNode>();
         for (BuildNode child : children) {
-            if (!isUnderBlockLead(child.builder.component, owner)) {
+            // the lead's own text names the control (below) rather than being read again in it
+            if (child.builder.component != lead //NOPMD CompareObjectsWithEquals - identity of the lead
+                    && !isUnderBlockLead(child.builder.component, owner)) {
                 merging.add(child);
             }
         }
+        // in the order the text is seen, which is not the order a component keeps its parts
+        // in: a MultiButton holds its second line first
+        sortInReadingOrder(merging);
         String merged = collectLabels(merging);
-        if (isEmpty(merged)) {
-            merged = leadNode.builder.label;
+        // The lead names the control when it says something a reader would: an accessibility
+        // text of its own, or text on screen -- "New Document" on a card, "Budget.xlsx" on a
+        // row. A hidden lead's text is never seen, so the control is named by what is.
+        String leadName = leadNode.builder.label;
+        String leadText = lead instanceof TextHolder ? ((TextHolder) lead).getText() : null;
+        boolean derived = isEmpty(leadName) || leadName.equals(leadText);
+        if (derived && (!lead.isVisible() || lead.isHidden(true))) {
+            leadName = null;
         }
-        if (isEmpty(node.builder.label)) {
-            node.builder.label = merged;
+        Label named = owner.getLabelForComponent();
+        // A name the container was given is kept. One it only reads off itself is not a name:
+        // a MultiButton's text is its first line, and the control is read line by line.
+        String ownerText = owner instanceof TextHolder ? ((TextHolder) owner).getText() : null;
+        boolean ownerNamed = !isEmpty(node.builder.label) && !node.builder.label.equals(ownerText)
+                && !(named != null && node.builder.label.equals(named.getText()));
+        if (ownerNamed) {
+            if (!isEmpty(merged) && !merged.equals(node.builder.label)) {
+                node.builder.description = join(node.builder.description, merged);
+            }
+        } else if (derived && named != null && !isEmpty(named.getText()) && node.builder.value == null) {
+            // Named by a label beside it -- Where, beside a pop-up of folders. That is its
+            // name, and what it shows is its value, read after the name as a native pop-up's is.
+            node.builder.label = named.getText();
+            node.builder.value = join(isEmpty(leadName) ? null : leadName, merged);
+        } else if (!isEmpty(leadName)) {
+            node.builder.label = leadName;
+            if (!isEmpty(merged) && !merged.equals(leadName)) {
+                node.builder.description = join(node.builder.description, merged);
+            }
         } else if (!isEmpty(merged)) {
-            node.builder.description = join(node.builder.description, merged);
+            node.builder.label = merged;
+        } else if (isEmpty(node.builder.label)) {
+            node.builder.label = leadNode.builder.label;
         }
         if (config.getRole() == AccessibilityRole.NONE) {
             node.builder.role = leadNode.builder.role;
@@ -863,6 +1017,25 @@ public final class AccessibilityManager {
         if (config.getEnabled() == null) {
             node.builder.enabled = leadNode.builder.enabled;
         }
+        // the rest of the lead's state is the control's too: an Accordion header is open or
+        // closed because its arrow is, and a screen reader says so on the row
+        if (config.getSelected() == null) {
+            node.builder.selected = leadNode.builder.selected;
+        }
+        if (config.getExpanded() == null) {
+            node.builder.expanded = leadNode.builder.expanded;
+        }
+        if (config.getPressed() == null) {
+            node.builder.pressed = leadNode.builder.pressed;
+        }
+        if (config.getCurrent() == null) {
+            node.builder.current = leadNode.builder.current;
+        }
+        if (node.builder.hint == null) {
+            node.builder.hint = leadNode.builder.hint;
+        }
+        // focus goes to the lead, and the control is where a reader says it is
+        node.builder.focused = node.builder.focused || leadNode.builder.focused;
         for (AccessibilityAction action : leadNode.builder.actions) {
             if (!hasAction(node.builder.actions, action.getId())) {
                 node.builder.actions.add(new AccessibilityAction(action.getId(), action.getLabel(),
@@ -1039,6 +1212,30 @@ public final class AccessibilityManager {
                 builder.actions.add(new AccessibilityAction(AccessibilityAction.SCROLL_BACKWARD, null,
                                                             new ListScrollHandler(list, -1)));
             }
+            if (list instanceof com.codename1.ui.ComboBox) {
+                // A picker is adjusted to its next or previous choice, as a native one is, and
+                // read by its name and its choice, "Blend mode, Normal": the choice is its value
+                // whenever something else names it.
+                if (list.size() > 0 && !hasAction(builder.actions, AccessibilityAction.INCREMENT)) {
+                    builder.actions.add(new AccessibilityAction(AccessibilityAction.INCREMENT, null,
+                                                                new ListScrollHandler(list, 1)));
+                }
+                if (list.size() > 0 && !hasAction(builder.actions, AccessibilityAction.DECREMENT)) {
+                    builder.actions.add(new AccessibilityAction(AccessibilityAction.DECREMENT, null,
+                                                                new ListScrollHandler(list, -1)));
+                }
+                // and opened by a double tap, as a tap opens it: with no ACTIVATE, Android gave
+                // the picker no click and TalkBack could not open it at all
+                if (!hasAction(builder.actions, AccessibilityAction.ACTIVATE)) {
+                    builder.actions.add(new AccessibilityAction(AccessibilityAction.ACTIVATE, null,
+                                                                ComboOpenHandler.INSTANCE));
+                }
+                int chosen = list.getSelectedIndex();
+                String choice = chosen < 0 || chosen >= list.size() ? null : list.getAccessibilityItemText(chosen);
+                if (builder.value == null && !isEmpty(choice) && !choice.equals(builder.label)) {
+                    builder.value = choice;
+                }
+            }
         }
         if (component instanceof TextArea && !isLabelText(component)) {
             final TextArea text = (TextArea) component;
@@ -1049,7 +1246,23 @@ public final class AccessibilityManager {
                 builder.actions.add(
                         new AccessibilityAction(AccessibilityAction.SET_TEXT, null, new SetTextHandler(text)));
             }
+        } else if (isDrawnField(component, builder)) {
+            if (!hasAction(builder.actions, AccessibilityAction.FOCUS)) {
+                builder.actions.add(new AccessibilityAction(AccessibilityAction.FOCUS, null, FocusHandler.INSTANCE));
+            }
+            if (!Boolean.TRUE.equals(builder.readOnly) && !hasAction(builder.actions, AccessibilityAction.SET_TEXT)) {
+                builder.actions.add(new AccessibilityAction(AccessibilityAction.SET_TEXT, null,
+                        new HolderSetTextHandler((TextHolder) component)));
+            }
         }
+    }
+
+    // A component that draws its own text and says it is a field (a code or rich text editor's
+    // view): what is typed in it is its value and can be set, as a TextArea's is. Declared through
+    // its semantics, so that nothing here names a class an application may never use.
+    private static boolean isDrawnField(Component component, AccessibilityNodeSnapshot.Builder builder) {
+        return component instanceof TextHolder && !(component instanceof TextArea)
+                && !(component instanceof Label) && builder.role == AccessibilityRole.TEXT_FIELD;
     }
 
     private AccessibilityRole inferRole(Component component) {
@@ -1088,6 +1301,10 @@ public final class AccessibilityManager {
         if (component instanceof TextArea) {
             return isLabelText(component) ? AccessibilityRole.STATIC_TEXT : AccessibilityRole.TEXT_FIELD;
         }
+        if (component instanceof com.codename1.ui.ComboBox) {
+            // a closed picker showing one choice, not a list of them
+            return AccessibilityRole.COMBO_BOX;
+        }
         if (component instanceof com.codename1.ui.List) {
             return AccessibilityRole.LIST;
         }
@@ -1108,9 +1325,14 @@ public final class AccessibilityManager {
 
     /// A text area that only shows text for another component, such as the one inside
     /// a SpanLabel or a SpanButton: it wraps text a Label can't, and nobody types in it.
+    /// So is a read-only one that cannot take focus, such as a dialog's message: a screen
+    /// reader announced that as an empty field and never read the message.
     private static boolean isLabelText(Component component) {
-        return component instanceof TextArea && !(component instanceof TextField)
-                && ((TextArea) component).isActAsLabel() && !((TextArea) component).isEditable();
+        if (!(component instanceof TextArea) || component instanceof TextField
+                || ((TextArea) component).isEditable()) {
+            return false;
+        }
+        return ((TextArea) component).isActAsLabel() || !component.isFocusable();
     }
 
     @SuppressWarnings("PMD.CompareObjectsWithEquals")
@@ -1204,7 +1426,19 @@ public final class AccessibilityManager {
     }
 
     private void applyInferredTextStates(Component component, AccessibilityNodeSnapshot.Builder builder) {
-        if (!(component instanceof TextArea) || isLabelText(component)) {
+        if (isDrawnField(component, builder)) {
+            // read as a field is, by its name and then what is typed in it
+            String content = ((TextHolder) component).getText();
+            if (builder.value == null && !isEmpty(content) && !content.equals(builder.label)) {
+                builder.value = content;
+            }
+            return;
+        }
+        if (!(component instanceof TextArea)) {
+            applyLabelledText(component, builder);
+            return;
+        }
+        if (isLabelText(component)) {
             return;
         }
         TextArea text = (TextArea) component;
@@ -1216,6 +1450,31 @@ public final class AccessibilityManager {
         }
         if (builder.obscured == null) {
             builder.obscured = Boolean.valueOf((text.getConstraint() & TextArea.PASSWORD) != 0);
+        }
+        String content = text.getText();
+        String placeholder = text.getHint();
+        if (isEmpty(content)) {
+            // An empty field is read by its name -- its placeholder (Component.getAccessibilityText),
+            // an associated Label or one the application gave -- and a port has to know that the
+            // name is not typed text to present it as its own field does: a hint equal to the
+            // name says so, and only while the field is empty. A port reads such a hint once. A
+            // field named by something else still has its placeholder read, as its hint.
+            if (builder.hint == null && !isEmpty(builder.label)) {
+                builder.hint = isEmpty(placeholder) ? builder.label : placeholder;
+            }
+        } else if (builder.value == null && !Boolean.TRUE.equals(builder.obscured)) {
+            // A field with text in it that also has a name -- one the application gave, an
+            // associated Label, or its hint -- is read by both, "Name, Logo", as a native field
+            // is: the name is its label and the text its value. A field with no name is read by
+            // its text alone, and a secret one never publishes it.
+            if (!content.equals(builder.label)) {
+                if (!isEmpty(builder.label)) {
+                    builder.value = content;
+                }
+            } else if (!isEmpty(placeholder)) {
+                builder.label = placeholder;
+                builder.value = content;
+            }
         }
     }
 
@@ -1433,6 +1692,21 @@ public final class AccessibilityManager {
         }
     }
 
+    // A picker opens its choices on the release of a tap, which is what this sends it.
+    private static final class ComboOpenHandler implements AccessibilityAction.Handler {
+        private static final ComboOpenHandler INSTANCE = new ComboOpenHandler();
+
+        @Override
+        public boolean perform(Component source, Object argument) {
+            if (!source.isEnabled()) {
+                return false;
+            }
+            source.pointerReleased(source.getAbsoluteX() + source.getWidth() / 2,
+                    source.getAbsoluteY() + source.getHeight() / 2);
+            return true;
+        }
+    }
+
     /// Toggles a Switch the way a tap does, so its animation runs and its action
     /// listeners hear of the change: setValue() alone fires the change listeners only.
     private static final class SwitchActivateHandler implements AccessibilityAction.Handler {
@@ -1556,6 +1830,23 @@ public final class AccessibilityManager {
         private final TextArea text;
 
         private SetTextHandler(TextArea text) {
+            this.text = text;
+        }
+
+        @Override
+        public boolean perform(Component source, Object argument) {
+            if (!(argument instanceof String)) {
+                return false;
+            }
+            text.setText((String) argument);
+            return true;
+        }
+    }
+
+    private static final class HolderSetTextHandler implements AccessibilityAction.Handler {
+        private final TextHolder text;
+
+        private HolderSetTextHandler(TextHolder text) {
             this.text = text;
         }
 

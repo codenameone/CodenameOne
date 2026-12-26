@@ -50,6 +50,7 @@ import android.view.ActionMode;
 import android.view.ContextMenu;
 import android.view.ContextMenu.ContextMenuInfo;
 import android.view.Gravity;
+import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -72,6 +73,7 @@ import com.codename1.io.Util;
 import com.codename1.ui.Accessor;
 
 import com.codename1.ui.Component;
+import com.codename1.ui.accessibility.AccessibilityManager;
 import com.codename1.ui.Container;
 import com.codename1.ui.Display;
 import com.codename1.ui.Font;
@@ -111,6 +113,21 @@ public class InPlaceEditView extends FrameLayout{
     private static boolean mIsEditing = false;
     private static Object editingLock = new Object();
     private static boolean waitingForSynchronousEditingCompletion = false;
+    // True from the moment an edit is asked for until its native field is up. Guarded by
+    // editingLock: set on the EDT, cleared on the UI thread.
+    private static boolean editStarting;
+    // The keys that reached the application's view while a native field was being opened,
+    // or while Codename One might still open one (CodenameOneView.armKeyBarrier), in the
+    // order they were typed: typed into the field once it is up. UI thread only.
+    private static final ArrayList<KeyEvent> heldKeys = new ArrayList<KeyEvent>();
+    // A keyboard's worth of type-ahead; past it a key is dropped rather than held
+    private static final int MAX_HELD_KEYS = 256;
+    // The letters of keys pressed before an edit opened and released while it opened.
+    // Codename One had their presses and gets their releases, which the field it opened
+    // drops (Display.editString). UI thread only.
+    private static final ArrayList<Integer> rolledOverKeys = new ArrayList<Integer>();
+    // The key the open edit was started with, 0 when it opened without one. UI thread only.
+    private static int editOpenedByKey;
     // Maps Codename One's input-types to Android input-types
     private SparseIntArray mInputTypeMap = new SparseIntArray(10);
     // Receives results from the InputMethodManager after calling show/hide soft-keyboard methods
@@ -158,6 +175,39 @@ public class InPlaceEditView extends FrameLayout{
         initInputTypeMap();
         setBackgroundDrawable(null);
 
+    }
+
+    // An edit that ends removes its editor, and Android hands the focus to this overlay, which
+    // has none of the application's key handling: a hardware keyboard then typed into nothing.
+    // A selected sheet cell took no key at all once any field had been edited, until something
+    // bound an editor again. While the overlay itself holds the focus, with no editor in it, its
+    // keys are the application's, as they are when the application's own view holds the focus.
+    // They go to that view's own key callbacks: its dispatchKeyEvent only looks for a focused
+    // child while it is not focused itself, and would drop them. The focus itself is not moved:
+    // that restarts the input method between a field and the next one Next goes to.
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        CodenameOneSurface surface = impl.myView;
+        View view = surface == null ? null : surface.getAndroidView();
+        if (isFocused() && view != null && view != this) {
+            return event.dispatch(view, view.getKeyDispatcherState(), view);
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    // The same keys, before the input method sees them (see
+    // CodenameOneView.takeKeyBeforeInputMethod): an edit that opens while the overlay holds the
+    // focus moves the input method to the editor, and a key still waiting for its answer then was
+    // lost. This runs only while the overlay itself is focused; an editor in it has its own.
+    @Override
+    public boolean onKeyPreIme(int keyCode, KeyEvent event) {
+        CodenameOneSurface surface = impl.myView;
+        View view = surface == null ? null : surface.getAndroidView();
+        if (isFocused() && view != null && view != this
+                && CodenameOneView.takeKeyBeforeInputMethod(view, event)) {
+            return true;
+        }
+        return super.onKeyPreIme(keyCode, event);
     }
 
 
@@ -797,6 +847,10 @@ public class InPlaceEditView extends FrameLayout{
         final boolean isTextField;
         /// The field's autofill hint, read here on the EDT like the rest of this snapshot.
         final String autofillHint;
+        /// What a screen reader calls the field when that is not its text or its hint -- the
+        /// label beside it -- or null. The native editor over the field is what TalkBack reads
+        /// while it is edited, and it announced only the text, never the field's name.
+        final String accessibilityName;
 
         int getAbsoluteY() {
             return absoluteY;
@@ -879,6 +933,9 @@ public class InPlaceEditView extends FrameLayout{
             isSingleLineTextArea = textArea.isSingleLineTextArea();
             hint = ta.getHint();
             autofillHint = ta.getAutofillHint();
+            String name = ta.getAccessibilityText();
+            accessibilityName = name == null || name.length() == 0 || name.equals(ta.getText())
+                    || name.equals(hint) ? null : name;
             nativeHintBool = textArea.getUIManager().isThemeConstant("nativeHintBool", false);
             nativeFont = s.getFont().getNativeFont();
             fgColor = s.getFgColor();
@@ -1079,6 +1136,7 @@ public class InPlaceEditView extends FrameLayout{
         if(textArea.nativeHintBool && textArea.getHint() != null) {
             mEditText.setHint(textArea.getHint());
         }
+        mEditText.accessibilityName = textArea.accessibilityName;
         if (!isEditedFieldSwitch) {
             addView(mEditText, mEditLayoutParams);
         }
@@ -1160,7 +1218,9 @@ public class InPlaceEditView extends FrameLayout{
         }
 
         // Set to true if TextField should be selected automatically on focus
-        if (Boolean.TRUE.equals(textArea.getClientProperty("autoSelectOnFocus"))) {
+        boolean selectWhole = selectAllOnStart == textArea.textArea;
+        selectAllOnStart = null;
+        if (selectWhole || Boolean.TRUE.equals(textArea.getClientProperty("autoSelectOnFocus"))) {
             Editable spannable = mEditText.getText();
             Selection.setSelection(spannable, 0, spannable.length());
         }
@@ -1216,6 +1276,8 @@ public class InPlaceEditView extends FrameLayout{
             cursorTimer.schedule(cursorTimerTask, 100, 500);
         }
         */
+        // the field under this editor leaves the screen reader's tree while it shows
+        impl.accessibilityTreeChanged(AccessibilityManager.CHANGE_STRUCTURE);
     }
 
     /**
@@ -1319,6 +1381,8 @@ public class InPlaceEditView extends FrameLayout{
         Component editingComponent = mEditText.mTextArea;
         mEditText.removeTextChangedListener(mEditText.mTextWatcher);
         mEditText = null;
+        // and comes back to it once the editor is gone
+        impl.accessibilityTreeChanged(AccessibilityManager.CHANGE_STRUCTURE);
 
         if (impl.isAsyncEditMode()) {
             Runnable onComplete = (Runnable)editingComponent.getClientProperty("android.onAsyncEditingComplete");
@@ -1572,6 +1636,130 @@ public class InPlaceEditView extends FrameLayout{
     /**
      * Returns true if an edit is currently in progress, false otherwise
      */
+    /**
+     * The field the editor shows over, or null when none shows. Called by the accessibility
+     * provider on the Android UI thread, which owns the editor: while it shows, the editor
+     * stands for the field in the screen reader's tree.
+     */
+    static Component nativelyEditedComponent() {
+        // Read once. See isActiveTextEditorHidden for why.
+        InPlaceEditView instance = sInstance;
+        if (instance == null || !mIsEditing || instance.isTextEditorHidden()) {
+            return null;
+        }
+        EditView edit = instance.mEditText;
+        return edit == null ? null : edit.mTextArea;
+    }
+
+    /// True while an edit has been asked for and its native field is not up yet.
+    static boolean isEditStarting() {
+        synchronized (editingLock) {
+            return editStarting;
+        }
+    }
+
+    private static void endEditStart() {
+        synchronized (editingLock) {
+            editStarting = false;
+        }
+        heldKeys.clear();
+        rolledOverKeys.clear();
+    }
+
+    /// A Codename One key code that types a character, as a field's own key handling does.
+    static boolean isTypedCharacter(int code) {
+        return code >= ' ' && code != 127;
+    }
+
+    /// Holds a key that reached the application's view while the native field was being
+    /// opened, to be typed into that field once it is up. Any other key that reaches the
+    /// view during an edit is dropped, as it always was, and so is a system key.
+    static void holdKey(KeyEvent event) {
+        if (!event.isSystem() && isEditStarting()) {
+            deferKey(event);
+        }
+    }
+
+    /// Holds a key typed while Codename One may still be opening an editor for an earlier
+    /// key: it goes to that editor, or back to Codename One when none opens.
+    static void deferKey(KeyEvent event) {
+        if (heldKeys.size() < MAX_HELD_KEYS) {
+            heldKeys.add(new KeyEvent(event));
+        }
+    }
+
+    /// The oldest key held, removed, or null.
+    static KeyEvent takeHeldKey() {
+        return heldKeys.isEmpty() ? null : heldKeys.remove(0);
+    }
+
+    static void holdRolledOverKey(int code) {
+        if (rolledOverKeys.size() < MAX_HELD_KEYS) {
+            rolledOverKeys.add(Integer.valueOf(code));
+        }
+    }
+
+    static void dropRolledOverKeys() {
+        rolledOverKeys.clear();
+    }
+
+    /// Types the letter of a key pressed before the open edit started and released after its
+    /// field was up, which Codename One got the release of and the field dropped. Only into
+    /// an edit a typed key opened: one opened otherwise -- a spreadsheet cell -- took the keys
+    /// typed before it was up itself.
+    static void typeIntoOpenEditor(int code) {
+        InPlaceEditView instance = sInstance;
+        if (editOpenedByKey > 0 && instance != null && mIsEditing && instance.mEditText != null) {
+            typeCharacter(instance.mEditText, (char) code);
+        }
+    }
+
+    /// Types into the field just opened what was typed while it was being opened: first the
+    /// character that opened it, which Codename One hands over as the edit's initiating key,
+    /// then the keys held for it. A field typed into from a hardware keyboard lost all of
+    /// them -- its first letter, and every letter typed before the native field took focus.
+    private void typeAhead(int initiatingKeyCode) {
+        editOpenedByKey = initiatingKeyCode;
+        EditView edit = mEditText;
+        if (edit == null) {
+            return;
+        }
+        if (isTypedCharacter(initiatingKeyCode)) {
+            typeCharacter(edit, (char) initiatingKeyCode);
+            // Then the keys that rolled over it, which the field dropped. The first one with
+            // the opening key's letter is that key: the release that opened the edit was
+            // itself one that rolled over an earlier release that opened nothing.
+            boolean opener = false;
+            for (int i = 0; i < rolledOverKeys.size(); i++) {
+                int code = rolledOverKeys.get(i).intValue();
+                if (!opener && code == initiatingKeyCode) {
+                    opener = true;
+                } else {
+                    typeCharacter(edit, (char) code);
+                }
+            }
+        }
+        for (int i = 0; i < heldKeys.size(); i++) {
+            edit.dispatchKeyEvent(heldKeys.get(i));
+        }
+    }
+
+    // Through the field's own key handling where the character has a key, as if typed on
+    // the field; as text where it has none (a character of another keyboard layout).
+    private static void typeCharacter(EditView edit, char c) {
+        KeyEvent[] events = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(new char[] {c});
+        if (events != null) {
+            for (int i = 0; i < events.length; i++) {
+                edit.dispatchKeyEvent(events[i]);
+            }
+            return;
+        }
+        int a = edit.getSelectionStart();
+        int b = edit.getSelectionEnd();
+        Editable text = edit.getText();
+        text.replace(Math.max(0, Math.min(a, b)), Math.max(0, Math.max(a, b)), String.valueOf(c));
+    }
+
     public static boolean isEditing() {
         // Read once. See isActiveTextEditorHidden for why.
         InPlaceEditView instance = sInstance;
@@ -1796,6 +1984,38 @@ public class InPlaceEditView extends FrameLayout{
         }
     }
 
+    /**
+     * The field whose editor is to open with its whole text selected, set by
+     * selectAll(...) when the editor is not on that field yet and taken by the next
+     * startEditing. Owned by the Android UI thread, as sInstance is.
+     */
+    private static TextArea selectAllOnStart;
+
+    /**
+     * Selects the whole text of the editor editing textArea, as Select All does: typing
+     * replaces it. Editing starts on the UI thread, so this goes there too and lands after
+     * the edit that was started before it. When the editor is still on another field -- a
+     * switch waits for that one to close first -- the selection is made as this field's
+     * editing starts.
+     */
+    static void selectAll(AndroidImplementation impl, final TextArea textArea) {
+        if (impl.getActivity() == null) {
+            return;
+        }
+        impl.getActivity().runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                EditView editView = getCurrentEditView();
+                if (editView != null && editView.mTextArea == textArea) {
+                    selectAllOnStart = null;
+                    editView.selectAll();
+                } else {
+                    selectAllOnStart = textArea;
+                }
+            }
+        });
+    }
+
     private static TextArea getCurrentTextArea() {
         InPlaceEditView ev = sInstance;
         EditView editView = ev != null ? ev.mEditText : null;
@@ -1814,6 +2034,12 @@ public class InPlaceEditView extends FrameLayout{
      * @param inputType One of the TextArea's input-type constants
      */
     public static void edit(final AndroidImplementation impl, final Component component, final int inputType) {
+        edit(impl, component, inputType, 0);
+    }
+
+    /// Opens the native editor over `component`. `initiatingKeyCode` is the character typed
+    /// on the field to open it, or 0: it is typed into the editor as its first key.
+    static void edit(final AndroidImplementation impl, final Component component, final int inputType, final int initiatingKeyCode) {
         if (impl.getActivity() == null) {
             throw new IllegalArgumentException("activity is null");
         }
@@ -1969,7 +2195,7 @@ public class InPlaceEditView extends FrameLayout{
                         @Override
                         public void run() {
                             impl.callHideTextEditor();
-                            Display.getInstance().editString(component, textArea.getMaxSize(), inputType, textArea.getText());
+                            Display.getInstance().editString(component, textArea.getMaxSize(), inputType, textArea.getText(), initiatingKeyCode);
                         }
 
                     };
@@ -1979,6 +2205,7 @@ public class InPlaceEditView extends FrameLayout{
                 isEditedFieldSwitch = false;
             }
             mIsEditing = true;
+            editStarting = true;
             isClosing = false;
             afterClose = null;
         }
@@ -1999,6 +2226,7 @@ public class InPlaceEditView extends FrameLayout{
 
             @Override
             public void run() {
+                try {
 		if (!isEditedFieldSwitch) {
                     releaseEdit();
 
@@ -2028,6 +2256,10 @@ public class InPlaceEditView extends FrameLayout{
                     trySetEditMode(true);
                 }
                 sInstance.startEditing(impl.getActivity(), textAreaData, initialText, inputType, isEditedFieldSwitch);
+                sInstance.typeAhead(initiatingKeyCode);
+                } finally {
+                    endEditStart();
+                }
             }
         });
 
@@ -2255,6 +2487,28 @@ public class InPlaceEditView extends FrameLayout{
 
         private InPlaceEditView mInPlaceEditView;
         private TextArea mTextArea = null;
+        /// The edited field's name for TalkBack, from its snapshot; set for every field this
+        /// editor is reused for.
+        String accessibilityName;
+
+        @Override
+        public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            // read after the text, as the field's own node reads it when it is not being edited;
+            // that node is left out of the tree while this editor stands in for it, so its name
+            // is taken from there, whatever named it
+            if (Build.VERSION.SDK_INT >= 26
+                    && (info.getHintText() == null || info.getHintText().length() == 0)) {
+                String name = mTextArea == null ? null
+                        : AndroidAccessibilityProvider.fieldName(impl.getAccessibilityTreeSnapshot(), mTextArea);
+                if (name == null || name.length() == 0) {
+                    name = accessibilityName;
+                }
+                if (name != null && name.length() > 0 && !name.equals(String.valueOf(getText()))) {
+                    info.setHintText(name);
+                }
+            }
+        }
 
         TextArea getTextArea() {
             return mTextArea;
@@ -2411,7 +2665,26 @@ public class InPlaceEditView extends FrameLayout{
         @Override
         public boolean onKeyPreIme(int keyCode, KeyEvent event) {
             if (keyCode == KeyEvent.KEYCODE_BACK) {
+                // This press closes the editor and is spent on that. Android 16 also hands
+                // the same press to the activity's back callback, between its DOWN and its
+                // UP, and the callback stands down only for a gesture the key path has
+                // claimed -- unclaimed, it ran the form's back command too, so one Back
+                // over a search field closed the keyboard AND left the app.
+                if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                    PredictiveBackBridge.keyEventBackStarted();
+                } else if (event.getAction() == KeyEvent.ACTION_UP) {
+                    PredictiveBackBridge.keyEventBackFinished();
+                }
                 endEditing(InPlaceEditView.REASON_SYSTEM_KEY, false, true, 0);
+                return true;
+            }
+            // An input method that is not serving this field yet takes none of its keys. The field
+            // takes the focus first and the input method follows when it restarts input on it; a
+            // hardware key in between was lost with Gboard (and arrived with no input method
+            // enabled), so letters typed just after a field opened went missing. Until then the
+            // key goes to the field's own key handling, as it does with no input method at all.
+            if (!event.isSystem() && mInputManager != null && !mInputManager.isActive(this)) {
+                event.dispatch(this, getKeyDispatcherState(), this);
                 return true;
             }
             return super.onKeyPreIme(keyCode, event);

@@ -442,13 +442,9 @@ static gboolean cn1DesktopOnKey(GtkWidget* widget, GdkEventKey* e, gpointer data
     }
     /* Same mapping the main window uses: GDK encodes many Unicode keyvals
      * differently from their code point, so a raw keyval gives the wrong key code
-     * for anything outside ASCII. Navigation keys have no Unicode mapping and fall
-     * back to the keyval, which is what the event loop recognises for them. */
+     * for anything outside ASCII, and a release must answer its press's code. */
     {
-        int code = (int) gdk_keyval_to_unicode(e->keyval);
-        if (code == 0) {
-            code = (int) e->keyval;
-        }
+        int code = cn1LinuxKeyEventCode(e);
         cn1LinuxPushWindowEvent(w->windowId,
                 e->type == GDK_KEY_PRESS ? CN1_EVENT_KEY_PRESSED : CN1_EVENT_KEY_RELEASED,
                 0, 0, code);

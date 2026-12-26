@@ -2599,6 +2599,13 @@ void Java_com_codename1_impl_ios_IOSImplementation_nativeDrawImageMutableImpl
     //CN1Log(@"Java_com_codename1_impl_ios_IOSImplementation_nativeDrawImageMutableImpl finished");
 }
 
+#if TARGET_OS_WATCH || TARGET_OS_TV || TARGET_OS_OSX
+#define CN1_SW_SIZE(str, fnt) ([(str) sizeWithAttributes:@{NSFontAttributeName: (fnt)}].width)
+#else
+#define CN1_SW_SIZE(str, fnt) ([(str) sizeWithFont:(fnt)].width)
+#endif
+#import "CN1StringWidth.h"
+
 int Java_com_codename1_impl_ios_IOSImplementation_stringWidthNativeImpl
 (void* peer, const char* str, int len) {
     //CN1Log(@"Java_com_codename1_impl_ios_IOSImplementation_stringWidthNativeImpl started");
@@ -2615,10 +2622,10 @@ int Java_com_codename1_impl_ios_IOSImplementation_stringWidthNativeImpl
 #if TARGET_OS_WATCH || TARGET_OS_TV || TARGET_OS_OSX
     if (s == nil) { return 0; }
     if (f == nil) { f = [CN1Font systemFontOfSize:16.0]; }
-    return (int)[s sizeWithAttributes:@{NSFontAttributeName: f}].width;
-#else
-    return (int)[s sizeWithFont:f].width;
 #endif
+    // CN1StringWidthOf counts trailing whitespace, which Apple's sizing drops
+    // for a right-to-left string; see CN1StringWidth.h.
+    return (int)CN1StringWidthOf(s, f);
 }
 
 

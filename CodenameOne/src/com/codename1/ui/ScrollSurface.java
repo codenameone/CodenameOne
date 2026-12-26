@@ -1176,7 +1176,9 @@ public abstract class ScrollSurface extends Component {
         int bx = offX;
         int by = offY;
         stopFling();
-        scrollTo(offX + dx, offY + dy);
+        // a wheel delta is a drag's: positive reveals what is above or to the left, the way
+        // Display scrolls every other container
+        scrollTo(offX - dx, offY - dy);
         // An event that moved nothing is left for whatever is around this.
         return bx != offX || by != offY;
     }

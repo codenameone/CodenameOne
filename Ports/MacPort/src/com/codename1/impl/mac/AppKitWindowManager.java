@@ -234,6 +234,14 @@ class AppKitWindowManager extends WindowManager {
     }
 
     @Override
+    public void setFullScreen(Object p, boolean fullScreen) {
+        int s = slot(p);
+        if (s >= 0) {
+            nativeInstance.macWindowSetFullScreen(s, fullScreen);
+        }
+    }
+
+    @Override
     public void setUtilityWindow(Object p, boolean utility) {
         int s = slot(p);
         if (s >= 0) {

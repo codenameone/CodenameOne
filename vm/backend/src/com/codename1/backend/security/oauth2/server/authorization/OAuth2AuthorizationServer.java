@@ -340,6 +340,13 @@ public final class OAuth2AuthorizationServer {
     /// only as fixed as this: a production profile refuses to start without
     /// a configured issuer, so the Host header names it only in development.
     String issuer(HttpServer.Request request) {
+        AuthorizationServerSettings.IssuerSource source = settings.getIssuerSource();
+        if (source != null) {
+            String now = source.issuer();
+            if (now != null && now.length() > 0) {
+                return now;
+            }
+        }
         if (fixedIssuer != null) {
             return fixedIssuer;
         }

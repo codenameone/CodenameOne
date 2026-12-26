@@ -738,6 +738,8 @@ public class JavaScriptBuilder extends Executor {
             // The commerce switch, endpoint and signing key, which CommerceManager reads
             // through Display.getProperty and nothing else puts there.
             pw.print(CommerceBuildHints.stubProperties(request));
+            // Hints the application lists in appProperties (AppPropertyHints).
+            pw.print(AppPropertyHints.stubProperties(request));
             // The theme, title-bar and text-selection hints, read by the port through
             // Display.getProperty. The native theme is installed from the lifecycle's init,
             // which runs after this.

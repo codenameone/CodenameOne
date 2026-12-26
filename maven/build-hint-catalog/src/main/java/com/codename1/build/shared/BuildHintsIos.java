@@ -652,6 +652,19 @@ final class BuildHintsIos {
                         + "on-device interpreter app (scripts/cn1-device-runtime). A regular app "
                         + "leaves this false and gets a smaller binary."));
 
+        h.add(new Hint("ios.interpHostClasses")
+                .group(HintGroup.IOS)
+                .type(HintType.STRING)
+                .platform("ios")
+                .doc("The scoped form of ios.interpHost: comma-separated classes (com.example.Api, "
+                        + "plus its inner classes) and package prefixes ending in a dot "
+                        + "(com.example.) that on-device interpreted code may call. Only those, "
+                        + "their supertypes and overrides of their methods get invoke thunks and "
+                        + "symbol rows, and dead code elimination still runs, so an app that "
+                        + "embeds an interpreter for a small API surface (macros) pays nothing for "
+                        + "the whole API. Calls outside the list fail with NoSuchMethodError. "
+                        + "Ignored when ios.interpHost=true, which binds everything."));
+
         h.add(new Hint("ios.optimizationLevel")
                 .group(HintGroup.IOS)
                 .type(HintType.STRING)

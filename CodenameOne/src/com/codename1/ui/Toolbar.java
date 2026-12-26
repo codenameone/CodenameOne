@@ -776,6 +776,11 @@ public class Toolbar extends Container {
                 }
                 // we now internally fallback to as arrow...
             case AS_ARROW:
+                // the arrow replaces the command's name on screen; the name is still what a
+                // screen reader announces, on this button and on every one the title area
+                // builds for the command later (labelBackButton)
+                String arrowName = cmd.getCommandName();
+                cmd.putClientProperty(BACK_NAME, arrowName);
                 cmd.setCommandName("");
                 if (!isRTL()) {
                     cmd.setMaterialIcon(FontImage.MATERIAL_ARROW_BACK);
@@ -812,13 +817,19 @@ public class Toolbar extends Container {
         labelBackButton(cmd, findCommandComponent(cmd));
     }
 
-    /// Gives an icon-only back button the localizable "Back" accessibility text,
-    /// unless an accessibility text is already set on it.
+    /// Gives an icon-only back button the name of the command its arrow stands for, or
+    /// else the localizable "Back" accessibility text, unless an accessibility text is
+    /// already set on it.
     private static void labelBackButton(Command cmd, Button back) {
         if (cmd != null && back != null && back.getAccessibilityText() == null && isEmptyText(back.getText())) {
-            back.setAccessibilityText(UIManager.getInstance().localize("back", "Back"));
+            Object name = cmd.getClientProperty(BACK_NAME);
+            back.setAccessibilityText(name instanceof String && ((String) name).length() > 0
+                    ? (String) name : UIManager.getInstance().localize("back", "Back"));
         }
     }
+
+    // the name of a back command drawn as an arrow, which its command no longer shows
+    private static final String BACK_NAME = "cn1$backName";
 
     /// Sets the back command in the title bar and in the form, back command
     /// behaves based on the given policy type
@@ -922,6 +933,7 @@ public class Toolbar extends Container {
         searchCommand.setMaterialIcon(FontImage.MATERIAL_SEARCH);
         searchCommand.setMaterialIconSize(iconSize);
         addCommandToRightBar(searchCommand);
+        labelMenuButton(findCommandComponent(searchCommand), "Search");
     }
 
     /// Shows the search bar manually which is useful for use cases of popping
@@ -1881,6 +1893,9 @@ public class Toolbar extends Container {
                 sidemenuDialog.setNativeWindowMode(false);
 
                 sidemenuDialog.setFormMode(true);
+                // a tap outside closes it, so nothing under it can be reached: a screen reader
+                // is given the menu alone, not the screen it covers
+                sidemenuDialog.getSemantics().setModal(true);
                 sidemenuDialog.setUIID("Container");
                 sidemenuDialog.setDialogUIID("Container");
                 sidemenuDialog.getTitleComponent().remove();
@@ -1936,6 +1951,7 @@ public class Toolbar extends Container {
                 rightSidemenuDialog.setNativeWindowMode(false);
 
                 rightSidemenuDialog.setFormMode(true);
+                rightSidemenuDialog.getSemantics().setModal(true);
                 rightSidemenuDialog.setUIID("Container");
                 rightSidemenuDialog.setDialogUIID("Container");
                 rightSidemenuDialog.getTitleComponent().remove();
@@ -2065,6 +2081,20 @@ public class Toolbar extends Container {
         }
     }
 
+    /// Holds an on-top side menu to the theme constant `sideMenuMaxWidthMMInt`, in millimetres,
+    /// when the theme sets one. The size constants are shares of the display, so on a desktop
+    /// window or a large tablet a menu of a few short entries opened across most of the screen.
+    private int capSideMenuWidth(int width) {
+        int maxMM = getUIManager().getThemeConstant("sideMenuMaxWidthMMInt", 0);
+        if (maxMM > 0) {
+            int max = Display.getInstance().convertToPixels(maxMM);
+            if (max > 0 && width > max) {
+                return max;
+            }
+        }
+        return width;
+    }
+
     void showOnTopSidemenuImpl(int draggedX, boolean fromCurrent) {
         int v = 0;
         int dw = Display.getInstance().getDisplayWidth();
@@ -2101,6 +2131,7 @@ public class Toolbar extends Container {
                 }
             }
         }
+        v = capSideMenuWidth(v);
         int actualV = v;
         if (draggedX > 0) {
             v = Math.min(v, draggedX);
@@ -2236,6 +2267,7 @@ public class Toolbar extends Container {
                 }
             }
         }
+        v = capSideMenuWidth(v);
         int actualV = v;
         if (draggedX > 0) {
             v = Math.min(v, draggedX);
@@ -2710,6 +2742,20 @@ public class Toolbar extends Container {
                 all.addElement(c);
             }
         }
+    }
+
+    /// Whether this toolbar is the window's title bar: a desktop form in the `custom`
+    /// `desktop.titleBar` mode, where the native window draws no title of its own and the
+    /// toolbar sits beside the window controls (the traffic lights on a Mac). An application
+    /// puts the document's name into the toolbar's title component in that case, rather than
+    /// drawing a second bar under it. False on mobile and in every other mode.
+    ///
+    /// #### Returns
+    ///
+    /// true when the toolbar is the window's title bar
+    public boolean isWindowTitleBar() {
+        Form form = getComponentForm();
+        return form != null && !(form instanceof Dialog) && form.isDesktopToolbarTitle();
     }
 
     private boolean applyingTitleInsets;

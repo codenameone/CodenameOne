@@ -237,6 +237,10 @@ public final class AnnotationProcessing {
         // the mapper processor does -- can be told apart from it afterwards.
         Map<String, Long> before = new java.util.HashMap<String, Long>();
         listClassFiles(outputDirectory, "", before);
+        // and what the last run generated, so what it no longer generates goes
+        File lastList = generatedList(outputDirectory);
+        java.util.Set<String> lastGenerated = readGeneratedList(lastList);
+        long lastListed = lastList.lastModified();
 
         ProcessorContext ctx = new ProcessorContext(outputDirectory, stubSourceDirectory,
                 index, log, cn1ProjectDir, rawSettings, mainClass,
@@ -360,6 +364,7 @@ public final class AnnotationProcessing {
             log.info("cn1: emitted " + emitted.size() + " generated class(es) under "
                     + outputDirectory);
         }
+        removeOrphans(outputDirectory, lastGenerated, generated, lastListed);
         writeGeneratedList(outputDirectory, generated);
 
         // Flush generated resources. These ride the project jar to the native
@@ -531,6 +536,47 @@ public final class AnnotationProcessing {
     /// processors wrote into it, one internal name a line.
     public static File generatedList(File classes) {
         return new File(classes.getParentFile(), classes.getName() + ".cn1-generated.txt");
+    }
+
+    // the names in a list writeGeneratedList wrote, or none
+    private static java.util.Set<String> readGeneratedList(File list) {
+        java.util.Set<String> out = new java.util.HashSet<String>();
+        if (!list.isFile()) {
+            return out;
+        }
+        try {
+            for (String line : java.nio.file.Files.readAllLines(list.toPath(), java.nio.charset.StandardCharsets.UTF_8)) {
+                String name = line.trim();
+                if (name.length() > 0) {
+                    out.add(name);
+                }
+            }
+        } catch (IOException unreadable) {
+            out.clear();
+        }
+        return out;
+    }
+
+    /// Deletes what the last run of the processors generated and this one did
+    /// not: a mapper or client for a shared type that was since deleted. Left
+    /// behind, it drops off the generated list, and the next build's
+    /// [BytecodeCompliance] fails on references to a type nobody has. A class
+    /// written since that list (javac now compiles a source by that name) is
+    /// the project's and stays.
+    static void removeOrphans(File classes, java.util.Set<String> last, java.util.Set<String> now,
+            long listed) throws BuildExecutionException {
+        File sources = com.codename1.maven.annotations.JavaSourceCompiler.generatedSourcesDir(classes);
+        for (String name : last) {
+            File f = new File(classes, name + ".class");
+            if (now.contains(name) || !f.isFile() || f.lastModified() > listed) {
+                continue;
+            }
+            File copy = new File(sources, name + ".java");
+            if (!f.delete() || copy.isFile() && !copy.delete()) {
+                throw new BuildExecutionException("Could not delete " + f + ", which the annotation "
+                        + "processors generated and no longer do; delete it, or build clean");
+            }
+        }
     }
 
     /// Records what was generated, for [BytecodeCompliance], which runs before

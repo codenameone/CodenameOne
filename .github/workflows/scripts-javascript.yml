@@ -115,6 +115,11 @@ jobs:
       - name: Interop stub bindings
         run: node scripts/test-javascript-native-stub-bindings.mjs
 
+      # Log.print sent DEBUG and INFO to console.error, so routine logging read
+      # as errors in the browser console.
+      - name: Log levels reach the matching console method
+        run: node scripts/test-javascript-log-levels.mjs
+
       # setMarginUnit(unit) is a varargs call; the port read the three sides it
       # did not name as pixels, so gaps in millimetres vanished in the browser.
       - name: Style unit coercion

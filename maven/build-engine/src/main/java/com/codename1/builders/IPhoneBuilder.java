@@ -4347,6 +4347,8 @@ public class IPhoneBuilder extends Executor {
                     // Commerce reads its switch, endpoint and signing key through
                     // Display.getProperty; this is the only thing that puts them there.
                     + CommerceBuildHints.stubProperties(request)
+                    // Hints the application lists in appProperties (AppPropertyHints).
+                    + AppPropertyHints.stubProperties(request)
                     + dbLegacy
                     + desktopTitleBar
                     + adPadding
@@ -7217,6 +7219,12 @@ public class IPhoneBuilder extends Executor {
                 parparCmd.add("-Dcn1.cryptoKernels=" + usesCryptoKernels);
                 parparCmd.add("-Dcn1.onDeviceDebug=" + onDeviceDebug);
                 parparCmd.add("-Dcn1.interpHost=" + interpHost);
+                // The scoped form: only these classes (and their supertypes) get interpreter
+                // bindings. Ignored by the translator when ios.interpHost=true asks for all.
+                String interpHostClasses = request.getArg("ios.interpHostClasses", "").trim();
+                if (interpHostClasses.length() > 0) {
+                    parparCmd.add("-Dcn1.interpHostClasses=" + interpHostClasses);
+                }
                 parparCmd.add("-DbundleVersionNumber=" + bundleVersionNumber);
                 // The UNION of every enabled product's list, in ONE argument. These used to be
                 // mutually exclusive branches on the claim that the Mac list already covered the
@@ -18209,10 +18217,26 @@ public class IPhoneBuilder extends Executor {
     }
 
     /// Writes every AppIcon asset-catalog image into `iconDirectory`, and nothing else.
+    ///
+    /// The images are opaque: App Store Connect refuses an upload whose large icon has an
+    /// alpha channel, and iOS masks the shape itself. Transparent pixels are painted over
+    /// white, as the store would show them.
     void writeAppIcons(BufferedImage iconImage, File iconDirectory) throws IOException {
         for (Object[] icon : APP_ICONS) {
             int size = ((Integer) icon[1]).intValue();
-            createIconFile(new File(iconDirectory, (String) icon[0]), iconImage, size, size);
+            // flattened after scaling: the scaler answers an image with alpha whatever it
+            // was given
+            BufferedImage scaled = getScaledInstance(iconImage, size, size);
+            BufferedImage opaque = new BufferedImage(size, size, BufferedImage.TYPE_INT_RGB);
+            java.awt.Graphics2D g = opaque.createGraphics();
+            try {
+                g.setColor(java.awt.Color.WHITE);
+                g.fillRect(0, 0, size, size);
+                g.drawImage(scaled, 0, 0, null);
+            } finally {
+                g.dispose();
+            }
+            ImageIO.write(opaque, "png", new File(iconDirectory, (String) icon[0]));
         }
     }
 

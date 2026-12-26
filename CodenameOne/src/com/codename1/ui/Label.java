@@ -122,6 +122,10 @@ public class Label extends Component implements IconHolder, TextHolder {
     private Font font;
     private char fontIcon;
     private float fontIconSize = -1;
+    private Font staticIconFont;
+    private char staticIcon;
+    private float staticIconSize = -1;
+    private Image staticIconImage;
     private boolean glyphRefresh;
     private String badgeText;
     private Component badgeStyleComponent;
@@ -557,6 +561,11 @@ public class Label extends Component implements IconHolder, TextHolder {
     /// remembered; any other `setIcon` call replaces it for good.
     private void reapplyGlyph() {
         if (materialIcon == 0 && fontIcon == 0) {
+            if (staticIcon != 0 && getIcon() == staticIconImage) { //NOPMD CompareObjectsWithEquals - still the icon the static helper made
+                // set through FontImage.setMaterialIcon(label, ...): the icon was drawn in the old
+                // theme's colour, so a light/dark switch left it dark on dark
+                FontImage.setFontIcon(this, staticIconFont, staticIcon, staticIconSize);
+            }
             return;
         }
         glyphRefresh = true;
@@ -569,6 +578,15 @@ public class Label extends Component implements IconHolder, TextHolder {
         } finally {
             glyphRefresh = false;
         }
+    }
+
+    /// Remembers an icon `FontImage`'s static helpers drew for this label, so a theme
+    /// refresh redraws it in the new style's colours while it is still the label's icon.
+    void rememberStaticFontIcon(Font f, char c, float size) {
+        staticIconFont = f;
+        staticIcon = c;
+        staticIconSize = size;
+        staticIconImage = getIcon();
     }
 
     private void localize() {

@@ -53,6 +53,12 @@ public final class InterpMethod {
 
     /// Line numbers, two ints per entry: instruction index, source line.
     int[] lineTable = new int[0];
+    /// {start, end, slot} per named local, instruction indices; empty without a table.
+    int[] localRanges = new int[0];
+    /// The names of [#localRanges], one per entry.
+    String[] localNames = new String[0];
+    /// The descriptors of [#localRanges], one per entry.
+    String[] localDescs = new String[0];
 
     /// Argument kinds, one RET_* per declared parameter, used to pop a call's
     /// arguments in the right widths.
@@ -123,6 +129,25 @@ public final class InterpMethod {
 
     /// The source line for an instruction index, or -1. Used to build a stack
     /// trace that names real lines in the user's file.
+    /// The line each instruction starts, or 0 when it does not start one;
+    /// built on first use, by a debugger only.
+    private int[] lineStarts;
+
+    int[] lineStarts() {
+        int[] ls = lineStarts;
+        if (ls == null) {
+            ls = new int[instructionOffsets.length];
+            for (int i = 0; i + 1 < lineTable.length; i += 2) {
+                int at = lineTable[i];
+                if (at >= 0 && at < ls.length) {
+                    ls[at] = lineTable[i + 1];
+                }
+            }
+            lineStarts = ls;
+        }
+        return ls;
+    }
+
     public int lineFor(int instructionIndex) {
         int line = -1;
         for (int i = 0; i < lineTable.length; i += 2) {

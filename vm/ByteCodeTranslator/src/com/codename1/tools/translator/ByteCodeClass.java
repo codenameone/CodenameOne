@@ -513,8 +513,7 @@ public class ByteCodeClass {
             // mark all non-final classes that aren't inherited as final for use in
             // additional optimizations
             for(ByteCodeClass bc : lst) {
-                if(BytecodeMethod.isInterpHost()
-                        && !BytecodeMethod.isInterpOpaqueClass(bc.getClsName())) {
+                if(BytecodeMethod.keepsVirtualDispatch(bc)) {
                     continue;
                 }
                 if(bc.isFinalClass() || bc.isInterface || bc.isIsAbstract()) {
@@ -534,8 +533,7 @@ public class ByteCodeClass {
 
             // we try to disable the "virtual" aspect of methods where possible
             for(ByteCodeClass bc : lst) {
-                if(BytecodeMethod.isInterpHost()
-                        && !BytecodeMethod.isInterpOpaqueClass(bc.getClsName())) {
+                if(BytecodeMethod.keepsVirtualDispatch(bc)) {
                     continue;
                 }
                 if(bc.isFinalClass()) {
@@ -712,6 +710,15 @@ public class ByteCodeClass {
         marked = false;
     }
     
+    /// Marks a scoped interp-host class as a root (see InterpHostScope).
+    static void markScopedRoots(List<ByteCodeClass> lst) {
+        for (ByteCodeClass bc : lst) {
+            if (InterpHostScope.classInScope(bc)) {
+                bc.markDependent(lst);
+            }
+        }
+    }
+
     private void markDependent(List<ByteCodeClass> lst) {
         if(marked) {
             return;
@@ -1022,6 +1029,12 @@ public class ByteCodeClass {
             return;
         }
         for (ByteCodeClass bc : allClasses) {
+            // Scoped form: only a class the interpreter may name can be the element
+            // of an array it creates. Seeding every class put three ids, three
+            // clazz structs and three registrations on each.
+            if (!InterpHostScope.classInScope(bc)) {
+                continue;
+            }
             String name = bc.getClsName();
             for (int rank = 1; rank <= 3; rank++) {
                 addArrayType(name, rank);
@@ -2344,7 +2357,11 @@ public class ByteCodeClass {
         // class. Wrapped in CN1_ON_DEVICE_DEBUG so release builds don't pay
         // the data or registration cost.
         if (BytecodeMethod.isOnDeviceDebug()) {
-            appendOnDeviceDebugFieldTable(b);
+            // Scoped interp host: only a class the interpreter may reach publishes its
+            // field offsets (the sidecar's field rows follow the same rule).
+            if (InterpHostScope.classInScope(this)) {
+                appendOnDeviceDebugFieldTable(b);
+            }
             appendOnDeviceDebugInvokeThunks(b);
         }
 
@@ -2392,7 +2409,9 @@ public class ByteCodeClass {
         boolean portInternal = clsName.startsWith("com_codename1_impl_");
         boolean nativeSidecar = clsName.startsWith("java_io_") || clsName.startsWith("java_net_")
                 || clsName.startsWith("java_nio_");
-        if (portInternal || (nativeSidecar && !BytecodeMethod.isInterpHost())) {
+        // The scoped form culls, so the markAll argument above does not hold there.
+        if (portInternal || (nativeSidecar
+                && (!BytecodeMethod.isInterpHost() || InterpHostScope.isScoped()))) {
             return;
         }
         // We emit a constructor PER class that registers all of that
@@ -2411,6 +2430,8 @@ public class ByteCodeClass {
         for (BytecodeMethod m : methods) {
             if (m.isEliminated()) continue;
             if (m.isConstructor() && !ctorThunks) continue;
+            // Thunk iff sidecar method row: a row without a thunk would crash.
+            if (!InterpHostScope.methodInScope(this, m)) continue;
             String name = m.getMethodName();
             if ("__CLINIT__".equals(name) || "<clinit>".equals(name)) continue;
             // Abstract methods have no body to call. Native methods are
@@ -2419,7 +2440,10 @@ public class ByteCodeClass {
             // We rely on the class-prefix filter above to skip whole
             // packages whose native sidecar isn't linked in this build
             // (java.io / java.net / java.nio / com.codename1.impl).
-            if (m.isAbstract()) continue;
+            // A scoped build binds no override below a scoped declaration, so an
+            // abstract one gets a thunk too: it calls the virtual_ entry, and the
+            // receiver's vtable picks whichever override it has (InterpHostScope).
+            if (m.isAbstract() && !InterpHostScope.isScoped()) continue;
             eligible.add(m);
         }
         if (eligible.isEmpty()) return;

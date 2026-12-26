@@ -23,6 +23,8 @@
 package com.codename1.ui.accessibility;
 
 import com.codename1.components.SpanLabel;
+import com.codename1.ui.CN;
+import com.codename1.ui.Dialog;
 import com.codename1.components.Switch;
 import com.codename1.io.Util;
 import com.codename1.junit.UITestBase;
@@ -30,6 +32,7 @@ import com.codename1.junit.FormTest;
 import com.codename1.ui.Button;
 import com.codename1.ui.AccessibilityColorVisionDeficiency;
 import com.codename1.ui.CheckBox;
+import com.codename1.ui.ComboBox;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Form;
@@ -85,11 +88,18 @@ class AccessibilitySemanticsTest extends UITestBase {
                 final int[] changes = {0};
                 list.addActionListener(e -> changes[0]++);
                 AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(form);
-                AccessibilityNodeSnapshot item = tree.getNode(find(tree, list).getChildIds().get(1));
-                assertTrue(item.getAction(AccessibilityAction.ACTIVATE).perform(list, null));
+                boolean picker = list instanceof com.codename1.ui.ComboBox;
+                // a list's items are its children; a closed picker has none and is adjusted
+                AccessibilityAction choose = picker
+                        ? find(tree, list).getAction(AccessibilityAction.INCREMENT)
+                        : tree.getNode(find(tree, list).getChildIds().get(1)).getAction(AccessibilityAction.ACTIVATE);
+                if (picker) {
+                    assertTrue(find(tree, list).getChildIds().isEmpty(), "a picker's choices are not its children");
+                }
+                assertTrue(choose.perform(list, null));
                 assertEquals(1, list.getSelectedIndex());
                 assertEquals(1, changes[0]);
-                if (list instanceof com.codename1.ui.ComboBox) {
+                if (picker) {
                     AccessibilityAction adjust = find(AccessibilityInspector.snapshot(form), list)
                             .getAction(AccessibilityAction.SCROLL_FORWARD);
                     assertTrue(adjust.perform(list, null));
@@ -98,7 +108,7 @@ class AccessibilitySemanticsTest extends UITestBase {
                 }
                 int previousChanges = changes[0];
                 list.setEnabled(false);
-                assertFalse(item.getAction(AccessibilityAction.ACTIVATE).perform(list, null));
+                assertFalse(choose.perform(list, null));
                 assertEquals(previousChanges, changes[0]);
                 list.remove();
             }
@@ -124,8 +134,10 @@ class AccessibilitySemanticsTest extends UITestBase {
                 drag.setBoolean(display, true);
                 assertTrue(display.hasDragOccured());
                 AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(form);
-                AccessibilityNodeSnapshot item = tree.getNode(find(tree, list).getChildIds().get(1));
-                assertTrue(item.getAction(AccessibilityAction.ACTIVATE).perform(list, null));
+                AccessibilityAction choose = list instanceof com.codename1.ui.ComboBox
+                        ? find(tree, list).getAction(AccessibilityAction.INCREMENT)
+                        : tree.getNode(find(tree, list).getChildIds().get(1)).getAction(AccessibilityAction.ACTIVATE);
+                assertTrue(choose.perform(list, null));
                 assertEquals(1, list.getSelectedIndex());
                 assertEquals(1, actions[0]);
                 assertTrue(display.hasDragOccured(), "semantic actions must not reset pointer gesture state");
@@ -219,6 +231,266 @@ class AccessibilitySemanticsTest extends UITestBase {
     /// port to use its secure-field role -- which is what stops the screen
     /// reader echoing characters as they are typed.
     @FormTest
+    void anEmptyFieldSaysItsNameIsAPlaceholder() {
+        Form form = form();
+        TextField search = place(form, new TextField("", "Search files", 30, TextField.ANY), 10, 10, 200, 35);
+        TextField secret = place(form, new TextField("hunter2", "Password", 30, TextField.PASSWORD), 10, 50, 200, 35);
+
+        AccessibilityNodeSnapshot empty = find(AccessibilityInspector.snapshot(form), search);
+        assertEquals("Search files", empty.getLabel(), "an empty field is named by its hint");
+        assertEquals("Search files", empty.getHint(),
+                "and says the name is its placeholder, which a port presents as its own field does");
+
+        search.setText("budget");
+        AccessibilityNodeSnapshot typed = find(AccessibilityInspector.snapshot(form), search);
+        assertEquals("Search files", typed.getLabel(), "a field keeps its name when something is typed");
+        assertEquals("budget", typed.getValue(), "and what is typed is its value, as a native field reads both");
+        assertNull(typed.getHint(), "typed text is not a placeholder");
+
+        AccessibilityNodeSnapshot hidden = find(AccessibilityInspector.snapshot(form), secret);
+        assertEquals("Password", hidden.getLabel(), "a secret field is named by its hint");
+        assertNull(hidden.getValue(), "and never publishes what is in it");
+        assertNull(hidden.getHint(), "but it is not empty, so the name is not shown as a placeholder");
+        assertEquals(Boolean.TRUE, hidden.getObscured());
+
+        search.setText("");
+        search.setAccessibilityText("Find");
+        AccessibilityNodeSnapshot renamed = find(AccessibilityInspector.snapshot(form), search);
+        assertEquals("Find", renamed.getLabel(), "a name the application gave is the name");
+        assertEquals("Search files", renamed.getHint(), "and the placeholder is still read, after it");
+    }
+
+    @FormTest
+    void aLabelledTextOrPopUpIsReadByItsNameAndWhatItShows() {
+        Form form = form();
+        form.setLayout(com.codename1.ui.layouts.BoxLayout.y());
+        Label where = new Label("Where");
+        Label place = new Label("On this device");
+        place.setLabelForComponent(where);
+        Label named = new Label("Kept");
+        named.setAccessibilityText("Status");
+        Label folderLabel = new Label("Where");
+        Button folder = new Button("Documents");
+        folder.addActionListener(e -> { });
+        Container popup = new Container(new com.codename1.ui.layouts.BorderLayout());
+        popup.add(com.codename1.ui.layouts.BorderLayout.CENTER, folder);
+        popup.add(com.codename1.ui.layouts.BorderLayout.EAST, new Label(""));
+        popup.setLeadComponent(folder);
+        popup.setLabelForComponent(folderLabel);
+        form.add(where).add(place).add(named).add(folderLabel).add(popup);
+        form.show();
+        form.revalidate();
+
+        AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(form);
+        AccessibilityNodeSnapshot placeNode = find(tree, place);
+        assertEquals("Where", placeNode.getLabel());
+        assertEquals("On this device", placeNode.getValue(), "the place it names was not read at all");
+        assertNull(find(tree, named).getValue(), "a name the application chose replaces the text");
+        AccessibilityNodeSnapshot popupNode = find(tree, popup);
+        assertEquals(AccessibilityRole.BUTTON, popupNode.getRole());
+        assertEquals("Where", popupNode.getLabel(), "a pop-up is called by the label beside it");
+        assertEquals("Documents", popupNode.getValue(), "and its choice is read after the name");
+        // the name is said with what it names, so the label beside it is not read again alone
+        assertNull(findOrNull(tree, where), "Where was read, then Where, On this device");
+        assertNull(findOrNull(tree, folderLabel));
+    }
+
+    @FormTest
+    void aLabelledFieldIsReadByItsNameAndItsText() {
+        Form form = form();
+        Label caption = place(form, new Label("Name"), 10, 10, 200, 35);
+        TextField name = place(form, new TextField("Logo"), 10, 50, 200, 35);
+        name.setLabelForComponent(caption);
+        TextField bare = place(form, new TextField("Logo"), 10, 90, 200, 35);
+
+        Label free = place(form, new Label("Notes"), 10, 210, 200, 35);
+        Label pressable = place(form, new Label("Size"), 10, 250, 200, 35);
+        pressable.getSemantics().addAction(new AccessibilityAction(AccessibilityAction.ACTIVATE, null,
+                new AccessibilityAction.Handler() {
+                    @Override
+                    public boolean perform(Component component, Object argument) {
+                        return true;
+                    }
+                }));
+        TextField size = place(form, new TextField("12"), 10, 290, 200, 35);
+        size.setLabelForComponent(pressable);
+
+        AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(form);
+        AccessibilityNodeSnapshot named = find(tree, name);
+        assertEquals("Name", named.getLabel(), "the associated label names the field");
+        assertNull(findOrNull(tree, caption), "the label is read with its field, not again on its own");
+        assertNotNull(findOrNull(tree, free), "a label that names nothing is still read");
+        assertNotNull(findOrNull(tree, pressable), "and one that can be pressed keeps its node");
+        assertEquals("Logo", named.getValue(), "and what is in it is still read, as its value");
+        AccessibilityNodeSnapshot unnamed = find(tree, bare);
+        assertEquals("Logo", unnamed.getLabel(), "a field with no name is read by its text");
+        assertNull(unnamed.getValue(), "once");
+
+        name.setText("");
+        AccessibilityNodeSnapshot emptied = find(AccessibilityInspector.snapshot(form), name);
+        assertEquals("Name", emptied.getLabel());
+        assertNull(emptied.getValue());
+        assertEquals("Name", emptied.getHint(), "an empty field's name is shown as its placeholder, not as typed text");
+
+        Label modeCaption = place(form, new Label("Blend mode"), 10, 130, 200, 35);
+        final int[] opened = new int[1];
+        ComboBox<Object> mode = place(form, new ComboBox<Object>("Normal", "Multiply") {
+            @Override
+            protected void fireClicked() {
+                opened[0]++;
+            }
+        }, 10, 170, 200, 35);
+        mode.setLabelForComponent(modeCaption);
+        AccessibilityNodeSnapshot picker = find(AccessibilityInspector.snapshot(form), mode);
+        assertEquals("Blend mode", picker.getLabel(), "a labelled picker is named by its label");
+        assertEquals("Normal", picker.getValue(), "and its choice is read too, as its value");
+        assertEquals(AccessibilityRole.COMBO_BOX, picker.getRole(), "it is a picker, not a list");
+        assertTrue(picker.getAction(AccessibilityAction.INCREMENT).perform(mode, null),
+                "adjusted to the next choice, as a native picker is");
+        assertEquals("Multiply", find(AccessibilityInspector.snapshot(form), mode).getValue());
+        AccessibilityAction open = find(AccessibilityInspector.snapshot(form), mode).getAction(AccessibilityAction.ACTIVATE);
+        assertNotNull(open, "a double tap opens it, as a tap does");
+        assertTrue(open.perform(mode, null));
+        assertEquals(1, opened[0], "its choices were opened");
+    }
+
+    @FormTest
+    void wrappedTextIsTextAndNotAnEditBox() {
+        Form form = form();
+        com.codename1.components.SpanLabel note = place(form,
+                new com.codename1.components.SpanLabel("Start something new, or pick up where you left off."),
+                10, 10, 300, 60);
+        TextArea notes = place(form, new TextArea("Draft"), 10, 80, 300, 60);
+        TextField shown = place(form, new TextField("42"), 10, 150, 300, 35);
+        shown.setEditable(false);
+
+        AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(form);
+        AccessibilityNodeSnapshot read = null;
+        for (AccessibilityNodeSnapshot n : tree.getNodes().values()) {
+            if ("Start something new, or pick up where you left off.".equals(n.getLabel())) {
+                read = n;
+            }
+        }
+        assertNotNull(read, "the wrapped text is read");
+        assertEquals(AccessibilityRole.STATIC_TEXT, read.getRole(), "as text, not as a field to type in");
+        assertEquals(AccessibilityRole.TEXT_FIELD, find(tree, notes).getRole(), "a text area to type in is a field");
+        AccessibilityNodeSnapshot fixed = find(tree, shown);
+        assertEquals(AccessibilityRole.TEXT_FIELD, fixed.getRole(), "and a read-only text field is still a field");
+        assertEquals(Boolean.TRUE, fixed.getReadOnly());
+
+        Label caption = place(form, new Label("Summary"), 10, 190, 300, 35);
+        TextArea summary = place(form, new TextArea("Sales doubled"), 10, 230, 300, 60);
+        summary.setEditable(false);
+        summary.setLabelForComponent(caption);
+        AccessibilityNodeSnapshot labelled = find(AccessibilityInspector.snapshot(form), summary);
+        // read-only, but a text area all the same: its text can be selected and scrolled
+        assertEquals(AccessibilityRole.TEXT_FIELD, labelled.getRole());
+        assertEquals("Summary", labelled.getLabel(), "labelled text is named by its label");
+        assertEquals("Sales doubled", labelled.getValue(), "and still says what it says");
+    }
+
+    @FormTest
+    void aContainerWithALeadIsOneControl() {
+        Form form = form();
+        form.setLayout(com.codename1.ui.layouts.BoxLayout.y());
+        final int[] fired = new int[3];
+        Button lead = new Button("", "Container");
+        lead.setUIID("Container");
+        lead.setAccessibilityText("New Document");
+        lead.addActionListener(e -> fired[0]++);
+        Container card = new Container(com.codename1.ui.layouts.BoxLayout.y());
+        card.add(new Label("Quantum Docs"));
+        card.add(new com.codename1.components.SpanLabel("Reports and notes"));
+        card.add(lead);
+        card.setLeadComponent(lead);
+        form.add(card);
+        com.codename1.components.MultiButton multi = new com.codename1.components.MultiButton("First line");
+        multi.setTextLine2("Second line");
+        multi.addActionListener(e -> fired[1]++);
+        form.add(multi);
+        com.codename1.components.SpanButton span = new com.codename1.components.SpanButton("Span button text");
+        form.add(span);
+        Button open = new Button("Budget.xlsx");
+        Button delete = new Button("Delete");
+        delete.addActionListener(e -> fired[2]++);
+        Container own = new Container(com.codename1.ui.layouts.BoxLayout.x());
+        own.add(delete);
+        own.setBlockLead(true);
+        Container row = new Container(com.codename1.ui.layouts.BoxLayout.x());
+        row.add(open).add(new Label("Yesterday")).add(own);
+        row.setLeadComponent(open);
+        form.add(row);
+        final int[] removed = {0};
+        com.codename1.components.Chip chip = new com.codename1.components.Chip("Draft").setRemovable(true);
+        chip.addRemoveListener(e -> removed[0]++);
+        form.add(chip);
+        form.show();
+        form.revalidate();
+
+        AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(form);
+        AccessibilityNodeSnapshot cardNode = find(tree, card);
+        assertEquals(AccessibilityRole.BUTTON, cardNode.getRole());
+        assertEquals("New Document", cardNode.getLabel(), "named by its lead");
+        assertEquals("Quantum Docs, Reports and notes", cardNode.getDescription(), "and the text on it is read too");
+        assertEquals(card.getHeight(), cardNode.getBounds().getHeight(),
+                "over the whole card, which is where a touch goes to the lead: the lead itself has no size");
+        assertTrue(cardNode.getChildIds().isEmpty());
+        for (AccessibilityNodeSnapshot n : tree.getNodes().values()) {
+            assertNotEquals("Quantum Docs", n.getLabel(), "the card's text is not a second, dead node");
+        }
+        assertTrue(cardNode.getAction(AccessibilityAction.ACTIVATE).perform(card, null));
+        assertEquals(1, fired[0], "activating the card is pressing it");
+
+        AccessibilityNodeSnapshot multiNode = null;
+        AccessibilityNodeSnapshot spanNode = null;
+        AccessibilityNodeSnapshot rowNode = find(tree, row);
+        for (AccessibilityNodeSnapshot n : tree.getNodes().values()) {
+            if ("First line, Second line".equals(n.getLabel())) {
+                multiNode = n;
+            } else if ("Span button text".equals(n.getLabel())) {
+                spanNode = n;
+            }
+        }
+        assertNotNull(multiNode, "a MultiButton is one button read line by line, in reading order");
+        assertEquals(AccessibilityRole.BUTTON, multiNode.getRole());
+        assertTrue(multiNode.getBounds().getWidth() > 0 && multiNode.getBounds().getHeight() > 0,
+                "with an area: it was an unnamed button of no width");
+        assertTrue(multiNode.getAction(AccessibilityAction.ACTIVATE).perform(multiNode.getComponent(), null));
+        assertEquals(1, fired[1]);
+        assertNotNull(spanNode, "a SpanButton is one button named by its text");
+        assertEquals(AccessibilityRole.BUTTON, spanNode.getRole());
+        assertTrue(spanNode.getBounds().getWidth() > 0);
+
+        assertEquals("Budget.xlsx", rowNode.getLabel());
+        assertEquals("Yesterday", rowNode.getDescription());
+        assertEquals(1, rowNode.getChildIds().size(), "a part that keeps its own events keeps its own node");
+        AccessibilityNodeSnapshot deleteNode = tree.getNode(rowNode.getChildIds().get(0));
+        assertEquals("Delete", deleteNode.getLabel());
+        assertTrue(deleteNode.getAction(AccessibilityAction.ACTIVATE).perform(delete, null));
+        assertEquals(1, fired[2]);
+
+        AccessibilityNodeSnapshot chipNode = null;
+        for (AccessibilityNodeSnapshot n : tree.getNodes().values()) {
+            if ("Draft".equals(n.getLabel())) {
+                chipNode = n;
+            }
+        }
+        assertNotNull(chipNode, "a chip is one control named by its text");
+        AccessibilityAction dismiss = chipNode.getAction(AccessibilityAction.DISMISS);
+        assertNotNull(dismiss, "and a removable one can be removed: its close icon has no listener of its own");
+        assertEquals("Remove", dismiss.getLabel(), "by name: Android lists it with the chip's actions");
+        assertTrue(dismiss.perform(chipNode.getComponent(), null));
+        assertEquals(1, removed[0]);
+        chip.setRemovable(false);
+        AccessibilityTreeSnapshot fixed = AccessibilityInspector.snapshot(form);
+        for (AccessibilityNodeSnapshot n : fixed.getNodes().values()) {
+            if ("Draft".equals(n.getLabel())) {
+                assertNull(n.getAction(AccessibilityAction.DISMISS), "a chip that cannot be removed says so");
+            }
+        }
+    }
+
+    @FormTest
     void aSwitchReportsItsStateAndActivatesLikeATap() {
         Form form = form();
         Switch reminders = place(form, new Switch(), 0, 0, 100, 40);
@@ -273,6 +545,46 @@ class AccessibilitySemanticsTest extends UITestBase {
         // A read-only text area is still a field: its text can be selected and scrolled.
         assertEquals(AccessibilityRole.TEXT_FIELD, find(tree, readOnly).getRole());
         assertEquals(AccessibilityRole.TEXT_FIELD, find(tree, editable).getRole());
+    }
+
+    // A dialog's message was announced as an empty, read-only field: the error a dialog
+    // showed never reached a screen reader. It is text, read by its words.
+    @FormTest
+    void aDialogMessageIsReadAsText() throws Exception {
+        implementation.setBuiltinSoundsEnabled(false);
+        final AccessibilityNodeSnapshot[] message = new AccessibilityNodeSnapshot[1];
+        final boolean[] shown = new boolean[1];
+        Thread showThread = new Thread(() -> Dialog.show("Error", "That e-mail is taken.", "OK", null));
+        showThread.start();
+        CN.invokeAndBlock(() -> {
+            long deadline = System.currentTimeMillis() + 3000L;
+            while (System.currentTimeMillis() < deadline && !shown[0]) {
+                CN.callSeriallyAndWait(() -> {
+                    if (CN.getCurrentForm() instanceof Dialog) {
+                        shown[0] = true;
+                        for (AccessibilityNodeSnapshot n
+                                : AccessibilityInspector.snapshot(CN.getCurrentForm()).getNodes().values()) {
+                            if ("That e-mail is taken.".equals(n.getLabel())
+                                    || "That e-mail is taken.".equals(n.getValue())) {
+                                message[0] = n;
+                            }
+                        }
+                        ((Dialog) CN.getCurrentForm()).dispose();
+                    }
+                });
+                if (!shown[0]) {
+                    try {
+                        Thread.sleep(20L);
+                    } catch (InterruptedException ignored) {
+                    }
+                }
+            }
+        });
+        showThread.join(1500L);
+        assertNotNull(message[0], "the message is in the tree");
+        assertEquals(AccessibilityRole.STATIC_TEXT, message[0].getRole(), "and read as text");
+        assertEquals("That e-mail is taken.", message[0].getLabel(), "by its words");
+        assertNull(message[0].getAction(AccessibilityAction.SET_TEXT));
     }
 
     @FormTest

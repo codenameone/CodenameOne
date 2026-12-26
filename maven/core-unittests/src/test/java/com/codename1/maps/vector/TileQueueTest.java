@@ -26,6 +26,7 @@ import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.maps.LatLng;
 import com.codename1.testing.TestCodenameOneImplementation;
+import org.junit.jupiter.api.BeforeAll;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.Image;
 import org.mockito.invocation.Invocation;
@@ -36,6 +37,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.spy;
 
@@ -45,6 +47,15 @@ import static org.mockito.Mockito.spy;
 /// all at once they are fetched in the order they were asked for -- the ones a
 /// drag left behind included, each ahead of whatever the view is showing now.
 class TileQueueTest extends UITestBase {
+
+    /// Mockito builds its class for a spy of the implementation the first time one is asked
+    /// for: about two seconds, against the five a FormTest gets, and on a loaded machine the
+    /// first test here timed out and took every later EDT test in the run down with it.
+    /// Building that class here, outside the timed tests, leaves them their own time.
+    @BeforeAll
+    static void buildTheSpyClassOutsideTheTimedTests() {
+        mock(TestCodenameOneImplementation.class);
+    }
 
     @FormTest
     void onlyAFewTilesAreAskedForAtOnceAndTheMiddleOfTheViewGoesFirst() {

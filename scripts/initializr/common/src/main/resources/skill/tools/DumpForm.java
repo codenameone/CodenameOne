@@ -96,6 +96,26 @@ import java.util.prefs.PreferencesFactory;
 ///                  what is in SecureStorage and the simulator's own settings too
 ///     --uiids-out FILE  write every UIID the loaded theme defines, one per line
 ///                  (the input of `tools/UiLint.java --theme-uiids`)
+///     --tour CLASS a screen tour, for screens that are not Form subclasses (an
+///                  editor opened from a file, a dialog, a panel): a public class
+///                  with a no-arg constructor implementing `java.util.Iterator<String>`,
+///                  on the same class path. Each `next()` runs on the EDT, puts
+///                  one screen up and returns its name; DumpForm waits for the
+///                  screen to stop changing and writes `<dir>/<name>.png` and `.tsv`
+///                  (needs --shots-dir). A step that returns null is not
+///                  captured: use one to close the last step's dialog before
+///                  the next opens. `next()` must not block: show a modal
+///                  dialog with `callSerially`. A step that throws is reported
+///                  as `tour-step-<n>.error.txt` and skipped; the names, in order,
+///                  go to `<dir>/_tour.txt` when the tour ends. A tour's run also
+///                  waits for the start screen and each form to stop changing,
+///                  and leaves hidden components out of its models.
+///
+/// A run with --tour or --stable starts from a fresh, empty app home (storage,
+/// preferences), deleted on exit, so one run's state never reaches the next; the
+/// others share one. Dark mode is set the way the operating system would set it:
+/// an app that follows the system shows dark, one the person set to light stays
+/// light.
 ///
 /// Output format (TAB-delimited, one `C` line per component, depth gives the tree):
 ///     # cn1-form-model v1
@@ -109,7 +129,8 @@ import java.util.prefs.PreferencesFactory;
 ///   top,right,bottom,left in pixels, state is `disabled`, `selected` or `-`, icon is
 ///   <w>x<h>:<checksum>, the next two are checksums of what the border and the background
 ///   draw (`-` for nothing but a plain colour), and value is a slider's progress, `on` or
-///   `off` for a switch, and `invisible` for anything that is. The hint is that of a field
+///   `off` for a switch, and `invisible` for anything that is not shown, made
+///   invisible or hidden. The hint is that of a field
 ///   without text, sanitised as the text is. Readers that want only the
 ///   geometry skip it. The simulator writes the same lines (`FormModelWriter` in the JavaSE port, `sim_screen_capture`);
 ///   the two are held equal by a test. This tool keeps its own copy because it also
@@ -142,7 +163,7 @@ public class DumpForm {
     private static void run(String[] args) throws Exception {
         String mainClass = null;
         String outPath = "cn1-form-model.tsv";
-        String png = null, shotsDir = null, uiidsOut = null, flow = null;
+        String png = null, shotsDir = null, uiidsOut = null, flow = null, tour = null;
         boolean stable = false;
         List<String> forms = new ArrayList<>(), named = null;
         int w = 1180, h = 800;
@@ -166,12 +187,13 @@ public class DumpForm {
                 case "--names": named = java.util.Arrays.asList(args[++i].split(",")); break;
                 case "--dark":   dark = true; break;
                 case "--platform": platform = args[++i]; break;
+                case "--tour":   tour = args[++i]; break;
                 default:
                     if (args[i].startsWith("--")) { usage(); return; }
                     mainClass = args[i];
             }
         }
-        if (mainClass == null || flow != null && shotsDir == null) { usage(); return; }
+        if (mainClass == null || (flow != null || tour != null) && shotsDir == null) { usage(); return; }
 
         // Before anything reads a preference: which ones there are is settled by the first that does.
         if (stable) {
@@ -181,15 +203,19 @@ public class DumpForm {
         }
         JavaSEPort.blockMonitors();
         // The port takes a directory name under the user's home. A stable run gets one of
-        // its own, so what an earlier run stored cannot change this one's screens.
-        String appHome = stable ? ".cn1-dumpform-" + ProcessHandle.current().pid() : ".cn1-dumpform";
+        // its own, so what an earlier run stored cannot change this one's screens. So does a
+        // tour's: what a tour leaves set (an appearance, a banner dismissed) must not reach
+        // the run of the next size or mode.
+        tourRun = tour != null;
+        boolean ownHome = stable || tourRun;
+        String appHome = ownHome ? ".cn1-dumpform-" + ProcessHandle.current().pid() : ".cn1-dumpform";
         JavaSEPort.setAppHomeDir(appHome);
-        if (stable) {
+        if (ownHome) {
             home = Paths.get(System.getProperty("user.home"), appHome);
             deleteTree(home);
             Runtime.getRuntime().addShutdownHook(new Thread(() -> deleteTree(home)));
-            clock = clock();
         }
+        if (stable) clock = clock();
         JavaSEPort.setUseNativeInput(true);
         JavaSEPort.setShowEDTViolationStacks(false);
         JavaSEPort.setShowEDTWarnings(false);
@@ -243,6 +269,7 @@ public class DumpForm {
                     || Display.getInstance().getCurrent() != null && System.currentTimeMillis() > end);
         }
         settle();
+        if (tourRun) settleStill();
 
         if (flow != null) {
             playFlow(Paths.get(flow), Paths.get(shotsDir), fw, fh);
@@ -302,10 +329,112 @@ public class DumpForm {
                     continue;
                 }
                 settle();
+                // A tour's run waits for every screen's paint to hold still, as for the tour's own.
+                if (tourRun) settleStill();
                 shoot(dir, name, fw, fh, "");
             }
+            if (tour != null) runTour(tour, dir, fw, fh);
         }
         System.exit(0);
+    }
+
+    // ------------------------------------------------------------ tours
+    /// Walks a `--tour` class: each step puts a screen up, which is captured once its paint holds
+    /// still. A step that throws is written as `tour-step-<n>.error.txt` and the tour goes on; one
+    /// that gets stuck is ended by the watchdog under the same name. The names of the screens, in
+    /// tour order, go to `_tour.txt` when the tour ends, for UiShots' contact sheets.
+    private static void runTour(String cls, Path dir, int fw, int fh) throws Exception {
+        working("_tour", 0);
+        final Object[] made = new Object[1];
+        final Throwable[] err = new Throwable[1];
+        onEdt(() -> {
+            try {
+                made[0] = Class.forName(cls).getDeclaredConstructor().newInstance();
+            } catch (Throwable t) {
+                err[0] = t instanceof java.lang.reflect.InvocationTargetException && t.getCause() != null
+                        ? t.getCause() : t;
+            }
+        });
+        if (!(made[0] instanceof java.util.Iterator)) {
+            String why = made[0] != null ? cls + " is not a java.util.Iterator"
+                    : err[0] != null ? String.valueOf(err[0]) : "its constructor did not come back in 20 seconds";
+            System.err.println("[DumpForm] cannot start the tour " + cls + ": " + why);
+            write(dir.resolve("_tour.error.txt"), why + "\n");
+            return;
+        }
+        final java.util.Iterator<?> it = (java.util.Iterator<?>) made[0];
+        StringBuilder order = new StringBuilder();
+        for (int step = 1; ; step++) {
+            String at = "tour-step-" + step;
+            // Every step has the watchdog's time of its own: a whole tour takes longer than one screen.
+            working(at, 0);
+            final Object[] next = new Object[1];
+            // what the step got to: null while it has not come back
+            final java.util.concurrent.atomic.AtomicReference<String> reached =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            err[0] = null;
+            boolean back = onEdt(() -> {
+                String asking = "hasNext";
+                try {
+                    if (!it.hasNext()) {
+                        reached.set("end");
+                        return;
+                    }
+                    asking = "next";
+                    next[0] = it.next();
+                    reached.set("shown");
+                } catch (Throwable t) {
+                    err[0] = t;
+                    reached.set(asking);
+                }
+            });
+            String r = reached.get();
+            if (r == null || r.equals("hasNext")) {
+                // Nothing after this step can run: next() still holds the EDT (a modal dialog shown
+                // with show(), not from callSerially), or the iterator cannot say whether there is
+                // more, and asking again would ask forever.
+                String why = r != null ? "hasNext() threw " + err[0]
+                        : back ? "next() opened a modal dialog itself, and it holds next() until it closes;"
+                                + " show it from callSerially"
+                        : "the step did not come back in 20 seconds" + whereTheEdtIs();
+                System.err.println("[DumpForm] the tour stopped at " + at + ": " + why);
+                write(dir.resolve(at + ".error.txt"), why + "\n");
+                break;
+            }
+            if (r.equals("next")) {
+                System.err.println("[DumpForm] SKIPPED " + at + ": " + err[0]);
+                err[0].printStackTrace();
+                write(dir.resolve(at + ".error.txt"), err[0] + "\n");
+                continue;
+            }
+            if (r.equals("end")) break;
+            if (next[0] == null) {
+                // a step that is not captured (closing the last one's dialog): let it run
+                settle();
+                continue;
+            }
+            String n = String.valueOf(next[0]).replaceAll("[^A-Za-z0-9_.-]", "_");
+            order.append(n).append('\n');
+            working(n, 0);
+            settle();
+            settleStill();
+            shoot(dir, n, fw, fh, "");
+        }
+        write(dir.resolve("_tour.txt"), order.toString());
+    }
+
+    /// On a tour's run: waits until two paints in a row are the same, so a shot never catches a
+    /// transition or an animation half way; gives up after about six seconds (a blinking caret,
+    /// an endless spinner) and says so.
+    private static void settleStill() throws InterruptedException {
+        long last = look();
+        for (int i = 0; i < 30; i++) {
+            Thread.sleep(200);
+            long seen = look();
+            if (seen == last) return;
+            last = seen;
+        }
+        System.err.println("[DumpForm] the screen kept changing for 6s; captured as it was");
     }
 
     /// `--platform ios|android`: has the port answer as a phone or tablet of that platform, with
@@ -476,8 +605,10 @@ public class DumpForm {
         }
     }
 
-    /// The storage of a --stable run, deleted when it ends.
+    /// The storage of a --stable or --tour run, deleted when it ends.
     private static Path home;
+    /// Whether this run takes a `--tour`.
+    private static boolean tourRun;
     /// How long one step may take before the application is taken to be stuck.
     private static final long STUCK_MS = 120_000;
     private static final java.util.concurrent.atomic.AtomicLong deadline = new java.util.concurrent.atomic.AtomicLong();
@@ -1048,7 +1179,8 @@ public class DumpForm {
     private static String value(Component c) {
         String v = c instanceof Slider ? String.valueOf(((Slider) c).getProgress())
                 : c instanceof Switch ? ((Switch) c).isValue() ? "on" : "off" : "";
-        return c.isVisible() ? v.isEmpty() ? "-" : v : v.isEmpty() ? "invisible" : "invisible " + v;
+        // hidden is not shown either: setHidden collapses it to nothing where it stands
+        return c.isVisible() && !c.isHidden() ? v.isEmpty() ? "-" : v : v.isEmpty() ? "invisible" : "invisible " + v;
     }
 
     private static String font(com.codename1.ui.Font f) {
@@ -1184,7 +1316,7 @@ public class DumpForm {
     private static void usage() {
         System.err.println("Usage: java -cp <project-cp> tools/DumpForm.java <MainClass> [--width N] [--height N] [--ppmm N]"
                 + " [--dark] [--platform ios|android] [--out FILE] [--png FILE] [--forms A,B --shots-dir DIR] [--flow FILE --shots-dir DIR]"
-                + " [--stable] [--uiids-out FILE]");
+                + " [--tour CLASS --shots-dir DIR] [--stable] [--uiids-out FILE]");
         System.exit(2);
     }
 }

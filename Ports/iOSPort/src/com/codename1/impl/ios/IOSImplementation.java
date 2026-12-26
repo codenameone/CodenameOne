@@ -437,6 +437,16 @@ public class IOSImplementation extends CodenameOneImplementation {
         return nativeInstance.isRunningOnMac();
     }
 
+    /// AppKit re-sends a held key as repeated keyDown events at the user's repeat rate.
+    ///
+    /// #### Returns
+    ///
+    /// true on the native Mac port
+    @Override
+    public boolean isNativeKeyRepeat() {
+        return nativeInstance.isRunningOnMac();
+    }
+
     @Override
     public boolean isWatch() {
         return nativeInstance.isRunningOnWatch();
@@ -2324,6 +2334,15 @@ public class IOSImplementation extends CodenameOneImplementation {
     }
 
     @Override
+    public void selectAllNativeEditorText(Component c) {
+        // A rename field opens with its name selected, so typing replaces it. With no
+        // override here the request did nothing and the typing went after the old name.
+        if (isEditingText(c)) {
+            nativeInstance.selectAllNativeEditorText();
+        }
+    }
+
+    @Override
     public boolean nativeEditorPaintsHint() {
         return true;
     }
@@ -2523,6 +2542,18 @@ public class IOSImplementation extends CodenameOneImplementation {
         Desktop.getInstance().monitorsChanged();
     }
 
+    /// Invoked on the main thread when a font the platform was fetching in the
+    /// background became available: a name `#loadInstalledFont(String, int)` answered
+    /// null for now resolves.
+    public static void installedFontsChangedCallback() {
+        Display.getInstance().callSerially(new Runnable() {
+            @Override
+            public void run() {
+                instance.installedFontsChanged();
+            }
+        });
+    }
+
     /// Invoked when a trackpad magnify gesture ends.
     ///
     /// The AppKit port is the one that needs this: a trackpad pinch produces no
@@ -2606,9 +2637,42 @@ public class IOSImplementation extends CodenameOneImplementation {
                 if (top == null) {
                     return;
                 }
+                // what the application selected outside a text field -- grid cells, shapes --
+                // through its own Copy command, which the Mac's stock Copy stands in for
+                if (top instanceof com.codename1.ui.Form && com.codename1.ui.Display.getInstance()
+                        .runDesktopRoleCommand((com.codename1.ui.Form) top, com.codename1.ui.Command.DESKTOP_ROLE_COPY)) {
+                    return;
+                }
                 com.codename1.ui.TextSelection sel = top.getTextSelection();
                 if (sel != null && sel.isEnabled()) {
                     sel.copy();
+                }
+            }
+        });
+    }
+
+    /// The Mac's stock Cut (`action` 1) or Paste (2) with no text field being edited: the
+    /// application's own command of that role on the window's form, if it has one. Copy is
+    /// `#macCopyTextSelection(int)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `windowId`: the window the keystroke arrived in, 0 for the main one
+    /// - `action`: 1 cut, 2 paste
+    public static void macStockEditAction(final int windowId, final int action) {
+        com.codename1.ui.Display.getInstance().callSerially(new Runnable() {
+            public void run() {
+                com.codename1.ui.TopLevelContainer top = null;
+                if (windowId > 0) {
+                    top = com.codename1.ui.Desktop.getInstance().windowById(windowId);
+                }
+                if (top == null) {
+                    top = com.codename1.ui.Display.getInstance().getCurrent();
+                }
+                if (top instanceof com.codename1.ui.Form) {
+                    com.codename1.ui.Display.getInstance().runDesktopRoleCommand((com.codename1.ui.Form) top,
+                            action == 1 ? com.codename1.ui.Command.DESKTOP_ROLE_CUT
+                                    : com.codename1.ui.Command.DESKTOP_ROLE_PASTE);
                 }
             }
         });
@@ -7229,6 +7293,42 @@ public class IOSImplementation extends CodenameOneImplementation {
         return sb.toString();
     }
 
+    // iOS answers false: its document picker imports a copy into the app's own folders, so
+    // nothing outside them is read later. Only a sandboxed Mac build needs grants.
+    @Override
+    public boolean isFileAccessGrantRequired() {
+        return isMacPlatform() && nativeInstance.isAppSandboxed();
+    }
+
+    @Override
+    public String createFileAccessGrant(String path) {
+        if (!isFileAccessGrantRequired()) {
+            return super.createFileAccessGrant(path);
+        }
+        return nativeInstance.createSecurityScopedBookmark(stripFileScheme(path));
+    }
+
+    @Override
+    public String[] resolveFileAccessGrant(String token) {
+        if (token == null || token.startsWith("file:") || token.startsWith("/")) {
+            // a path stored by an unsandboxed build of the same app: nothing to resolve
+            return super.resolveFileAccessGrant(token);
+        }
+        String r = nativeInstance.resolveSecurityScopedBookmark(token);
+        if (r == null || r.length() < 2) {
+            return null;
+        }
+        boolean stale = r.charAt(0) == '1';
+        String rest = r.substring(1);
+        String fresh = null;
+        int nl = rest.indexOf('\n');
+        if (nl >= 0) {
+            fresh = rest.substring(nl + 1);
+            rest = rest.substring(0, nl);
+        }
+        return new String[] {"file://" + rest, stale ? fresh : null};
+    }
+
     private void showMacDialog(com.codename1.io.filechooser.FileDialogRequest<?> request, boolean save,
                                boolean multi, boolean dirs,
                                SuccessCallback<com.codename1.io.filechooser.FileDialogResult> callback) {
@@ -7435,6 +7535,8 @@ public class IOSImplementation extends CodenameOneImplementation {
         // the content key session instead of a plain URL.
         private com.codename1.media.DrmConfig fairPlay;
         private int pendingTime = -1;
+        // the file createMedia(InputStream...) copied the clip to, deleted on cleanup
+        private String tempFile;
         
         
         
@@ -7625,7 +7727,10 @@ public class IOSImplementation extends CodenameOneImplementation {
                 }
                 unmarkActive();
             }
-            
+            if (tempFile != null) {
+                nativeInstance.deleteFile(tempFile);
+                tempFile = null;
+            }
         }
         
         protected void finalize() {
@@ -7865,7 +7970,65 @@ public class IOSImplementation extends CodenameOneImplementation {
     
 
     public Media createMedia(InputStream stream, String mimeType, Runnable onCompletion) throws IOException {
-        return new IOSMedia(stream, mimeType, onCompletion);
+        String suffix = mediaFileSuffix(mimeType);
+        if (suffix == null) {
+            return new IOSMedia(stream, mimeType, onCompletion);
+        }
+        // A stream of a known type is played from a file of its own, named for the type. The
+        // native byte paths write every clip to a .mp4, which misnames a QuickTime movie or an
+        // MP3 to any player that picks a demuxer by extension, and they hold the whole clip in
+        // memory twice on the way. Copying in chunks keeps one buffer of it.
+        String path = mediaTempPath(suffix);
+        OutputStream out = openFileOutputStream(path);
+        try {
+            Util.copy(stream, out);
+        } finally {
+            Util.cleanup(out);
+            Util.cleanup(stream);
+        }
+        // As a file: URL, the form the native players turn into a file URL. A bare path
+        // reaches NSURL URLWithString as a URL with no scheme, which no player opens,
+        // and as nil when the path has a space in it. The type is ASCII by
+        // specification and compared without folding.
+        IOSMedia m = new IOSMedia("file://" + path, mimeType.regionMatches(true, 0, "video/", 0, 6), onCompletion);
+        m.tempFile = path;
+        return m;
+    }
+
+    private static int mediaTempCounter;
+
+    // A unique file in the caches directory for one clip; unique because AVPlayer loads
+    // asynchronously, so a second clip must never replace the file under a first one.
+    private String mediaTempPath(String suffix) {
+        String dir = nativeInstance.getCachesDir();
+        if (!dir.endsWith("/")) {
+            dir += "/";
+        }
+        mediaTempCounter++;
+        return dir + "cn1-media-" + System.currentTimeMillis() + "-" + mediaTempCounter + suffix;
+    }
+
+    /// The file name suffix a clip of a MIME type is played from, or null for a type the
+    /// byte paths keep handling: `.mov` for QuickTime (`video/quicktime`, and
+    /// `audio/quicktime` for a sound in that container), `.mp3` for `audio/mpeg`...
+    static String mediaFileSuffix(String mimeType) {
+        if (mimeType == null) {
+            return null;
+        }
+        String[][] table = {
+            {"video/quicktime", ".mov"}, {"audio/quicktime", ".mov"},
+            {"video/mp4", ".mp4"}, {"video/x-m4v", ".m4v"}, {"video/mpeg", ".mpg"},
+            {"audio/mpeg", ".mp3"}, {"audio/mp3", ".mp3"},
+            {"audio/mp4", ".m4a"}, {"audio/x-m4a", ".m4a"}, {"audio/m4a", ".m4a"}, {"audio/aac", ".aac"},
+            {"audio/wav", ".wav"}, {"audio/x-wav", ".wav"}, {"audio/wave", ".wav"},
+            {"audio/aiff", ".aiff"}, {"audio/x-aiff", ".aiff"}
+        };
+        for (int i = 0; i < table.length; i++) {
+            if (table[i][0].equalsIgnoreCase(mimeType)) {
+                return table[i][1];
+            }
+        }
+        return null;
     }
 
     @Override
@@ -8658,7 +8821,17 @@ public class IOSImplementation extends CodenameOneImplementation {
         public void pushClip(){
             
             ClipShape newClip = ClipShape.create();
-            newClip.setShape(clip, null);
+            if (clip == null) {
+                // a graphics no clip was ever set on (a new mutable image's) clips to its whole
+                // surface, as applyClip() treats it; pushing the missing shape dereferenced null
+                // and threw a NullPointerException from every Graphics.pushClip() on it -- a
+                // Keynote deck's thumbnail on macOS
+                newClip.setBounds(0, 0,
+                        associatedImage == null ? Display.getInstance().getDisplayWidth() : associatedImage.width,
+                        associatedImage == null ? Display.getInstance().getDisplayHeight() : associatedImage.height);
+            } else {
+                newClip.setShape(clip, null);
+            }
             clipStack[clipStackPtr++] = newClip;
             
         }
@@ -8667,6 +8840,9 @@ public class IOSImplementation extends CodenameOneImplementation {
             ClipShape s = clipStack[--clipStackPtr];
             //Log.p("Popping clip "+s);
             clipApplied = false;
+            if (clip == null) {
+                clip = new ClipShape();
+            }
             clip.setShape(s, null);
             ClipShape.recycle(s);
             applyClip();
@@ -12323,8 +12499,47 @@ public class IOSImplementation extends CodenameOneImplementation {
     }
 
     @Override
+    public Object loadInstalledFont(String family, int style) {
+        boolean bold = (style & com.codename1.ui.Font.STYLE_BOLD) != 0;
+        boolean italic = (style & com.codename1.ui.Font.STYLE_ITALIC) != 0;
+        // A weighted face first, by PostScript name and then by full name, so a family that
+        // ships a real bold or italic draws it; the plain family last, which deriving then
+        // bolds or slants.
+        String[] candidates;
+        if (bold && italic) {
+            candidates = new String[] {family + "-BoldItalic", family + "-BoldOblique",
+                family + " Bold Italic", family};
+        } else if (bold) {
+            candidates = new String[] {family + "-Bold", family + " Bold", family};
+        } else if (italic) {
+            candidates = new String[] {family + "-Italic", family + "-Oblique",
+                family + " Italic", family};
+        } else {
+            candidates = new String[] {family, family + "-Regular"};
+        }
+        for (String name : candidates) {
+            long peer = nativeInstance.createTruetypeFont(name);
+            if (peer != 0) {
+                NativeFont fnt = new NativeFont();
+                fnt.face = com.codename1.ui.Font.FACE_SYSTEM;
+                fnt.size = com.codename1.ui.Font.SIZE_MEDIUM;
+                fnt.style = com.codename1.ui.Font.STYLE_PLAIN;
+                fnt.name = name;
+                fnt.peer = peer;
+                return fnt;
+            }
+        }
+        return null;
+    }
+
+    @Override
     public boolean isTrueTypeStreamSupported() {
         return true;
+    }
+
+    @Override
+    public byte[] getSystemFontData(String postScriptName) {
+        return postScriptName == null ? null : IOSFontData.systemFontData(postScriptName);
     }
 
     @Override
@@ -12716,6 +12931,10 @@ public class IOSImplementation extends CodenameOneImplementation {
        
         public NativeIPhoneView(Object nativePeer) {
             super(nativePeer);
+            // focusable, but no longer unconditionally: isFocusable() used to answer true
+            // whatever setFocusable said, so a presentation's movie took the focus from the
+            // show and its keys stopped moving it (found by the Office native journey)
+            setFocusable(true);
             this.nativePeer = ((long[])nativePeer)[0];
             nativeInstance.retainPeer(this.nativePeer);
         }
@@ -12727,10 +12946,6 @@ public class IOSImplementation extends CodenameOneImplementation {
             }
         }
         
-        public boolean isFocusable() {
-            return true;
-        }
-
         public void setFocus(boolean b) {
         }
         
@@ -15613,6 +15828,30 @@ public class IOSImplementation extends CodenameOneImplementation {
         }
     }
     
+    @Override
+    public boolean isDefaultHandlerSupported() {
+        return nativeInstance.isDefaultHandlerSupported();
+    }
+
+    @Override
+    public boolean isDefaultHandler(String type) {
+        return type != null && nativeInstance.isDefaultHandlerSupported() && nativeInstance.isDefaultHandlerFor(type);
+    }
+
+    @Override
+    public boolean setDefaultHandler(String[] types) {
+        if (types == null || !nativeInstance.isDefaultHandlerSupported()) {
+            return false;
+        }
+        boolean asked = false;
+        for (int i = 0; i < types.length; i++) {
+            if (types[i] != null && nativeInstance.setDefaultHandlerFor(types[i])) {
+                asked = true;
+            }
+        }
+        return asked;
+    }
+
     @Override
     public boolean isNativeShareSupported(){
         String ver = nativeInstance.getOSVersion();

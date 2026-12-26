@@ -1606,6 +1606,45 @@ bindNative([
   return cn1VaultJavaBytes([status].concat(bytes));
 });
 
+// --------------------------------------------------------------------------
+// com.codename1.impl.html5.HTML5SystemBrowser -- SystemBrowser's OAuth sign-in
+// in a popup, run by the page (the worker has no window.open) through the
+// __cn1_oauth_popup__ host bridge in browser_bridge.js. The reply is a status
+// byte (0 redirect, 1 cancelled or timed out, 2 failed, 3 popup blocked and a
+// listener armed for the next tap) followed by the UTF-8 text.
+// --------------------------------------------------------------------------
+
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5SystemBrowser_nativeSupported_R_boolean"
+], function*() {
+  if (typeof jvm.invokeHostNative !== "function") {
+    return 0;
+  }
+  try {
+    return (yield jvm.invokeHostNative("__cn1_oauth_popup__", [{ op: "supported" }])) ? 1 : 0;
+  } catch (err) {
+    return 0;
+  }
+});
+
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5SystemBrowser_nativePopup_java_lang_String_java_lang_String_int_R_byte_1ARRAY"
+], function*(op, url, timeoutMs) {
+  let reply;
+  try {
+    reply = yield jvm.invokeHostNative("__cn1_oauth_popup__", [{
+      op: jvm.toNativeString(op),
+      url: jvm.toNativeString(url),
+      timeoutMs: timeoutMs | 0
+    }]);
+  } catch (err) {
+    reply = { status: 2, text: String(err && err.message || err) };
+  }
+  const status = reply && typeof reply.status === "number" ? reply.status : 2;
+  const bytes = Array.from(new TextEncoder().encode(String(reply && reply.text || "")));
+  return cn1VaultJavaBytes([status].concat(bytes));
+});
+
 bindNative([
   "cn1_com_codename1_impl_html5_HTML5WebAuthn_nativeConditional_int_java_lang_String_R_byte_1ARRAY"
 ], function*(requestId, options) {
@@ -3780,15 +3819,15 @@ bindCiFallback("BrowserDomRenderingBackend.createCrossOriginImageElement", [
 bindCiFallback("Log.print", [
   "cn1_com_codename1_io_Log_print_java_lang_String_int"
 ], function*(__cn1ThisObject, message, level) {
-  // Codename One's Log levels: DEBUG=1, INFO=2, WARNING=3, ERROR=4.
-  // Any level >= 1 goes to console.error (WARNING/ERROR) or console.log
-  // (DEBUG/INFO with level >= 1 actually hits the .error branch here —
-  // mirrors the pre-existing behaviour). Level 0 is the "untagged"
-  // Log.p(String) path which Codename One calls from internals like
+  // Codename One's Log levels: DEBUG=1, INFO=2, WARNING=3, ERROR=4, each
+  // sent to the console method of the same severity. Every level from DEBUG
+  // up used to go to console.error, so a routine Log.p("Showing file
+  // dialog") read as an error in the browser console and to anything
+  // watching it (scripts/test-javascript-log-levels.mjs). Level 0 is the
+  // "untagged" path Codename One calls from internals like
   // [installNativeTheme] tracing; that chatter doesn't belong in a
-  // production browser console, so silence it unless the diagnostic
-  // toggle is on. User code that wants noisy logs can either route
-  // through Log.e() (always surfaced) or load with ?parparDiag=1.
+  // production browser console, so it is silent unless the diagnostic
+  // toggle is on (?parparDiag=1).
   //
   // NOTE this stub SHADOWS the translated ``Log.print`` rather than
   // falling back to it (see the ``Log.e`` note below for why
@@ -3801,12 +3840,18 @@ bindCiFallback("Log.print", [
   // does -- ``logThrowable`` opens the writer itself.
   const text = message == null ? "" : jvm.toNativeString(message);
   const lv = level | 0;
-  if (lv >= 1 && global.console && typeof global.console.error === "function") {
-    global.console.error(text);
-  } else if (lv < 1 && !__cn1PortDiagEnabled()) {
+  if (lv < 1 && !__cn1PortDiagEnabled()) {
     return null;
-  } else if (global.console && typeof global.console.log === "function") {
-    global.console.log(text);
+  }
+  const c = global.console;
+  if (!c) {
+    return null;
+  }
+  const method = lv >= 4 ? c.error : lv === 3 ? c.warn : c.log;
+  if (typeof method === "function") {
+    method.call(c, text);
+  } else if (typeof c.log === "function") {
+    c.log(text);
   }
   return null;
 });

@@ -116,42 +116,88 @@ public abstract class SpellChecker {
     private static final Map<String, HunspellDictionary> LOADED = new HashMap<String, HunspellDictionary>();
 
     /// A checker for a language: the dictionary the build added for it, or else the
-    /// platform's own checker. Each call returns a new checker, with its own user words, over a
+    /// platform's own checker, or else a dictionary the build added for the same language in
+    /// another region. Each call returns a new checker, with its own user words, over a
     /// dictionary read once and shared; reading one takes a
     /// moment, so call this off the EDT when a delay would show.
     ///
     /// #### Parameters
     ///
-    /// - `language`: a language tag such as `en_US`; `en-US` is the same language
+    /// - `language`: a language tag such as `en_US`; `en-US` is the same language, and `en`
+    ///   (what `L10NManager.getLanguage()` answers on a device) reads `en_US` when that is the
+    ///   English dictionary the build added
     ///
     /// #### Returns
     ///
     /// the checker, or null when there is neither a dictionary nor a platform checker
     public static SpellChecker forLanguage(String language) {
         String lang = language == null ? "" : language.replace('-', '_');
-        HunspellDictionary d;
+        HunspellDictionary d = loaded(lang);
+        if (d != null) {
+            return create(d);
+        }
+        SpellChecker p = platform(language);
+        if (p != null) {
+            return p;
+        }
+        // a device names its language without a region -- L10NManager.getLanguage() is "en"
+        // on Android, iOS and in a browser -- while a build adds "en_US": asking for the
+        // device's language found nothing, and no misspelling was ever marked. The language
+        // in another region marks far more than no dictionary at all
+        d = sameLanguage(lang);
+        if (d != null) {
+            return create(d);
+        }
+        Log.p("SpellChecker: no dictionary for " + lang + " and no platform checker. The build "
+                + "adds dictionaries per the spellcheck.languages hint; the simulator finds them "
+                + "only when the project depends on codenameone-spellcheck-dictionaries.");
+        return null;
+    }
+
+    // the bundled dictionary for exactly this tag, read once
+    private static HunspellDictionary loaded(String lang) {
+        if (lang.length() == 0) {
+            return null;
+        }
         synchronized (LOADED) {
             // the dictionary is shared, a checker is not: words one editor adds or ignores
             // stay in that editor. A miss is not remembered, so a call made before the
             // display is up does not decide every later one.
-            d = LOADED.get(lang);
+            HunspellDictionary d = LOADED.get(lang);
             if (d == null) {
                 d = bundled(lang);
                 if (d != null) {
                     LOADED.put(lang, d);
                 }
             }
+            return d;
         }
-        if (d != null) {
-            return create(d);
+    }
+
+    // a bundled dictionary of lang's language: the language's own, then each region the build
+    // added in the order it lists them
+    private static HunspellDictionary sameLanguage(String lang) {
+        int u = lang.indexOf('_');
+        String base = u < 0 ? lang : lang.substring(0, u);
+        if (base.length() == 0) {
+            return null;
         }
-        SpellChecker p = platform(language);
-        if (p == null) {
-            Log.p("SpellChecker: no dictionary for " + lang + " and no platform checker. The build "
-                    + "adds dictionaries per the spellcheck.languages hint; the simulator finds them "
-                    + "only when the project depends on codenameone-spellcheck-dictionaries.");
+        if (u >= 0) {
+            HunspellDictionary d = loaded(base);
+            if (d != null) {
+                return d;
+            }
         }
-        return p;
+        String prefix = base + "_";
+        for (String b : getBundledLanguages()) {
+            if (b.startsWith(prefix) && !b.equals(lang)) {
+                HunspellDictionary d = loaded(b);
+                if (d != null) {
+                    return d;
+                }
+            }
+        }
+        return null;
     }
 
     /// The languages of the dictionaries the build added.
@@ -162,6 +208,11 @@ public abstract class SpellChecker {
     public static List<String> getBundledLanguages() {
         List<String> out = new ArrayList<String>();
         byte[] b = resource(LANGUAGES_RESOURCE);
+        if (b == null) {
+            // a run on the JVM, with codenameone-spellcheck-dictionaries on the class path in
+            // its own layout
+            b = resource("/cn1dict/languages.txt");
+        }
         if (b == null) {
             return out;
         }
@@ -244,7 +295,13 @@ public abstract class SpellChecker {
 
         @Override
         protected boolean lookup(String word) {
-            return dictionary.check(word);
+            if (dictionary.check(word)) {
+                return true;
+            }
+            // "caf\u00e9" in English: an accented spelling of a word the list holds plain is a
+            // correct variant, in a language whose own letters carry no accents
+            String plain = dictionary.isPlainLatin() ? withoutAccents(word) : null;
+            return plain != null && dictionary.check(plain);
         }
 
         @Override
@@ -311,6 +368,37 @@ public abstract class SpellChecker {
     /// Forgets every ignored word.
     public void clearIgnored() {
         ignored.clear();
+    }
+
+    // the Latin-1 letters U+00C0..U+00FF without their accents; '?' for one with no plain form
+    private static final String LATIN1_PLAIN = "AAAAAA?CEEEEIIII?NOOOOO?OUUUUY??aaaaaa?ceeeeiiii?nooooo?ouuuuy?y";
+
+    /// The word with the accents of its Latin letters removed, combining ones too, or null
+    /// when it has none or has a letter with no plain form.
+    static String withoutAccents(String word) {
+        StringBuilder sb = new StringBuilder(word.length());
+        boolean changed = false;
+        for (int i = 0; i < word.length(); i++) {
+            char c = word.charAt(i);
+            if (c >= 0x300 && c <= 0x36f) {
+                changed = true;
+                continue;
+            }
+            if (c >= 0xc0 && c <= 0xff) {
+                char p = LATIN1_PLAIN.charAt(c - 0xc0);
+                if (p == '?') {
+                    return null;
+                }
+                sb.append(p);
+                changed = true;
+                continue;
+            }
+            if (c > 0x7f) {
+                return null;
+            }
+            sb.append(c);
+        }
+        return changed ? sb.toString() : null;
     }
 
     private static String normalize(String w) {

@@ -186,8 +186,7 @@ public class Parser extends ClassVisitor {
         // descriptor synthesized at run time for an interpreted subclass has its own
         // header index, so comparing the index against this class's would answer
         // false for an object that IS an instance. A final class stays a leaf.
-        if (BytecodeMethod.isInterpHost() && !c.isFinalClass()
-                && !BytecodeMethod.isInterpOpaqueClass(c.getClsName())) {
+        if (BytecodeMethod.keepsVirtualDispatch(c) && !c.isFinalClass()) {
             return false;
         }
         cn1EnsureSubclassIndex();
@@ -427,8 +426,7 @@ public class Parser extends ClassVisitor {
         if (owner == null) {
             return null;
         }
-        if (BytecodeMethod.isInterpHost() && !owner.isFinalClass()
-                && !BytecodeMethod.isInterpOpaqueClass(owner.getClsName())) {
+        if (BytecodeMethod.keepsVirtualDispatch(owner) && !owner.isFinalClass()) {
             // "No reachable override" is a statement about the closed world,
             // and an interp-host build does not have one: interpreted
             // subclasses are synthesized at runtime and patch their overrides
@@ -819,6 +817,12 @@ public class Parser extends ClassVisitor {
                     }
                     String element = "L" + jvmName + ";";
                     for (int rank = 1; rank <= 3; rank++) {
+                        // Ids follow the class-id header exactly: one per rank that
+                        // emitsArrayClass answers for (a scoped build seeds only the
+                        // scoped classes), none otherwise.
+                        if (!ByteCodeClass.emitsArrayClass(bc.getClsName(), rank)) {
+                            continue;
+                        }
                         StringBuilder brackets = new StringBuilder();
                         for (int i = 0; i < rank; i++) {
                             brackets.append('[');
@@ -842,6 +846,7 @@ public class Parser extends ClassVisitor {
             // the proxy side; the proxy filters to "declared here" itself.
             for (ByteCodeClass bc : classes) {
                 int classId = bc.getClassOffset();
+                if (!InterpHostScope.classInScope(bc)) continue;
                 for (ByteCodeField bf : bc.getFields()) {
                     if (bf.isStaticField()) continue;
                     int fid = getOrAssignFieldId(bc.getClsName(), bf.getFieldName());
@@ -862,6 +867,7 @@ public class Parser extends ClassVisitor {
             if (BytecodeMethod.isInterpHost()) {
                 for (ByteCodeClass bc : classes) {
                     int classId = bc.getClassOffset();
+                    if (!InterpHostScope.classInScope(bc)) continue;
                     for (ByteCodeField bf : bc.getFields()) {
                         if (!bf.isStaticField()) continue;
                         int fid = getOrAssignFieldId(bc.getClsName(), bf.getFieldName());
@@ -887,7 +893,8 @@ public class Parser extends ClassVisitor {
             // be able to do regardless.
             if (BytecodeMethod.isInterpHost()) {
                 for (ByteCodeClass bc : classes) {
-                    if (bc.isIsInterface() || bc.virtualMethodList == null) {
+                    if (bc.isIsInterface() || bc.virtualMethodList == null
+                            || !InterpHostScope.classInScope(bc)) {
                         continue;
                     }
                     int classId = bc.getClassOffset();
@@ -907,7 +914,7 @@ public class Parser extends ClassVisitor {
             for (ByteCodeClass bc : classes) {
                 int classId = bc.getClassOffset();
                 for (BytecodeMethod m : bc.getMethods()) {
-                    if (m.isEliminated()) {
+                    if (m.isEliminated() || !InterpHostScope.methodInScope(bc, m)) {
                         continue;
                     }
                     String desc = m.getDesc();
@@ -1723,7 +1730,8 @@ public class Parser extends ClassVisitor {
                 bc.updateAllDependencies();
             }
             int neliminated = 0;
-            if (BytecodeMethod.isInterpHost()) {
+            InterpHostScope.prepare(classes);
+            if (BytecodeMethod.isInterpHost() && !InterpHostScope.isScoped()) {
                 // Device runtime host build: keep every class. The reachability
                 // graph is rooted in the host app's own code, but the code that
                 // actually matters hasn't been written yet -- it gets pushed
@@ -1753,6 +1761,11 @@ public class Parser extends ClassVisitor {
                 }
             } else {
                 ByteCodeClass.markDependencies(classes, nativeSources);
+                if (InterpHostScope.isScoped()) {
+                    // Scoped interp host: the classes the interpreter may call are roots,
+                    // everything else is culled as in an ordinary build.
+                    ByteCodeClass.markScopedRoots(classes);
+                }
                 Set<ByteCodeClass> unmarked = new HashSet<>(classes);
                 classes = ByteCodeClass.clearUnmarked(classes);
                 classes.forEach(unmarked::remove);
@@ -1776,6 +1789,7 @@ public class Parser extends ClassVisitor {
             // shows every field the source declares.
             if (BytecodeMethod.optimizerOn
                     && ByteCodeTranslator.output != ByteCodeTranslator.OutputType.OUTPUT_TYPE_JAVASCRIPT
+                    && !BytecodeMethod.isInterpHost()
                     && !"true".equalsIgnoreCase(Util.getProperty("cn1.onDeviceDebug", "false"))) {
                 DeadFieldElimination.run(classes, nativeSources);
             }
@@ -2189,6 +2203,11 @@ public class Parser extends ClassVisitor {
                         && !mtd.isStatic()) {
                     continue;
                 }
+                // Scoped interp host: the interpreter calls a bound method through its
+                // thunk, by name, so it is a root whatever the call graph says.
+                if (InterpHostScope.isBoundRoot(bc, mtd)) {
+                    continue;
+                }
 
                 if(!isMethodUsed(mtd, bc)) {
                     if(isMethodUsedByBaseClassOrInterface(mtd, bc)) {
@@ -2290,6 +2309,12 @@ public class Parser extends ClassVisitor {
     
     private static boolean isMethodUsed(BytecodeMethod m, ByteCodeClass cls) {
         if (!m.isEliminated() && m.isMethodUsedByNative(nativeSources, cls)) {
+            return true;
+        }
+        // A scoped interp-host declaration is called by the interpreter through its
+        // thunk, which no call graph shows; counting it as used keeps its overrides
+        // (isMethodUsedByBaseClassOrInterface) for the thunk's virtual_ dispatch.
+        if (!m.isEliminated() && InterpHostScope.isBoundRoot(cls, m)) {
             return true;
         }
         java.util.Collection<BytecodeMethod> callers = dependencyGraph.getCallers(m.getLookupSignature());

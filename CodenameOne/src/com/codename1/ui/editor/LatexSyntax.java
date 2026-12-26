@@ -1,0 +1,276 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.editor;
+
+import com.codename1.ui.CodeDiagnostic;
+import com.codename1.ui.CodeEditor;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/// Highlighting and validation for LaTeX source in a `CodeEditor`.
+///
+/// `register()` makes the language available as `LATEX` (and "tex"). Commands are keywords,
+/// the name of an environment a type, math a string, braces punctuation and a comment a
+/// comment; math left open at the end of a line carries on into the next. `validate`
+/// reports unbalanced braces and environments, references to labels nobody defined and
+/// citations of keys the bibliography lacks.
+///
+/// ```java
+/// String source = "\\cite{knuth84} and $x^2$";
+/// List<String> bibKeys = Arrays.asList("knuth84");
+/// LatexSyntax.register();
+/// CodeEditor ed = new CodeEditor(LatexSyntax.LATEX, source);
+/// ed.setDiagnostics(LatexSyntax.validate(source, bibKeys));
+/// ```
+public final class LatexSyntax implements SyntaxHighlighter {
+    /// The language name LaTeX is registered under.
+    public static final String LATEX = "latex";
+
+    private static final int NORMAL = 0;
+    private static final int MATH = 1;
+
+    private LatexSyntax() {
+    }
+
+    /// Registers the LaTeX highlighter with `CodeEditor`.
+    public static void register() {
+        CodeEditor.registerSyntaxHighlighter(LATEX, new LatexSyntax());
+        CodeEditor.registerSyntaxHighlighter("tex", new LatexSyntax());
+    }
+
+    @Override
+    public SyntaxHighlightResult tokenize(String line, int startState) {
+        List<SyntaxToken> out = new ArrayList<SyntaxToken>();
+        boolean math = startState == MATH;
+        int mathStart = 0;
+        int i = 0;
+        int n = line.length();
+        while (i < n) {
+            char c = line.charAt(i);
+            if (c == '%' && (i == 0 || line.charAt(i - 1) != '\\')) {
+                closeMath(out, math, mathStart, i);
+                out.add(new SyntaxToken(i, n - i, SyntaxToken.COMMENT));
+                return new SyntaxHighlightResult(out, math ? MATH : NORMAL);
+            }
+            if (c == '\\' && i + 1 < n && (line.charAt(i + 1) == '[' || line.charAt(i + 1) == ']')) {
+                if (line.charAt(i + 1) == '[') {
+                    math = true;
+                    mathStart = i;
+                } else {
+                    closeMath(out, true, mathStart, i + 2);
+                    math = false;
+                }
+                i += 2;
+                continue;
+            }
+            if (c == '$') {
+                int len = i + 1 < n && line.charAt(i + 1) == '$' ? 2 : 1;
+                if (math) {
+                    closeMath(out, true, mathStart, i + len);
+                    math = false;
+                } else {
+                    math = true;
+                    mathStart = i;
+                }
+                i += len;
+                continue;
+            }
+            if (math) {
+                i += c == '\\' ? 2 : 1;
+                continue;
+            }
+            if (c == '\\') {
+                i = command(line, i, out);
+                continue;
+            }
+            if (c == '{' || c == '}' || c == '[' || c == ']') {
+                out.add(new SyntaxToken(i, 1, SyntaxToken.PROPERTY));
+            }
+            i++;
+        }
+        closeMath(out, math, mathStart, n);
+        return new SyntaxHighlightResult(out, math ? MATH : NORMAL);
+    }
+
+    // a command at i, and the environment name after begin or end; answers where it ends
+    private static int command(String line, int i, List<SyntaxToken> out) {
+        int n = line.length();
+        int e = i + 1;
+        while (e < n && isLetter(line.charAt(e))) {
+            e++;
+        }
+        if (e == i + 1 && e < n) {
+            e++;
+        }
+        out.add(new SyntaxToken(i, e - i, SyntaxToken.KEYWORD));
+        String name = line.substring(i + 1, e);
+        if (("begin".equals(name) || "end".equals(name)) && e < n && line.charAt(e) == '{') {
+            int close = line.indexOf('}', e);
+            if (close > e) {
+                out.add(new SyntaxToken(e, 1, SyntaxToken.PROPERTY));
+                out.add(new SyntaxToken(e + 1, close - e - 1, SyntaxToken.TYPE));
+                out.add(new SyntaxToken(close, 1, SyntaxToken.PROPERTY));
+                return close + 1;
+            }
+        }
+        return e;
+    }
+
+    private static void closeMath(List<SyntaxToken> out, boolean math, int from, int to) {
+        if (math && to > from) {
+            out.add(new SyntaxToken(from, to - from, SyntaxToken.STRING));
+        }
+    }
+
+    private static boolean isLetter(char c) {
+        return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z';
+    }
+
+    /// Checks LaTeX source for unbalanced braces and environments, `ref` and `eqref` to
+    /// labels it never defines, and `cite` of keys the bibliography lacks.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the source
+    ///
+    /// - `bibKeys`: the keys of the bibliography, or null to skip the citation check
+    ///
+    /// #### Returns
+    ///
+    /// the diagnostics
+    public static List<CodeDiagnostic> validate(String text, Collection<String> bibKeys) {
+        List<CodeDiagnostic> out = new ArrayList<CodeDiagnostic>();
+        Set<String> labels = new HashSet<String>();
+        List<int[]> refAt = new ArrayList<int[]>();
+        List<String> refs = new ArrayList<String>();
+        List<int[]> braces = new ArrayList<int[]>();
+        List<String> envs = new ArrayList<String>();
+        List<int[]> envAt = new ArrayList<int[]>();
+        int line = 1;
+        int lineStart = 0;
+        int n = text.length();
+        int i = 0;
+        while (i < n) {
+            char c = text.charAt(i);
+            int[] at = {line, i - lineStart + 1};
+            if (c == '\n') {
+                line++;
+                lineStart = i + 1;
+            } else if (c == '%') {
+                while (i + 1 < n && text.charAt(i + 1) != '\n') {
+                    i++;
+                }
+            } else if (c == '{') {
+                braces.add(at);
+            } else if (c == '}') {
+                if (braces.isEmpty()) {
+                    out.add(diag(at, CodeDiagnostic.ERROR, "Unmatched closing brace"));
+                } else {
+                    braces.remove(braces.size() - 1);
+                }
+            } else if (c == '\\') {
+                int e = i + 1;
+                while (e < n && isLetter(text.charAt(e))) {
+                    e++;
+                }
+                if (e == i + 1) {
+                    // an escaped character; a backslash ending the line leaves the newline counted
+                    i += i + 1 < n && text.charAt(i + 1) != '\n' ? 2 : 1;
+                    continue;
+                }
+                String name = text.substring(i + 1, e);
+                int close = e < n && text.charAt(e) == '{' ? text.indexOf('}', e) : -1;
+                int nl = text.indexOf('\n', e);
+                String arg = close > 0 && (nl < 0 || nl > close) ? text.substring(e + 1, close).trim() : null;
+                if (arg != null && ("begin".equals(name) || "end".equals(name))) {
+                    environment(name, arg, at, envs, envAt, out);
+                    i = close + 1;
+                    continue;
+                }
+                if (arg != null) {
+                    if ("label".equals(name)) {
+                        labels.add(arg);
+                    } else if ("ref".equals(name) || "eqref".equals(name) || "pageref".equals(name)) {
+                        refAt.add(at);
+                        refs.add(arg);
+                    } else if (name.startsWith("cite") && bibKeys != null) {
+                        citations(arg, at, bibKeys, out);
+                    }
+                }
+                i = e;
+                continue;
+            }
+            i++;
+        }
+        for (int[] b : braces) {
+            out.add(diag(b, CodeDiagnostic.ERROR, "Unclosed brace"));
+        }
+        for (int k = 0; k < envs.size(); k++) {
+            out.add(diag(envAt.get(k), CodeDiagnostic.ERROR, "\\begin{" + envs.get(k) + "} is never closed"));
+        }
+        for (int k = 0; k < refs.size(); k++) {
+            if (!labels.contains(refs.get(k))) {
+                out.add(diag(refAt.get(k), CodeDiagnostic.WARNING, "No \\label{" + refs.get(k) + "} for this reference"));
+            }
+        }
+        return out;
+    }
+
+    private static void environment(String name, String env, int[] at, List<String> envs, List<int[]> envAt,
+            List<CodeDiagnostic> out) {
+        if ("begin".equals(name)) {
+            envs.add(env);
+            envAt.add(at);
+            return;
+        }
+        if (envs.isEmpty()) {
+            out.add(diag(at, CodeDiagnostic.ERROR, "\\end{" + env + "} without a matching \\begin"));
+            return;
+        }
+        String open = envs.remove(envs.size() - 1);
+        envAt.remove(envAt.size() - 1);
+        if (!open.equals(env)) {
+            out.add(diag(at, CodeDiagnostic.ERROR, "\\end{" + env + "} closes \\begin{" + open + "}"));
+        }
+    }
+
+    private static void citations(String arg, int[] at, Collection<String> bibKeys, List<CodeDiagnostic> out) {
+        int k = 0;
+        while (k <= arg.length()) {
+            int comma = arg.indexOf(',', k);
+            int end = comma < 0 ? arg.length() : comma;
+            String key = arg.substring(k, end).trim();
+            if (key.length() > 0 && !bibKeys.contains(key)) {
+                out.add(diag(at, CodeDiagnostic.WARNING, "Citation " + key + " is not in the bibliography"));
+            }
+            k = end + 1;
+        }
+    }
+
+    private static CodeDiagnostic diag(int[] at, String severity, String message) {
+        return new CodeDiagnostic(at[0], at[1], at[0], at[1] + 1, message).setSeverity(severity);
+    }
+}

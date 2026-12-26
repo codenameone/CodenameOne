@@ -664,6 +664,44 @@ class BytecodeInstructionIntegrationTest {
         }
     }
 
+    /**
+     * "new int[6][5][]" is MULTIANEWARRAY "[[[I" with two sizes on the stack. The
+     * allocator, the array classes and the element size follow the descriptor's
+     * rank: chosen from the count of sizes, it was alloc2DArray of an int[][] whose
+     * rows held ints, a reference stored in one wrote past its end and the collector
+     * never marked it -- ML-DSA key generation failed on iOS with whatever the
+     * recycled memory produced.
+     */
+    @Test
+    void aPartlySizedArrayIsAllocatedAtItsRank() throws Exception {
+        Set<String> snapshot = snapshotArrayTypes();
+        try {
+            MultiArray ints = new MultiArray("[[[I", 2);
+            ints.addDependencies(new ArrayList<>());
+            StringBuilder out = new StringBuilder();
+            ints.appendInstruction(out, new ArrayList<>());
+            String c = out.toString();
+            assertTrue(c.contains("SP -= 2; PUSH_OBJ(alloc3DArray(threadStateData, -1, (*(SP+1)).data.i, (*SP).data.i, "
+                    + "&class_array3__JAVA_INT, &class_array2__JAVA_INT, &class_array1__JAVA_INT, sizeof(JAVA_INT)))"),
+                    "new int[a][b][] must be a rank-3 allocation with its last level unsized:\n" + c);
+            assertTrue(snapshotArrayTypes().contains("3_JAVA_INT"), "the rank-3 int array class is not emitted");
+
+            MultiArray strings = new MultiArray("[[[Ljava/lang/String;", 2);
+            strings.addDependencies(new ArrayList<>());
+            StringBuilder outS = new StringBuilder();
+            strings.appendInstruction(outS, new ArrayList<>());
+            assertTrue(outS.toString().contains("alloc3DArray(threadStateData, -1, (*(SP+1)).data.i, (*SP).data.i, "
+                    + "&class_array3__java_lang_String, &class_array2__java_lang_String, &class_array1__java_lang_String"),
+                    "new String[a][b][] must be a rank-3 allocation:\n" + outS);
+
+            // rank four is refused however few of its sizes are given, as it is with all four
+            assertThrows(IllegalStateException.class,
+                    () -> new MultiArray("[[[[I", 2).addDependencies(new ArrayList<>()));
+        } finally {
+            restoreArrayTypes(snapshot);
+        }
+    }
+
     @Test
     void arrayLengthExpressionReducesAndAssigns() throws Exception {
         List<Instruction> instructions = new ArrayList<>();

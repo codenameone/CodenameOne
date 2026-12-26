@@ -83,6 +83,16 @@ public final class JavaCompiler {
         return this;
     }
 
+    /**
+     * Whether to emit a {@code LocalVariableTable} naming every declared local and
+     * parameter, for a debugger. Off by default, so the output is unchanged.
+     */
+    public JavaCompiler setLocalVariableTable(boolean on) {
+        localVariableTable = on;
+        return this;
+    }
+
+    private boolean localVariableTable;
     private final List<String[]> redirects = new ArrayList<String[]>();
     private final List<String> defaultImports = new ArrayList<String>();
     private final Map<Source, ScriptSpec> scripts = new java.util.IdentityHashMap<Source, ScriptSpec>();
@@ -91,6 +101,7 @@ public final class JavaCompiler {
         Compiler c = new Compiler(library);
         c.defaultImports.addAll(defaultImports);
         c.redirects.addAll(redirects);
+        c.localVariableTable = localVariableTable;
         c.scripts.putAll(scripts);
         Map<String, byte[]> classes = c.compile(sources);
         List<ClassInfo> infos = new ArrayList<ClassInfo>();

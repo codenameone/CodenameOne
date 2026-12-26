@@ -2007,6 +2007,14 @@
         && evt.target.getAttribute('data-cn1-self-copy') === '1') {
       out.cn1SelfCopy = true;
     }
+    // Whether a key went to an element that types it itself. The worker cannot ask: the target
+    // it gets is a reference, and a session's hidden input it created is not always the same
+    // reference, so it typed a key the input had already taken a second time.
+    if ('key' in evt && evt.target) {
+      var keyTarget = evt.target;
+      out.cn1TakesText = keyTarget.tagName === 'TEXTAREA' || keyTarget.tagName === 'INPUT'
+          || keyTarget.tagName === 'SELECT' || keyTarget.isContentEditable === true;
+    }
     if (evt.currentTarget && typeof storeHostRef === 'function') {
       out.currentTarget = storeHostRef(evt.currentTarget);
     }
@@ -2144,6 +2152,15 @@
       if (el && /^(INPUT|TEXTAREA)$/.test(el.tagName) && event.key === 'Tab') {
         // The worker chooses the next CN1 component; suppress the browser's
         // unrelated tab order before the asynchronous callback reaches it.
+        event.preventDefault();
+      }
+      var at = event.target;
+      if (event.key === 'Tab' && (!at || at === doc.body || at === doc.documentElement
+          || at.tagName === 'CANVAS')) {
+        // Nothing on the page has the focus, so the app's focused component does: Tab is
+        // its to take (a grid moves to the next cell) or the app's order to follow. The
+        // browser moved into the accessibility tree instead -- its first button -- and the
+        // app's focus went with it.
         event.preventDefault();
       }
       if (el && el.getAttribute('data-cn1-single-line') === 'true' && event.key === 'Enter'
@@ -2386,9 +2403,13 @@
       if (nativeText && event.type === 'scroll'
           && nativeText.scrollTop === nativeText.__cn1AppliedScrollTop) return;
       if (nativeText && event.type === 'scroll') nativeText.__cn1AppliedScrollTop = nativeText.scrollTop;
+      // The worker's answer arrives after the browser has opened its menu, so the canvas
+      // says ahead of time: text selection has a Copy menu, and data-cn1-app-menu marks the
+      // pointer over a component with a menu of its own (kept current on hover).
       if (event && event.type === 'contextmenu' && event.target
           && event.target.id === 'codenameone-canvas'
-          && event.target.getAttribute('data-cn1-text-selection') === 'true') {
+          && (event.target.getAttribute('data-cn1-text-selection') === 'true'
+              || event.target.getAttribute('data-cn1-app-menu') === 'true')) {
         event.preventDefault();
       }
       var target = global.__parparWorker;
@@ -4957,6 +4978,196 @@
       return { status: 2, text: name + ':' + (error && error.message || '') };
     });
   });
+
+  // CN1_OAUTH_POPUP_BEGIN -- JavascriptOAuthPopupBridgeTest slices between these two
+  // markers and runs the code in node against a stubbed window, so keep everything
+  // the handler needs inside them.
+  //
+  // SystemBrowser's sign-in on the web (HTML5SystemBrowser). The provider's page opens
+  // in a popup; oauth-redirect.html, served beside the application, posts the redirect
+  // URL back with window.opener.postMessage AND a BroadcastChannel, because a provider
+  // whose page sets Cross-Origin-Opener-Policy severs the opener. A message counts only
+  // from this page's own origin and only when its `state` equals the authorize URL's,
+  // so another tab's or another sign-in's redirect is ignored.
+  //
+  // popup.closed is not trusted as a cancel: a severed opener reads closed at once.
+  // A close counts when this window is focused again and nothing arrives within a
+  // short grace; the timeout is the backstop.
+  var cn1OAuthPending = null;
+  var cn1OAuthArmed = null;
+
+  function cn1OAuthParam(url, name) {
+    var text = String(url || '');
+    var hash = text.indexOf('#');
+    var q = text.indexOf('?');
+    var parts = [];
+    if (q >= 0) parts.push(text.substring(q + 1, hash > q ? hash : text.length));
+    if (hash >= 0) parts.push(text.substring(hash + 1));
+    for (var p = 0; p < parts.length; p++) {
+      var pairs = parts[p].split('&');
+      for (var i = 0; i < pairs.length; i++) {
+        var eq = pairs[i].indexOf('=');
+        var key = eq >= 0 ? pairs[i].substring(0, eq) : pairs[i];
+        if (key === name) {
+          try {
+            return decodeURIComponent((eq >= 0 ? pairs[i].substring(eq + 1) : '').replace(/\+/g, ' '));
+          } catch (err) {
+            return null;
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  function cn1OAuthOrigin() {
+    var loc = global.location || (global.window && global.window.location);
+    return loc ? loc.origin : null;
+  }
+
+  // Waits for the redirect of the sign-in whose authorize URL is `url`, in `popup`.
+  function cn1OAuthWait(popup, url, timeoutMs) {
+    var state = cn1OAuthParam(url, 'state');
+    var origin = cn1OAuthOrigin();
+    var settle;
+    var promise = new Promise(function(resolve) { settle = resolve; });
+    var done = false;
+    var channel = null;
+    var timer = null;
+    var grace = null;
+    function finish(result) {
+      if (done) return;
+      done = true;
+      if (timer) clearTimeout(timer);
+      if (grace) clearTimeout(grace);
+      global.removeEventListener('message', onMessage);
+      global.removeEventListener('focus', onFocus);
+      if (channel) {
+        try { channel.close(); } catch (err) {}
+      }
+      if (result.status !== 0 && popup) {
+        try { popup.close(); } catch (err) {}
+      }
+      if (cn1OAuthPending && cn1OAuthPending.promise === promise) cn1OAuthPending = null;
+      settle(result);
+    }
+    function accept(data, from) {
+      if (from !== origin || !data || data.type !== 'cn1-oauth-redirect'
+          || typeof data.url !== 'string') {
+        return;
+      }
+      // A sign-in without state cannot tell its own redirect from another's.
+      if (state == null || cn1OAuthParam(data.url, 'state') !== state) return;
+      finish({ status: 0, text: data.url });
+    }
+    function onMessage(event) {
+      accept(event && event.data, event && event.origin);
+    }
+    function onFocus() {
+      var closed = true;
+      try { closed = !popup || popup.closed; } catch (err) {}
+      if (!closed || grace) return;
+      grace = setTimeout(function() {
+        grace = null;
+        finish({ status: 1, text: '' });
+      }, 1500);
+    }
+    global.addEventListener('message', onMessage);
+    global.addEventListener('focus', onFocus);
+    if (typeof global.BroadcastChannel === 'function') {
+      try {
+        channel = new global.BroadcastChannel('cn1-oauth-redirect');
+        channel.onmessage = function(event) { accept(event && event.data, origin); };
+      } catch (err) {
+        channel = null;
+      }
+    }
+    timer = setTimeout(function() {
+      finish({ status: 1, text: '' });
+    }, timeoutMs > 0 ? timeoutMs : 300000);
+    cn1OAuthPending = { promise: promise, finish: finish };
+    return promise;
+  }
+
+  function cn1OAuthOpen(url) {
+    try {
+      return global.open(url, 'cn1-oauth', 'popup=yes,width=520,height=680');
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function cn1OAuthDisarm() {
+    if (!cn1OAuthArmed) return;
+    var doc = global.document;
+    if (doc) {
+      doc.removeEventListener('click', cn1OAuthArmed.listener, true);
+      doc.removeEventListener('pointerup', cn1OAuthArmed.listener, true);
+    }
+    cn1OAuthArmed = null;
+  }
+
+  hostBridge.register('__cn1_oauth_popup__', function(request) {
+    var op = request && request.op;
+    if (op === 'supported') {
+      return typeof global.open === 'function' && !!cn1OAuthOrigin()
+        && /^https?:/.test(cn1OAuthOrigin());
+    }
+    if (op !== 'open' && op !== 'await') {
+      return { status: 2, text: 'Unknown sign-in request ' + op };
+    }
+    var url = String(request.url || '');
+    if (!/^https:\/\//i.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1)[:/]/i.test(url)) {
+      return { status: 2, text: 'The sign-in page must be an https URL' };
+    }
+    var timeoutMs = request.timeoutMs | 0;
+    if (op === 'await') {
+      if (cn1OAuthPending) return cn1OAuthPending.promise;
+      if (!cn1OAuthArmed) return { status: 1, text: '' };
+      // The tap has not reached the page yet; wait for it, bounded by the timeout.
+      return new Promise(function(resolve) {
+        var armed = cn1OAuthArmed;
+        armed.waiters.push(resolve);
+        setTimeout(function() {
+          if (cn1OAuthArmed === armed) {
+            cn1OAuthDisarm();
+            resolve({ status: 1, text: '' });
+          }
+        }, timeoutMs > 0 ? timeoutMs : 300000);
+      });
+    }
+    if (cn1OAuthPending) cn1OAuthPending.finish({ status: 1, text: '' });
+    cn1OAuthDisarm();
+    var popup = cn1OAuthOpen(url);
+    if (popup) {
+      return cn1OAuthWait(popup, url, timeoutMs);
+    }
+    // Blocked: the gesture that started the sign-in did not survive the trip through
+    // the worker. Open from the next tap on the page, which is a gesture here.
+    var doc = global.document;
+    if (!doc) return { status: 2, text: 'The browser blocked the sign-in window' };
+    var armed = { waiters: [], listener: null };
+    armed.listener = function() {
+      if (cn1OAuthArmed !== armed) return;
+      cn1OAuthDisarm();
+      var reopened = cn1OAuthOpen(url);
+      var result;
+      if (reopened) {
+        result = cn1OAuthWait(reopened, url, timeoutMs);
+      } else {
+        result = Promise.resolve({ status: 2, text: 'The browser blocked the sign-in window' });
+        cn1OAuthPending = { promise: result, finish: function() {} };
+      }
+      for (var i = 0; i < armed.waiters.length; i++) {
+        result.then(armed.waiters[i]);
+      }
+    };
+    cn1OAuthArmed = armed;
+    doc.addEventListener('click', armed.listener, true);
+    doc.addEventListener('pointerup', armed.listener, true);
+    return { status: 3, text: '' };
+  });
+  // CN1_OAUTH_POPUP_END
 
   hostBridge.register('__cn1_copy_to_clipboard__', function(request) {
     var text = (request && request.text != null) ? String(request.text) : '';
