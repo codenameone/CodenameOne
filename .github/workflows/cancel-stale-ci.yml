@@ -1,9 +1,17 @@
 name: Cancel obsolete PR checks
 
 # No path filters: a force-push can remove all paths that started an old run.
-# Closed includes merged PRs. This works for forks using trusted base code only.
+# Closed includes merged PRs.
+#
+# pull_request, never pull_request_target: GitHub refuses the latter on public
+# repositories unless an Actions policy allows it, and a refused run is only a
+# "startup failure" nobody is told about. While it was refused, the runs of
+# merged PRs and superseded pushes stayed queued ahead of master.
+#
+# The price: GitHub starts no pull_request workflow while a PR conflicts with its
+# base, so closing a conflicted PR leaves its last runs to finish.
 on:
-  pull_request_target:
+  pull_request:
     branches: [master]
     types: [opened, synchronize, reopened, closed]
 
@@ -18,6 +26,9 @@ concurrency:
 
 jobs:
   cancel:
+    # A fork's pull_request token is read-only, so it could cancel nothing. Only
+    # the concurrency group of a workflow that has one ends a fork's old runs.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
