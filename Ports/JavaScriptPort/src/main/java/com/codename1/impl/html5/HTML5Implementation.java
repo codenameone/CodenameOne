@@ -2583,9 +2583,11 @@ public class HTML5Implementation extends CodenameOneImplementation {
         Window.current().dispatchEvent(evt);
     }
     
+    // worker-safe: an event that reaches the worker carries clipboardDataByType, which is read first.
     @JSBody(params={"evt", "mimeType"}, script="try {var types=['text/plain','text/html','text/rtf','text/markdown','text/asciidoc']; var type=types[mimeType]; if (evt.clipboardDataByType) return evt.clipboardDataByType[type] || ''; return evt.clipboardData.getData(type)}catch(e){return ''}")
     private native static String getPasteEventData(Event evt, int mimeType);
     
+    // worker-safe: an event that reaches the worker carries clipboardFiles, which is read first.
     @JSBody(params={"evt"}, script="try {if (evt.clipboardFiles) return evt.clipboardFiles; return evt.clipboardData.files;} catch(e){return null}")
     private native static FileList getPasteEventFileList(Event evt);
 
@@ -15856,12 +15858,15 @@ public class HTML5Implementation extends CodenameOneImplementation {
       + "  } catch (e) {}"
       + "}";
 
+    // worker-safe: navigator.share is tested for first, and without it the helper posts to the page
     @JSBody(params={"url"}, script=SHARE_POST_HELPER + " __cn1Share('', url);")
     private native static void shareURL_(String url);
 
+    // worker-safe: navigator.share is tested for first, and without it the helper posts to the page
     @JSBody(params={"text"}, script=SHARE_POST_HELPER + " __cn1Share(text, '');")
     private native static void shareText_(String text);
 
+    // worker-safe: navigator.share is tested for first, and without it the helper posts to the page
     @JSBody(params={"text", "link"}, script=SHARE_POST_HELPER + " __cn1Share(text, link);")
     private native static void shareTextAndLink_(String text, String link);
     

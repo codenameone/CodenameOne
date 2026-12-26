@@ -5802,6 +5802,28 @@
     }
   });
 
+  // Plays a media element and answers once its play() promise settles: null when it plays,
+  // otherwise "<error name>: <message>". The port asks the user for a gesture when the name is
+  // NotAllowedError, so a refusal must never be swallowed here.
+  hostBridge.register('__cn1_media_play__', function(request) {
+    var el = resolveHostRef(request && request.el);
+    if (!el || typeof el.play !== 'function') {
+      return 'InvalidStateError: the media element is gone';
+    }
+    function failed(e) {
+      return ((e && e.name) || 'Error') + ': ' + ((e && e.message) || String(e));
+    }
+    try {
+      return Promise.resolve(el.play()).then(function() {
+        // Lets HTML5MediaPool reuse an element this page is known to be allowed to play.
+        el.setAttribute('data-cn1-unlocked', 'true');
+        return null;
+      }, failed);
+    } catch (e) {
+      return failed(e);
+    }
+  });
+
   // Live camera (com.codename1.camera.Camera). The whole getUserMedia/<video>/
   // capture-<canvas> session runs here on the main thread; the worker only holds
   // the opaque <video> host-ref.
