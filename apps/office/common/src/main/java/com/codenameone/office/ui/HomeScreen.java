@@ -641,7 +641,8 @@ public final class HomeScreen {
         }
         lead.addActionListener(e -> action.run());
         Container card = new Container(BoxLayout.y(), "FileCard");
-        PartKind kind = fe.getKind() == null ? PartKind.DOCUMENT : fe.getKind();
+        // a file whose kind this device has not learned yet says nothing rather than "document"
+        PartKind kind = fe.getKind();
         Component picture = null;
         if (fe.getThumbnail() != null) {
             try {
@@ -660,7 +661,7 @@ public final class HomeScreen {
         card.add(picture);
         Container info = new Container(new BorderLayout(), "FileCardInfo");
         Label icon = new Label("", "CardMeta");
-        icon.setMaterialIcon(kind.getIcon(), 3.4f);
+        icon.setMaterialIcon(kind == null ? FontImage.MATERIAL_INSERT_DRIVE_FILE : kind.getIcon(), 3.4f);
         icon.getAllStyles().setFgColor(KindArt.colorOf(kind));
         Container text = BoxLayout.encloseY(Shell.label(shown, "CardTitle"),
                 Shell.label(cardMeta(fe, now, ambiguous), "CardMeta"));

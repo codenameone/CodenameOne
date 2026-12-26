@@ -39,7 +39,7 @@ public class KindArt extends Component {
     ///
     /// #### Parameters
     ///
-    /// - `kind`: what to draw
+    /// - `kind`: what to draw, or null for a file whose kind is not known here: a plain page
     ///
     /// - `widthMm`: preferred width in millimetres
     ///
@@ -61,12 +61,15 @@ public class KindArt extends Component {
     ///
     /// #### Parameters
     ///
-    /// - `kind`: the kind
+    /// - `kind`: the kind, or null when it is not known
     ///
     /// #### Returns
     ///
     /// an RGB colour
     public static int colorOf(PartKind kind) {
+        if (kind == null) {
+            return 0x8a909c;
+        }
         switch (kind) {
             case SHEET:
                 return 0x14a35a;
@@ -92,6 +95,11 @@ public class KindArt extends Component {
         g.setColor(blend(accent, 0xffffff, 0.90f));
         g.fillRoundRect(x, y, w, h, r * 2, r * 2);
         int u = Math.max(1, Math.min(w, h) / 24);
+        if (kind == null) {
+            int pw = h * 3 / 4;
+            page(g, x + (w - pw) / 2, y + u * 3, pw, h - u * 3, u);
+            return;
+        }
         switch (kind) {
             case SHEET:
                 paintSheet(g, x, y, w, h, u, accent);

@@ -622,14 +622,14 @@ public final class ServerStorageProvider implements StorageProvider {
         if (docs != null) {
             for (DocumentDto doc : docs) {
                 remember(doc);
-                out.add(new FileEntry(doc.id(), titleOf(doc), doc.updatedAt()));
+                out.add(new FileEntry(doc.id(), titleOf(doc), doc.updatedAt()).describe(knownKind(doc.id()), null));
                 listed.add(doc.id());
             }
         }
         for (FileEntry e : keptBefore) {
             String sentAs = uploaded.get(e.getId());
             if (sentAs != null && listed.add(sentAs)) {
-                out.add(new FileEntry(sentAs, e.getTitle(), e.getModified()));
+                out.add(new FileEntry(sentAs, e.getTitle(), e.getModified()).describe(knownKind(sentAs), null));
             }
         }
         for (FileEntry e : keptFiles()) {
@@ -779,6 +779,7 @@ public final class ServerStorageProvider implements StorageProvider {
         byte[] raw = Base64.decode(c.data().getBytes(StandardCharsets.US_ASCII));
         boolean isSealed = isSealedLine(raw);
         if (!isSealed && !sealed.contains(id)) {
+            learnKind(id, raw);
             return raw;
         }
         if (!isSealed) {
@@ -792,6 +793,7 @@ public final class ServerStorageProvider implements StorageProvider {
             throw new IOException("This document did not decrypt; it may have been tampered with");
         }
         cryptos.put(id, crypto);
+        learnKind(id, plain);
         return plain;
     }
 
@@ -1004,10 +1006,36 @@ public final class ServerStorageProvider implements StorageProvider {
         return Base64.encodeNoNewline(line.getBytes(StandardCharsets.UTF_8));
     }
 
+    // The kind (document, sheet, deck, drawing) of each document this device saved or opened,
+    // for its card in the list. The server is never told: an end-to-end document's kind is
+    // part of its content. A document never opened here is listed with no kind.
+    static final String KIND = "office.serverKind.";
+
+    private static void learnKind(String id, byte[] data) {
+        if (id == null || data == null || isOutboxId(id)
+                || com.codename1.io.Preferences.get(KIND + id, null) != null) {
+            return;
+        }
+        try {
+            com.codenameone.office.model.PartKind k = com.codenameone.office.model.OfficeFile.read(data).getRoot().getKind();
+            if (k != null) {
+                com.codename1.io.Preferences.set(KIND + id, k.getId());
+            }
+        } catch (IOException locked) {
+            // a password-protected file keeps its kind to itself too, and is listed without one
+        }
+    }
+
+    static com.codenameone.office.model.PartKind knownKind(String id) {
+        String k = id == null ? null : com.codename1.io.Preferences.get(KIND + id, null);
+        return k == null ? null : com.codenameone.office.model.PartKind.forId(k);
+    }
+
     @Override
     public String save(final String id, final String title, byte[] data) throws IOException {
         try {
             String saved = saveNow(id, title, data);
+            learnKind(saved, data);
             if (id != null && !isOutboxId(id) && Storage.getInstance().exists(PENDING + id)) {
                 // the server has the latest now
                 Storage.getInstance().deleteStorageFile(PENDING + id);
@@ -1612,7 +1640,7 @@ public final class ServerStorageProvider implements StorageProvider {
         List<FileEntry> out = new ArrayList<FileEntry>();
         if (docs != null) {
             for (DocumentDto doc : docs) {
-                out.add(new FileEntry(doc.id(), titleOf(doc), doc.updatedAt()));
+                out.add(new FileEntry(doc.id(), titleOf(doc), doc.updatedAt()).describe(knownKind(doc.id()), null));
             }
         }
         return out;

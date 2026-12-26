@@ -374,6 +374,36 @@ public class ServerStorageEndToEndTest {
         }
     }
 
+    private static com.codenameone.office.model.PartKind kindListed(ServerStorageProvider p, String id) throws IOException {
+        for (com.codenameone.office.storage.FileEntry e : p.list()) {
+            if (e.getId().equals(id)) {
+                return e.getKind();
+            }
+        }
+        throw new AssertionError(id + " is not listed");
+    }
+
+    /// Every server document was listed as a document: a sheet or a deck had the document's
+    /// icon and picture. The device keeps the kind of what it saved or opened, since the
+    /// server cannot know an end-to-end document's, and a file it has not seen has none.
+    @Test
+    public void aSheetIsListedAsASheetOnceThisDeviceHasSeenIt() throws Exception {
+        Server s = new Server();
+        DeviceIdentity aliceId = DeviceIdentity.generate("alice");
+        ServerStorageProvider alice = client(s, aliceId, new KeyPins());
+        com.codenameone.office.model.PartKind sheet = com.codenameone.office.model.PartKind.SHEET;
+        byte[] data = new com.codenameone.office.model.OfficeFile(sheet, "Numbers").toBytes();
+        String id = alice.save(null, "Numbers", data);
+        String other = alice.save(null, "Not an office file", utf8("x"));
+        assertEquals(sheet, kindListed(alice, id), "saved here: a sheet");
+        assertEquals(null, kindListed(alice, other), "unknown, not a document");
+        // another device that has never opened it learns the kind by opening it
+        com.codename1.io.Preferences.delete(ServerStorageProvider.KIND + id);
+        assertEquals(null, kindListed(alice, id));
+        alice.load(id);
+        assertEquals(sheet, kindListed(alice, id), "opened here: a sheet");
+    }
+
     @Test
     public void anEndToEndTitleReachesTheServerOnlySealed() throws Exception {
         Server s = new Server();
