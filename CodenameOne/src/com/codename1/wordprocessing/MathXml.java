@@ -22,6 +22,7 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.impl.office.XmlText;
 import com.codename1.impl.xml.XmlScanner;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -53,7 +54,7 @@ final class MathXml {
 
     private static void val(StringBuilder b, String tag, String v) {
         b.append("<m:").append(tag).append(" m:val=\"");
-        DocxWriter.esc(b, v);
+        XmlText.escape(b, v);
         b.append("\"/>");
     }
 
@@ -77,7 +78,7 @@ final class MathXml {
                     b.append("<m:rPr><m:nor/></m:rPr>");
                 }
                 b.append("<m:t xml:space=\"preserve\">");
-                DocxWriter.esc(b, n.text);
+                XmlText.escape(b, n.text);
                 b.append("</m:t></m:r>");
                 break;
             case MathNode.FRAC:
@@ -440,7 +441,7 @@ final class MathXml {
 
     private static void leaf(StringBuilder b, String tag, String text) {
         b.append("<math:").append(tag).append('>');
-        DocxWriter.esc(b, text);
+        XmlText.escape(b, text);
         b.append("</math:").append(tag).append('>');
     }
 

@@ -24,6 +24,7 @@ package com.codename1.presentation;
 
 import com.codename1.impl.office.ClipSource;
 import com.codename1.impl.office.OdfText;
+import com.codename1.impl.office.XmlText;
 import com.codename1.impl.office.ZipParts;
 import com.codename1.impl.xml.XmlScanner;
 import com.codename1.util.MathUtil;
@@ -1090,7 +1091,7 @@ final class OdpReader {
         open.append('<').append(x.qname);
         for (int i = 0; i < x.attrCount(); i++) {
             open.append(' ').append(x.attrName(i)).append("=\"");
-            escape(open, x.attrValue(i));
+            XmlText.escapeMarkup(open, x.attrValue(i));
             open.append('"');
         }
         open.append('>');
@@ -1510,7 +1511,7 @@ final class OdpReader {
                     String a = x.attrName(i);
                     String v = x.attrValue(i);
                     plain.append(' ').append(a).append("=\"");
-                    escape(plain, v);
+                    XmlText.escapeMarkup(plain, v);
                     plain.append('"');
                     renamed.append(' ').append(a).append("=\"");
                     if (v != null && (a.endsWith("style-name") || "style:name".equals(a))
@@ -1518,7 +1519,7 @@ final class OdpReader {
                         used.add(v);
                         renamed.append("cn1k");
                     }
-                    escape(renamed, v);
+                    XmlText.escapeMarkup(renamed, v);
                     renamed.append('"');
                 }
                 plain.append('>');
@@ -1532,32 +1533,12 @@ final class OdpReader {
                     return;
                 }
             } else if (e == XmlScanner.TEXT) {
-                escape(plain, x.text);
-                escape(renamed, x.text);
+                XmlText.escapeMarkup(plain, x.text);
+                XmlText.escapeMarkup(renamed, x.text);
             } else {
                 return;
             }
             e = x.next();
-        }
-    }
-
-    private static void escape(StringBuilder b, String v) {
-        if (v == null) {
-            return;
-        }
-        for (int i = 0; i < v.length(); i++) {
-            char c = v.charAt(i);
-            if (c == '&') {
-                b.append("&amp;");
-            } else if (c == '<') {
-                b.append("&lt;");
-            } else if (c == '>') {
-                b.append("&gt;");
-            } else if (c == '"') {
-                b.append("&quot;");
-            } else {
-                b.append(c);
-            }
         }
     }
 

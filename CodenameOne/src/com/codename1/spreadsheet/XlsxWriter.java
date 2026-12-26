@@ -22,6 +22,7 @@
  */
 package com.codename1.spreadsheet;
 
+import com.codename1.impl.office.Rgb;
 import com.codename1.impl.xml.XmlOut;
 import com.codename1.io.zip.ZipArchiveOutputStream;
 import java.io.IOException;
@@ -2077,7 +2078,7 @@ final class XlsxWriter {
                 x.raw(" markers=\"1\"");
             }
             x.raw(" displayEmptyCellsAs=\"gap\">");
-            String rgb = hex6(first.getColor());
+            String rgb = Rgb.hexUpper(first.getColor());
             x.raw("<x14:colorSeries rgb=\"FF").raw(rgb).raw("\"/><x14:colorNegative rgb=\"FFD00000\"/>")
                     .raw("<x14:colorAxis rgb=\"FF000000\"/><x14:colorMarkers rgb=\"FF").raw(rgb)
                     .raw("\"/><x14:colorFirst rgb=\"FF").raw(rgb).raw("\"/><x14:colorLast rgb=\"FF").raw(rgb)
@@ -2102,14 +2103,6 @@ final class XlsxWriter {
 
     private static boolean looksAlike(SheetSparkline a, SheetSparkline b) {
         return a.getType() == b.getType() && a.getColor() == b.getColor() && a.isMarkers() == b.isMarkers();
-    }
-
-    private static String hex6(int rgb) {
-        StringBuilder b = new StringBuilder(6);
-        for (int shift = 20; shift >= 0; shift -= 4) {
-            b.append("0123456789ABCDEF".charAt((rgb >> shift) & 15));
-        }
-        return b.toString();
     }
 
     // a reference without its dollar signs, as a sparkline's formula is written

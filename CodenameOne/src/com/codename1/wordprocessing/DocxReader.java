@@ -22,6 +22,8 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.impl.office.Rgb;
+import com.codename1.impl.office.XmlText;
 import com.codename1.presentation.ChartSpec;
 import com.codename1.presentation.ChartXml;
 import com.codename1.impl.office.ZipParts;
@@ -363,7 +365,7 @@ final class DocxReader {
                     }
                 } else if ("background".equals(x.name)) {
                     String c = x.attr("color");
-                    background = c == null || "auto".equals(c) ? -1 : hex(c, -1);
+                    background = c == null || "auto".equals(c) ? -1 : Rgb.parse6(c, -1);
                     x.skipElement();
                 } else {
                     x.skipElement();
@@ -987,9 +989,9 @@ final class DocxReader {
                 names.add("word/theme/" + target);
                 data.add(bytes);
             }
-            b.append("<Relationship Id=\"").append(DocReader.esc(id)).append("\" Type=\"")
-                    .append(DocReader.esc(type)).append("\" Target=\"")
-                    .append(DocReader.esc(target))
+            b.append("<Relationship Id=\"").append(XmlText.escapeDroppingControls(id)).append("\" Type=\"")
+                    .append(XmlText.escapeDroppingControls(type)).append("\" Target=\"")
+                    .append(XmlText.escapeDroppingControls(target))
                     .append(external ? "\" TargetMode=\"External\"/>" : "\"/>");
         }
         return b.append("</Relationships>").toString();
@@ -1236,7 +1238,7 @@ final class DocxReader {
                 }
             } else if (g == XmlScanner.START) {
                 if ("shd".equals(x.name) && slot >= 0) {
-                    fills[slot] = Table.hex(x.attr("fill"));
+                    fills[slot] = Rgb.parse6(x.attr("fill"), -1);
                 }
                 depth++;
             }
@@ -1355,7 +1357,7 @@ final class DocxReader {
         if (b.length() < 1024) {
             b.append("<w:").append(name);
             if (val != null) {
-                b.append(" w:val=\"").append(attrEsc(val)).append('"');
+                b.append(" w:val=\"").append(XmlText.escapeAttr(val)).append('"');
             }
             b.append("/>");
         }
@@ -1918,23 +1920,6 @@ final class DocxReader {
         }
     }
 
-    private static String escapeAttr(String v) {
-        StringBuilder b = new StringBuilder();
-        for (int i = 0; i < v.length(); i++) {
-            char c = v.charAt(i);
-            if (c == '&') {
-                b.append("&amp;");
-            } else if (c == '<') {
-                b.append("&lt;");
-            } else if (c == '"') {
-                b.append("&quot;");
-            } else {
-                b.append(c);
-            }
-        }
-        return b.toString();
-    }
-
     /// True for the start or end of a custom XML range (`w:customXmlInsRangeStart`, the
     /// tracked move, deletion and insertion of custom XML markup): empty marks carried with a
     /// paragraph the way editing permission marks are.
@@ -2175,7 +2160,7 @@ final class DocxReader {
                                 && !"nil".equals(y.attr("val"))) {
                             borderWidth = y.intAttr("sz", 4) / 8f;
                             String bc = y.attr("color");
-                            borderColor = bc == null || "auto".equals(bc) ? 0 : hex(bc, 0);
+                            borderColor = bc == null || "auto".equals(bc) ? 0 : Rgb.parse6(bc, 0);
                             int themed = themeRgb(y, "themeColor", "themeTint", "themeShade");
                             if (themed >= 0) {
                                 borderColor = themed;
@@ -2684,7 +2669,7 @@ final class DocxReader {
                 // Its id is kept as the file spelled it ("style0" names Normal in some writers).
                 if (styleId[0] != null && (styleId[0].equals(defaultParagraphStyle)
                         || "Normal".equals(styleName(styleId[0])))) {
-                    String ref = DocxWriter.PSTYLE_OPEN + attrEsc(styleId[0]) + "\"/>";
+                    String ref = DocxWriter.PSTYLE_OPEN + XmlText.escapeAttr(styleId[0]) + "\"/>";
                     p.markup = p.markup == null ? ref : p.markup + ref;
                 }
             } else if ("framePr".equals(n)) {
@@ -2716,7 +2701,7 @@ final class DocxReader {
                 if (styleId != null && v != null && Paragraph.LEFT.equals(p.align)) {
                     // the writer leaves left alignment unsaid; the file said it (perhaps over a
                     // style that centers), so a save says it again as the file did
-                    String ref = DocxWriter.JC_OPEN + attrEsc(v) + "\"/>";
+                    String ref = DocxWriter.JC_OPEN + XmlText.escapeAttr(v) + "\"/>";
                     p.markup = p.markup == null ? ref : p.markup + ref;
                 }
             } else if ("spacing".equals(n)) {
@@ -2764,7 +2749,7 @@ final class DocxReader {
                 p.rtl = Boolean.valueOf(onOff(x));
             } else if ("shd".equals(n)) {
                 String fill = x.attr("fill");
-                p.shading = Integer.valueOf(fill == null || "auto".equals(fill) ? -1 : hex(fill, -1));
+                p.shading = Integer.valueOf(fill == null || "auto".equals(fill) ? -1 : Rgb.parse6(fill, -1));
                 int themed = themeRgb(x, "themeFill", "themeFillTint", "themeFillShade");
                 if (themed >= 0) {
                     p.shading = Integer.valueOf(themed);
@@ -2997,7 +2982,7 @@ final class DocxReader {
             } else if (!effectProp(n, x, p) && "color".equals(n)) {
                 String v = x.attr("val");
                 p.color = v == null || "auto".equals(v) ? Integer.valueOf(TextStyle.DEFAULT.color)
-                        : Integer.valueOf(hex(v, TextStyle.DEFAULT.color));
+                        : Integer.valueOf(Rgb.parse6(v, TextStyle.DEFAULT.color));
                 runThemeColor(x, p);
             } else if ("sz".equals(n)) {
                 int half = x.intAttr("val", 0);
@@ -3009,7 +2994,7 @@ final class DocxReader {
             } else if ("shd".equals(n)) {
                 String fill = x.attr("fill");
                 if (fill != null && !"auto".equals(fill)) {
-                    p.background = Integer.valueOf(hex(fill, TextStyle.NO_BACKGROUND));
+                    p.background = Integer.valueOf(Rgb.parse6(fill, TextStyle.NO_BACKGROUND));
                     p.highlight = null;
                 }
                 runThemeFill(x, p);
@@ -3080,21 +3065,6 @@ final class DocxReader {
         return PageSpec.NUMBER_DECIMAL;
     }
 
-    static int hex(String s, int fallback) {
-        if (s == null || s.length() != 6) {
-            return fallback;
-        }
-        int v = 0;
-        for (int i = 0; i < 6; i++) {
-            int d = Character.digit(s.charAt(i), 16);
-            if (d < 0) {
-                return fallback;
-            }
-            v = v * 16 + d;
-        }
-        return v;
-    }
-
     private static final String[] HIGHLIGHTS = {"yellow", "ffff00", "green", "00ff00", "cyan",
         "00ffff", "magenta", "ff00ff", "blue", "0000ff", "red", "ff0000", "darkBlue", "000080",
         "darkCyan", "008080", "darkGreen", "008000", "darkMagenta", "800080", "darkRed",
@@ -3113,7 +3083,7 @@ final class DocxReader {
     private static int highlight(String name) {
         for (int i = 0; i < HIGHLIGHTS.length; i += 2) {
             if (HIGHLIGHTS[i].equals(name)) {
-                return hex(HIGHLIGHTS[i + 1], TextStyle.NO_BACKGROUND);
+                return Rgb.parse6(HIGHLIGHTS[i + 1], TextStyle.NO_BACKGROUND);
             }
         }
         return TextStyle.NO_BACKGROUND;
@@ -3345,7 +3315,7 @@ final class DocxReader {
             for (String a : attrs) {
                 String v = x.attr(a);
                 if (v != null) {
-                    b.append(" w:").append(a).append("=\"").append(escapeAttr(v)).append('"');
+                    b.append(" w:").append(a).append("=\"").append(XmlText.escapeAttr(v)).append('"');
                 }
             }
             x.skipElement();
@@ -3415,7 +3385,7 @@ final class DocxReader {
             // a bidirectional embedding or override: its runs carry the start tag in
             // TextStyle.wrap, so the range splits and merges with them and is written back
             StringBuilder open = new StringBuilder("<w:").append(n).append(" w:val=\"");
-            DocxWriter.esc(open, x.attr("val"));
+            XmlText.escape(open, x.attr("val"));
             open.append("\">");
             String saved = st.wrap;
             st.wrap = saved + open;
@@ -3816,7 +3786,7 @@ final class DocxReader {
             String local = a.indexOf(':') < 0 ? a : a.substring(a.indexOf(':') + 1);
             if ("uri".equals(local) || "element".equals(local)) {
                 open.append(" w:").append(local).append("=\"");
-                DocxWriter.esc(open, x.attrValue(i));
+                XmlText.escape(open, x.attrValue(i));
                 open.append('"');
             }
         }
@@ -3980,7 +3950,7 @@ final class DocxReader {
                 if (charStyle != null && customCharStyle(charStyle) == null) {
                     // a built-in character style (Hyperlink, a note reference) the model folds
                     // into the run's formatting: its reference was in the file, so a save keeps it
-                    String ref = DocxWriter.RSTYLE_OPEN + attrEsc(charStyle) + "\"/>";
+                    String ref = DocxWriter.RSTYLE_OPEN + XmlText.escapeAttr(charStyle) + "\"/>";
                     markup = markup == null ? ref : markup + ref;
                 }
                 if (charStyle != null) {
@@ -4281,7 +4251,7 @@ final class DocxReader {
         } else if (!effectProp(n, x, p) && "color".equals(n)) {
             String v = x.attr("val");
             p.color = v == null || "auto".equals(v) ? Integer.valueOf(TextStyle.DEFAULT.color)
-                    : Integer.valueOf(hex(v, TextStyle.DEFAULT.color));
+                    : Integer.valueOf(Rgb.parse6(v, TextStyle.DEFAULT.color));
             runThemeColor(x, p);
         } else if ("sz".equals(n)) {
             int half = x.intAttr("val", 0);
@@ -4293,7 +4263,7 @@ final class DocxReader {
         } else if ("shd".equals(n)) {
             String fill = x.attr("fill");
             if (fill != null && !"auto".equals(fill)) {
-                p.background = Integer.valueOf(hex(fill, TextStyle.NO_BACKGROUND));
+                p.background = Integer.valueOf(Rgb.parse6(fill, TextStyle.NO_BACKGROUND));
                 p.highlight = null;
             }
             runThemeFill(x, p);
@@ -4525,7 +4495,7 @@ final class DocxReader {
                 out[0] |= bit;
                 String c = x.attr("color");
                 if (c != null && !"auto".equals(c)) {
-                    out[1] = hex(c, 0);
+                    out[1] = Rgb.parse6(c, 0);
                 }
                 int themed = themeRgb(x, "themeColor", "themeTint", "themeShade");
                 if (themed >= 0) {
@@ -4628,27 +4598,10 @@ final class DocxReader {
         for (int i = 0; i < x.attrCount(); i++) {
             String a = x.attrName(i);
             if (a.startsWith("xmlns:") && a.indexOf('"') < 0) {
-                ns.append(' ').append(a).append("=\"").append(attrEsc(x.attrValue(i))).append('"');
+                ns.append(' ').append(a).append("=\"").append(XmlText.escapeAttr(x.attrValue(i))).append('"');
             }
         }
         return ns.toString();
-    }
-
-    private static String attrEsc(String v) {
-        StringBuilder b = new StringBuilder();
-        for (int i = 0; i < v.length(); i++) {
-            char c = v.charAt(i);
-            if (c == '&') {
-                b.append("&amp;");
-            } else if (c == '<') {
-                b.append("&lt;");
-            } else if (c == '"') {
-                b.append("&quot;");
-            } else {
-                b.append(c);
-            }
-        }
-        return b.toString();
     }
 
     /// Run content kept as read: the document's namespace declarations added to its root
@@ -5919,7 +5872,7 @@ final class DocxReader {
                     format = cellSides(x, format);
                     continue;
                 } else if ("shd".equals(x.name)) {
-                    format = format.withShading(hex(x.attr("fill"), -1));
+                    format = format.withShading(Rgb.parse6(x.attr("fill"), -1));
                     String raw = x.rawElement();
                     if (raw.startsWith("<w:shd ") && wordOnly(raw)) {
                         format = format.withDocxShd(raw);
@@ -6161,7 +6114,7 @@ final class DocxReader {
                     if ("nil".equals(v) || "none".equals(v)) {
                         f = f.withBorder(0, 0);
                     } else {
-                        int color = hex(x.attr("color"), 0);
+                        int color = Rgb.parse6(x.attr("color"), 0);
                         f = f.withBorder(Math.max(0.25f, x.intAttr("sz", 4) / 8f), color);
                     }
                 } else {

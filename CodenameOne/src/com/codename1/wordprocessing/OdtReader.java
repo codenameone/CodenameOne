@@ -23,6 +23,8 @@
 package com.codename1.wordprocessing;
 
 import com.codename1.impl.office.OdfText;
+import com.codename1.impl.office.Rgb;
+import com.codename1.impl.office.XmlText;
 import com.codename1.impl.office.ZipParts;
 import com.codename1.util.StringUtil;
 import com.codename1.impl.xml.XmlScanner;
@@ -947,7 +949,7 @@ final class OdtReader {
         out[0] = Math.max(2, Math.min(96, Math.round(length(sp < 0 ? v : v.substring(0, sp), 0.5f) * 8)));
         int hash = v.indexOf('#');
         if (hash >= 0 && v.length() >= hash + 7) {
-            out[1] = DocxReader.hex(v.substring(hash + 1, hash + 7), 0);
+            out[1] = Rgb.parse6(v.substring(hash + 1, hash + 7), 0);
         }
         return out;
     }
@@ -970,7 +972,7 @@ final class OdtReader {
         }
         String bg = x.attr("fo:background-color");
         if (bg != null) {
-            p.shading = Integer.valueOf(bg.startsWith("#") && bg.length() == 7 ? DocxReader.hex(bg.substring(1), -1)
+            p.shading = Integer.valueOf(bg.startsWith("#") && bg.length() == 7 ? Rgb.parse6(bg.substring(1), -1)
                     : -1);
         }
         String[] sides = {"top", "bottom", "left", "right"};
@@ -1854,7 +1856,7 @@ final class OdtReader {
         StringBuilder b = new StringBuilder("<").append(x.qname);
         for (int i = 0; i < x.attrCount(); i++) {
             b.append(' ').append(x.attrName(i)).append("=\"");
-            DocxWriter.esc(b, x.attrValue(i));
+            XmlText.escape(b, x.attrValue(i));
             b.append('"');
         }
         return b.append('>');
@@ -2057,7 +2059,7 @@ final class OdtReader {
         StringBuilder attrs = new StringBuilder();
         for (int i = 0; i < x.attrCount(); i++) {
             attrs.append(' ').append(x.attrName(i)).append("=\"");
-            DocxWriter.esc(attrs, x.attrValue(i));
+            XmlText.escape(attrs, x.attrValue(i));
             attrs.append('"');
         }
         String plain = x.attr("plain-text");
@@ -2143,7 +2145,7 @@ final class OdtReader {
                 StringBuilder attrs = new StringBuilder();
                 for (int i = 0; i < x.attrCount(); i++) {
                     attrs.append(' ').append(x.attrName(i)).append("=\"");
-                    DocxWriter.esc(attrs, x.attrValue(i));
+                    XmlText.escape(attrs, x.attrValue(i));
                     attrs.append('"');
                 }
                 int before = p.text.length();
@@ -2348,7 +2350,7 @@ final class OdtReader {
                             && !"text".equals(fmt)) {
                         // a format Word has no switch for (chapter, caption, direction...)
                         StringBuilder a = new StringBuilder(" text:reference-format=\"");
-                        DocxWriter.esc(a, fmt);
+                        XmlText.escape(a, fmt);
                         odfAttributes = a.append('"').toString();
                     }
                 }
@@ -2360,7 +2362,7 @@ final class OdtReader {
                     if ("page-count-range".equals(n) && numFormat != null) {
                         // LibreOffice's page count of a section keeps its own numbering
                         StringBuilder a = new StringBuilder(odfAttributes).append(" style:num-format=\"");
-                        DocxWriter.esc(a, numFormat);
+                        XmlText.escape(a, numFormat);
                         odfAttributes = a.append('"').toString();
                     }
                     if (instruction == null && "note-ref".equals(n) && x.attr("ref-name") != null) {
@@ -2434,12 +2436,12 @@ final class OdtReader {
                 StringBuilder a = new StringBuilder();
                 if (id != null) {
                     a.append(" xml:id=\"");
-                    DocxWriter.esc(a, id);
+                    XmlText.escape(a, id);
                     a.append('"');
                 } else {
                     for (int i = 0; i < x.attrCount(); i++) {
                         a.append(' ').append(x.attrName(i)).append("=\"");
-                        DocxWriter.esc(a, x.attrValue(i));
+                        XmlText.escape(a, x.attrValue(i));
                         a.append('"');
                     }
                 }
@@ -2684,7 +2686,7 @@ final class OdtReader {
             String a = x.attrName(i);
             if (!a.startsWith("cn1:") && !a.startsWith("xmlns")) {
                 b.append(' ').append(a).append("=\"");
-                DocxWriter.esc(b, x.attrValue(i));
+                XmlText.escape(b, x.attrValue(i));
                 b.append('"');
             }
         }
@@ -2830,13 +2832,13 @@ final class OdtReader {
         StringBuilder b = new StringBuilder("<w:ffData>");
         if (name != null) {
             b.append("<w:name w:val=\"");
-            DocxWriter.esc(b, name);
+            XmlText.escape(b, name);
             b.append("\"/>");
         }
         b.append("<w:enabled/><w:calcOnExit w:val=\"0\"/>");
         if (help != null && help.length() > 0) {
             b.append("<w:helpText w:type=\"text\" w:val=\"");
-            DocxWriter.esc(b, help);
+            XmlText.escape(b, help);
             b.append("\"/>");
         }
         if (list) {
@@ -2846,7 +2848,7 @@ final class OdtReader {
             }
             for (String v : entries) {
                 b.append("<w:listEntry w:val=\"");
-                DocxWriter.esc(b, v);
+                XmlText.escape(b, v);
                 b.append("\"/>");
             }
             b.append("</w:ddList>");
@@ -2922,7 +2924,7 @@ final class OdtReader {
             if ((a.startsWith("text:") || a.startsWith("office:"))
                     && !"text:fixed".equals(a)) {
                 b.append(' ').append(a).append("=\"");
-                DocxWriter.esc(b, x.attrValue(i));
+                XmlText.escape(b, x.attrValue(i));
                 b.append('"');
             }
         }
@@ -3441,7 +3443,7 @@ final class OdtReader {
         }
         String bg = x.attr("background-color");
         if (bg != null && bg.length() == 7 && bg.charAt(0) == '#') {
-            out = out.withPageColor(DocxReader.hex(bg.substring(1), -1));
+            out = out.withPageColor(Rgb.parse6(bg.substring(1), -1));
         }
         String border = x.attr("border");
         if (border != null) {
@@ -3449,7 +3451,7 @@ final class OdtReader {
             int hash = b.indexOf('#');
             int sp = b.indexOf(' ');
             if (!"none".equals(b) && sp > 0) {
-                int color = hash >= 0 && hash + 7 <= b.length() ? DocxReader.hex(b.substring(hash + 1, hash + 7), 0) : 0;
+                int color = hash >= 0 && hash + 7 <= b.length() ? Rgb.parse6(b.substring(hash + 1, hash + 7), 0) : 0;
                 out = out.withBorder(length(b.substring(0, sp), 0), color);
             }
         }
@@ -3478,7 +3480,7 @@ final class OdtReader {
         Table.CellFormat f = Table.CellFormat.DEFAULT;
         String bg = x.attr("background-color");
         if (bg != null && bg.length() == 7 && bg.charAt(0) == '#') {
-            f = f.withShading(DocxReader.hex(bg.substring(1), -1));
+            f = f.withShading(Rgb.parse6(bg.substring(1), -1));
         }
         String border = x.attr("border");
         if (border == null) {
@@ -3491,7 +3493,7 @@ final class OdtReader {
             } else {
                 int hash = b.indexOf('#');
                 int sp = b.indexOf(' ');
-                int color = hash >= 0 && hash + 7 <= b.length() ? DocxReader.hex(b.substring(hash + 1, hash + 7), 0) : 0;
+                int color = hash >= 0 && hash + 7 <= b.length() ? Rgb.parse6(b.substring(hash + 1, hash + 7), 0) : 0;
                 f = f.withBorder(Math.max(0.25f, length(sp > 0 ? b.substring(0, sp) : b, 0.5f)), color);
             }
         }

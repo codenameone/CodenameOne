@@ -644,11 +644,6 @@ public final class DrawingShape {
         return ShapeGeometry.isLine(geometry);
     }
 
-    /// The color as six hex digits.
-    static String hex(int c) {
-        return Integer.toHexString(0x1000000 | (c & 0xffffff)).substring(1);
-    }
-
     /// Reads six hex digits, with or without a leading `#`, or answers `fallback`.
     static int parseHex(String s, int fallback) {
         if (s == null) {

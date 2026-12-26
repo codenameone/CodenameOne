@@ -23,6 +23,7 @@
 package com.codename1.presentation;
 
 import com.codename1.impl.office.RawXml;
+import com.codename1.impl.office.Rgb;
 import com.codename1.impl.xml.XmlOut;
 import com.codename1.io.zip.ZipArchiveOutputStream;
 import com.codename1.wordprocessing.Block;
@@ -155,14 +156,6 @@ final class PptxWriter {
 
     static String emu(float points) {
         return String.valueOf(Math.round((double) points * 12700));
-    }
-
-    static String hex(int c) {
-        String h = Integer.toHexString(c & 0xffffff);
-        while (h.length() < 6) {
-            h = "0" + h;
-        }
-        return h;
     }
 
     private static String pct(float fraction) {
@@ -461,7 +454,7 @@ final class PptxWriter {
         x.raw(XML).raw("<a:theme xmlns:a=\"" + NS_A + "\"").attr("name", t.name)
                 .raw("><a:themeElements><a:clrScheme").attr("name", t.name).raw(">");
         for (int i = 0; i < Theme.NAMES.length; i++) {
-            x.raw("<a:").raw(Theme.NAMES[i]).raw("><a:srgbClr").attr("val", hex(t.color(i)))
+            x.raw("<a:").raw(Theme.NAMES[i]).raw("><a:srgbClr").attr("val", Rgb.hex(t.color(i)))
                     .raw("/></a:").raw(Theme.NAMES[i]).raw(">");
         }
         x.raw("</a:clrScheme><a:fontScheme").attr("name", t.name).raw(">");
@@ -1504,7 +1497,7 @@ final class PptxWriter {
             x.raw("<a:effectLst><a:outerShdw blurRad=\"" + Math.round(sh.blur * 12700.0)
                     + "\" dist=\"" + Math.round(sh.distance * 12700.0) + "\" dir=\""
                     + Math.round(sh.angle * 60000.0) + "\" algn=\"tl\" rotWithShape=\"0\">"
-                    + "<a:srgbClr val=\"" + hex(sh.color) + "\"><a:alpha val=\""
+                    + "<a:srgbClr val=\"" + Rgb.hex(sh.color) + "\"><a:alpha val=\""
                     + Math.round(sh.opacity * 100000.0) + "\"/></a:srgbClr></a:outerShdw></a:effectLst>");
         }
         x.raw("</p:spPr>");
@@ -1729,7 +1722,7 @@ final class PptxWriter {
     }
 
     private static void color(XmlOut x, int rgb, float alpha) throws IOException {
-        x.raw("<a:srgbClr").attr("val", hex(rgb));
+        x.raw("<a:srgbClr").attr("val", Rgb.hex(rgb));
         if (alpha < 1) {
             x.raw("><a:alpha").attr("val", pct(Math.max(0, alpha))).raw("/></a:srgbClr>");
         } else {

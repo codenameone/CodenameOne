@@ -22,6 +22,7 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.impl.office.Rgb;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -1497,7 +1498,7 @@ public final class Table implements Block {
         int start = 0;
         for (int i = 0; i <= spec.length() && part < 3; i++) {
             if (i == spec.length() || spec.charAt(i) == ',') {
-                c[part++] = hex(spec.substring(start, i));
+                c[part++] = Rgb.parse6(spec.substring(start, i), -1);
                 start = i + 1;
             }
         }
@@ -1505,22 +1506,6 @@ public final class Table implements Block {
             return t;
         }
         return t.withCustomStyle(ex.style, c[0], c[1], c[2]);
-    }
-
-    /// An 0xRRGGBB value from six hex digits, or -1.
-    static int hex(String s) {
-        if (s == null || s.length() != 6) {
-            return -1;
-        }
-        int v = 0;
-        for (int i = 0; i < 6; i++) {
-            int d = Character.digit(s.charAt(i), 16);
-            if (d < 0) {
-                return -1;
-            }
-            v = v * 16 + d;
-        }
-        return v;
     }
 
     /// The colors of the table's custom style, `{header, band, firstColumn}` with -1 for an

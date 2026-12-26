@@ -22,6 +22,7 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.impl.office.Rgb;
 import com.codename1.impl.xml.XmlOut;
 import com.codename1.impl.xml.XmlScanner;
 import com.codename1.io.zip.ZipArchiveOutputStream;
@@ -488,10 +489,10 @@ final class NativeFormat {
                 Table.CellFormat f = t.cellFormat(r, c);
                 x.raw("<cell");
                 if (f.shading >= 0) {
-                    x.attr("shade", Ids.hex(f.shading));
+                    x.attr("shade", Rgb.hex(f.shading));
                 }
                 if (f.borderWidth >= 0) {
-                    x.attr("border", Ids.fmt(f.borderWidth)).attr("borderColor", Ids.hex(f.borderColor));
+                    x.attr("border", Ids.fmt(f.borderWidth)).attr("borderColor", Rgb.hex(f.borderColor));
                 }
                 if (f.verticalAlign != Table.CellFormat.TOP) {
                     x.attr("valign", f.verticalAlign);
@@ -1054,8 +1055,8 @@ final class NativeFormat {
         if (Float.isNaN(size) || size <= 0 || size > 1638) {
             size = 12;
         }
-        int background = hex(x.attr("background"), 0xffffff);
-        TextStyle s = new TextStyle(x.attr("font"), size, hex(x.attr("color"), 0x202833),
+        int background = Rgb.parseUpTo8(x.attr("background"), 0xffffff);
+        TextStyle s = new TextStyle(x.attr("font"), size, Rgb.parseUpTo8(x.attr("color"), 0x202833),
                 x.boolAttr("bold"), x.boolAttr("italic"), x.boolAttr("underline"),
                 x.boolAttr("strike"),
                 background == 0xffffff ? TextStyle.NO_BACKGROUND : background, x.attr("link"),
@@ -1083,21 +1084,6 @@ final class NativeFormat {
         }
         return new Revision(id, x.attr("revision-kind"), x.attr("revision-author"),
                 x.attr("revision-date"), x.attr("revision-name"));
-    }
-
-    private static int hex(String s, int fallback) {
-        if (s == null || s.length() == 0 || s.length() > 8) {
-            return fallback;
-        }
-        int v = 0;
-        for (int i = 0; i < s.length(); i++) {
-            int d = Character.digit(s.charAt(i), 16);
-            if (d < 0) {
-                return fallback;
-            }
-            v = v * 16 + d;
-        }
-        return v & 0xffffff;
     }
 
     private static Table readTable(XmlScanner x, Set<String> ids) throws IOException {
@@ -1179,9 +1165,9 @@ final class NativeFormat {
                 continue;
             }
             if ("cell".equals(x.name)) {
-                formats.add(new Table.CellFormat(hex(x.attr("shade"), -1),
+                formats.add(new Table.CellFormat(Rgb.parseUpTo8(x.attr("shade"), -1),
                         x.attr("border") == null ? -1 : (float) x.doubleAttr("border", -1),
-                        hex(x.attr("borderColor"), 0), x.intAttr("valign", Table.CellFormat.TOP),
+                        Rgb.parseUpTo8(x.attr("borderColor"), 0), x.intAttr("valign", Table.CellFormat.TOP),
                         x.attr("margin") == null ? -1 : (float) x.doubleAttr("margin", -1))
                         .withTextDirection(x.intAttr("textDirection", Table.CellFormat.HORIZONTAL))
                         .withWritingMode(x.attr("writingMode")));

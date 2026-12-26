@@ -22,6 +22,8 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.impl.office.Rgb;
+
 /// A document theme: a named palette, a heading and a body font, and the style set, paragraph
 /// spacing and shape effects the Design tab picks. Text refers to it rather than copying its
 /// values, so switching the theme restyles the document: headings take the heading font and
@@ -827,7 +829,7 @@ public final class DocTheme {
         b.append(name).append(';').append(majorFont).append(';').append(minorFont).append(';')
                 .append(styleSet).append(';').append(spacing).append(';').append(effects);
         for (int c : colors) {
-            b.append(';').append(DrawingShape.hex(c));
+            b.append(';').append(Rgb.hex(c));
         }
         return b.toString();
     }

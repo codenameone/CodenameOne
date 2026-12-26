@@ -24,6 +24,8 @@ package com.codename1.wordprocessing;
 
 import com.codename1.impl.office.CompoundFile;
 import com.codename1.impl.office.Rc4Crypto;
+import com.codename1.impl.office.Rgb;
+import com.codename1.impl.office.XmlText;
 import com.codename1.impl.office.XorObfuscation;
 import com.codename1.util.StringUtil;
 import java.io.IOException;
@@ -898,13 +900,7 @@ final class DocReader {
     }
 
     private static String hex(int r, int g, int b) {
-        String s = Integer.toHexString(0x1000000 | r << 16 | g << 8 | b);
-        StringBuilder out = new StringBuilder(6);
-        for (int i = 1; i < s.length(); i++) {
-            char c = s.charAt(i);
-            out.append(c >= 'a' && c <= 'f' ? (char) (c - 'a' + 'A') : c);
-        }
-        return out.toString();
+        return Rgb.hexUpper(r << 16 | g << 8 | b);
     }
 
     private void applyChr(Chr c, int op, byte[] b, int a) {
@@ -980,7 +976,7 @@ final class DocReader {
             case 0x4A4F: {
                 int v = u16(b, a);
                 if (v < fonts.size() && fonts.get(v).length() > 0) {
-                    c.font = esc(fonts.get(v));
+                    c.font = XmlText.escapeDroppingControls(fonts.get(v));
                 }
                 break;
             }
@@ -1456,7 +1452,7 @@ final class DocReader {
     }
 
     private String stylesXml() {
-        String font = fonts.isEmpty() || fonts.get(0).length() == 0 ? "Times New Roman" : esc(fonts.get(0));
+        String font = fonts.isEmpty() || fonts.get(0).length() == 0 ? "Times New Roman" : XmlText.escapeDroppingControls(fonts.get(0));
         StringBuilder s =
                 new StringBuilder(
                         xmlDecl() + "<w:styles" + NS + "><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"")
@@ -1474,7 +1470,7 @@ final class DocReader {
             if (i == 0 || i == 10) {
                 s.append(" w:default=\"1\"");
             }
-            s.append("><w:name w:val=\"").append(esc(st.name)).append("\"/>");
+            s.append("><w:name w:val=\"").append(XmlText.escapeDroppingControls(st.name)).append("\"/>");
             if (st.base < styles.size() && st.base != i && styleIds[st.base] != null
                     && styles.get(st.base).stk == st.stk) {
                 s.append("<w:basedOn w:val=\"").append(styleIds[st.base]).append("\"/>");
@@ -1613,7 +1609,7 @@ final class DocReader {
             }
         }
         s.append("<w:lvlText w:val=\"")
-                .append(esc(text.toString()))
+                .append(XmlText.escapeDroppingControls(text.toString()))
                 .append("\"/><w:lvlJc w:val=\"")
                 .append(l.jc == 1           ? "center"
                                 : l.jc == 2 ? "right"
@@ -2570,7 +2566,7 @@ final class DocReader {
             who = "Unknown";
         }
         StringBuilder s =
-                new StringBuilder(del ? "<w:del" : "<w:ins").append(" w:author=\"").append(esc(who)).append('"');
+                new StringBuilder(del ? "<w:del" : "<w:ins").append(" w:author=\"").append(XmlText.escapeDroppingControls(who)).append('"');
         String date = dttm(del ? c.delAt : c.insAt);
         if (date != null) {
             s.append(" w:date=\"").append(date).append('"');
@@ -2593,25 +2589,6 @@ final class DocReader {
 
     private static String two(int v) {
         return v < 10 ? "0" + v : String.valueOf(v);
-    }
-
-    static String esc(String v) {
-        StringBuilder s = new StringBuilder();
-        for (int i = 0; i < v.length(); i++) {
-            char c = v.charAt(i);
-            if (c == '&') {
-                s.append("&amp;");
-            } else if (c == '<') {
-                s.append("&lt;");
-            } else if (c == '>') {
-                s.append("&gt;");
-            } else if (c == '"') {
-                s.append("&quot;");
-            } else if (c >= 0x20 && c != 0xFFFE && c != 0xFFFF) {
-                s.append(c);
-            }
-        }
-        return s.toString();
     }
 
     private static String xst(byte[] b, long at, int cch) {
@@ -2747,9 +2724,9 @@ final class DocReader {
             s.append("<w:comment w:id=\"")
                     .append(id)
                     .append("\" w:author=\"")
-                    .append(esc(author))
+                    .append(XmlText.escapeDroppingControls(author))
                     .append("\" w:initials=\"")
-                    .append(esc(initials))
+                    .append(XmlText.escapeDroppingControls(initials))
                     .append("\">")
                     .append(body)
                     .append("</w:comment>");

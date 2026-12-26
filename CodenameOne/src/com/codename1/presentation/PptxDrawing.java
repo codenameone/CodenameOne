@@ -22,6 +22,7 @@
  */
 package com.codename1.presentation;
 
+import com.codename1.impl.office.Rgb;
 import com.codename1.wordprocessing.Block;
 import com.codename1.wordprocessing.Field;
 import com.codename1.wordprocessing.Paragraph;
@@ -255,12 +256,12 @@ final class PptxDrawing {
     private static long base(PptxNode c, PptxReader r, long phClr) {
         String n = c.name;
         if ("srgbClr".equals(n)) {
-            return pack(hex(c.attr("val"), 0), 1);
+            return pack(Rgb.parse6(c.attr("val"), 0), 1);
         }
         if ("sysClr".equals(n)) {
             String last = c.attr("lastClr");
             if (last != null) {
-                return pack(hex(last, 0), 1);
+                return pack(Rgb.parse6(last, 0), 1);
             }
             return pack("window".equals(c.attr("val")) ? 0xffffff : 0, 1);
         }
@@ -388,21 +389,6 @@ final class PptxDrawing {
             return p + (q - p) * (2 / 3.0 - x) * 6;
         }
         return p;
-    }
-
-    static int hex(String s, int fallback) {
-        if (s == null || s.length() != 6) {
-            return fallback;
-        }
-        int v = 0;
-        for (int i = 0; i < 6; i++) {
-            int d = Character.digit(s.charAt(i), 16);
-            if (d < 0) {
-                return fallback;
-            }
-            v = v * 16 + d;
-        }
-        return v;
     }
 
     /// The fill a properties element names, or null when it names none.

@@ -22,6 +22,7 @@
  */
 package com.codename1.presentation;
 
+import com.codename1.impl.office.Rgb;
 import com.codename1.impl.xml.XmlOut;
 import com.codename1.wordprocessing.Block;
 import com.codename1.wordprocessing.Field;
@@ -198,10 +199,10 @@ final class PptxText {
             x.attr("baseline", "-25000");
         }
         x.attr("dirty", "0").raw(">");
-        x.raw("<a:solidFill><a:srgbClr").attr("val", PptxWriter.hex(s.color))
+        x.raw("<a:solidFill><a:srgbClr").attr("val", Rgb.hex(s.color))
                 .raw("/></a:solidFill>");
         if (s.background != TextStyle.NO_BACKGROUND) {
-            x.raw("<a:highlight><a:srgbClr").attr("val", PptxWriter.hex(s.background))
+            x.raw("<a:highlight><a:srgbClr").attr("val", Rgb.hex(s.background))
                     .raw("/></a:highlight>");
         }
         String font = font(s.font);
