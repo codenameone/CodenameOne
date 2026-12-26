@@ -2386,6 +2386,13 @@ bindNative([
 // read (getRGB) is the only round-trip and the only thing that waits.
 function cn1SurfacePost(symbol, arg) {
   arg.__cn1_no_response = true;
+  // Setters and void calls wait in a batch of their own. What was issued before
+  // this has to reach the host before it: the draws of a 3D view arrived after
+  // the flush that blits its canvas, so a resized view was blank and one drawn
+  // on request showed the frame before.
+  if (typeof jvm !== "undefined" && jvm && typeof jvm.flushPendingFireAndForget === "function") {
+    jvm.flushPendingFireAndForget();
+  }
   var msg = { type: "host-call", symbol: symbol, args: [arg], id: 0 };
   // Route through the runtime's emitVmMessage (same path the scheduler uses for
   // every other worker->host message) so the payload goes through
