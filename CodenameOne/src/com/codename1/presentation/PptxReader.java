@@ -1218,6 +1218,7 @@ final class PptxReader {
                 cascade.lists.add(txStyles.child(which));
             }
         }
+        cascade.masterLists = cascade.lists.size();
         for (int i = 0; i < 2; i++) {
             PptxNode body = chain[i] == null ? null : chain[i].child("txBody");
             if (body != null) {

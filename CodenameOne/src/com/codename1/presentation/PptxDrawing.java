@@ -671,6 +671,9 @@ final class PptxDrawing {
         final List<PptxNode> bodies = new ArrayList<PptxNode>();
         boolean title;
         long fontColor = NONE;
+        /// How many of `lists` are the master's text styles, which the shape style's font
+        /// color ranks above.
+        int masterLists;
     }
 
     /// The text frame of a `txBody`, or null when there is none.
@@ -746,10 +749,15 @@ final class PptxDrawing {
         PptxNode ppr = p.child("pPr");
         int level = ppr == null ? 0 : (int) Math.max(0, Math.min(8, ppr.num("lvl", 0)));
         List<PptxNode> chain = new ArrayList<PptxNode>();
-        for (PptxNode item : lists) {
-            PptxNode l = item.child("lvl" + (level + 1) + "pPr");
+        // the entries of the chain that come from the master's text styles
+        int fromMaster = 0;
+        for (int i = 0; i < lists.size(); i++) {
+            PptxNode l = lists.get(i).child("lvl" + (level + 1) + "pPr");
             if (l != null) {
                 chain.add(l);
+                if (i < cascade.masterLists) {
+                    fromMaster++;
+                }
             }
         }
         if (ppr != null) {
@@ -765,7 +773,8 @@ final class PptxDrawing {
         TextStyle style = new TextStyle(cascade.title ? r.theme.majorFont : r.theme.minorFont,
                 18, cascade.fontColor == NONE ? r.theme.color(Theme.DARK1) : rgb(cascade.fontColor),
                 false, false, false, false, TextStyle.NO_BACKGROUND, null, null);
-        for (PptxNode c : chain) {
+        for (int ci = 0; ci < chain.size(); ci++) {
+            PptxNode c = chain.get(ci);
             String a = c.attr("algn");
             if ("ctr".equals(a)) {
                 align = Paragraph.CENTER;
@@ -794,6 +803,11 @@ final class PptxDrawing {
                 spacing = (float) Math.max(0.1, Math.min(10, ln.num("val", 100000) / 100000.0));
             }
             style = run(c.child("defRPr"), style, r, part);
+            if (ci + 1 == fromMaster && cascade.fontColor != NONE) {
+                // the shape style's font color (the white of an autoshape) ranks above the
+                // master's text styles, and below the shape's own
+                style = style.withColor(rgb(cascade.fontColor));
+            }
         }
         RichText.Builder b = new RichText.Builder();
         for (int i = 0; i < p.children.size() && i < 100000; i++) {
