@@ -1280,6 +1280,9 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
         /// `=` or `<>` on a text of Oracle's, which stores '' as NULL; null where a
         /// plain comparison answers as every engine does.
         private Expr oracleText(Expr left, String op, Expr right) {
+            if (nullText(left) || nullText(right)) {
+                return null;
+            }
             boolean equal = "=".equals(op);
             boolean emptyRight = emptyText(right);
             if (emptyRight || emptyText(left)) {
@@ -1351,10 +1354,15 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
             }
             return from;
         }
+        /// Whether this is NULL as written, or a function of it: nothing is equal to that or differs from it.
+        private boolean nullText(Expr e) {
+            Expr from = bare(e);
+            return from.literal && from.literalValue == null;
+        }
         /// Whether the text comes with the query: a parameter, or a function of one or of a literal.
         private boolean given(Expr e) {
             Expr from = bare(e);
-            return from.parameter != null || from.literal && !e.literal && from.literalValue != null;
+            return from.parameter != null || from.literal && !e.literal;
         }
         /// The column a text is made from, if its entity's key may be named here.
         private Expr rowColumn(Expr e) {
