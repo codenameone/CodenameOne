@@ -263,8 +263,7 @@ holding a monitor other than the one it waits on -- inside a `synchronized` bloc
 or method, typically -- and in a native call that blocks. A long computation gives
 its host up every 10 milliseconds or so, but not inside a `synchronized` section.
 With one host per core, that many such calls at once occupy every host while other
-connections wait. Keep long work out of `synchronized` sections, or run the thread pool with
-`CN1_HTTP_POLL_MODE=0`.
+connections wait. Keep long work out of `synchronized` sections.
 +
 `CN1_TRACE_PINNED=1` prints the Java stack, once per call site, where a virtual
 thread is about to block its host instead of parking -- the counterpart of the
@@ -295,10 +294,8 @@ include::../demos/common/src/main/snippets/developer-guide/backend-web.sh[tag=ba
 +
 A Python backend starts at 1MB and takes its size from a build hint instead;
 see <<python-backends>>.
-* TLS runs on the thread pool, whatever the poll mode says. The TLS layer can't
-  park a read yet, and a blocking read on a virtual thread holds its host for the
-  duration, so one idle TLS client per core would occupy every one of them. The
-  server says so at startup when it makes that choice.
+* TLS connections run on virtual threads like any other: an idle TLS client is a
+  parked virtual thread.
 * Native builds target Linux. Development happens anywhere a JVM runs.
 * WebSockets are RFC 6455 over HTTP/1.1. There is no permessage-deflate, so
   messages go out uncompressed no matter how compressible, and no RFC 8441, so

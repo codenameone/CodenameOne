@@ -1079,16 +1079,16 @@ describes; `getSubprotocol` then answers null.
 A WebSocket is a connection that stopped being HTTP, and the difference is
 something an author can feel.
 
-Under virtual threads -- the default on the packaged runtime -- each connection
+Under virtual threads -- what the packaged runtime uses, TLS included -- each connection
 owns one, and a parked virtual thread costs a stack rather than an operating system
 thread. Ten thousand mostly silent connections is the workload that model was built
 for.
 
 On the thread pool it's a worker per connection for as long as the connection
 lasts. That's the mode the local development loop always runs in, because the JVM
-has no virtual threads here, and it's also the mode any TLS server runs in. A
-pooled deployment serving many WebSockets has to size `workers` for them, because
-unlike a request they don't give the worker back.
+has no virtual threads here, and native Windows builds run in it too. A pooled
+server with many WebSockets has to size `workers` for them, because unlike a
+request they don't give the worker back.
 
 That makes `workers` the ceiling on concurrent connections in pool mode, and going
 past it fails in a way worth knowing about: the process stays healthy, the listener

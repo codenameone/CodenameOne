@@ -191,7 +191,16 @@
 
 //#define DEBUG_GC_ALLOCATIONS
 
-#define NUMBER_OF_SUPPORTED_THREADS 1024
+/* Every OS thread and every virtual thread holds one, so a server's connections do too: this
+   has to stay above CN1_HTTP_MAX_CONNECTIONS (4096), which is the limit a server reports. At
+   1024 it was this table that ran out first, and connections were dropped. A pointer each;
+   loops go to cn1ThreadSlotsUsed, so the rest costs nothing. */
+#define NUMBER_OF_SUPPORTED_THREADS 8192
+/* One past the highest slot of allThreads in use. Slots are given out lowest first. */
+extern int cn1ThreadSlotsUsed;
+/* Called by the collector when a cycle ends, for an allocator of ours to give back what
+   went unused through it. malloc.c sets it where rpmalloc is linked; 0 otherwise. */
+extern void (*cn1AllocatorTrimHook)(void);
 #define CN1_FINALIZER_QUEUE_SIZE 65536
 
 //#define CN1_INCLUDE_NPE_CHECKS
@@ -2504,6 +2513,14 @@ struct ThreadLocalData {
     long gcVerifyResumes;
     long gcVerifyHeldAt;
     JAVA_BOOLEAN gcVerifyHeld;
+#endif
+    // Last, so that the fields the generated code reads stay where they were.
+    /* Index in allThreads. */
+    int threadSlot;
+#ifdef CN1_VIRTUAL_THREADS
+    /* The virtual thread this is the state of, 0 for an OS thread's. Set before the state is
+       in allThreads and never changed, so the collector can never take one for the other. */
+    struct cn1VirtualThread* virtualThread;
 #endif
 };
 

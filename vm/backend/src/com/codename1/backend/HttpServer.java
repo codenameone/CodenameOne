@@ -2631,49 +2631,16 @@ public final class HttpServer {
     // implying an OS thread per connection, which is the assumption that made
     // those two facts irreconcilable.
 
-    /// 0 the reactor thread dispatches to a pool; 3 a virtual thread per connection.
+    /// Whether servers run on virtual threads, one per connection. They do wherever the
+    /// build has them, and nothing turns them off: a pool is a ceiling of `workerCount`
+    /// slow handlers or open websockets, past which a server accepts nothing. The pool
+    /// remains for the builds whose context switch is not written: Java SE, and native
+    /// Windows, where create() can only return 0.
     ///
-    /// Modes 1 and 2 were two ways of letting the WORKERS poll, and the paired
-    /// experiment killed both: removing the dispatch is worth about a third of
-    /// throughput at four workers and costs about a third at sixteen, because a
-    /// pool big enough to hide the handoff is a pool big enough to lose to the OS
-    /// scheduler. Their numbers are in the benchmarks README; the code is gone
-    /// rather than left to rot, since a mode nobody selects is a mode nobody
-    /// tests.
-    /*
-     * The DEFAULT is virtual threads wherever the build has them, and the pool
-     * only where it does not.
-     *
-     * Virtual threads are not a tuning option here, they are the mode that
-     * matches Go on the TAIL: measured p99 1.58 ms against the pool's 59.70 ms on
-     * the same host, and a corrected syscall census puts their futex traffic at
-     * 0.000 per request against the pool's 0.265. Leaving the pool as the default
-     * shipped the worse tail to everyone who did not know to set an environment
-     * variable, and left the better path exercised only by benchmarks.
-     *
-     * It is a TRADE, not a free win, and the cost is throughput. Four arms
-     * interleaved on a quiet host, /plaintext at 64 connections, medians of four
-     * steady-state reps (spread 0.4-4.9%):
-     *
-     *     go                243,161 req/s
-     *     pool, 64 workers  239,155        0.972 of go
-     *     virtual threads   207,808        0.854 of go
-     *
-     * So the pool is within 3% of Go on throughput and virtual threads are 13%
-     * behind it. That gap is NOT syscalls -- the census has virtual threads at
-     * 3.02 per request against the pool's 3.29 -- so it is user-space switch and
-     * scheduling cost, which is where to look next if this default is to stop
-     * costing anything.
-     *
-     * Conditioned on VirtualThread.supported() rather than assumed: the context
-     * switch is compiled in only on non-Windows aarch64/x86_64, and elsewhere
-     * create() can only return 0, which would drop every connection instead of
-     * falling back. Setting CN1_HTTP_POLL_MODE explicitly still overrides this
-     * in either direction.
-     */
-    private static final int POLL_MODE =
-            envInt("CN1_HTTP_POLL_MODE", VirtualThread.supported() ? 3 : 0);
-    private static final boolean VIRTUAL_THREADS = POLL_MODE == 3;
+    /// Two other ways, in which the workers polled for themselves, were measured and
+    /// removed: they won at four workers and lost at sixteen. The numbers are in the
+    /// benchmarks README.
+    private static final boolean VIRTUAL_THREADS = VirtualThread.supported();
 
     /// C stack per connection. Java locals and the operand stack are NOT here --
     /// they live in the virtual thread's own VM state, mapped lazily -- so this
@@ -2990,13 +2957,6 @@ public final class HttpServer {
         this.forwardedHeaders = handler instanceof Forwarding
                 ? ((Forwarding) handler).forwardedHeaders() : null;
         this.tls = tls;
-        // Derived from the decision the caller actually made, not recomputed from
-        // the statics behind it. Recomputing was right while "plaintext" was the
-        // only condition, but a server can now fall back to the pool for a second
-        // reason -- another server already holds the single virtual-thread slot --
-        // and a server that recomputed would have run on this pool while believing
-        // itself virtual, which changes parking, keep-alive linger, ownership and
-        // teardown. No pool means virtual threads; that is the whole of it.
         this.virtualThreads = workers == null;
     }
 
@@ -3135,25 +3095,8 @@ public final class HttpServer {
         // any other. It used to force the pool, and a pool is a hard ceiling: a
         // websocket holds a worker for its whole life, so a server with as many
         // open websockets as workers stopped accepting anything at all.
-        boolean useVirtualThreads = VIRTUAL_THREADS;
-        // The native virtual thread carries the accepted descriptor and nothing
-        // else, so the Java side finds its server through one process-global. A
-        // second virtual-thread server would replace it, and every connection the
-        // FIRST listener had accepted would then be served by the second one's
-        // handler and ownership maps -- an administrative port answering public
-        // requests, and neither able to shut down what it owns. Only one server
-        // can hold that slot; the next takes the pool, which is per instance and
-        // has no such ambiguity. Claimed before the server is built so two
-        // starting at once cannot both win it.
-        if (useVirtualThreads && !VT_SLOT_TAKEN.compareAndSet(false, true)) {
-            System.out.println("another virtual-thread server is already running in "
-                    + "this process, so this one runs on a thread pool: an accepted "
-                    + "descriptor is all a virtual thread carries, and it cannot say "
-                    + "which server to hand it to.");
-            useVirtualThreads = false;
-        }
         final HttpServer server = new HttpServer(listener, reactor,
-                useVirtualThreads ? null : Executors.newFixedThreadPool(workerCount),
+                VIRTUAL_THREADS ? null : Executors.newFixedThreadPool(workerCount),
                 workerCount, handler, tls);
         // Counted only now, with the listener bound: a start that threw above
         // leaves the stack size free to raise.
@@ -3175,8 +3118,7 @@ public final class HttpServer {
                 throw new IOException("the websocket routes could not be registered: " + err, err);
             }
         }
-        if (useVirtualThreads) {
-            ACTIVE_SERVER = server;
+        if (VIRTUAL_THREADS) {
             // A poller PER HOST, because affinity is enforced by the poller: a
             // descriptor registered in one host's set can only ever be reported
             // to that host, so its virtual thread cannot run anywhere else. The
@@ -3203,6 +3145,12 @@ public final class HttpServer {
             if (hostCount < 1) {
                 hostCount = 1;
             }
+            hostCount = server.claimHosts(hostCount);
+            if (hostCount == 0) {
+                abandonStart(listener, server);
+                throw new IOException("this process already runs servers on all "
+                        + HOST_SERVERS.length + " virtual-thread hosts it can have");
+            }
             server.vtHosts = new VtHost[hostCount];
             // One cache line per host, so the stripes never share one.
             server.servedStripes = new long[hostCount * SERVED_STRIPE_STRIDE];
@@ -3210,11 +3158,9 @@ public final class HttpServer {
             // gets no HttpServer to close when it does. Reactor.create() is a
             // descriptor and Thread.start() is a thread, so descriptor or memory
             // exhaustion throws HERE -- after the listener is bound, after the
-            // reactor is open, and after ACTIVE_SERVER and VT_SLOT_TAKEN were
-            // claimed above. Left as it was, the port stayed bound so a retry met
-            // "address already in use", and the slot stayed taken so every later
-            // server in the process fell back off virtual threads permanently --
-            // from a failure that was transient.
+            // reactor is open, and after the hosts were claimed above. Left as it
+            // was, the port stayed bound so a retry met "address already in use",
+            // and the hosts stayed taken -- from a failure that was transient.
             try {
                 for (int iter = 0 ; iter < hostCount ; iter++) {
                     server.vtHosts[iter] = new VtHost(iter == 0 ? reactor : Reactor.create());
@@ -3234,19 +3180,27 @@ public final class HttpServer {
                     server.pollers[iter] = new Thread(new Runnable() {
                         @Override
                         public void run() {
-                            server.runVirtualThreadHost(index);
+                            try {
+                                server.runVirtualThreadHost(index);
+                            } finally {
+                                server.releaseHosts();
+                            }
                         }
                     });
-                    server.pollers[iter].start();
+                    server.startHolding(server.pollers[iter]);
                 }
                 Thread supervisor = new Thread(new Runnable() {
                     @Override
                     public void run() {
-                        server.superviseHosts();
+                        try {
+                            server.superviseHosts();
+                        } finally {
+                            server.releaseHosts();
+                        }
                     }
                 });
                 supervisor.setDaemon(true);
-                supervisor.start();
+                server.startHolding(supervisor);
             } catch (IOException err) {
                 abandonStart(listener, server);
                 throw err;
@@ -3288,9 +3242,7 @@ public final class HttpServer {
             server.closePollers();
         }
         listener.close();
-        // Last, so a server starting concurrently cannot take the slot while this
-        // one is still closing the reactors it claimed with it.
-        server.releaseVirtualThreadSlot();
+        server.retireFromHosts();
     }
 
     /// Whether this server speaks TLS, so a client of it must use https.
@@ -3402,7 +3354,7 @@ public final class HttpServer {
         // The loser WAITS for the winner rather than returning, so stop() keeps the
         // contract every caller already had: when it returns, the server is down.
         // Returning early instead would let a second caller carry on while the
-        // teardown is still running -- the virtual-thread slot not yet released,
+        // teardown is still running -- its hosts not yet released,
         // descriptors not yet closed -- and that is a difference this file's own
         // callers would feel.
         //
@@ -3575,7 +3527,7 @@ public final class HttpServer {
         // The virtual-thread hosts have to be gone as well, not only idle: what is
         // released below is what they poll and resume.
         if (workOutstanding() || !hostsEnded()) {
-            releaseVirtualThreadSlot();
+            retireFromHosts();
             synchronized (stopped) {
                 fullyStopped = true;
                 stopped.notifyAll();
@@ -3613,7 +3565,7 @@ public final class HttpServer {
             return;
         }
         releaseStranded();
-        releaseVirtualThreadSlot();
+        retireFromHosts();
         synchronized (stopped) {
             fullyStopped = true;
             stopped.notifyAll();
@@ -3640,7 +3592,7 @@ public final class HttpServer {
         // allocated. sweepDeadlines is what normally frees those, and it runs from
         // the poll loop, which `running = false` has already ended. The process
         // keeps every one of them, which matters precisely because
-        // releaseVirtualThreadSlot() exists so a server CAN be started again here.
+        // a server CAN be started again here.
         freeParkedVirtualThreads();
         java.util.Iterator stranded = new ArrayList(liveConnections.keySet()).iterator();
         while (stranded.hasNext()) {
@@ -3676,8 +3628,7 @@ public final class HttpServer {
         }
         // THE POLLERS, which nothing closed. Each Reactor owns an epoll or kqueue
         // descriptor -- a Selector on Java SE -- so a process that stops and starts
-        // a server, which releaseVirtualThreadSlot() exists precisely to allow,
-        // leaked one per cycle until it ran out of descriptors.
+        // a server leaked one per cycle until it ran out of descriptors.
         //
         // Only on THIS path, and only once the loops have left them. The early
         // return above leaves workers running and they reach the reactor; closing
@@ -3963,14 +3914,85 @@ public final class HttpServer {
         }
     }
 
-    /// Hands the single virtual-thread slot back, so a server started later in this
-    /// process can have it. Only the holder releases it: a second server that fell
-    /// back to the pool must not free the running one's claim when it stops.
-    private void releaseVirtualThreadSlot() {
-        if (virtualThreads) {
-            ACTIVE_SERVER = null;
-            VT_SLOT_TAKEN.set(false);
+    /// Takes `wanted` of the process's hosts for this server, or as many as there are
+    /// side by side, and answers how many: 0 when every one is taken. The caller holds
+    /// them until [#retireFromHosts].
+    private int claimHosts(int wanted) {
+        synchronized (HOST_SERVERS) {
+            int best = 0;
+            int bestBase = 0;
+            int run = 0;
+            for (int iter = 0 ; iter < HOST_SERVERS.length && best < wanted ; iter++) {
+                run = HOST_SERVERS[iter] == null ? run + 1 : 0;
+                if (run > best) {
+                    best = run;
+                    bestBase = iter + 1 - run;
+                }
+            }
+            if (best == 0) {
+                return 0;
+            }
+            for (int iter = 0 ; iter < best ; iter++) {
+                HOST_SERVERS[bestBase + iter] = this;
+            }
+            hostBase = bestBase;
+            hostClaim = best;
+            hostHolders.set(1);
+            if (ACTIVE_SERVER == null) {
+                ACTIVE_SERVER = this;
+            }
+            return best;
         }
+    }
+
+    /// Starts one of this server's own threads, which keeps the hosts claimed until it
+    /// ends and calls [#releaseHosts].
+    private void startHolding(Thread thread) {
+        hostHolders.incrementAndGet();
+        boolean started = false;
+        try {
+            thread.start();
+            started = true;
+        } finally {
+            if (!started) {
+                releaseHosts();
+            }
+        }
+    }
+
+    /// Gives this server's hosts back once the last thread that uses them is gone. A
+    /// stop() can return before that, with a handler still running, and a server that
+    /// started on the same hosts meanwhile would be handed the old one's connections.
+    private void releaseHosts() {
+        if (hostHolders.decrementAndGet() != 0) {
+            return;
+        }
+        synchronized (HOST_SERVERS) {
+            for (int iter = 0 ; iter < hostClaim ; iter++) {
+                HOST_SERVERS[hostBase + iter] = null;
+            }
+        }
+    }
+
+    /// The stopping server's part: another one runs the tasks that are nobody's from here
+    /// on, and the hosts are free when their threads end.
+    private void retireFromHosts() {
+        if (hostClaim == 0) {
+            return;
+        }
+        synchronized (HOST_SERVERS) {
+            if (ACTIVE_SERVER == this) { //NOPMD CompareObjectsWithEquals - identity is the question
+                HttpServer next = null;
+                for (HttpServer other : HOST_SERVERS) {
+                    if (other != null && other.running) {
+                        next = other;
+                        break;
+                    }
+                }
+                ACTIVE_SERVER = next;
+            }
+        }
+        releaseHosts();
     }
 
     /// Stops with a default drain window.
@@ -4097,16 +4119,24 @@ public final class HttpServer {
         }
     }
 
-    /// The server a virtual thread belongs to.
+    /// The server each of the process's virtual-thread hosts works for. A virtual thread's
+    /// body is a C function and cannot carry a Java receiver, but it never leaves its host,
+    /// so the host's number is enough to find the server; see [#serveVirtual].
     ///
-    /// A virtual thread's body is a C function and cannot carry a Java receiver,
-    /// so it arrives at serveVirtual with a descriptor and nothing else. One
-    /// server per process is the shape every backend binary has.
-    private static volatile HttpServer ACTIVE_SERVER; //NOPMD AvoidUsingVolatile - published once, read by every virtual thread
+    /// Written under its own lock, and before the thread that becomes the host starts. As
+    /// long as the native table, CN1_VT_MAX_HOSTS.
+    private static final HttpServer[] HOST_SERVERS = new HttpServer[256];
 
-    /// Guards ACTIVE_SERVER: exactly one server per process may use virtual threads.
-    private static final java.util.concurrent.atomic.AtomicBoolean VT_SLOT_TAKEN =
-            new java.util.concurrent.atomic.AtomicBoolean();
+    /// This server's part of HOST_SERVERS.
+    private int hostBase;
+    private int hostClaim;
+    /// The threads that use it, and the server itself until it is stopped.
+    private final java.util.concurrent.atomic.AtomicInteger hostHolders =
+            new java.util.concurrent.atomic.AtomicInteger();
+
+    /// The server that runs the background tasks no server owns: the first that started of
+    /// those still running.
+    private static volatile HttpServer ACTIVE_SERVER; //NOPMD AvoidUsingVolatile - published under HOST_SERVERS, read by any thread
 
     /// Background tasks waiting for a virtual thread, by the token its body asks with.
     private static final Map VIRTUAL_TASKS = new java.util.HashMap();
@@ -4127,19 +4157,18 @@ public final class HttpServer {
     /// can accept.
     private volatile Tracer serverTracer; //NOPMD AvoidUsingVolatile - written before the workers start, read by every worker
 
-    /// The server holding the virtual-thread slot, or null.
+    /// The server that runs the tasks no server owns, or null.
     static HttpServer activeServer() {
         return ACTIVE_SERVER;
     }
 
-    /// Queues `task` on a host of `server`, which must be the server
-    /// that owns the virtual-thread slot; false -- run it elsewhere -- when it is
-    /// not, is stopping, or runs no virtual threads.
+    /// Queues `task` on a host of `server`; false -- run it elsewhere -- when there is
+    /// none, it is stopping, or it runs no virtual threads.
     ///
     /// The host is woken through its pipe and creates the virtual thread itself,
     /// because a virtual thread's VM state belongs to the host that runs it.
     static boolean submitVirtualTask(Runnable task, HttpServer server) {
-        if (task == null || server == null || server != ACTIVE_SERVER || !server.running
+        if (task == null || server == null || !server.running
                 || server.vtHosts == null) {
             return false;
         }
@@ -4572,8 +4601,8 @@ public final class HttpServer {
     /// the blocking style, unchanged. That it now runs on a virtual thread is
     /// invisible to it, which is the property that makes virtual threads worth
     /// having rather than a rewrite into callbacks.
-    static void serveVirtual(int fd) {
-        HttpServer server = ACTIVE_SERVER;
+    static void serveVirtual(int host, int fd) {
+        HttpServer server = host < 0 ? null : HOST_SERVERS[host];
         if (server == null) {
             ServerSocket.closeFd(fd);
             return;
@@ -5308,7 +5337,7 @@ public final class HttpServer {
     /// per-thread allocator state correct under a parked virtual thread.
     private void runVirtualThreadHost(int index) {
         VtHost me = vtHosts[index];
-        VirtualThread.enterHost(index);
+        VirtualThread.enterHost(hostBase, hostBase + index);
         try {
             runVirtualThreadHostLoop(me, index);
         } catch (RuntimeException | Error err) {
@@ -5750,7 +5779,7 @@ public final class HttpServer {
     /// The next host in turn, passing over one whose current turn is overdue.
     private int hostForConnection() {
         int host = nextVtHost;
-        for (int tries = 1 ; tries < vtHosts.length && VirtualThread.overdue(host) ; tries++) {
+        for (int tries = 1 ; tries < vtHosts.length && overdue(host) ; tries++) {
             host = host + 1 >= vtHosts.length ? 0 : host + 1;
         }
         nextVtHost = host + 1 >= vtHosts.length ? 0 : host + 1;
@@ -5815,7 +5844,7 @@ public final class HttpServer {
     /// accepting them when that host is the one that accepts.
     private void superviseHosts() {
         while (!hostsMayEnd) {
-            VirtualThread.supervise(vtHosts.length);
+            VirtualThread.supervise(hostBase, vtHosts.length);
             try {
                 relieveHosts();
             } catch (RuntimeException err) {
@@ -5824,12 +5853,17 @@ public final class HttpServer {
                 System.err.println("could not relieve a busy host: " + err);
             }
         }
-        VirtualThread.supervise(0);     // leaves no loop asking whether its turn is over
+        VirtualThread.supervise(hostBase, 0);     // leaves no loop asking whether its turn is over
+    }
+
+    /// Whether this server's host `index` is in a turn that has outlasted its slice.
+    private boolean overdue(int index) {
+        return VirtualThread.overdue(hostBase + index);
     }
 
     private void relieveHosts() {
         for (int iter = 0 ; running && iter < vtHosts.length ; iter++) {
-            if (VirtualThread.overdue(iter)) {
+            if (overdue(iter)) {
                 moveFresh(vtHosts[iter]);
                 if (iter == 0) {
                     acceptAll();
@@ -5844,7 +5878,7 @@ public final class HttpServer {
             return;
         }
         synchronized (acceptLock) {
-            if (!running || VirtualThread.overdue(hostForConnection())) {
+            if (!running || overdue(hostForConnection())) {
                 return;                 // stopping, or no host is free
             }
             Integer[] moved;

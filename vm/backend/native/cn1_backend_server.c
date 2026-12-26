@@ -1423,7 +1423,9 @@ JAVA_INT com_codename1_backend_Reactor_waitImpl___int_int_1ARRAY_int_R_int(CODEN
 /* The Java entry point a connection's virtual thread runs. Referencing the
  * symbol here is also what keeps it alive: the dead-code pass treats a method
  * named in native sources as used, and nothing in Java calls this one. */
-extern JAVA_VOID com_codename1_backend_HttpServer_serveVirtual___int(CODENAME_ONE_THREAD_STATE, JAVA_INT fd);
+extern JAVA_VOID com_codename1_backend_HttpServer_serveVirtual___int_int(CODENAME_ONE_THREAD_STATE, JAVA_INT host, JAVA_INT fd);
+/* The number of the calling host in the process, or -1. */
+static JAVA_INT cn1VtHostNumber(void);
 
 #ifdef CN1_VIRTUAL_THREADS
 /*
@@ -1508,7 +1510,7 @@ static void cn1BackendVtBody(void* arg) {
      * one running -- see the hook in nativeMethods.m. Taking the host's state
      * here would give two threads of control one Java stack. */
     struct ThreadLocalData* mine = getThreadLocalData();
-    com_codename1_backend_HttpServer_serveVirtual___int(mine, a->fd);
+    com_codename1_backend_HttpServer_serveVirtual___int_int(mine, cn1VtHostNumber(), a->fd);
 
     /*
      * RETIRE THE THREAD STATE. This is not tidiness, it is the difference between
@@ -1654,17 +1656,36 @@ struct cn1VtHost {
     unsigned refused;   /* the host's: the turn that was asked to end and could not */
     char apart[44];     /* one cache line each */
 };
-/* One table, and one supervisor: only one server of a process runs on virtual threads at a
- * time (HttpServer.VT_SLOT_TAKEN), and any other runs on a pool, which has no hosts. */
+/* One table for the process. Each server has hosts side by side in it (HttpServer.claimHosts)
+ * and a supervisor of its own, whose state is at the index of the first of them. */
 static struct cn1VtHost cn1VtHosts[CN1_VT_MAX_HOSTS] __attribute__((aligned(64)));
 static __thread struct cn1VtHost* cn1VtThisHost = 0;
 static __thread unsigned cn1VtThisTurn = 0;
+/* How many supervisors want a turn ended. */
 int cn1VtSliceOver = 0;
 
-/* The supervisor stops looking while nothing runs; the next turn wakes it. */
+struct cn1VtWatch {
+    int asleep;         /* it stopped looking, as nothing runs; the next turn wakes it */
+    int idleLooks;
+    int asked;          /* what it last asked for, across a return to Java */
+    int asking;         /* its part of cn1VtSliceOver */
+    pthread_cond_t wake;
+};
+static struct cn1VtWatch cn1VtWatches[CN1_VT_MAX_HOSTS] =
+        { [0 ... CN1_VT_MAX_HOSTS - 1] = { .wake = PTHREAD_COND_INITIALIZER } };
 static pthread_mutex_t cn1VtWatchLock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t cn1VtWatchWake = PTHREAD_COND_INITIALIZER;
-static int cn1VtWatchAsleep = 0;
+static __thread struct cn1VtWatch* cn1VtThisWatch = 0;
+
+static JAVA_INT cn1VtHostNumber(void) {
+    return cn1VtThisHost == 0 ? -1 : (JAVA_INT)(cn1VtThisHost - cn1VtHosts);
+}
+
+static void cn1VtAsk(struct cn1VtWatch* w, int ask) {
+    if(w->asking != ask) {
+        w->asking = ask;
+        __atomic_fetch_add(&cn1VtSliceOver, ask ? 1 : -1, __ATOMIC_RELAXED);
+    }
+}
 #define CN1_VT_IDLE_LOOKS 10
 /* The most looks before the supervisor goes back to Java, to see whether the server stops. */
 #define CN1_VT_LOOKS 10
@@ -1675,18 +1696,19 @@ static int cn1VtWatchAsleep = 0;
 #define CN1_VT_SILENT_LOOKS 100
 #define CN1_VT_IDLE_MS 250
 
-static __attribute__((noinline)) void cn1VtWakeWatch(void) {
+static __attribute__((noinline)) void cn1VtWakeWatch(struct cn1VtWatch* w) {
     pthread_mutex_lock(&cn1VtWatchLock); // cn1-blocking: every holder only sets a flag or signals; the supervisor's wait releases it
-    if(cn1VtWatchAsleep) {
-        __atomic_store_n(&cn1VtWatchAsleep, 0, __ATOMIC_RELAXED);
-        pthread_cond_signal(&cn1VtWatchWake);
+    if(w->asleep) {
+        __atomic_store_n(&w->asleep, 0, __ATOMIC_RELAXED);
+        pthread_cond_signal(&w->wake);
     }
     pthread_mutex_unlock(&cn1VtWatchLock);
 }
 
 /* The calling thread is host `index` from here on. */
-JAVA_VOID com_codename1_backend_VirtualThread_enterHostImpl___int(CODENAME_ONE_THREAD_STATE, JAVA_INT index) {
+JAVA_VOID com_codename1_backend_VirtualThread_enterHostImpl___int_int(CODENAME_ONE_THREAD_STATE, JAVA_INT first, JAVA_INT index) {
     cn1VtThisHost = index >= 0 && index < CN1_VT_MAX_HOSTS ? &cn1VtHosts[index] : 0;
+    cn1VtThisWatch = cn1VtThisHost != 0 && first >= 0 && first <= index ? &cn1VtWatches[first] : 0;
     cn1VirtualThreadHostState(threadStateData);
     /* On from where the slot's last thread stopped, in a process that starts a second
      * server: what the supervisor noted about a turn must never fit another one. */
@@ -1706,7 +1728,7 @@ JAVA_BOOLEAN com_codename1_backend_VirtualThread_overdueImpl___int_R_boolean(COD
 }
 
 /*
- * One look at every host. Answers whether a turn is overdue, and leaves cn1VtSliceOver up
+ * One look at a server's hosts. Answers whether a turn is overdue, and leaves cn1VtSliceOver up
  * until the next look if one should end.
  *
  * It stays up until the turn has answered: one that computes for longer than a look
@@ -1715,12 +1737,12 @@ JAVA_BOOLEAN com_codename1_backend_VirtualThread_overdueImpl___int_R_boolean(COD
  * answered it cannot end, because it holds a monitor, is asked again only now and then;
  * and one that says nothing for a second, which is one inside a native, half the time.
  */
-static int cn1VtLook(int hosts, int* busy) {
+static int cn1VtLook(struct cn1VtWatch* w, int first, int hosts, int* busy) {
     int ask = 0;
     int overdue = 0;
     int i;
     *busy = 0;
-    for(i = 0 ; i < hosts ; i++) {
+    for(i = first ; i < first + hosts ; i++) {
         struct cn1VtHost* h = &cn1VtHosts[i];
         unsigned turn = __atomic_load_n(&h->turn, __ATOMIC_RELAXED);
         if(turn != h->seen) {
@@ -1742,7 +1764,7 @@ static int cn1VtLook(int hosts, int* busy) {
             }
         }
     }
-    __atomic_store_n(&cn1VtSliceOver, ask, __ATOMIC_RELAXED);
+    cn1VtAsk(w, ask);
     return overdue;
 }
 
@@ -1755,24 +1777,29 @@ static int cn1VtLook(int hosts, int* busy) {
  * A turn that starts just as this goes to sleep waits for the next look: that is bounded,
  * and excluding it would cost every turn a full fence.
  */
-JAVA_VOID com_codename1_backend_VirtualThread_superviseImpl___int(CODENAME_ONE_THREAD_STATE, JAVA_INT hosts) {
-    static int idleLooks = 0;
-    static int asked = 0;
+JAVA_VOID com_codename1_backend_VirtualThread_superviseImpl___int_int(CODENAME_ONE_THREAD_STATE, JAVA_INT first, JAVA_INT hosts) {
+    struct cn1VtWatch* w;
     int looks = 0;
     int overdue = 0;
     int busy = 0;
     int i;
-    if(hosts <= 0) {
-        __atomic_store_n(&cn1VtSliceOver, 0, __ATOMIC_RELAXED);
+    if(first < 0 || first >= CN1_VT_MAX_HOSTS) {
         return;
     }
-    if(hosts > CN1_VT_MAX_HOSTS) {
-        hosts = CN1_VT_MAX_HOSTS;
+    w = &cn1VtWatches[first];
+    if(hosts <= 0) {
+        cn1VtAsk(w, 0);
+        w->asked = 0;
+        w->idleLooks = 0;
+        return;
+    }
+    if(hosts > CN1_VT_MAX_HOSTS - first) {
+        hosts = CN1_VT_MAX_HOSTS - first;
     }
     CN1_YIELD_THREAD;
-    __atomic_store_n(&cn1VtSliceOver, asked, __ATOMIC_RELAXED);
+    cn1VtAsk(w, w->asked);
     while(!overdue && looks++ < CN1_VT_LOOKS) {
-        if(idleLooks < CN1_VT_IDLE_LOOKS) {
+        if(w->idleLooks < CN1_VT_IDLE_LOOKS) {
             struct timespec slice;
             slice.tv_sec = 0;
             slice.tv_nsec = CN1_VT_SLICE_MS * 1000000L;
@@ -1790,24 +1817,24 @@ JAVA_VOID com_codename1_backend_VirtualThread_superviseImpl___int(CODENAME_ONE_T
             }
             busy = 0;
             pthread_mutex_lock(&cn1VtWatchLock);
-            __atomic_store_n(&cn1VtWatchAsleep, 1, __ATOMIC_SEQ_CST);
-            for(i = 0 ; i < hosts ; i++) {
+            __atomic_store_n(&w->asleep, 1, __ATOMIC_SEQ_CST);
+            for(i = first ; i < first + hosts ; i++) {
                 busy |= (int)(__atomic_load_n(&cn1VtHosts[i].turn, __ATOMIC_SEQ_CST) & 1U);
             }
             if(!busy) {
-                pthread_cond_timedwait(&cn1VtWatchWake, &cn1VtWatchLock, &until);
+                pthread_cond_timedwait(&w->wake, &cn1VtWatchLock, &until);
             }
-            __atomic_store_n(&cn1VtWatchAsleep, 0, __ATOMIC_RELAXED);
+            __atomic_store_n(&w->asleep, 0, __ATOMIC_RELAXED);
             pthread_mutex_unlock(&cn1VtWatchLock);
         }
-        overdue = cn1VtLook(hosts, &busy);
-        idleLooks = busy ? 0 : idleLooks + 1;
+        overdue = cn1VtLook(w, first, hosts, &busy);
+        w->idleLooks = busy ? 0 : w->idleLooks + 1;
     }
     /* Up for as long as this thread is in Java: a collection can hold it there, and may be
      * waiting itself for the overdue turn, which would then not be asked again. */
-    asked = __atomic_load_n(&cn1VtSliceOver, __ATOMIC_RELAXED);
+    w->asked = w->asking;
     if(overdue) {
-        __atomic_store_n(&cn1VtSliceOver, 1, __ATOMIC_RELAXED);
+        cn1VtAsk(w, 1);
     }
     CN1_RESUME_THREAD;
 }
@@ -1855,8 +1882,8 @@ static inline void cn1VtTurnBegins(void) {
     if(cn1VtThisHost != 0) {
         cn1VtThisTurn += 2;
         __atomic_store_n(&cn1VtThisHost->turn, cn1VtThisTurn | 1U, __ATOMIC_RELAXED);
-        if(__builtin_expect(__atomic_load_n(&cn1VtWatchAsleep, __ATOMIC_RELAXED), 0)) {
-            cn1VtWakeWatch();
+        if(__builtin_expect(cn1VtThisWatch != 0 && __atomic_load_n(&cn1VtThisWatch->asleep, __ATOMIC_RELAXED), 0)) {
+            cn1VtWakeWatch(cn1VtThisWatch);
         }
     }
 }
@@ -1867,14 +1894,18 @@ static inline void cn1VtTurnEnds(void) {
     }
 }
 #else
-JAVA_VOID com_codename1_backend_VirtualThread_enterHostImpl___int(CODENAME_ONE_THREAD_STATE, JAVA_INT index) {
+static JAVA_INT cn1VtHostNumber(void) {
+    return -1;
+}
+
+JAVA_VOID com_codename1_backend_VirtualThread_enterHostImpl___int_int(CODENAME_ONE_THREAD_STATE, JAVA_INT first, JAVA_INT index) {
 }
 
 JAVA_BOOLEAN com_codename1_backend_VirtualThread_overdueImpl___int_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_INT index) {
     return JAVA_FALSE;
 }
 
-JAVA_VOID com_codename1_backend_VirtualThread_superviseImpl___int(CODENAME_ONE_THREAD_STATE, JAVA_INT hosts) {
+JAVA_VOID com_codename1_backend_VirtualThread_superviseImpl___int_int(CODENAME_ONE_THREAD_STATE, JAVA_INT first, JAVA_INT hosts) {
 }
 
 JAVA_VOID com_codename1_backend_VirtualThread_slicedImpl___boolean(CODENAME_ONE_THREAD_STATE, JAVA_BOOLEAN sliced) {

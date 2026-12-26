@@ -7,6 +7,15 @@
  *
  * This library is put in the public domain; you can redistribute it and/or modify it without any restrictions.
  *
+ * Modified for Codename One's ParparVM (from 1.4.5). The collector thread frees nearly every
+ * block, and upstream parks what another thread frees on a queue of the heap that allocated it,
+ * to be found when that thread next allocates: measured on a server of 126 threads, 877 MB in
+ * those queues and 732 MB in the caches they drained into, of 1940 MB resident. So here:
+ *  - a span another thread empties goes to the global cache at once, and a huge block to the
+ *    system; there is no per-heap queue;
+ *  - a heap caches a few single spans and no large ones, whatever the number of threads;
+ *  - the global cache is bounded in bytes, and rpmalloc_trim gives back what went unused;
+ *  - a master span that has to stay mapped for its subspans keeps one page, not all of them.
  */
 
 #include "rpmalloc.h"
@@ -123,11 +132,10 @@
 //! Default number of spans to map in call to map more virtual memory (default values yield 4MiB here)
 #define DEFAULT_SPAN_MAP_COUNT    64
 #endif
-#ifndef GLOBAL_CACHE_MULTIPLIER
-//! Multiplier for global cache
-#define GLOBAL_CACHE_MULTIPLIER   8
-#endif
 
+#if RPMALLOC_FIRST_CLASS_HEAPS
+#error First class heaps keep lists of full spans that a span freed by another thread would stay in
+#endif
 #if DISABLE_UNMAP && !ENABLE_GLOBAL_CACHE
 #error Must use global cache if unmap is disabled
 #endif
@@ -377,14 +385,16 @@ static FORCEINLINE int     atomic_cas_ptr(atomicptr_t* dst, void* val, void* ref
 #define LARGE_SIZE_LIMIT          ((LARGE_CLASS_COUNT * _memory_span_size) - SPAN_HEADER_SIZE)
 //! Size of a span header (must be a multiple of SMALL_GRANULARITY and a power of two)
 #define SPAN_HEADER_SIZE          128
-//! Number of spans in thread cache
-#define MAX_THREAD_SPAN_CACHE     400
+//! Number of single spans in thread cache. Multiplied by the number of threads, so small
+#define MAX_THREAD_SPAN_CACHE     16
 //! Number of spans to transfer between thread and global cache
-#define THREAD_SPAN_CACHE_TRANSFER 64
-//! Number of spans in thread cache for large spans (must be greater than LARGE_CLASS_COUNT / 2)
-#define MAX_THREAD_SPAN_LARGE_CACHE 100
-//! Number of spans to transfer between thread and global cache for large spans
-#define THREAD_SPAN_LARGE_CACHE_TRANSFER 6
+#define THREAD_SPAN_CACHE_TRANSFER 4
+//! Number of spans of one size the global cache has room for
+#define MAX_GLOBAL_SPAN_CACHE     1024
+//! Number of bytes all sizes of the global cache hold together
+#ifndef GLOBAL_CACHE_LIMIT_BYTES
+#define GLOBAL_CACHE_LIMIT_BYTES  ((size_t)64 * 1024 * 1024)
+#endif
 
 _Static_assert((SMALL_GRANULARITY & (SMALL_GRANULARITY - 1)) == 0, "Small granularity must be power of two");
 _Static_assert((SPAN_HEADER_SIZE & (SPAN_HEADER_SIZE - 1)) == 0, "Span header size must be power of two");
@@ -538,11 +548,6 @@ struct span_cache_t {
 };
 typedef struct span_cache_t span_cache_t;
 
-struct span_large_cache_t {
-	size_t       count;
-	span_t*      span[MAX_THREAD_SPAN_LARGE_CACHE];
-};
-typedef struct span_large_cache_t span_large_cache_t;
 
 struct heap_size_class_t {
 	//! Free list of active span
@@ -565,10 +570,10 @@ struct heap_t {
 	//! Arrays of fully freed spans, single span
 	span_cache_t span_cache;
 #endif
-	//! List of deferred free spans (single linked list)
-	atomicptr_t  span_free_deferred;
-	//! Number of full spans
+	//! Number of full spans, counting those other threads have freed since
 	size_t       full_span_count;
+	//! Number of those: written by the freeing threads, so not part of the count above
+	atomic32_t   remote_free_count;
 	//! Mapped but unused spans
 	span_t*      span_reserve;
 	//! Master span for mapped but unused spans
@@ -587,10 +592,6 @@ struct heap_t {
 	int          finalize;
 	//! Master heap owning the memory pages
 	heap_t*      master_heap;
-#if ENABLE_THREAD_CACHE
-	//! Arrays of fully freed spans, large spans with > 1 span count
-	span_large_cache_t span_large_cache[LARGE_CLASS_COUNT - 1];
-#endif
 #if RPMALLOC_FIRST_CLASS_HEAPS
 	//! Double linked list of fully utilized spans with free blocks for each size class.
 	//  Previous span pointer in head points to tail span of list.
@@ -635,7 +636,9 @@ struct global_cache_t {
 	size_t extract_count;
 #endif
 	//! Cached spans
-	span_t* span[GLOBAL_CACHE_MULTIPLIER * MAX_THREAD_SPAN_CACHE];
+	span_t* span[MAX_GLOBAL_SPAN_CACHE];
+	//! Fewest spans held since the last trim: that many went unused all along
+	uint32_t low;
 	//! Unlimited cache overflow
 	span_t* overflow;
 };
@@ -691,6 +694,8 @@ static int _memory_huge_pages;
 #if ENABLE_GLOBAL_CACHE
 //! Global span cache
 static global_cache_t _memory_span_cache[LARGE_CLASS_COUNT];
+//! Bytes in the global span cache, overflow excluded
+static atomic64_t _memory_global_cache_bytes;
 #endif
 //! Global reserved spans
 static span_t* _memory_global_reserve;
@@ -1272,6 +1277,10 @@ _rpmalloc_span_unmap(span_t* span) {
 		//It must be kept in memory since span header must be used
 		span->flags |= SPAN_FLAG_MASTER | SPAN_FLAG_SUBSPAN | SPAN_FLAG_UNMAPPED_MASTER;
 		_rpmalloc_stat_add(&_unmapped_master_spans, 1);
+		//Only the header is needed: the rest of the memory goes back now. Before the count below
+		//drops, since another thread may release the whole range as soon as it has.
+		if ((_memory_span_size > _memory_page_size) && (atomic_load32(&span->remaining_spans) > (int32_t)span_count))
+			_rpmalloc_unmap(pointer_offset(span, _memory_page_size), (span_count * _memory_span_size) - _memory_page_size, 0, 0);
 	}
 
 	if (atomic_add32(&master->remaining_spans, -(int32_t)span_count) <= 0) {
@@ -1443,9 +1452,12 @@ _rpmalloc_global_cache_finalize(global_cache_t* cache) {
 	while (!atomic_cas32_acquire(&cache->lock, 1, 0))
 		_rpmalloc_spin();
 
-	for (size_t ispan = 0; ispan < cache->count; ++ispan)
+	for (size_t ispan = 0; ispan < cache->count; ++ispan) {
+		atomic_add64(&_memory_global_cache_bytes, -(int64_t)(cache->span[ispan]->span_count * _memory_span_size));
 		_rpmalloc_span_unmap(cache->span[ispan]);
+	}
 	cache->count = 0;
+	cache->low = 0;
 
 	while (cache->overflow) {
 		span_t* span = cache->overflow;
@@ -1458,24 +1470,22 @@ _rpmalloc_global_cache_finalize(global_cache_t* cache) {
 
 static void
 _rpmalloc_global_cache_insert_spans(span_t** span, size_t span_count, size_t count) {
-	const size_t cache_limit = (span_count == 1) ?
-		GLOBAL_CACHE_MULTIPLIER * MAX_THREAD_SPAN_CACHE :
-		GLOBAL_CACHE_MULTIPLIER * (MAX_THREAD_SPAN_LARGE_CACHE - (span_count >> 1));
-
+	const int64_t span_bytes = (int64_t)(span_count * _memory_span_size);
 	global_cache_t* cache = &_memory_span_cache[span_count - 1];
 
-	size_t insert_count = count;
+	size_t insert_count = 0;
 	while (!atomic_cas32_acquire(&cache->lock, 1, 0))
 		_rpmalloc_spin();
 
 #if ENABLE_STATISTICS
 	cache->insert_count += count;
 #endif
-	if ((cache->count + insert_count) > cache_limit)
-		insert_count = cache_limit - cache->count;
-
-	memcpy(cache->span + cache->count, span, sizeof(span_t*) * insert_count);
-	cache->count += (uint32_t)insert_count;
+	//The limit is shared by all sizes and read without a common lock, so it can be passed by a span per size
+	while ((insert_count < count) && (cache->count < MAX_GLOBAL_SPAN_CACHE) &&
+	       (ENABLE_UNLIMITED_CACHE || (atomic_load64(&_memory_global_cache_bytes) + span_bytes <= (int64_t)GLOBAL_CACHE_LIMIT_BYTES))) {
+		cache->span[cache->count++] = span[insert_count++];
+		atomic_add64(&_memory_global_cache_bytes, span_bytes);
+	}
 
 #if ENABLE_UNLIMITED_CACHE
 	while (insert_count < count) {
@@ -1490,49 +1500,8 @@ _rpmalloc_global_cache_insert_spans(span_t** span, size_t span_count, size_t cou
 	}
 	atomic_store32_release(&cache->lock, 0);
 
-	span_t* keep = 0;
-	for (size_t ispan = insert_count; ispan < count; ++ispan) {
-		span_t* current_span = span[ispan];
-		// Keep master spans that has remaining subspans to avoid dangling them
-		if ((current_span->flags & SPAN_FLAG_MASTER) &&
-		    (atomic_load32(&current_span->remaining_spans) > (int32_t)current_span->span_count)) {
-			current_span->next = keep;
-			keep = current_span;
-		} else {
-			_rpmalloc_span_unmap(current_span);
-		}
-	}
-
-	if (keep) {
-		while (!atomic_cas32_acquire(&cache->lock, 1, 0))
-			_rpmalloc_spin();
-
-		size_t islot = 0;
-		while (keep) {
-			for (; islot < cache->count; ++islot) {
-				span_t* current_span = cache->span[islot];
-				if (!(current_span->flags & SPAN_FLAG_MASTER) || ((current_span->flags & SPAN_FLAG_MASTER) &&
-				    (atomic_load32(&current_span->remaining_spans) <= (int32_t)current_span->span_count))) {
-					_rpmalloc_span_unmap(current_span);
-					cache->span[islot] = keep;
-					break;
-				}
-			}
-			if (islot == cache->count)
-				break;
-			keep = keep->next;
-		}
-
-		if (keep) {
-			span_t* tail = keep;
-			while (tail->next)
-				tail = tail->next;
-			tail->next = cache->overflow;
-			cache->overflow = keep;
-		}
-
-		atomic_store32_release(&cache->lock, 0);
-	}
+	for (size_t ispan = insert_count; ispan < count; ++ispan)
+		_rpmalloc_span_unmap(span[ispan]);
 }
 
 static size_t
@@ -1552,6 +1521,9 @@ _rpmalloc_global_cache_extract_spans(span_t** span, size_t span_count, size_t co
 
 	memcpy(span + extract_count, cache->span + (cache->count - want), sizeof(span_t*) * want);
 	cache->count -= (uint32_t)want;
+	if (cache->count < cache->low)
+		cache->low = cache->count;
+	atomic_add64(&_memory_global_cache_bytes, -(int64_t)(want * span_count * _memory_span_size));
 	extract_count += want;
 
 	while ((extract_count < count) && cache->overflow) {
@@ -1589,49 +1561,6 @@ _rpmalloc_heap_set_reserved_spans(heap_t* heap, span_t* master, span_t* reserve,
 	heap->spans_reserved = (uint32_t)reserve_span_count;
 }
 
-//! Adopt the deferred span cache list, optionally extracting the first single span for immediate re-use
-static void
-_rpmalloc_heap_cache_adopt_deferred(heap_t* heap, span_t** single_span) {
-	span_t* span = (span_t*)((void*)atomic_exchange_ptr_acquire(&heap->span_free_deferred, 0));
-	while (span) {
-		span_t* next_span = (span_t*)span->free_list;
-		rpmalloc_assert(span->heap == heap, "Span heap pointer corrupted");
-		if (EXPECTED(span->size_class < SIZE_CLASS_COUNT)) {
-			rpmalloc_assert(heap->full_span_count, "Heap span counter corrupted");
-			--heap->full_span_count;
-			_rpmalloc_stat_dec(&heap->span_use[0].spans_deferred);
-#if RPMALLOC_FIRST_CLASS_HEAPS
-			_rpmalloc_span_double_link_list_remove(&heap->full_span[span->size_class], span);
-#endif
-			_rpmalloc_stat_dec(&heap->span_use[0].current);
-			_rpmalloc_stat_dec(&heap->size_class_use[span->size_class].spans_current);
-			if (single_span && !*single_span)
-				*single_span = span;
-			else
-				_rpmalloc_heap_cache_insert(heap, span);
-		} else {
-			if (span->size_class == SIZE_CLASS_HUGE) {
-				_rpmalloc_deallocate_huge(span);
-			} else {
-				rpmalloc_assert(span->size_class == SIZE_CLASS_LARGE, "Span size class invalid");
-				rpmalloc_assert(heap->full_span_count, "Heap span counter corrupted");
-				--heap->full_span_count;
-#if RPMALLOC_FIRST_CLASS_HEAPS
-				_rpmalloc_span_double_link_list_remove(&heap->large_huge_span, span);
-#endif
-				uint32_t idx = span->span_count - 1;
-				_rpmalloc_stat_dec(&heap->span_use[idx].spans_deferred);
-				_rpmalloc_stat_dec(&heap->span_use[idx].current);
-				if (!idx && single_span && !*single_span)
-					*single_span = span;
-				else
-					_rpmalloc_heap_cache_insert(heap, span);
-			}
-		}
-		span = next_span;
-	}
-}
-
 static void
 _rpmalloc_heap_unmap(heap_t* heap) {
 	if (!heap->master_heap) {
@@ -1656,19 +1585,12 @@ _rpmalloc_heap_global_finalize(heap_t* heap) {
 	_rpmalloc_heap_finalize(heap);
 
 #if ENABLE_THREAD_CACHE
-	for (size_t iclass = 0; iclass < LARGE_CLASS_COUNT; ++iclass) {
-		span_cache_t* span_cache;
-		if (!iclass)
-			span_cache = &heap->span_cache;
-		else
-			span_cache = (span_cache_t*)(heap->span_large_cache + (iclass - 1));
-		for (size_t ispan = 0; ispan < span_cache->count; ++ispan)
-			_rpmalloc_span_unmap(span_cache->span[ispan]);
-		span_cache->count = 0;
-	}
+	for (size_t ispan = 0; ispan < heap->span_cache.count; ++ispan)
+		_rpmalloc_span_unmap(heap->span_cache.span[ispan]);
+	heap->span_cache.count = 0;
 #endif
 
-	if (heap->full_span_count) {
+	if (heap->full_span_count != (size_t)atomic_load32(&heap->remote_free_count)) {
 		--heap->finalize;
 		return;
 	}
@@ -1701,10 +1623,10 @@ _rpmalloc_heap_cache_insert(heap_t* heap, span_t* span) {
 		_rpmalloc_heap_global_finalize(heap);
 		return;
 	}
-#if ENABLE_THREAD_CACHE
 	size_t span_count = span->span_count;
-	_rpmalloc_stat_inc(&heap->span_use[span_count - 1].spans_to_cache);
+#if ENABLE_THREAD_CACHE
 	if (span_count == 1) {
+		_rpmalloc_stat_inc(&heap->span_use[span_count - 1].spans_to_cache);
 		span_cache_t* span_cache = &heap->span_cache;
 		span_cache->span[span_cache->count++] = span;
 		if (span_cache->count == MAX_THREAD_SPAN_CACHE) {
@@ -1719,30 +1641,19 @@ _rpmalloc_heap_cache_insert(heap_t* heap, span_t* span) {
 #endif
 			span_cache->count = remain_count;
 		}
-	} else {
-		size_t cache_idx = span_count - 2;
-		span_large_cache_t* span_cache = heap->span_large_cache + cache_idx;
-		span_cache->span[span_cache->count++] = span;
-		const size_t cache_limit = (MAX_THREAD_SPAN_LARGE_CACHE - (span_count >> 1));
-		if (span_cache->count == cache_limit) {
-			const size_t transfer_limit = 2 + (cache_limit >> 2);
-			const size_t transfer_count = (THREAD_SPAN_LARGE_CACHE_TRANSFER <= transfer_limit ? THREAD_SPAN_LARGE_CACHE_TRANSFER : transfer_limit);
-			const size_t remain_count = cache_limit - transfer_count;
-#if ENABLE_GLOBAL_CACHE
-			_rpmalloc_stat_add64(&heap->thread_to_global, transfer_count * span_count * _memory_span_size);
-			_rpmalloc_stat_add(&heap->span_use[span_count - 1].spans_to_global, transfer_count);
-			_rpmalloc_global_cache_insert_spans(span_cache->span + remain_count, span_count, transfer_count);
-#else
-			for (size_t ispan = 0; ispan < transfer_count; ++ispan)
-				_rpmalloc_span_unmap(span_cache->span[remain_count + ispan]);
-#endif
-			span_cache->count = remain_count;
-		}
+		return;
 	}
-#else
-	(void)sizeof(heap);
-	_rpmalloc_span_unmap(span);
 #endif
+#if ENABLE_GLOBAL_CACHE
+	//A span count above the largest class is what is left of a mapping: nothing asks for one that size
+	if (span_count <= LARGE_CLASS_COUNT) {
+		_rpmalloc_stat_add64(&heap->thread_to_global, span_count * _memory_span_size);
+		_rpmalloc_stat_inc(&heap->span_use[span_count - 1].spans_to_global);
+		_rpmalloc_global_cache_insert_spans(&span, span_count, 1);
+		return;
+	}
+#endif
+	_rpmalloc_span_unmap(span);
 }
 
 //! Extract the given number of spans from the different cache levels
@@ -1750,28 +1661,12 @@ static span_t*
 _rpmalloc_heap_thread_cache_extract(heap_t* heap, size_t span_count) {
 	span_t* span = 0;
 #if ENABLE_THREAD_CACHE
-	span_cache_t* span_cache;
-	if (span_count == 1)
-		span_cache = &heap->span_cache;
-	else
-		span_cache = (span_cache_t*)(heap->span_large_cache + (span_count - 2));
-	if (span_cache->count) {
+	span_cache_t* span_cache = &heap->span_cache;
+	if ((span_count == 1) && span_cache->count) {
 		_rpmalloc_stat_inc(&heap->span_use[span_count - 1].spans_from_cache);
 		return span_cache->span[--span_cache->count];
 	}
 #endif
-	return span;
-}
-
-static span_t*
-_rpmalloc_heap_thread_cache_deferred_extract(heap_t* heap, size_t span_count) {
-	span_t* span = 0;
-	if (span_count == 1) {
-		_rpmalloc_heap_cache_adopt_deferred(heap, &span);
-	} else {
-		_rpmalloc_heap_cache_adopt_deferred(heap, 0);
-		span = _rpmalloc_heap_thread_cache_extract(heap, span_count);
-	}
 	return span;
 }
 
@@ -1787,22 +1682,17 @@ static span_t*
 _rpmalloc_heap_global_cache_extract(heap_t* heap, size_t span_count) {
 #if ENABLE_GLOBAL_CACHE
 #if ENABLE_THREAD_CACHE
-	span_cache_t* span_cache;
-	size_t wanted_count;
 	if (span_count == 1) {
-		span_cache = &heap->span_cache;
-		wanted_count = THREAD_SPAN_CACHE_TRANSFER;
-	} else {
-		span_cache = (span_cache_t*)(heap->span_large_cache + (span_count - 2));
-		wanted_count = THREAD_SPAN_LARGE_CACHE_TRANSFER;
+		span_cache_t* span_cache = &heap->span_cache;
+		span_cache->count = _rpmalloc_global_cache_extract_spans(span_cache->span, span_count, THREAD_SPAN_CACHE_TRANSFER);
+		if (span_cache->count) {
+			_rpmalloc_stat_add64(&heap->global_to_thread, span_count * span_cache->count * _memory_span_size);
+			_rpmalloc_stat_add(&heap->span_use[span_count - 1].spans_from_global, span_cache->count);
+			return span_cache->span[--span_cache->count];
+		}
+		return 0;
 	}
-	span_cache->count = _rpmalloc_global_cache_extract_spans(span_cache->span, span_count, wanted_count);
-	if (span_cache->count) {
-		_rpmalloc_stat_add64(&heap->global_to_thread, span_count * span_cache->count * _memory_span_size);
-		_rpmalloc_stat_add(&heap->span_use[span_count - 1].spans_from_global, span_cache->count);
-		return span_cache->span[--span_cache->count];
-	}
-#else
+#endif
 	span_t* span = 0;
 	size_t count = _rpmalloc_global_cache_extract_spans(&span, span_count, 1);
 	if (count) {
@@ -1810,7 +1700,6 @@ _rpmalloc_heap_global_cache_extract(heap_t* heap, size_t span_count) {
 		_rpmalloc_stat_add(&heap->span_use[span_count - 1].spans_from_global, count);
 		return span;
 	}
-#endif
 #endif
 	(void)sizeof(heap);
 	(void)sizeof(span_count);
@@ -1851,12 +1740,6 @@ _rpmalloc_heap_extract_new_span(heap_t* heap, heap_size_class_t* heap_size_class
 		limit_span_count = LARGE_CLASS_COUNT;
 	do {
 		span = _rpmalloc_heap_thread_cache_extract(heap, span_count);
-		if (EXPECTED(span != 0)) {
-			_rpmalloc_stat_inc(&heap->size_class_use[class_idx].spans_from_cache);
-			_rpmalloc_inc_span_statistics(heap, span_count, class_idx);
-			return span;
-		}
-		span = _rpmalloc_heap_thread_cache_deferred_extract(heap, span_count);
 		if (EXPECTED(span != 0)) {
 			_rpmalloc_stat_inc(&heap->size_class_use[class_idx].spans_from_cache);
 			_rpmalloc_inc_span_statistics(heap, span_count, class_idx);
@@ -2006,8 +1889,6 @@ _rpmalloc_heap_allocate(int first_class) {
 	if (!heap)
 		heap = _rpmalloc_heap_allocate_new();
 	atomic_store32_release(&_memory_global_lock, 0);
-	if (heap)
-		_rpmalloc_heap_cache_adopt_deferred(heap, 0);
 	return heap;
 }
 
@@ -2017,32 +1898,20 @@ _rpmalloc_heap_release(void* heapptr, int first_class, int release_cache) {
 	if (!heap)
 		return;
 	//Release thread cache spans back to global cache
-	_rpmalloc_heap_cache_adopt_deferred(heap, 0);
 	if (release_cache  || heap->finalize) {
 #if ENABLE_THREAD_CACHE
-		for (size_t iclass = 0; iclass < LARGE_CLASS_COUNT; ++iclass) {
-			span_cache_t* span_cache;
-			if (!iclass)
-				span_cache = &heap->span_cache;
-			else
-				span_cache = (span_cache_t*)(heap->span_large_cache + (iclass - 1));
-			if (!span_cache->count)
-				continue;
+		span_cache_t* span_cache = &heap->span_cache;
 #if ENABLE_GLOBAL_CACHE
-			if (heap->finalize) {
-				for (size_t ispan = 0; ispan < span_cache->count; ++ispan)
-					_rpmalloc_span_unmap(span_cache->span[ispan]);
-			} else {
-				_rpmalloc_stat_add64(&heap->thread_to_global, span_cache->count * (iclass + 1) * _memory_span_size);
-				_rpmalloc_stat_add(&heap->span_use[iclass].spans_to_global, span_cache->count);
-				_rpmalloc_global_cache_insert_spans(span_cache->span, iclass + 1, span_cache->count);
-			}
-#else
-			for (size_t ispan = 0; ispan < span_cache->count; ++ispan)
-				_rpmalloc_span_unmap(span_cache->span[ispan]);
-#endif
+		if (span_cache->count && !heap->finalize) {
+			_rpmalloc_stat_add64(&heap->thread_to_global, span_cache->count * _memory_span_size);
+			_rpmalloc_stat_add(&heap->span_use[0].spans_to_global, span_cache->count);
+			_rpmalloc_global_cache_insert_spans(span_cache->span, 1, span_cache->count);
 			span_cache->count = 0;
 		}
+#endif
+		for (size_t ispan = 0; ispan < span_cache->count; ++ispan)
+			_rpmalloc_span_unmap(span_cache->span[ispan]);
+		span_cache->count = 0;
 #endif
 	}
 
@@ -2082,8 +1951,6 @@ _rpmalloc_heap_finalize(heap_t* heap) {
 		heap->spans_reserved = 0;
 	}
 
-	_rpmalloc_heap_cache_adopt_deferred(heap, 0);
-
 	for (size_t iclass = 0; iclass < SIZE_CLASS_COUNT; ++iclass) {
 		if (heap->size_class[iclass].cache)
 			_rpmalloc_span_unmap(heap->size_class[iclass].cache);
@@ -2111,18 +1978,10 @@ _rpmalloc_heap_finalize(heap_t* heap) {
 	}
 
 #if ENABLE_THREAD_CACHE
-	for (size_t iclass = 0; iclass < LARGE_CLASS_COUNT; ++iclass) {
-		span_cache_t* span_cache;
-		if (!iclass)
-			span_cache = &heap->span_cache;
-		else
-			span_cache = (span_cache_t*)(heap->span_large_cache + (iclass - 1));
-		for (size_t ispan = 0; ispan < span_cache->count; ++ispan)
-			_rpmalloc_span_unmap(span_cache->span[ispan]);
-		span_cache->count = 0;
-	}
+	for (size_t ispan = 0; ispan < heap->span_cache.count; ++ispan)
+		_rpmalloc_span_unmap(heap->span_cache.span[ispan]);
+	heap->span_cache.count = 0;
 #endif
-	rpmalloc_assert(!atomic_load_ptr(&heap->span_free_deferred), "Heaps still active during finalization");
 }
 
 
@@ -2252,7 +2111,6 @@ _rpmalloc_allocate_large(heap_t* heap, size_t size) {
 static void*
 _rpmalloc_allocate_huge(heap_t* heap, size_t size) {
 	rpmalloc_assert(heap, "No thread heap");
-	_rpmalloc_heap_cache_adopt_deferred(heap, 0);
 	size += SPAN_HEADER_SIZE;
 	size_t num_pages = size >> _memory_page_size_shift;
 	if (size & (_memory_page_size - 1))
@@ -2448,17 +2306,24 @@ _rpmalloc_deallocate_direct_small_or_medium(span_t* span, void* block) {
 	}
 }
 
+//! Release a span that a thread other than its owner found or made empty. Nothing else refers to it: a
+//! large span held one block, and a small or medium one with every block here was full, in no list of its
+//! owner's. So it is this thread's to give away, and only the owner's count has to hear of it.
 static void
-_rpmalloc_deallocate_defer_free_span(heap_t* heap, span_t* span) {
-	if (span->size_class != SIZE_CLASS_HUGE)
-		_rpmalloc_stat_inc(&heap->span_use[span->span_count - 1].spans_deferred);
-	//This list does not need ABA protection, no mutable side state
-	do {
-		span->free_list = (void*)atomic_load_ptr(&heap->span_free_deferred);
-	} while (!atomic_cas_ptr(&heap->span_free_deferred, span, span->free_list));
+_rpmalloc_deallocate_remote_span(heap_t* heap, span_t* span) {
+	size_t span_count = span->span_count;
+	_rpmalloc_stat_inc(&heap->span_use[span_count - 1].spans_deferred);
+	_rpmalloc_stat_dec(&heap->span_use[span_count - 1].current);
+	if (span->size_class < SIZE_CLASS_COUNT)
+		_rpmalloc_stat_dec(&heap->size_class_use[span->size_class].spans_current);
+	atomic_incr32(&heap->remote_free_count);
+#if ENABLE_GLOBAL_CACHE
+	_rpmalloc_global_cache_insert_spans(&span, span_count, 1);
+#else
+	_rpmalloc_span_unmap(span);
+#endif
 }
 
-//! Put the block in the deferred free list of the owning span
 static void
 _rpmalloc_deallocate_defer_small_or_medium(span_t* span, void* block) {
 	// The memory ordering here is a bit tricky, to avoid having to ABA protect
@@ -2476,8 +2341,8 @@ _rpmalloc_deallocate_defer_small_or_medium(span_t* span, void* block) {
 	if (all_deferred_free) {
 		// Span was completely freed by this block. Due to the INVALID_POINTER spin lock
 		// no other thread can reach this state simultaneously on this span.
-		// Safe to move to owner heap deferred cache
-		_rpmalloc_deallocate_defer_free_span(span->heap, span);
+		// Safe to release
+		_rpmalloc_deallocate_remote_span(span->heap, span);
 	}
 }
 
@@ -2508,14 +2373,14 @@ _rpmalloc_deallocate_large(span_t* span) {
 	rpmalloc_assert(span->size_class == SIZE_CLASS_LARGE, "Bad span size class");
 	rpmalloc_assert(!(span->flags & SPAN_FLAG_MASTER) || !(span->flags & SPAN_FLAG_SUBSPAN), "Span flag corrupted");
 	rpmalloc_assert((span->flags & SPAN_FLAG_MASTER) || (span->flags & SPAN_FLAG_SUBSPAN), "Span flag corrupted");
-	//We must always defer (unless finalizing) if from another heap since we cannot touch the list or counters of another heap
+	//Not the owner's way (unless finalizing) if from another heap since we cannot touch the lists or counters of another heap
 #if RPMALLOC_FIRST_CLASS_HEAPS
 	int defer = (span->heap->owner_thread && (span->heap->owner_thread != get_thread_id()) && !span->heap->finalize);
 #else
 	int defer = ((span->heap->owner_thread != get_thread_id()) && !span->heap->finalize);
 #endif
 	if (defer) {
-		_rpmalloc_deallocate_defer_free_span(span->heap, span);
+		_rpmalloc_deallocate_remote_span(span->heap, span);
 		return;
 	}
 	rpmalloc_assert(span->heap->full_span_count, "Heap span counter corrupted");
@@ -2563,11 +2428,11 @@ _rpmalloc_deallocate_huge(span_t* span) {
 	int defer = ((span->heap->owner_thread != get_thread_id()) && !span->heap->finalize);
 #endif
 	if (defer) {
-		_rpmalloc_deallocate_defer_free_span(span->heap, span);
-		return;
+		atomic_incr32(&span->heap->remote_free_count);
+	} else {
+		rpmalloc_assert(span->heap->full_span_count, "Heap span counter corrupted");
+		--span->heap->full_span_count;
 	}
-	rpmalloc_assert(span->heap->full_span_count, "Heap span counter corrupted");
-	--span->heap->full_span_count;
 #if RPMALLOC_FIRST_CLASS_HEAPS
 	_rpmalloc_span_double_link_list_remove(&span->heap->large_huge_span, span);
 #endif
@@ -3202,6 +3067,48 @@ rpmalloc_thread_collect(void) {
 }
 
 void
+rpmalloc_trim(void) {
+#if ENABLE_GLOBAL_CACHE
+	//Huge pages cannot be given back in part
+	if (!_rpmalloc_initialized || (_memory_page_size > _memory_span_size))
+		return;
+	for (size_t iclass = 0; iclass < LARGE_CLASS_COUNT; ++iclass) {
+		global_cache_t* cache = &_memory_span_cache[iclass];
+		span_t* release[64];
+		size_t left;
+		while (!atomic_cas32_acquire(&cache->lock, 1, 0))
+			_rpmalloc_spin();
+		//Half of what nobody took since the last trim, so that a pause in the load does not empty it
+		left = ((size_t)cache->low + 1) / 2;
+		cache->low = cache->count - (uint32_t)left;
+		atomic_store32_release(&cache->lock, 0);
+		while (left) {
+			size_t count = 0;
+			while (!atomic_cas32_acquire(&cache->lock, 1, 0))
+				_rpmalloc_spin();
+			//The oldest are at the bottom
+			count = left < 64 ? left : 64;
+			if (count > cache->count)
+				count = cache->count;
+			memcpy(release, cache->span, sizeof(span_t*) * count);
+			cache->count -= (uint32_t)count;
+			memmove(cache->span, cache->span + count, sizeof(span_t*) * cache->count);
+			if (cache->low > cache->count)
+				cache->low = cache->count;
+			atomic_store32_release(&cache->lock, 0);
+			if (!count)
+				break;
+			atomic_add64(&_memory_global_cache_bytes, -(int64_t)(count * (iclass + 1) * _memory_span_size));
+			//Outside the lock: each is a system call
+			for (size_t ispan = 0; ispan < count; ++ispan)
+				_rpmalloc_span_unmap(release[ispan]);
+			left -= count;
+		}
+	}
+#endif
+}
+
+void
 rpmalloc_thread_statistics(rpmalloc_thread_statistics_t* stats) {
 	memset(stats, 0, sizeof(rpmalloc_thread_statistics_t));
 	heap_t* heap = get_thread_heap_raw();
@@ -3223,22 +3130,8 @@ rpmalloc_thread_statistics(rpmalloc_thread_statistics_t* stats) {
 	}
 
 #if ENABLE_THREAD_CACHE
-	for (size_t iclass = 0; iclass < LARGE_CLASS_COUNT; ++iclass) {
-		span_cache_t* span_cache;
-		if (!iclass)
-			span_cache = &heap->span_cache;
-		else
-			span_cache = (span_cache_t*)(heap->span_large_cache + (iclass - 1));
-		stats->spancache += span_cache->count * (iclass + 1) * _memory_span_size;
-	}
+	stats->spancache += heap->span_cache.count * _memory_span_size;
 #endif
-
-	span_t* deferred = (span_t*)atomic_load_ptr(&heap->span_free_deferred);
-	while (deferred) {
-		if (deferred->size_class != SIZE_CLASS_HUGE)
-			stats->spancache += (size_t)deferred->span_count * _memory_span_size;
-		deferred = (span_t*)deferred->free_list;
-	}
 
 #if ENABLE_STATISTICS
 	stats->thread_to_global = (size_t)atomic_load64(&heap->thread_to_global);
@@ -3332,7 +3225,7 @@ _memory_heap_dump_statistics(heap_t* heap, void* file) {
 			atomic_load32(&heap->span_use[iclass].spans_deferred),
 			((size_t)atomic_load32(&heap->span_use[iclass].high) * (size_t)_memory_span_size * (iclass + 1)) / (size_t)(1024 * 1024),
 #if ENABLE_THREAD_CACHE
-			(unsigned int)(!iclass ? heap->span_cache.count : heap->span_large_cache[iclass - 1].count),
+			(unsigned int)(!iclass ? heap->span_cache.count : 0),
 			((size_t)atomic_load32(&heap->span_use[iclass].spans_to_cache) * (iclass + 1) * _memory_span_size) / (size_t)(1024 * 1024),
 			((size_t)atomic_load32(&heap->span_use[iclass].spans_from_cache) * (iclass + 1) * _memory_span_size) / (size_t)(1024 * 1024),
 #else
@@ -3425,206 +3318,6 @@ rpmalloc_dump_statistics(void* file) {
 #endif
 	(void)sizeof(file);
 }
-
-#if RPMALLOC_FIRST_CLASS_HEAPS
-
-extern inline rpmalloc_heap_t*
-rpmalloc_heap_acquire(void) {
-	// Must be a pristine heap from newly mapped memory pages, or else memory blocks
-	// could already be allocated from the heap which would (wrongly) be released when
-	// heap is cleared with rpmalloc_heap_free_all(). Also heaps guaranteed to be
-	// pristine from the dedicated orphan list can be used.
-	heap_t* heap = _rpmalloc_heap_allocate(1);
-	rpmalloc_assume(heap != NULL);
-	heap->owner_thread = 0;
-	_rpmalloc_stat_inc(&_memory_active_heaps);
-	return heap;
-}
-
-extern inline void
-rpmalloc_heap_release(rpmalloc_heap_t* heap) {
-	if (heap)
-		_rpmalloc_heap_release(heap, 1, 1);
-}
-
-extern inline RPMALLOC_ALLOCATOR void*
-rpmalloc_heap_alloc(rpmalloc_heap_t* heap, size_t size) {
-#if ENABLE_VALIDATE_ARGS
-	if (size >= MAX_ALLOC_SIZE) {
-		errno = EINVAL;
-		return 0;
-	}
-#endif
-	return _rpmalloc_allocate(heap, size);
-}
-
-extern inline RPMALLOC_ALLOCATOR void*
-rpmalloc_heap_aligned_alloc(rpmalloc_heap_t* heap, size_t alignment, size_t size) {
-#if ENABLE_VALIDATE_ARGS
-	if (size >= MAX_ALLOC_SIZE) {
-		errno = EINVAL;
-		return 0;
-	}
-#endif
-	return _rpmalloc_aligned_allocate(heap, alignment, size);
-}
-
-extern inline RPMALLOC_ALLOCATOR void*
-rpmalloc_heap_calloc(rpmalloc_heap_t* heap, size_t num, size_t size) {
-	return rpmalloc_heap_aligned_calloc(heap, 0, num, size);
-}
-
-extern inline RPMALLOC_ALLOCATOR void*
-rpmalloc_heap_aligned_calloc(rpmalloc_heap_t* heap, size_t alignment, size_t num, size_t size) {
-	size_t total;
-#if ENABLE_VALIDATE_ARGS
-#if PLATFORM_WINDOWS
-	int err = SizeTMult(num, size, &total);
-	if ((err != S_OK) || (total >= MAX_ALLOC_SIZE)) {
-		errno = EINVAL;
-		return 0;
-	}
-#else
-	int err = __builtin_umull_overflow(num, size, &total);
-	if (err || (total >= MAX_ALLOC_SIZE)) {
-		errno = EINVAL;
-		return 0;
-	}
-#endif
-#else
-	total = num * size;
-#endif
-	void* block = _rpmalloc_aligned_allocate(heap, alignment, total);
-	if (block)
-		memset(block, 0, total);
-	return block;
-}
-
-extern inline RPMALLOC_ALLOCATOR void*
-rpmalloc_heap_realloc(rpmalloc_heap_t* heap, void* ptr, size_t size, unsigned int flags) {
-#if ENABLE_VALIDATE_ARGS
-	if (size >= MAX_ALLOC_SIZE) {
-		errno = EINVAL;
-		return ptr;
-	}
-#endif
-	return _rpmalloc_reallocate(heap, ptr, size, 0, flags);
-}
-
-extern inline RPMALLOC_ALLOCATOR void*
-rpmalloc_heap_aligned_realloc(rpmalloc_heap_t* heap, void* ptr, size_t alignment, size_t size, unsigned int flags) {
-#if ENABLE_VALIDATE_ARGS
-	if ((size + alignment < size) || (alignment > _memory_page_size)) {
-		errno = EINVAL;
-		return 0;
-	}
-#endif
-	return _rpmalloc_aligned_reallocate(heap, ptr, alignment, size, 0, flags);
-}
-
-extern inline void
-rpmalloc_heap_free(rpmalloc_heap_t* heap, void* ptr) {
-	(void)sizeof(heap);
-	_rpmalloc_deallocate(ptr);
-}
-
-extern inline void
-rpmalloc_heap_free_all(rpmalloc_heap_t* heap) {
-	span_t* span;
-	span_t* next_span;
-
-	_rpmalloc_heap_cache_adopt_deferred(heap, 0);
-
-	for (size_t iclass = 0; iclass < SIZE_CLASS_COUNT; ++iclass) {
-		span = heap->size_class[iclass].partial_span;
-		while (span) {
-			next_span = span->next;
-			_rpmalloc_heap_cache_insert(heap, span);
-			span = next_span;
-		}
-		heap->size_class[iclass].partial_span = 0;
-		span = heap->full_span[iclass];
-		while (span) {
-			next_span = span->next;
-			_rpmalloc_heap_cache_insert(heap, span);
-			span = next_span;
-		}
-
-		span = heap->size_class[iclass].cache;
-		if (span)
-			_rpmalloc_heap_cache_insert(heap, span);
-		heap->size_class[iclass].cache = 0;
-	}
-	memset(heap->size_class, 0, sizeof(heap->size_class));
-	memset(heap->full_span, 0, sizeof(heap->full_span));
-
-	span = heap->large_huge_span;
-	while (span) {
-		next_span = span->next;
-		if (UNEXPECTED(span->size_class == SIZE_CLASS_HUGE))
-			_rpmalloc_deallocate_huge(span);
-		else
-			_rpmalloc_heap_cache_insert(heap, span);
-		span = next_span;
-	}
-	heap->large_huge_span = 0;
-	heap->full_span_count = 0;
-
-#if ENABLE_THREAD_CACHE
-	for (size_t iclass = 0; iclass < LARGE_CLASS_COUNT; ++iclass) {
-		span_cache_t* span_cache;
-		if (!iclass)
-			span_cache = &heap->span_cache;
-		else
-			span_cache = (span_cache_t*)(heap->span_large_cache + (iclass - 1));
-		if (!span_cache->count)
-			continue;
-#if ENABLE_GLOBAL_CACHE
-		_rpmalloc_stat_add64(&heap->thread_to_global, span_cache->count * (iclass + 1) * _memory_span_size);
-		_rpmalloc_stat_add(&heap->span_use[iclass].spans_to_global, span_cache->count);
-		_rpmalloc_global_cache_insert_spans(span_cache->span, iclass + 1, span_cache->count);
-#else
-		for (size_t ispan = 0; ispan < span_cache->count; ++ispan)
-			_rpmalloc_span_unmap(span_cache->span[ispan]);
-#endif
-		span_cache->count = 0;
-	}
-#endif
-
-#if ENABLE_STATISTICS
-	for (size_t iclass = 0; iclass < SIZE_CLASS_COUNT; ++iclass) {
-		atomic_store32(&heap->size_class_use[iclass].alloc_current, 0);
-		atomic_store32(&heap->size_class_use[iclass].spans_current, 0);
-	}
-	for (size_t iclass = 0; iclass < LARGE_CLASS_COUNT; ++iclass) {
-		atomic_store32(&heap->span_use[iclass].current, 0);
-	}
-#endif
-}
-
-extern inline void
-rpmalloc_heap_thread_set_current(rpmalloc_heap_t* heap) {
-	heap_t* prev_heap = get_thread_heap_raw();
-	if (prev_heap != heap) {
-		set_thread_heap(heap);
-		if (prev_heap)
-			rpmalloc_heap_release(prev_heap);
-	}
-}
-
-extern inline rpmalloc_heap_t*
-rpmalloc_get_heap_for_ptr(void* ptr)
-{
-	//Grab the span, and then the heap from the span
-	span_t* span = (span_t*)((uintptr_t)ptr & _memory_span_mask);
-	if (span)
-	{
-		return span->heap;
-	}
-	return 0;
-}
-
-#endif
 
 #if ENABLE_PRELOAD || ENABLE_OVERRIDE
 
