@@ -1366,21 +1366,38 @@ public final class ServerStorageProvider implements StorageProvider {
     /// server when it learned nothing yet. `sealed` alone said no for a document never listed
     /// -- one opened from a copy kept on the device while the account was full, after a
     /// restart -- and its content went up in the clear.
+    ///
+    /// A document the list does not show (one reached another way) keeps what `sealed` says:
+    /// the server refuses plain content for a sealed document, so the save fails rather than
+    /// leak.
     private boolean sealedOnServer(String id) throws IOException {
-        return learned.contains(id) ? sealed.contains(id) : endToEndOnServer(id);
+        if (learned.contains(id)) {
+            return sealed.contains(id);
+        }
+        DocumentDto listed = listed(id);
+        return listed == null ? sealed.contains(id) : listed.endToEnd();
     }
 
     private boolean endToEndOnServer(String id) throws IOException {
+        DocumentDto listed = listed(id);
+        if (listed == null) {
+            throw new IOException("The server does not list this document; it was not shared");
+        }
+        return listed.endToEnd();
+    }
+
+    // the server's listing of `id`, remembered, or null when it does not list it
+    private DocumentDto listed(String id) throws IOException {
         List<DocumentDto> docs = await((a, d) -> a.list(d));
         if (docs != null) {
             for (DocumentDto doc : docs) {
                 if (id.equals(doc.id())) {
                     remember(doc);
-                    return doc.endToEnd();
+                    return doc;
                 }
             }
         }
-        throw new IOException("The server does not list this document; it was not shared");
+        return null;
     }
 
     private int sendKey(String id, String user) throws IOException {

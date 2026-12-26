@@ -423,8 +423,10 @@ public class StorageConnectTest {
                             done.completed(TestResponses.of(full[0] ? 413 : 200, (Object) new DocumentDto(id,
                                     "Plan", "ann", "owner", 1L, 1L, false)));
                         } else {
-                            done.completed(TestResponses.of(200, (Object) new DocumentDto(id, "Plan", "ann",
-                                    "owner", 1L, 1L, false)));
+                            DocumentDto d = new DocumentDto(id, "Plan", "ann", "owner", 1L, 1L, false);
+                            // the list answers a list, as the server does
+                            done.completed(TestResponses.of(200, "list".equals(m.getName())
+                                    ? (Object) java.util.Collections.singletonList(d) : (Object) d));
                         }
                     }
                     return null;
