@@ -737,6 +737,8 @@
         "Ports/CLDC11/src/**",
         "maven/build-hint-catalog/**",
         "maven/build-hint-tools/**",
+        "maven/python-runtime/**",
+        "maven/python-transpiler/**",
         "scripts/gen-build-hint-table.sh",
         ".github/scripts/build_javadocs.sh",
         "maven/javadoc-hugo-doclet/**",
@@ -782,6 +784,8 @@
         "Ports/CLDC11/src/**",
         "maven/build-hint-catalog/**",
         "maven/build-hint-tools/**",
+        "maven/python-runtime/**",
+        "maven/python-transpiler/**",
         "scripts/gen-build-hint-table.sh",
         ".github/scripts/build_javadocs.sh",
         "maven/javadoc-hugo-doclet/**",
@@ -880,7 +884,14 @@
     "pull_request": {
       "paths": [
         "scripts/cn1playground/**",
+        "scripts/initializr/common/src/main/resources/*.zip",
+        "scripts/initializr/common/src/main/resources/barebones-pom.xml",
+        "maven/python-transpiler/**",
+        "maven/python-runtime/**",
         "vm/JavaCompiler/**",
+        "vm/ByteCodeTranslator/src/com/codename1/tools/translator/JavascriptIncremental.java",
+        "vm/ByteCodeTranslator/src/com/codename1/tools/translator/JavascriptMethodGenerator.java",
+        "vm/ByteCodeTranslator/src/javascript/**",
         "maven/javac/**",
         ".github/workflows/cn1playground-language.yml"
       ],

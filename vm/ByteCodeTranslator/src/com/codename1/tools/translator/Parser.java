@@ -2848,7 +2848,10 @@ public class Parser extends ClassVisitor {
             Frame<? extends com.codename1.tools.translator.classfile.analysis.Value>[] flowFrames = BytecodeMethod.optimizerOn
                     ? LocalReceiverTypes.capture(dupAnalysisOwner, dupAnalysisNode, flowInvokes, mtd,
                             indyLambdas) : null;
-            if (ByteCodeTranslator.output == ByteCodeTranslator.OutputType.OUTPUT_TYPE_JAVASCRIPT) {
+            // The solver these facts are for runs over a whole program. A translation in the
+            // page has none, and working them out was most of what it cost.
+            if (ByteCodeTranslator.output == ByteCodeTranslator.OutputType.OUTPUT_TYPE_JAVASCRIPT
+                    && !JavascriptIncremental.isActive()) {
                 JavascriptTypeFlow.capture(dupAnalysisOwner, dupAnalysisNode, typeFlowInvokes, mtd, indyLambdas);
             }
             typeFlowInvokes.clear();

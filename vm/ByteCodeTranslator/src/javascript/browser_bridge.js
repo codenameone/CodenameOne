@@ -4489,6 +4489,18 @@
     };
   }
 
+  // A browser that knows the user has clicked in this page let the immediate
+  // download through, so keeping the handler for the backside hook would save the
+  // file a second time. Without that knowledge it is kept, in case the immediate
+  // click was blocked. hasBeenActive rather than isActive on purpose: a project
+  // takes longer to build than isActive lasts, browsers let a page the user has
+  // clicked in start a download after that, and with isActive every such download
+  // was saved again by the next click.
+  function __cn1DownloadWentThrough() {
+    var nav = (global.window || global).navigator;
+    return !!(nav && nav.userActivation && nav.userActivation.hasBeenActive);
+  }
+
   hostBridge.register('__cn1_register_save_blob__', function(request) {
     var payload = request || {};
     var blob = resolveHostRef(payload.blob);
@@ -4506,14 +4518,15 @@
     // scheduler had to walk the zip template). Backside-hook timing
     // becomes irrelevant.
     var handler = __cn1MakeBlobDownloader(blob, fileName);
-    try { handler(); } catch (e) {
+    var saved = false;
+    try { handler(); saved = true; } catch (e) {
       if (global.console && typeof global.console.warn === 'function') {
         try { global.console.warn('PARPAR:save-blob-immediate-failed:' + (e && e.message ? e.message : String(e))); } catch (_le) {}
       }
     }
     // Also stash for the existing backside-hook fire path in case the
     // immediate click was blocked by user-gesture policy.
-    __cn1PendingSaveBlobHandler = __cn1MakeBlobDownloader(blob, fileName);
+    __cn1PendingSaveBlobHandler = saved && __cn1DownloadWentThrough() ? null : handler;
     return null;
   });
 
@@ -4548,12 +4561,14 @@
     // while the cooperative scheduler built the zip. Backside-hook timing
     // becomes irrelevant. Also stash for the backside-hook fire path in case
     // the immediate click was blocked by user-gesture policy.
-    try { makeHandler()(); } catch (e) {
+    var handler = makeHandler();
+    var saved = false;
+    try { handler(); saved = true; } catch (e) {
       if (global.console && typeof global.console.warn === 'function') {
         try { global.console.warn('PARPAR:save-blob-dataurl-immediate-failed:' + (e && e.message ? e.message : String(e))); } catch (_le) {}
       }
     }
-    __cn1PendingSaveBlobHandler = makeHandler();
+    __cn1PendingSaveBlobHandler = saved && __cn1DownloadWentThrough() ? null : handler;
     return null;
   });
 
@@ -5799,6 +5814,28 @@
       return 1;
     } catch (refused) {
       return 0;
+    }
+  });
+
+  // Plays a media element and answers once its play() promise settles: null when it plays,
+  // otherwise "<error name>: <message>". The port asks the user for a gesture when the name is
+  // NotAllowedError, so a refusal must never be swallowed here.
+  hostBridge.register('__cn1_media_play__', function(request) {
+    var el = resolveHostRef(request && request.el);
+    if (!el || typeof el.play !== 'function') {
+      return 'InvalidStateError: the media element is gone';
+    }
+    function failed(e) {
+      return ((e && e.name) || 'Error') + ': ' + ((e && e.message) || String(e));
+    }
+    try {
+      return Promise.resolve(el.play()).then(function() {
+        // Lets HTML5MediaPool reuse an element this page is known to be allowed to play.
+        el.setAttribute('data-cn1-unlocked', 'true');
+        return null;
+      }, failed);
+    } catch (e) {
+      return failed(e);
     }
   });
 

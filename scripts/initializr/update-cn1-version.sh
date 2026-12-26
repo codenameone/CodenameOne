@@ -141,5 +141,20 @@ echo "Gradle plugin published at $VERSION: $GRADLE_PUBLISHED"
 replace_file "$MATRIX_TEST" "s|<cn1\\.plugin\\.version>$VERSION_LITERAL</cn1\\.plugin\\.version>|<cn1.plugin.version>$VERSION</cn1.plugin.version>|g;"
 replace_file "$MATRIX_TEST" "s|<cn1\\.version>$VERSION_LITERAL</cn1\\.version>|<cn1.version>$VERSION</cn1.version>|g;"
 
+# The website's other two tools. The Skin Designer is built with the release, like the
+# Initializr; its cn1-local-workspace profile keeps the snapshot. The Playground itself
+# stays on the snapshot (see the workflow), but a project downloaded from it is a
+# release project.
+SKINDESIGNER_POM="$ROOT_DIR/scripts/skindesigner/pom.xml"
+replace_file "$SKINDESIGNER_POM" "s|(<properties>.*?<cn1\\.plugin\\.version>)$VERSION_LITERAL(</cn1\\.plugin\\.version>)|\${1}$VERSION\${2}|s;"
+replace_file "$SKINDESIGNER_POM" "s|(<properties>.*?<cn1\\.version>)$VERSION_LITERAL(</cn1\\.version>)|\${1}$VERSION\${2}|s;"
+PLAYGROUND_EXPORTER="$ROOT_DIR/scripts/cn1playground/common/src/main/java/com/codenameone/playground/PlaygroundProjectExporter.java"
+replace_file "$PLAYGROUND_EXPORTER" "s|CN1_PLUGIN_VERSION = \\\"[^\\\"]+\\\";|CN1_PLUGIN_VERSION = \\\"$VERSION\\\";|g;"
+if ! grep -qF "<cn1.version>$VERSION</cn1.version>" "$SKINDESIGNER_POM" \
+    || ! grep -qF "<cn1.plugin.version>$VERSION</cn1.plugin.version>" "$SKINDESIGNER_POM" \
+    || ! grep -qF "CN1_PLUGIN_VERSION = \"$VERSION\";" "$PLAYGROUND_EXPORTER"; then
+  echo "The Skin Designer's pom or the Playground's exporter was not updated to $VERSION" >&2
+  exit 1
+fi
 
-echo "Updated Initializr Codename One versions to $VERSION"
+echo "Updated the website tools' Codename One versions to $VERSION"

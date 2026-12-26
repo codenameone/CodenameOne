@@ -58,3 +58,16 @@ atexit.register(gone)
 atexit.unregister(gone)
 weakref.finalize(a, print, "a finalized at exit")
 print("main done")
+
+# Taken out of the middle, and every time it was registered.
+def twice(n):
+    print("twice", n)
+before = atexit._ncallbacks()
+atexit.register(twice, 1)
+atexit.register(bye, "third", punct=".")
+atexit.register(twice, n=2)
+atexit.register(bye, "fourth")
+print(atexit._ncallbacks() - before)
+atexit.unregister(twice)
+atexit.unregister(twice)
+print(atexit._ncallbacks() - before)

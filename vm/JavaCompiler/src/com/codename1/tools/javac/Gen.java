@@ -178,7 +178,7 @@ final class Gen {
             superName = "java/lang/Object";
         } else {
             Type sup = c.superclass();
-            superName = sup == null ? null : internalName(sup);
+            superName = sup == null ? null : superOwner(internalName(sup));
         }
         int superIdx = superName == null ? 0 : pool.cls(superName);
         List<Integer> itfs = new ArrayList<Integer>();
@@ -724,6 +724,14 @@ final class Gen {
         @Override
         public String superclass(String internalName) {
             ClassSymbol c = syms.lookup(internalName);
+            if (c == null) {
+                // A replacement the source cannot name need not be among the classes known here.
+                for (Map.Entry<String, String> e : compiler.superclasses.entrySet()) {
+                    if (e.getValue().equals(internalName)) {
+                        return e.getKey();
+                    }
+                }
+            }
             if (c == null || c == syms.objectSym) {
                 return null;
             }
@@ -862,7 +870,7 @@ final class Gen {
             // Pass the parameters straight to the superclass constructor.
             MethodSymbol sup = m.superCtor;
             code.varOp(Code.ALOAD, 0);
-            String superOwner = c.superclass() == null ? "java/lang/Object" : internalName(c.superclass());
+            String superOwner = c.superclass() == null ? "java/lang/Object" : superOwner(internalName(c.superclass()));
             if (enumCtor) {
                 code.varOp(Code.ALOAD, nameSlot);
                 code.varOp(Code.ILOAD, ordinalSlot);
@@ -877,6 +885,11 @@ final class Gen {
                 code.varOp(loadOp(pt), paramSlots.get(i).intValue());
             }
             if (sup != null) {
+                if (sup.owner.decl != null) {
+                    for (VarSymbol v : sup.owner.capturedVars) {
+                        loadVar(v);
+                    }
+                }
                 code.op2(Code.INVOKESPECIAL, pool.method(superOwner, "<init>", superCtorDescriptor(sup), false));
             } else {
                 code.op2(Code.INVOKESPECIAL, pool.method("java/lang/Object", "<init>", "()V", false));
@@ -930,7 +943,7 @@ final class Gen {
         }
         code.varOp(Code.ALOAD, 0);
         if (sup == null) {
-            code.op2(Code.INVOKESPECIAL, pool.method(internalName(st), "<init>", "()V", false));
+            code.op2(Code.INVOKESPECIAL, pool.method(superOwner(internalName(st)), "<init>", "()V", false));
             return;
         }
         ClassSymbol s = sup.owner;
@@ -951,7 +964,7 @@ final class Gen {
             code.iconst(0);
             newArray(((Type.ArrayType) arr).elem);
         }
-        code.op2(Code.INVOKESPECIAL, pool.method(internalName(st), "<init>", jvmDescriptor(sup), false));
+        code.op2(Code.INVOKESPECIAL, pool.method(superOwner(internalName(st)), "<init>", jvmDescriptor(sup), false));
     }
 
     private void genExplicitConstructorCall(Tree.MethodCall call, int nameSlot, int ordinalSlot) {
@@ -983,7 +996,8 @@ final class Gen {
                 }
             }
         }
-        code.op2(Code.INVOKESPECIAL, pool.method(owner.internalName, "<init>", jvmDescriptor(target), false));
+        code.op2(Code.INVOKESPECIAL, pool.method(call.superCall ? superOwner(owner.internalName) : owner.internalName,
+                "<init>", jvmDescriptor(target), false));
     }
 
     private void genInstanceInitializers(ClassSymbol c) {
@@ -1132,7 +1146,7 @@ final class Gen {
         endMethod(Symbol.ACC_PUBLIC | Symbol.ACC_STATIC, "valueOf", "(Ljava/lang/String;)L" + cls.internalName + ";", true, false);
     }
 
-    /** A static accessor for Outer.super.m(): (Outer self, args...) -> invokespecial Super.m. */
+    /** A static accessor for Outer.super.m(): (Outer self, args...) -> invokespecial Super.m; invokevirtual for a protected m(). */
     private void genSuperAccessor(MethodSymbol acc) {
         beginMethod(acc, true);
         MethodSymbol target = acc.superAccessTarget;
@@ -1141,7 +1155,13 @@ final class Gen {
             code.varOp(loadOp(e), code.newLocal(e));
         }
         ClassSymbol q = acc.superAccessQualifier != null ? acc.superAccessQualifier : target.owner;
-        invoke(Code.INVOKESPECIAL, q.internalName, target.name, target.descriptor(), q.isInterface());
+        if (!redirect(target, target.descriptor())) {
+            if (acc.virtualAccess) {
+                invoke(Code.INVOKEVIRTUAL, cls.internalName, target.name, target.descriptor(), false);
+            } else {
+                invoke(Code.INVOKESPECIAL, superOwner(q.internalName), target.name, target.descriptor(), q.isInterface());
+            }
+        }
         code.op(returnOp(erased(target.returnType)));
         endMethod(Symbol.ACC_STATIC | Symbol.ACC_SYNTHETIC, acc.name, acc.descriptor(), true, false);
     }
@@ -1495,6 +1515,12 @@ final class Gen {
         } else {
             code.iconst(Constants.intValue(c));
         }
+    }
+
+    /** Whether the constant is a value of this byte, short or char type as it is. */
+    private static boolean isNarrowed(int value, Type to) {
+        return to.tag == Type.Tag.BYTE && value == (byte) value || to.tag == Type.Tag.SHORT && value == (short) value
+                || to.tag == Type.Tag.CHAR && value == (char) value;
     }
 
     /** Converts the value on the stack from erased type {@code from} to erased type {@code to}. */
@@ -2416,6 +2442,11 @@ final class Gen {
 
     /** Generates t and converts the result to erased type {@code to}. */
     void genExprAs(Tree t, Type to) {
+        if (t.constant instanceof Integer && isNarrowed(((Integer) t.constant).intValue(), erased(to))) {
+            // As javac does: a conversion of each element makes a long byte array too large a method.
+            code.iconst(((Integer) t.constant).intValue());
+            return;
+        }
         Type from = genExpr(t);
         coerce(from, erased(to));
     }
@@ -2617,6 +2648,13 @@ final class Gen {
             if (!k.hasOuterInstance) {
                 break;
             }
+            if (first && prologue && outerParamSlot >= 0) {
+                // As in loadInstance: this has no fields to read yet.
+                code.varOp(Code.ALOAD, outerParamSlot);
+                first = false;
+                k = k.outer;
+                continue;
+            }
             if (first) {
                 loadThis();
                 first = false;
@@ -2729,7 +2767,7 @@ final class Gen {
                 throw new CompileError("Outer.super.method() calls are not supported");
             }
             loadThis();
-            owner = c.qualifier != null ? c.qualifier.internalName : m.owner.internalName;
+            owner = superOwner(c.qualifier != null ? c.qualifier.internalName : m.owner.internalName);
             ClassSymbol oc = c.qualifier != null ? c.qualifier : m.owner;
             if (m.owner.isInterface() && !oc.isInterface()) {
                 // super.m() reaching an interface default through the superclass: name the superclass.
@@ -2763,19 +2801,41 @@ final class Gen {
         }
         genArgs(m, c.args, c.varargsCall, c.varargsElem);
         String d = jvmDescriptor(m);
-        if (!m.isStatic() && !c.superCall) {
-            for (String[] r : compiler.redirects) {
-                if (r[0].equals(m.owner.internalName) && r[1].equals(m.name) && r[2].equals(d)) {
-                    // The receiver is already on the stack: it becomes the first argument.
-                    String rd = "(L" + m.owner.internalName + ";" + d.substring(1);
-                    invoke(Code.INVOKESTATIC, r[3], r[4], rd, false);
-                    return typeForDescriptor(FrameComputer.returnDescriptor(d));
-                }
-            }
+        if (!redirect(m, d)) {
+            invoke(opcode, owner, m.name, d, itf);
         }
-        invoke(opcode, owner, m.name, d, itf);
         Type ret = typeForDescriptor(FrameComputer.returnDescriptor(d));
         return ret;
+    }
+
+    /** Calls what JavaCompiler.redirectCall names for this method, if anything. */
+    private boolean redirect(MethodSymbol m, String descriptor) {
+        for (String[] r : compiler.redirects) {
+            if (r[0].equals(m.owner.internalName) && r[1].equals(m.name) && r[2].equals(descriptor)) {
+                // The receiver is already on the stack: it becomes the first argument.
+                invoke(Code.INVOKESTATIC, r[3], r[4], m.isStatic() ? descriptor
+                        : "(L" + m.owner.internalName + ";" + descriptor.substring(1), false);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The class to extend or make, and to call super's methods and constructors on, for this one. */
+    private String superOwner(String internalName) {
+        String replacement = compiler.superclasses.get(internalName);
+        if (replacement == null) {
+            return internalName;
+        }
+        // The replacement, and what is between it and the class, extend the class itself.
+        ClassSymbol c = syms.lookup(replacement);
+        while (c != null) {
+            if (c == cls) {
+                return internalName;
+            }
+            c = c.superclass() instanceof Type.ClassType ? ((Type.ClassType) c.superclass()).sym : null;
+        }
+        return replacement;
     }
 
     private boolean isTypeName(Tree t) {
@@ -2844,7 +2904,8 @@ final class Gen {
     private Type genNew(Tree.NewClass nc) {
         ClassSymbol c = nc.clazzSym;
         MethodSymbol ctor = nc.constructor;
-        code.op2(Code.NEW, pool.cls(c.internalName));
+        String name = superOwner(c.internalName);
+        code.op2(Code.NEW, pool.cls(name));
         code.op(Code.DUP);
         if (c.decl != null) {
             if (c.hasOuterInstance) {
@@ -2882,7 +2943,7 @@ final class Gen {
             }
             genArgs(ctor, nc.args, nc.varargsCall, nc.varargsElem);
         }
-        code.op2(Code.INVOKESPECIAL, pool.method(c.internalName, "<init>", jvmDescriptor(ctor), false));
+        code.op2(Code.INVOKESPECIAL, pool.method(name, "<init>", jvmDescriptor(ctor), false));
         return c.erasure();
     }
 

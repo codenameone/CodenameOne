@@ -1387,7 +1387,7 @@ public final class Builtins {
         return Py.obj(m).call1(x);
     }
 
-    static boolean isCallable(Object x) {
+    public static boolean isCallable(Object x) {
         // A Java method read off an object or class (`graph.fitToView`) is
         // callable too, and so stands for a Runnable or any other functional
         // interface a Java parameter takes (JavaBridge.isFunction).
