@@ -707,7 +707,7 @@ class ManagedSessionTest {
                     assertEquals(rest,names(s,"select r.id"+from+"where "+none+" order by r.id",given,all),none);
                 }
             }
-            for(String none:new String[]{"r.name <> lower(null)","r.name not in ('bob', lower(null))","r.name = trim(null)"})
+            for(String none:new String[]{"r.name <> lower(null)","r.name not in ('bob', lower(null))","r.name = upper(null)"})
                 assertEquals("",names(s,"select r.id"+from+"where "+none,null,all),none);
             assertEquals(java.util.Collections.emptyList(),s.createQuery("select r.id"+from+"where lower(null) = :n",Long.class).setParameter("n",null).list());
             // Where nothing was joined there is no name, so null is not equal to it either.
