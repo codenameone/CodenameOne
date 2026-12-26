@@ -646,6 +646,8 @@ public class Dialog extends Form implements AbstractDialog {
         TextArea t = new TextArea(text, 3, 30);
         t.setUIID("DialogBody");
         t.setEditable(false);
+        // a message, read as text rather than as a field nobody can type in
+        t.setFocusable(false);
         return show(title, t, defaultCommand, cmds, type, icon, timeout, transition);
     }
 
@@ -707,6 +709,8 @@ public class Dialog extends Form implements AbstractDialog {
         TextArea t = new TextArea(body, 3, 30);
         t.setUIID("DialogBody");
         t.setEditable(false);
+        // a message, read as text rather than as a field nobody can type in
+        t.setFocusable(false);
         return show(title, t, cmds);
     }
 

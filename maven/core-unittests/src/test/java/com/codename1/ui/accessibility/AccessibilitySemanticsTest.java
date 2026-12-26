@@ -23,6 +23,8 @@
 package com.codename1.ui.accessibility;
 
 import com.codename1.components.SpanLabel;
+import com.codename1.ui.CN;
+import com.codename1.ui.Dialog;
 import com.codename1.components.Switch;
 import com.codename1.io.Util;
 import com.codename1.junit.UITestBase;
@@ -543,6 +545,46 @@ class AccessibilitySemanticsTest extends UITestBase {
         // A read-only text area is still a field: its text can be selected and scrolled.
         assertEquals(AccessibilityRole.TEXT_FIELD, find(tree, readOnly).getRole());
         assertEquals(AccessibilityRole.TEXT_FIELD, find(tree, editable).getRole());
+    }
+
+    // A dialog's message was announced as an empty, read-only field: the error a dialog
+    // showed never reached a screen reader. It is text, read by its words.
+    @FormTest
+    void aDialogMessageIsReadAsText() throws Exception {
+        implementation.setBuiltinSoundsEnabled(false);
+        final AccessibilityNodeSnapshot[] message = new AccessibilityNodeSnapshot[1];
+        final boolean[] shown = new boolean[1];
+        Thread showThread = new Thread(() -> Dialog.show("Error", "That e-mail is taken.", "OK", null));
+        showThread.start();
+        CN.invokeAndBlock(() -> {
+            long deadline = System.currentTimeMillis() + 3000L;
+            while (System.currentTimeMillis() < deadline && !shown[0]) {
+                CN.callSeriallyAndWait(() -> {
+                    if (CN.getCurrentForm() instanceof Dialog) {
+                        shown[0] = true;
+                        for (AccessibilityNodeSnapshot n
+                                : AccessibilityInspector.snapshot(CN.getCurrentForm()).getNodes().values()) {
+                            if ("That e-mail is taken.".equals(n.getLabel())
+                                    || "That e-mail is taken.".equals(n.getValue())) {
+                                message[0] = n;
+                            }
+                        }
+                        ((Dialog) CN.getCurrentForm()).dispose();
+                    }
+                });
+                if (!shown[0]) {
+                    try {
+                        Thread.sleep(20L);
+                    } catch (InterruptedException ignored) {
+                    }
+                }
+            }
+        });
+        showThread.join(1500L);
+        assertNotNull(message[0], "the message is in the tree");
+        assertEquals(AccessibilityRole.STATIC_TEXT, message[0].getRole(), "and read as text");
+        assertEquals("That e-mail is taken.", message[0].getLabel(), "by its words");
+        assertNull(message[0].getAction(AccessibilityAction.SET_TEXT));
     }
 
     @FormTest

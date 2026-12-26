@@ -1325,9 +1325,14 @@ public final class AccessibilityManager {
 
     /// A text area that only shows text for another component, such as the one inside
     /// a SpanLabel or a SpanButton: it wraps text a Label can't, and nobody types in it.
+    /// So is a read-only one that cannot take focus, such as a dialog's message: a screen
+    /// reader announced that as an empty field and never read the message.
     private static boolean isLabelText(Component component) {
-        return component instanceof TextArea && !(component instanceof TextField)
-                && ((TextArea) component).isActAsLabel() && !((TextArea) component).isEditable();
+        if (!(component instanceof TextArea) || component instanceof TextField
+                || ((TextArea) component).isEditable()) {
+            return false;
+        }
+        return ((TextArea) component).isActAsLabel() || !component.isFocusable();
     }
 
     @SuppressWarnings("PMD.CompareObjectsWithEquals")
