@@ -66,7 +66,7 @@ class ModernCryptoTest {
     void blake2bMatchesRfc7693() {
         assertEquals("ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d1"
                 + "7d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923",
-                Hash.toHex(Blake2b.hash(new byte[] {'a', 'b', 'c'}, 64)));
+                Hash.toHex(Hash.blake2b(64, new byte[0], new byte[0], new byte[0]).digest(new byte[] {'a', 'b', 'c'})));
     }
 
     @Test
@@ -74,7 +74,7 @@ class ModernCryptoTest {
         for (String[] v : BLAKE) {
             byte[] key = hex(v[1]);
             byte[] want = hex(v[2]);
-            Blake2b b = new Blake2b(want.length, key.length == 0 ? null : key);
+            Hash b = Hash.blake2b(want.length, key, new byte[0], new byte[0]);
             byte[] m = hex(v[0]);
             b.update(m, 0, m.length);
             assertArrayEquals(want, b.digest(), v[0]);
