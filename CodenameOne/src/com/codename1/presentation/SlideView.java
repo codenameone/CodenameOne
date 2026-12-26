@@ -1880,6 +1880,22 @@ public class SlideView extends Container {
             return isPhoneWidth(mm, Display.getInstance().getDisplayWidth()) ? mm * 3 / 2 : mm * 2;
         }
 
+        // the window width the cached preferred size was measured for
+        private int sizedFor = -1;
+
+        @Override
+        public Dimension getPreferredSize() {
+            // the strip's width follows the window's: a window widened from a phone's size
+            // kept the phone's narrow strip while the thumbnails, measured as they are drawn,
+            // grew past it and were cut off
+            int w = Display.getInstance().getDisplayWidth();
+            if (w != sizedFor) {
+                sizedFor = w;
+                setShouldCalcPreferredSize(true);
+            }
+            return super.getPreferredSize();
+        }
+
         @Override
         protected Dimension calcPreferredSize() {
             int n = getSlideCount();

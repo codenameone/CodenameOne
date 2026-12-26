@@ -245,4 +245,32 @@ class SlideViewThumbnailScrollTest extends UITestBase {
         }
         assertTrue(edge > 0, "the unselected thumbnails are outlined");
     }
+
+    // A window widened from a phone's size kept the phone's narrow strip, and the thumbnails,
+    // sized for the wider window when they were drawn, were cut off by it.
+    @FormTest
+    void theStripWidensWithTheWindow() {
+        int mm = Display.getInstance().convertToPixels(1);
+        int w0 = Display.getInstance().getDisplayWidth();
+        int h0 = Display.getInstance().getDisplayHeight();
+        try {
+            implementation.setDisplaySize(mm * 65, mm * 140);
+            SlideView v = deck(4);
+            Form f = v.getComponentForm();
+            f.setWidth(mm * 65);
+            f.setHeight(mm * 140);
+            f.revalidate();
+            Component strip = byUiid(v, "SlideViewThumbnails");
+            assertNotNull(strip);
+            assertEquals(SlideView.navigatorStripWidth(mm, mm * 65), strip.getWidth(), "a phone's strip");
+            implementation.setDisplaySize(mm * 170, mm * 110);
+            f.setWidth(mm * 170);
+            f.setHeight(mm * 110);
+            f.revalidate();
+            assertEquals(SlideView.navigatorStripWidth(mm, mm * 170), strip.getWidth(),
+                    "the strip is a tablet's once the window is");
+        } finally {
+            implementation.setDisplaySize(w0, h0);
+        }
+    }
 }
