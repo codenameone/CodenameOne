@@ -79,4 +79,14 @@ public @interface OnDeviceDebug {
     /// effect unless `ios.onDeviceDebug=true`.
     @Hint(name = "ios.onDeviceDebug.waitForAttach", platform = "ios")
     Toggle iosWaitForAttach() default Toggle.DEFAULT;
+
+    /// Loopback port a development build serves Codename One's MCP tools on, so an
+    /// agent can read the screen and drive the app on a device or emulator without
+    /// a call to `MCP.startSocketServer` in the app's code. The generated app starts
+    /// the server just before its first `start()`. A release build never serves it
+    /// (see `MCP.setAllowOnReleaseBuilds`), so the hint can stay set when you ship.
+    /// Reach the port from the desktop with `adb forward tcp:N tcp:N` on Android; the
+    /// iOS simulator shares the Mac's loopback interface.
+    @Hint(name = "mcp.devicePort", platform = "general", valuePattern = "[1-9][0-9]{0,4}")
+    int mcpDevicePort() default 0;
 }
