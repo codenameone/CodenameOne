@@ -217,4 +217,42 @@ class CollabSnapshotTest {
         assertEquals(expect, replayed.snapshot(), "seed " + seed);
         assertEquals(peers[0].doc.getText("t").toString(), replayed.getText("t").toString());
     }
+
+    // Waiting operations were rescanned whole on every receive; they are found by replica and
+    // sequence number now, which must still apply a run delivered backwards and still drop
+    // what a snapshot already holds.
+    @Test
+    void operationsDeliveredBackwardsApplyAndASnapshotDropsWhatItHolds() {
+        Peer a = new Peer(new CollabDocument("a"));
+        for (int i = 0; i < 500; i++) {
+            a.doc.getText("t").insert(i, String.valueOf((char) ('a' + i % 26)));
+        }
+        List<Op> backwards = new ArrayList<Op>(a.outbox);
+        Collections.reverse(backwards);
+        CollabDocument c = new CollabDocument("c");
+        c.receiveAll(backwards);
+        assertEquals(0, c.getPendingCount());
+        assertEquals(a.doc.getText("t").toString(), c.getText("t").toString());
+
+        a.outbox.clear();
+        a.doc.getText("t").insert(0, "x");
+        a.doc.getText("t").insert(0, "y");
+        CollabDocument d = new CollabDocument("d");
+        d.receive(a.outbox.get(1));
+        assertEquals(1, d.getPendingCount());
+        d.mergeSnapshot(a.doc.snapshot());
+        assertEquals(0, d.getPendingCount(), "the snapshot holds the waiting operation");
+        assertEquals(a.doc.getText("t").toString(), d.getText("t").toString());
+    }
+
+    // A peer's counter near Long.MAX_VALUE made the next local counter wrap negative and sort
+    // before its own origin.
+    @Test
+    void aCounterPastTheRangeIsRefused() {
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new OpId("a", Long.MAX_VALUE));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new OpId("a", 0));
+        assertEquals(1L << 53, new OpId("a", 1L << 53).getCounter());
+    }
 }

@@ -3909,6 +3909,24 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
 
     @Override
     public OutputStream openOutputStream(Object connection, int offset) {
+        if (connection instanceof String) {
+            // FileSystemStorage.openOutputStream(path, offset): the file's first offset bytes
+            // are kept and the stream writes after them, as the ports do
+            final String key = (String) connection;
+            TestFile existing = fileSystem.get(key);
+            final byte[] head = existing == null ? new byte[0]
+                    : java.util.Arrays.copyOf(existing.content, Math.min(offset, existing.content.length));
+            return new ByteArrayOutputStream() {
+                @Override
+                public void close() throws IOException {
+                    super.close();
+                    byte[] tail = toByteArray();
+                    byte[] data = java.util.Arrays.copyOf(head, head.length + tail.length);
+                    System.arraycopy(tail, 0, data, head.length, tail.length);
+                    fileSystem.put(key, TestFile.file(data));
+                }
+            };
+        }
         TestConnection conn = (TestConnection) connection;
         conn.outputOffset = offset;
         return conn.openOutputStream();

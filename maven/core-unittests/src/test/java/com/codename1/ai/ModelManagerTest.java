@@ -27,6 +27,7 @@ import com.codename1.junit.UITestBase;
 import com.codename1.security.Hash;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 
@@ -109,5 +110,36 @@ class ModelManagerTest extends UITestBase {
         write(m.partPath("res"), new byte[42]);
         ModelManager.Fetch f = (ModelManager.Fetch) m.newRequest(info, null, null);
         assertEquals(42, f.getOffset());
+    }
+
+    // A partial file already whole asked for the bytes after its end, was answered 416 on
+    // every try and never installed; a cut or misplaced body with no digest was installed as
+    // the model.
+    @Test
+    void onlyAWholeFileInTheRightPlaceIsInstalled() throws Exception {
+        ModelManager m = new ModelManager(DIR);
+        ModelManager.ModelInfo info = new ModelManager.ModelInfo("whole", null,
+                "https://example.com/w", null, 10, null);
+        m.addToCatalog(info);
+        FileSystemStorage.getInstance().mkdir(DIR);
+        write(m.partPath("whole"), new byte[10]);
+        assertEquals(0, ((ModelManager.Fetch) m.newRequest(info, null, null)).getOffset(),
+                "a whole partial file is fetched again rather than asked past its end");
+
+        write(m.partPath("whole"), new byte[4]);
+        final ModelManager.Fetch f = (ModelManager.Fetch) m.newRequest(info, null, null);
+        assertEquals(4, f.getOffset());
+        assertThrows(IOException.class, () -> f.store(new ByteArrayInputStream(new byte[6]), 206,
+                "bytes 0-5/10"), "a range that is not the one asked for");
+        assertThrows(IOException.class, () -> f.store(new ByteArrayInputStream(new byte[3]), 206,
+                "bytes 4-6/10"), "a body cut short");
+        assertFalse(m.isInstalled("whole"));
+
+        write(m.partPath("whole"), new byte[4]);
+        ModelManager.Fetch g = (ModelManager.Fetch) m.newRequest(info, null, null);
+        assertEquals(m.getModelPath("whole"), g.store(new ByteArrayInputStream(new byte[6]), 206,
+                "bytes 4-9/10"));
+        assertTrue(m.isInstalled("whole"));
+        m.delete("whole");
     }
 }

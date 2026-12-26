@@ -473,8 +473,11 @@ public final class ModelManager {
     ConnectionRequest newRequest(ModelInfo m, AsyncResource<String> out,
             ProgressListener listener) {
         long have = getDownloadedBytes(m.id);
-        // FileSystemStorage appends at an int offset, so a partial file past 2 GB restarts
-        return new Fetch(this, m, have > Integer.MAX_VALUE ? 0 : have, out, listener);
+        // FileSystemStorage appends at an int offset, so a partial file past 2 GB restarts.
+        // So does one that is already whole (the app stopped between the last byte and the
+        // check): asking for the bytes after its end is answered 416 on every try.
+        boolean restart = have > Integer.MAX_VALUE || m.size > 0 && have >= m.size;
+        return new Fetch(this, m, restart ? 0 : have, out, listener);
     }
 
     /// Moves a complete partial download into place after checking its digest.
@@ -539,6 +542,9 @@ public final class ModelManager {
         private final AsyncResource<String> out;
         private final ProgressListener listener;
         private boolean failed;
+        // the installed path, set on the network thread once the file is checked and in place
+        private String installed;
+        private String contentRange;
 
         Fetch(ModelManager owner, ModelInfo model, long offset, AsyncResource<String> out,
                 ProgressListener listener) {
@@ -562,9 +568,35 @@ public final class ModelManager {
         }
 
         @Override
+        protected void readHeaders(Object connection) throws IOException {
+            super.readHeaders(connection);
+            contentRange = getHeader(connection, "Content-Range");
+        }
+
+        @Override
         protected void readResponse(InputStream input) throws IOException {
-            // a server that ignores Range answers 200 with the whole file
-            long start = getResponseCode() == 206 ? offset : 0;
+            try {
+                installed = store(input, getResponseCode(), contentRange);
+            } catch (IOException e) {
+                fail(e);
+            }
+        }
+
+        /// Writes the body to the partial file and, when it is whole, checks it and moves it
+        /// into place. On the network thread: hashing a model of hundreds of megabytes on the
+        /// EDT would stop the UI for seconds.
+        ///
+        /// #### Returns
+        ///
+        /// the installed path, or null when the request was killed
+        String store(InputStream input, int code, String range) throws IOException {
+            // a server that ignores Range answers 200 with the whole file; a 206 must be the
+            // range asked for, or its bytes would land at the wrong place in the file
+            long start = code == 206 ? offset : 0;
+            if (code == 206 && (range == null || !range.startsWith("bytes " + offset + "-"))) {
+                throw new IOException("Download of " + model.id + " answered range " + range
+                        + " for bytes " + offset + "-");
+            }
             FileSystemStorage fs = FileSystemStorage.getInstance();
             String part = owner.partPath(model.id);
             if (start == 0 && fs.exists(part)) {
@@ -578,7 +610,7 @@ public final class ModelManager {
                 byte[] buf = new byte[65536];
                 for (int n = input.read(buf); n > 0; n = input.read(buf)) {
                     if (isKilled()) {
-                        return;
+                        return null;
                     }
                     os.write(buf, 0, n);
                     done += n;
@@ -594,6 +626,15 @@ public final class ModelManager {
             if (listener != null) {
                 report(done);
             }
+            // without a digest the size is all that tells a whole file from a cut one
+            if (model.size > 0 && done != model.size) {
+                if (done > model.size) {
+                    fs.delete(part);
+                }
+                throw new IOException("Download of " + model.id + " ended at " + done + " of "
+                        + model.size + " bytes");
+            }
+            return owner.finish(model.id);
         }
 
         private void report(final long done) {
@@ -607,6 +648,10 @@ public final class ModelManager {
 
         @Override
         protected void handleErrorResponseCode(int code, String message) {
+            if (code == 416) {
+                // the partial file does not fit what the server has: the next try starts over
+                FileSystemStorage.getInstance().delete(owner.partPath(model.id));
+            }
             fail(new IOException("Download of " + model.id + " failed: HTTP " + code));
         }
 
@@ -629,14 +674,10 @@ public final class ModelManager {
         @Override
         protected void postResponse() {
             owner.done(model.id);
-            if (failed || isKilled()) {
+            if (failed || isKilled() || installed == null) {
                 return;
             }
-            try {
-                out.complete(owner.finish(model.id));
-            } catch (IOException e) {
-                out.error(e);
-            }
+            out.complete(installed);
         }
     }
 }

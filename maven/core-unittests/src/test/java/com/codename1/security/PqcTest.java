@@ -375,6 +375,13 @@ class PqcTest extends UITestBase {
             assertFalse(Hmac.constantTimeEquals(key, other));
             assertNull(Aes.gcmDecrypt(other, nonce, aad, sealed));
         }
+        // a low-order X25519 half (u = 0) is forged input like any other: an unrelated key,
+        // not an exception the caller was told it would not get
+        byte[] lowOrder = enc[1].clone();
+        java.util.Arrays.fill(lowOrder, MlKem768.CIPHERTEXT_BYTES, lowOrder.length, (byte) 0);
+        byte[] forged = HybridKem.decapsulate(kp[1], lowOrder);
+        assertFalse(Hmac.constantTimeEquals(key, forged));
+        assertNull(Aes.gcmDecrypt(forged, nonce, aad, sealed));
     }
 
     @Test
