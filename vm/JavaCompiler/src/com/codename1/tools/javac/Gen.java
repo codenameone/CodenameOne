@@ -723,12 +723,15 @@ final class Gen {
     private final FrameComputer.Hierarchy hierarchy = new FrameComputer.Hierarchy() {
         @Override
         public String superclass(String internalName) {
-            for (Map.Entry<String, String> e : compiler.superclasses.entrySet()) {
-                if (e.getValue().equals(internalName)) {
-                    return e.getKey();
+            ClassSymbol c = syms.lookup(internalName);
+            if (c == null) {
+                // A replacement the source cannot name need not be among the classes known here.
+                for (Map.Entry<String, String> e : compiler.superclasses.entrySet()) {
+                    if (e.getValue().equals(internalName)) {
+                        return e.getKey();
+                    }
                 }
             }
-            ClassSymbol c = syms.lookup(internalName);
             if (c == null || c == syms.objectSym) {
                 return null;
             }
@@ -1152,10 +1155,12 @@ final class Gen {
             code.varOp(loadOp(e), code.newLocal(e));
         }
         ClassSymbol q = acc.superAccessQualifier != null ? acc.superAccessQualifier : target.owner;
-        if (acc.virtualAccess) {
-            invoke(Code.INVOKEVIRTUAL, cls.internalName, target.name, target.descriptor(), false);
-        } else if (!redirect(target, target.descriptor())) {
-            invoke(Code.INVOKESPECIAL, superOwner(q.internalName), target.name, target.descriptor(), q.isInterface());
+        if (!redirect(target, target.descriptor())) {
+            if (acc.virtualAccess) {
+                invoke(Code.INVOKEVIRTUAL, cls.internalName, target.name, target.descriptor(), false);
+            } else {
+                invoke(Code.INVOKESPECIAL, superOwner(q.internalName), target.name, target.descriptor(), q.isInterface());
+            }
         }
         code.op(returnOp(erased(target.returnType)));
         endMethod(Symbol.ACC_STATIC | Symbol.ACC_SYNTHETIC, acc.name, acc.descriptor(), true, false);
@@ -2819,7 +2824,18 @@ final class Gen {
     /** The class to extend or make, and to call super's methods and constructors on, for this one. */
     private String superOwner(String internalName) {
         String replacement = compiler.superclasses.get(internalName);
-        return replacement == null ? internalName : replacement;
+        if (replacement == null) {
+            return internalName;
+        }
+        // The replacement, and what is between it and the class, extend the class itself.
+        ClassSymbol c = syms.lookup(replacement);
+        while (c != null) {
+            if (c == cls) {
+                return internalName;
+            }
+            c = c.superclass() instanceof Type.ClassType ? ((Type.ClassType) c.superclass()).sym : null;
+        }
+        return replacement;
     }
 
     private boolean isTypeName(Tree t) {

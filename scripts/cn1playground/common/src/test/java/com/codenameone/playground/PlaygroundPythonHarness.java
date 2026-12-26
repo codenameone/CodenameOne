@@ -295,6 +295,8 @@ public final class PlaygroundPythonHarness {
                 + "    a.show()\n    if a: return(b)\n", "B");
         checkDownload("start() that names another form the same", imports + "def start():\n    a = Form('A')\n    a.show()\n"
                 + "    a = Form('B')\n    return a\n", "B");
+        checkDownload("a globals of its own", imports + "globals = 1\nf = Form('Wanted')\n", "Wanted");
+        checkDownload("a globals of its own and start", imports + "globals = 1\nstart = lambda: Form('Kept')\n", "Kept");
         checkDownload("start set by a function", imports + "def setup():\n    global start\n    start = lambda: Form('Set')\n"
                 + "setup()\nf = Form('F')\n", "Set");
         PlaygroundRunner.RunResult mine = run(imports + "class Mine(Form):\n    pass\nm = Mine('Mine')\ng = Form('Plain')\n",

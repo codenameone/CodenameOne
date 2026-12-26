@@ -181,7 +181,8 @@ final class PlaygroundHeuristicLint {
     }
 
     /// The types the program itself declares, wherever it uses them.
-    private static List<String> declaredTypes(String text) {
+    private static List<String> declaredTypes(String source) {
+        String text = PlaygroundJavaProgram.code(source);
         List<String> names = new ArrayList<String>();
         for (String keyword : new String[] {"class", "interface", "enum", "record"}) {
             for (int at = PlaygroundJavaProgram.indexOfWord(text, keyword, 0); at >= 0;

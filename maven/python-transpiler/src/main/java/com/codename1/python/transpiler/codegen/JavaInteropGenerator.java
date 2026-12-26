@@ -326,6 +326,8 @@ public final class JavaInteropGenerator {
                     looksUpNames |= LOOKUPS.contains(attr);
                 } else if (n instanceof Node.Constant && ((Node.Constant) n).kind == Node.Constant.Kind.STR) {
                     formatFields(((Node.Constant) n).text);
+                    // builtins.__dict__["getattr"]
+                    looksUpNames |= LOOKUPS.contains(((Node.Constant) n).text);
                 } else if (n instanceof Node.Name) {
                     looksUpNames |= LOOKUPS.contains(((Node.Name) n).id);
                 } else if (n instanceof Node.Import) {

@@ -199,7 +199,7 @@ final class PlaygroundProjectExporter {
         }
         String showFirst = unused("show_first", script);
         String startProgram = unused("start_program", script);
-        // A program may have a list or an isinstance of its own.
+        // A program may have a list, an isinstance or a globals of its own.
         String builtins = "";
         for (PlaygroundPythonCode.Line line : lines) {
             for (String name : new String[] {"isinstance", "callable"}) {
@@ -212,6 +212,15 @@ final class PlaygroundProjectExporter {
             out.append("\n\nimport builtins").append("builtins".equals(builtins) ? "" : " as " + builtins).append('\n');
             builtins += ".";
         }
+        String globals = "globals()";
+        for (PlaygroundPythonCode.Line line : lines) {
+            if (PlaygroundJavaProgram.indexOfWord(line.code, "globals", 0) >= 0) {
+                String sys = unused("sys", script);
+                globals = sys + ".modules[__name__].__dict__";
+                out.append("\n\nimport sys").append("sys".equals(sys) ? "" : " as " + sys).append('\n');
+                break;
+            }
+        }
         // What start() returns is shown whatever it showed before, as in the preview.
         out.append("\n\ndef " + showFirst + "(result=None):\n"
                 + "    \"\"\"Shows the result, or else the program's first form or component unless one is showing.\"\"\"\n"
@@ -220,7 +229,7 @@ final class PlaygroundProjectExporter {
                 + "    if Display.getInstance().getCurrent() is not None and (not " + builtins + "isinstance(result, Component)\n"
                 + "            or result.getComponentForm() == Display.getInstance().getCurrent()):\n"
                 + "        return\n"
-                + "    values = [result] if " + builtins + "isinstance(result, Component) else [*globals().values()]\n"
+                + "    values = [result] if " + builtins + "isinstance(result, Component) else [*" + globals + ".values()]\n"
                 + "    for value in values:\n"
                 + "        if " + builtins + "isinstance(value, Form):\n"
                 + "            value.show()\n"
@@ -234,7 +243,7 @@ final class PlaygroundProjectExporter {
                 + "            return\n\n\n");
         if (start != null || startAssigned) {
             out.append(start != null ? startProgram + " = start\n\n\n"
-                    : startProgram + " = globals().get(\"start\")\n\n\n");
+                    : startProgram + " = " + globals + ".get(\"start\")\n\n\n");
             out.append("def start():\n"
                     + "    " + showFirst + "(" + startProgram + "()"
                     + (start != null ? "" : " if " + builtins + "callable(" + startProgram + ") else None") + ")\n");

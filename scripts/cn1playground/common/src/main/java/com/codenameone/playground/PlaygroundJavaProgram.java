@@ -310,7 +310,7 @@ final class PlaygroundJavaProgram {
                 + "        try {\n"
                 + "            Object result = runProgram();\n"
                 + "            // The script's value, if it has one, and then its variables.\n"
-                + "            Object[] values = result instanceof Object[] ? (Object[]) result : new Object[] {result};\n"
+                + "            Object[] values = " + values(call != null || onlyTypes) + ";\n"
                 + "            if (values.length > 0 && !showResult(values[0])) {\n"
                 + "                showFirst(values);\n"
                 + "            }\n"
@@ -334,11 +334,32 @@ final class PlaygroundJavaProgram {
             out.append("    Object " + scriptMethod + "() throws Throwable {\n").append(log(statements.toString()));
             if (!endsInReturn) {
                 out.append("        return new Object[] {").append(value == null ? "null" : log(value))
-                        .append(locals.isEmpty() ? "" : ", ").append(list(locals)).append("};\n");
+                        .append(locals.isEmpty() ? "" : ", ").append(list(locals))
+                        .append(returnsEarly() ? ", this" : "").append("};\n");
             }
             out.append("    }\n}\n");
         }
         return out.append(log(types.toString())).toString();
+    }
+
+    /// The launcher's list of what there is to show. An array that the script itself
+    /// returns is a value like any other, as in the preview.
+    private String values(boolean oneValue) {
+        if (oneValue || endsInReturn) {
+            return "{result}";
+        }
+        if (!returnsEarly()) {
+            return "(Object[]) result";
+        }
+        // The script's own object is last in the list made for it.
+        return "result instanceof Object[] && ((Object[]) result).length > 1\n"
+                + "                    && ((Object[]) result)[((Object[]) result).length - 1] instanceof " + scriptClass + "\n"
+                + "                    ? (Object[]) result : new Object[] {result}";
+    }
+
+    /// Whether a statement before the script's end may return from it.
+    private boolean returnsEarly() {
+        return indexOfWord(code(statements.toString()), "return", 0) >= 0;
     }
 
     private StringBuilder header(String name) {
@@ -537,7 +558,7 @@ final class PlaygroundJavaProgram {
 
     /// The source with blanks for its comments and for what its literals say, each
     /// character where it was.
-    private static String code(String source) {
+    static String code(String source) {
         StringBuilder out = new StringBuilder(source.length());
         int i = 0;
         while (i < source.length()) {

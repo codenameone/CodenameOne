@@ -189,6 +189,12 @@ public final class PlaygroundSamplesHarness {
                 + "    return new Label(s + GAP);\n}\nForm f = new Form(\"Rows\", BoxLayout.y());\nf.add(row(\"a\"));\nf.show();\n",
                 "Rows", failures);
         checkDownload("a script that returns", "Form f = new Form(\"Returned\");\nreturn f;\n", "Returned", failures);
+        String returned = "Form first = new Form(\"First\");\nfirst.show();\n";
+        checkDownload("a script that returns an array", returned + "return new Object[] {new Form(\"Wrong\")};\n", "First", failures);
+        checkDownload("a script that may return an array", returned
+                + "if (first != null) {\n    return new Object[] {new Form(\"Wrong\"), first};\n}\nnew Form(\"Last\");\n", "First", failures);
+        checkDownload("a script that may return", "Form f = new Form(\"Kept\");\nif (f == null) {\n    return null;\n}\nint n = 1;\n",
+                "Kept", failures);
         checkDownload("a checked exception", "Thread.sleep(1);\nForm f = new Form(\"Checked\");\n", "Checked", failures);
         checkDownload("ctx in the script", "Form f = new Form(ctx.getTheme() == null ? \"Ctx\" : \"Ctx\");\nf.show();\n",
                 "Ctx", failures);

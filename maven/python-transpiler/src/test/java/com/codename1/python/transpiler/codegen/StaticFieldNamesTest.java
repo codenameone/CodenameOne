@@ -55,6 +55,8 @@ class StaticFieldNamesTest {
             "list(map(getattr, [Constants], ['SECOND']))"}) {
             assertTrue(generate("print(" + use + ")\n").contains("Constants.SECOND"), use);
         }
+        assertTrue(generate("import builtins\nprint(builtins.__dict__['getattr'](Constants, 'SEC' + 'OND'))\n")
+                .contains("Constants.SECOND"), "a lookup function that is looked up itself");
         assertTrue(generate("from operator import attrgetter as get\nprint(get('SECOND')(Constants))\n")
                 .contains("Constants.SECOND"), "attrgetter");
     }
