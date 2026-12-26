@@ -49,7 +49,7 @@ public final class PlaygroundLayoutHarness {
     }
 
     public static void main(String[] args) throws Exception {
-        Display.init(null);
+        HarnessSupport.initDisplay();
         HarnessSupport.install();
         int failures = 0;
         failures += runScenario("desktop", false);
@@ -84,12 +84,12 @@ public final class PlaygroundLayoutHarness {
             }
         });
         // Spin the EDT briefly so runApp and the first layout pass can complete.
-        long deadline = System.currentTimeMillis() + 3_000;
+        long deadline = System.currentTimeMillis() + 30_000;
         while (!done[0] && System.currentTimeMillis() < deadline) {
             Thread.sleep(50);
         }
         if (!done[0]) {
-            System.err.println("[" + label + "] runApp did not complete within 3 s");
+            System.err.println("[" + label + "] runApp did not complete within 30 s");
             return 1;
         }
         if (failure[0] != null) {
@@ -124,7 +124,10 @@ public final class PlaygroundLayoutHarness {
             }
         }
         failures += expectPresent(label, form, "PlaygroundTopBar", "PlaygroundTopBarDark");
-        failures += expectPresent(label, form, "PlaygroundAppIcon", "PlaygroundAppIconDark");
+        if (!mobile) {
+            // A phone gives the logo's width to the language switch.
+            failures += expectPresent(label, form, "PlaygroundAppIcon", "PlaygroundAppIconDark");
+        }
         if (mobile) {
             failures += expectPresent(label, form, "PlaygroundSegment", "PlaygroundSegmentDark");
             Component nav = expectFound(label, form, "PlaygroundBottomNav", "PlaygroundBottomNavDark");

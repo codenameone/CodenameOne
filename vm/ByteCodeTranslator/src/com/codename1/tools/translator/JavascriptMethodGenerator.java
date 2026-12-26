@@ -1814,7 +1814,11 @@ final class JavascriptMethodGenerator {
             } else {
                 appendMethodImpl(methodOut, regs, cls, method);
             }
-            out.append(applyMethodPeephole(methodOut));
+            if (JavascriptIncremental.isUnoptimized(cls.getClsName(), method.getMethodName())) {
+                out.append(methodOut);
+            } else {
+                out.append(applyMethodPeephole(methodOut));
+            }
         } finally {
             currentEmissionClass = null;
             currentEmissionMethodSuspending = false;

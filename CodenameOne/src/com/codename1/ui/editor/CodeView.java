@@ -809,6 +809,43 @@ public class CodeView extends EditorView {
         repaint();
     }
 
+    /// The proposals belong to the word being typed. A caret that goes anywhere else leaves them
+    /// behind, and so does a request that has not been answered yet.
+    private void dismissCompletion() {
+        if (completionVisible || completionPending != -1) {
+            hideCompletion();
+        }
+    }
+
+    @Override
+    public void moveCaret(int newCaret, boolean extend) {
+        dismissCompletion();
+        super.moveCaret(newCaret, extend);
+    }
+
+    @Override
+    public void setSelectionRange(int start, int end) {
+        int before = getCaretOffset();
+        super.setSelectionRange(start, end);
+        // A platform's text input also reports the caret where typing left it, and selects
+        // the character before it to delete that.
+        if (getCaretOffset() != before) {
+            dismissCompletion();
+        }
+    }
+
+    @Override
+    public void selectAll() {
+        dismissCompletion();
+        super.selectAll();
+    }
+
+    @Override
+    protected void focusLost() {
+        dismissCompletion();
+        super.focusLost();
+    }
+
     private void acceptCompletion() {
         if (!completionVisible || completionFiltered == null || completionFiltered.isEmpty()) {
             return;
@@ -978,6 +1015,7 @@ public class CodeView extends EditorView {
     private int popupH;
     private int popupItemH = 1;
     private int popupStart;
+    private boolean pressOnCompletion;
 
     @Override
     public void pointerPressed(int x, int y) {
@@ -992,8 +1030,11 @@ public class CodeView extends EditorView {
                 completionIndex = idx;
                 acceptCompletion();
             }
+            pressOnCompletion = true;
             return;
         }
+        pressOnCompletion = false;
+        dismissCompletion();
         // tap on a squiggle / gutter icon shows its diagnostic (no hover on touch devices)
         if (diagnostics != null) {
             int off = offsetAtPoint(x, y);
@@ -1009,6 +1050,32 @@ public class CodeView extends EditorView {
             }
         }
         super.pointerPressed(x, y);
+    }
+
+    // The rest of a press on the proposals is not for the text under them: it would put the
+    // caret there.
+
+    @Override
+    public void pointerDragged(int x, int y) {
+        if (!pressOnCompletion) {
+            super.pointerDragged(x, y);
+        }
+    }
+
+    @Override
+    public void longPointerPress(int x, int y) {
+        if (!pressOnCompletion) {
+            super.longPointerPress(x, y);
+        }
+    }
+
+    @Override
+    public void pointerReleased(int x, int y) {
+        if (pressOnCompletion) {
+            pressOnCompletion = false;
+            return;
+        }
+        super.pointerReleased(x, y);
     }
 
     // ---- key routing for completion ----

@@ -190,7 +190,7 @@ class JavascriptOpcodeCoverageTest {
         assertTrue(runtime.contains("const cacheKey = className + \"|\" + methodId;")
                         && runtime.contains("const remappedId = this.remappedMethodId(current, methodId, tail);"),
                 "Runtime virtual dispatch should cache both resolved lookups and remapped owner-specific ids");
-        assertTrue(runtime.contains("obj.__classDef.assignableTo[className]"), "Runtime instanceof should use emitted class assignability tables");
+        assertTrue(runtime.contains("cd.assignableTo[className]"), "Runtime instanceof should use emitted class assignability tables");
         assertTrue(runtime.contains("errorClass === type || (errorClassDef && errorClassDef.assignableTo && errorClassDef.assignableTo[type])"),
                 "Runtime exception matching should use direct class and assignability checks");
         assertTrue(runtime.contains("arrayAssignableTo(componentClass, dimensions)") && runtime.contains("isPrimitiveComponent(componentClass)"),

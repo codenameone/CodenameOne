@@ -135,6 +135,11 @@ public final class Matcher {
 
     private int indexOf(String prefix, int start) {
         int limit = to - prefix.length();
+        if (text instanceof String) {
+            // The string's own search is native on every target; a loop over charAt is not.
+            int found = ((String) text).indexOf(prefix, start);
+            return found > limit ? -1 : found;
+        }
         char head = prefix.charAt(0);
         for (int i = start; i <= limit; i++) {
             if (text.charAt(i) != head) {

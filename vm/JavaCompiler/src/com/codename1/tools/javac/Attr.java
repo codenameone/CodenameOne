@@ -1364,20 +1364,66 @@ final class Attr {
 
     private void attribLocalClass(Tree.ClassDecl decl, Env env) {
         ClassSymbol encl = env.enclClass;
-        encl.localCount++;
+        String name;
+        if (decl.declared == null) {
+            encl.localCount++;
+            name = encl.internalName + "$" + encl.localCount + decl.name;
+        } else {
+            // In a lambda that is an argument of a nested call; see declareAnonymous.
+            name = decl.declared.internalName;
+            forget(decl.declared);
+        }
         int before = compiler.enter.sourceClasses.size();
-        ClassSymbol c = enterLocalClass(decl, env, encl.internalName + "$" + encl.localCount + decl.name);
+        ClassSymbol c = enterLocalClass(decl, env, name);
+        decl.declared = c;
         enterLocalMembers(c, before);
+        inheritCaptures(c, env, decl.pos);
         attribClass(c);
+    }
+
+    /// A class whose superclass is a local one hands that one's constructor what it captured.
+    private void inheritCaptures(ClassSymbol c, Env env, int pos) {
+        Type sup = c.superclass();
+        if (sup != null && sup.tag == Type.Tag.CLASS && ((Type.ClassType) sup).sym.local) {
+            for (VarSymbol v : ((Type.ClassType) sup).sym.capturedVars) {
+                if (!c.capturedVars.contains(v)) {
+                    c.capturedVars.add(v);
+                }
+                findVariable(v.name, env, true, pos);
+            }
+        }
+    }
+
+    /** Drops a class declared by an attribution that was repeated, with the classes inside it. */
+    private void forget(ClassSymbol abandoned) {
+        List<ClassSymbol> classes = compiler.enter.sourceClasses;
+        for (int i = classes.size() - 1; i >= 0; i--) {
+            for (ClassSymbol c = classes.get(i); c != null; c = c.outer) {
+                if (c == abandoned) {
+                    classes.remove(i);
+                    break;
+                }
+            }
+        }
     }
 
     private ClassSymbol declareAnonymous(Tree.ClassDecl body, Env env, Type supertype, boolean enumConstant) {
         ClassSymbol encl = env.enclClass;
-        // Anonymous classes are numbered per top-level-nested class, as javac does.
-        encl.anonCount++;
+        String name;
+        if (body.declared == null) {
+            // Anonymous classes are numbered per top-level-nested class, as javac does.
+            encl.anonCount++;
+            name = encl.internalName + "$" + encl.anonCount;
+        } else {
+            // An argument of a nested call is attributed on its own and again once the
+            // outer method is chosen; the class of the first time has no code to stand for.
+            name = body.declared.internalName;
+            forget(body.declared);
+        }
         int before = compiler.enter.sourceClasses.size();
         body.anonymous = true;
-        ClassSymbol c = enterLocalClass(body, env, encl.internalName + "$" + encl.anonCount);
+        ClassSymbol c = enterLocalClass(body, env, name);
+        body.declared = c;
         if (enumConstant) {
             c.hasOuterInstance = false;
         }
@@ -5116,7 +5162,11 @@ final class Attr {
         call.sym = m;
         call.varargsCall = r.varargs;
         if (call.superCall && call.site != null && call.site != env.enclClass && !call.site.isInterface() && !m.isStatic()) {
-            call.superAccessor = superAccessor(call.site, call.qualifier, m);
+            call.superAccessor = superAccessor(call.site, call.qualifier, m, false);
+        } else if (call.receiver == null && m.isProtected() && !m.isStatic() && call.site != null
+                && call.site != env.enclClass && !packageOf(m.owner).equals(packageOf(env.enclClass))) {
+            // The outer class inherits it; a class inside it that does not may not call it.
+            call.superAccessor = superAccessor(call.site, null, m, true);
         }
         if (staticOnly && !m.isStatic()) {
             error(env, call.pos, "non-static method " + m + " cannot be referenced from a static context");
@@ -5233,9 +5283,9 @@ final class Attr {
      * itself, so -- as javac does -- Outer gets a static synthetic accessor taking the
      * instance first, which the inner class calls. One per target method.
      */
-    private MethodSymbol superAccessor(ClassSymbol outer, ClassSymbol qualifier, MethodSymbol target) {
+    private MethodSymbol superAccessor(ClassSymbol outer, ClassSymbol qualifier, MethodSymbol target, boolean virtual) {
         for (MethodSymbol x : outer.methods) {
-            if (x.superAccessTarget == target) {
+            if (x.superAccessTarget == target && x.virtualAccess == virtual) {
                 return x;
             }
         }
@@ -5254,6 +5304,7 @@ final class Attr {
         acc.thrown.addAll(target.thrown);
         acc.superAccessTarget = target;
         acc.superAccessQualifier = qualifier;
+        acc.virtualAccess = virtual;
         outer.methods.add(acc);
         return acc;
     }
@@ -5485,6 +5536,7 @@ final class Attr {
             if (anon.hasOuterInstance) {
                 markThisCapture(env);
             }
+            inheritCaptures(anon, env, nc.pos);
             attribClass(anon);
             for (VarSymbol v : new ArrayList<VarSymbol>(anon.capturedVars)) {
                 findVariable(v.name, env, true, nc.pos);
@@ -5528,6 +5580,9 @@ final class Attr {
             error(env, l.pos, "invalid functional descriptor for lambda expression\n    method " + sam + " is generic");
             return Type.ERROR;
         }
+        // What an earlier attribution of the code around it captured was declared by that one.
+        l.captured = null;
+        l.capturesThis = false;
         java.util.Map<Type.TypeVar, Type> map = types.memberMapping(target, sam.owner);
         List<Type> samParams = new ArrayList<Type>();
         for (Type p : sam.params) {

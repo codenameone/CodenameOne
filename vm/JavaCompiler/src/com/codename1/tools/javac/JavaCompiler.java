@@ -24,6 +24,7 @@ package com.codename1.tools.javac;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -63,6 +64,24 @@ public final class JavaCompiler {
     }
 
     /**
+     * The top-level pieces of a script, in the order written, or null when it does not
+     * parse. Only the syntax is looked at.
+     */
+    public static List<ScriptPart> scriptParts(String text) {
+        Log log = new Log();
+        try {
+            JavaSourceParser parser = new JavaSourceParser(new Source("Script.java", text), log);
+            parser.script = new ScriptSpec();
+            parser.parts = new ArrayList<ScriptPart>();
+            parser.parseCompilationUnit();
+            return log.errorCount == 0 ? parser.parts : null;
+        } catch (CompileError e) {
+            // The lexer has reported it.
+            return null;
+        }
+    }
+
+    /**
      * An import every source gets after its own, as {@code a.b.*}, {@code a.b.C},
      * {@code static a.b.C.member} or {@code static a.b.C.*}.
      * The user's imports win: a class they import by name shadows an on-demand default.
@@ -73,16 +92,30 @@ public final class JavaCompiler {
     }
 
     /**
-     * Compiles every call to {@code owner.name desc} (an instance method, resolved to
-     * exactly that declaration) as {@code invokestatic toOwner.toName}, which receives
-     * the receiver as its first argument followed by the original arguments. The
-     * Playground uses it to keep {@code form.show()} inside its preview.
+     * Compiles every call to {@code owner.name desc} (resolved to exactly that
+     * declaration, also through {@code super}) as {@code invokestatic toOwner.toName},
+     * which receives the receiver of an instance method as its first argument, followed by
+     * the original arguments. The Playground uses it to keep {@code form.show()} inside
+     * its preview. An override in the source is not called through a variable of the
+     * owner's type; for a class made to be extended there is {@link #replaceSuperclass}.
      */
     public JavaCompiler redirectCall(String owner, String name, String desc, String toOwner, String toName) {
         redirects.add(new String[]{owner, name, desc, toOwner, toName});
         return this;
     }
 
+    /**
+     * Makes the classes that extend {@code name} extend {@code replacement} instead, a
+     * subclass of it with the same constructors, and {@code new} make one: what they
+     * inherit, or call through {@code super}, is then the replacement's, and their own
+     * overrides work as always.
+     */
+    public JavaCompiler replaceSuperclass(String name, String replacement) {
+        superclasses.put(name, replacement);
+        return this;
+    }
+
+    private final Map<String, String> superclasses = new HashMap<String, String>();
     private final List<String[]> redirects = new ArrayList<String[]>();
     private final List<String> defaultImports = new ArrayList<String>();
     private final Map<Source, ScriptSpec> scripts = new java.util.IdentityHashMap<Source, ScriptSpec>();
@@ -91,6 +124,7 @@ public final class JavaCompiler {
         Compiler c = new Compiler(library);
         c.defaultImports.addAll(defaultImports);
         c.redirects.addAll(redirects);
+        c.superclasses.putAll(superclasses);
         c.scripts.putAll(scripts);
         Map<String, byte[]> classes = c.compile(sources);
         List<ClassInfo> infos = new ArrayList<ClassInfo>();

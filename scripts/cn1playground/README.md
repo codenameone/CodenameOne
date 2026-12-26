@@ -1,6 +1,6 @@
 # Playground
 
-The Playground is an interactive environment for writing, running and iterating on Codename One UI code. The code is real Java: an in-tree Java compiler (`vm/JavaCompiler`) compiles it to class files in the running Playground, which loads and runs them immediately -- on the JavaSE simulator through a class loader, and in the browser by translating the classes to JavaScript with the ParparVM translator, also running in the page, and loading them into the live VM. Nothing is sent to a server.
+The Playground is an interactive environment for writing, running and iterating on Codename One UI code. Programs are written in Java or Python; the switch in the top bar changes language, and each keeps its own script. Java code is real Java: an in-tree Java compiler (`vm/JavaCompiler`) compiles it to class files in the running Playground, which loads and runs them immediately -- on the JavaSE simulator through a class loader, and in the browser by translating the classes to JavaScript with the ParparVM translator, also running in the page, and loading them into the live VM. Nothing is sent to a server.
 
 ## Features
 
@@ -51,6 +51,12 @@ User code is Java 17 and later, compiled with javac's rules and diagnostics: cla
 
 Not supported: annotation processing, modules and reflection (`java.lang.reflect`, `Class.forName`), which Codename One does not offer on devices either.
 
+### Python
+
+A Python program is transpiled to Java by the transpiler a Python application's build runs (`maven/python-transpiler`), and that Java then goes through the same compiler and translator as Java the user wrote. `from java.com.codename1.ui import Form` imports from the same API. The preview is the form the program shows, a component it assigned to a top-level variable, or what its `start()` function answers. Errors, at compile time and at run time, name the line of the Python source.
+
+The transpiler and the Python runtime are a download of their own (`playground-python.chunk`, `.cn1stubs` and `.pack` beside the bundle), fetched the first time a Python program runs, so a visitor who writes Java never loads them. `tools/BuildPythonToolchain.java` writes the three files during the build; the adapter they contain is `common/src/python/java`.
+
 ### Available API
 
 Code compiles against exactly the API the running VM contains -- the Codename One framework and ParparVM's Java class library -- so a call that compiles here also exists on device. It is the API the browser build ships, which is narrower than a desktop JDK (there is no `List.of` or `IntStream`, for example); `Collection.stream()`, `Optional`, `Comparator`'s combinators and the common `Stream` operations are available.
@@ -88,10 +94,10 @@ Rest.get("https://example.com/api/data").fetchAsString(response -> {
 
 ### Shareable Links
 
-The playground can generate shareable URLs that contain both the Java script source and CSS editor content. Use the **"Copy Shareable Playground URL"** option in the side menu to copy a link to the clipboard.
+The playground can generate shareable URLs that contain both the script source and CSS editor content. **Share** in the top bar copies the link to the clipboard.
 
 **URL Format**:
-- Java source is stored in the `code` query parameter.
+- The source is stored in the `code` query parameter, and `lang=python` marks a Python program.
 - CSS source is stored in the `css` query parameter.
 - Both values use URL-safe Base64 encoding.
 
@@ -107,6 +113,7 @@ The encoding uses URL-safe Base64 (replacing `+` with `-` and `/` with `_`, with
 ```
 https://example.com/playground?sample=<sample-slug>
 ```
+Add `&lang=python` for the Python edition of a sample that has one.
 
 ### Inline Mode ("Try it" in the documentation)
 
@@ -210,6 +217,7 @@ The JavaScript port runs in a browser and is subject to [Same-Origin Policy (SOP
 ## Building
 
 ```bash
+(cd maven && mvn install -pl python-runtime -DskipTests)   # JDK 17; setup-workspace.sh leaves it out
 cd scripts/cn1playground
 mvn clean install
 ./build.sh javascript   # the browser bundle
@@ -223,7 +231,7 @@ bash tools/run-playground-smoke-tests.sh     # JavaSE harnesses
 bash tools/run-playground-browser-tests.sh   # the browser bundle, in headless Chromium
 ```
 
-The smoke command runs `PlaygroundSmokeHarness`, `PlaygroundSyntaxMatrixHarness`, `PlaygroundLayoutHarness`, `PlaygroundPreviewResolutionHarness` and `PlaygroundSamplesHarness`. The browser command is described in [`tools/README.md`](tools/README.md). The `CN1 Playground Language Tests` workflow runs both.
+The smoke command runs `PlaygroundSmokeHarness`, `PlaygroundSyntaxMatrixHarness`, `PlaygroundLayoutHarness`, `PlaygroundPreviewResolutionHarness`, `PlaygroundSamplesHarness` and `PlaygroundPythonHarness` (every Python sample, printed output and error lines). The browser command is described in [`tools/README.md`](tools/README.md). The `CN1 Playground Language Tests` workflow runs both.
 
 The compiler has its own tests under `vm/JavaCompiler/tests`: a corpus whose output must match javac's, and negative cases whose diagnostics must match javac's wording and position.
 

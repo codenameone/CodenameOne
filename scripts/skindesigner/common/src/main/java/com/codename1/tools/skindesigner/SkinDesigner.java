@@ -22,8 +22,8 @@
  */
 package com.codename1.tools.skindesigner;
 
-import com.codename1.components.OnOffSwitch;
 import com.codename1.components.SpanLabel;
+import com.codename1.components.Switch;
 import com.codename1.components.ToastBar;
 import com.codename1.io.FileSystemStorage;
 import com.codename1.io.Log;
@@ -85,6 +85,7 @@ public class SkinDesigner extends Lifecycle {
     private static final int STEP_DONE = 3;
 
     private boolean websiteDarkMode;
+    private TextField searchField;
     private WebsiteTheme websiteTheme;
     private boolean websiteThemeChecked;
     private Form form;
@@ -95,11 +96,14 @@ public class SkinDesigner extends Lifecycle {
     private Image bodyImage;
     private Container bodyHolder;
     private Container header;
-    private Container statusbar;
     private Label statusName;
     private Label statusSpec;
     private Container stepperRow;
     private Container wizardNav;
+    private int layoutColumns;
+    private boolean layoutNarrow;
+    private String deviceQuery = "";
+    private String deviceFilter = "all";
 
     /** Containers that should swap their UIID to {@code <uiid>Hover} while
      *  the cursor is over them. Empty on touch-only platforms (no hover). */
@@ -109,7 +113,7 @@ public class SkinDesigner extends Lifecycle {
     @Override
     public void runApp() {
         CN.setProperty("platformHint.javascript.beforeUnloadMessage", null);
-        websiteDarkMode = readThemeFromUrl();
+        websiteDarkMode = readWebsiteTheme();
         Display.getInstance().setDarkMode(websiteDarkMode);
 
         // Subclass so we can intercept hover events at the form level. CN1
@@ -129,6 +133,7 @@ public class SkinDesigner extends Lifecycle {
         };
         form.setUIID("SkinDesignerForm");
         form.setTitle("");
+        form.getContentPane().setUIID("SkinDesignerBody");
         // The Form's default Toolbar otherwise sits above our custom topbar
         // showing an empty title strip — hide it so the topbar is the only
         // header.
@@ -136,32 +141,57 @@ public class SkinDesigner extends Lifecycle {
 
         loadState();
 
-        header = buildHeader();
+        header = new Container(new BorderLayout());
+        header.setUIID("SkinDesignerTopbar");
+        rebuildHeader();
         bodyHolder = new Container(new BorderLayout());
         bodyHolder.setUIID("SkinDesignerBody");
-        statusbar = buildStatusbar();
 
         form.add(BorderLayout.NORTH, header);
         form.add(BorderLayout.CENTER, bodyHolder);
-        form.add(BorderLayout.SOUTH, statusbar);
 
         renderStep();
+        // Turning a phone or dragging a window edge changes how many cards fit in a
+        // row and whether there is room for two panes.
+        layoutColumns = gridColumns();
+        layoutNarrow = isNarrow();
+        form.addSizeChangedListener(e -> {
+            if (layoutColumns != gridColumns() || layoutNarrow != isNarrow()) {
+                layoutColumns = gridColumns();
+                layoutNarrow = isNarrow();
+                rebuildHeader();
+                renderStep();
+            } else if (layoutNarrow && step == STEP_EDIT && editorSidebar != null) {
+                editorSidebar.setPreferredH(sidebarHeight());
+                form.revalidateLater();
+            }
+        });
+        form.addShowListener(e -> notifyUiReady());
         form.show();
 
-        // Theme drift poll. Was 900ms, but each tick crosses the JS-port
-        // bridge to read window.location.href; over an idle session it
-        // accumulated enough JS-side work to lock the browser tab. 5 s
-        // gives the user a near-immediate response without polling on
-        // every animation frame.
-        UITimer.timer(5000, true, form, () -> {
-            boolean dark = readThemeFromUrl();
+        // Follows the website's theme switch: the page around the app says which one is on.
+        // An idle session was measured at this rate: neither side's heap grows.
+        UITimer.timer(1000, true, form, () -> {
+            boolean dark = readWebsiteTheme();
             if (dark != websiteDarkMode) {
                 websiteDarkMode = dark;
                 Display.getInstance().setDarkMode(dark);
                 applyDarkRecursive(form);
                 form.refreshTheme();
+                applySearchIcon();
             }
         });
+    }
+
+    /** The magnifier is an image, so it is made again for each theme. */
+    private void applySearchIcon() {
+        if (searchField == null) {
+            return;
+        }
+        // Transparent, or the image carries the search field's own background.
+        Style iconStyle = new Style(searchField.getUnselectedStyle());
+        iconStyle.setBgTransparency(0);
+        searchField.setHintIcon(FontImage.createMaterial(FontImage.MATERIAL_SEARCH, iconStyle, 3.4f));
     }
 
     // ====================================================================
@@ -207,7 +237,10 @@ public class SkinDesigner extends Lifecycle {
 
     private void restart() {
         step = STEP_DEVICE;
+        deviceQuery = "";
+        deviceFilter = "all";
         device = null;
+        previewedDevice = null;
         source = null;
         skin = new SkinModel();
         bodyImage = null;
@@ -225,10 +258,15 @@ public class SkinDesigner extends Lifecycle {
     }
 
     // ====================================================================
-    //  Header / statusbar
+    //  Header / footer
     // ====================================================================
 
-    private Container buildHeader() {
+    /** Too narrow for two panes, or for the brand and the steps in one row. */
+    private static boolean isNarrow() {
+        return Display.getInstance().getDisplayWidth() < CN.convertToPixels(110);
+    }
+
+    private void rebuildHeader() {
         Label logo = new Label();
         logo.setUIID("SkinDesignerBrandLogo");
         applyMaterialIcon(logo, FontImage.MATERIAL_PHONE_IPHONE);
@@ -244,12 +282,12 @@ public class SkinDesigner extends Lifecycle {
         wizardNav = new Container(new FlowLayout(Component.RIGHT));
         wizardNav.setUIID("SkinDesignerWizardNav");
 
-        Container topbar = new Container(new BorderLayout());
-        topbar.setUIID("SkinDesignerTopbar");
-        topbar.add(BorderLayout.WEST, brand);
-        topbar.add(BorderLayout.CENTER, FlowLayout.encloseCenter(stepperRow));
-        topbar.add(BorderLayout.EAST, wizardNav);
-        return topbar;
+        rebuildWizardNav();
+
+        header.removeAll();
+        header.add(BorderLayout.WEST, brand);
+        header.add(BorderLayout.EAST, wizardNav);
+        header.add(isNarrow() ? BorderLayout.SOUTH : BorderLayout.CENTER, FlowLayout.encloseCenter(stepperRow));
     }
 
     private void rebuildStepper() {
@@ -260,7 +298,9 @@ public class SkinDesigner extends Lifecycle {
         String[] labels = { "Device", "Start from", "Editor", "Save" };
         for (int i = 0; i < labels.length; i++) {
             if (i > 0) {
-                stepperRow.add(buildStepperSep());
+                if (!isNarrow()) {
+                    stepperRow.add(buildStepperSep());
+                }
             }
             String suffix = (i == step) ? "Active" : (i < step ? "Done" : "Pending");
             // Force a square size so cn1-pill-border draws the badge as a true
@@ -276,7 +316,8 @@ public class SkinDesigner extends Lifecycle {
             }
             Label text = new Label(labels[i]);
             text.setUIID("SkinDesignerStepperLabel" + suffix);
-            Container item = BoxLayout.encloseX(badge, text);
+            // A phone has room for the name of the current step only.
+            Container item = i == step || !isNarrow() ? BoxLayout.encloseX(badge, text) : BoxLayout.encloseX(badge);
             item.setUIID("SkinDesignerStepperItem" + suffix);
             stepperRow.add(item);
         }
@@ -306,28 +347,57 @@ public class SkinDesigner extends Lifecycle {
         wizardNav.revalidate();
     }
 
-    private Container buildStatusbar() {
-        statusName = new Label("Ready");
+    /**
+     * The bar at the bottom of a step: the way back, what is being made, and the way on.
+     */
+    private Container buildFooter(Button back, Button next) {
+        statusName = new Label("");
         statusName.setUIID("SkinDesignerStatusName");
         statusSpec = new Label("");
         statusSpec.setUIID("SkinDesignerStatusSpec");
+        Container status = new Container(new FlowLayout(Component.LEFT, Component.CENTER));
+        status.setUIID("SkinDesignerStatus");
+        status.add(BoxLayout.encloseY(statusName, statusSpec));
+        updateFooter();
+        if (isNarrow()) {
+            Container buttons = new Container(new FlowLayout(Component.LEFT));
+            if (back != null) {
+                buttons.add(back);
+            }
+            if (next != null) {
+                buttons.add(next);
+            }
+            Container bar = BoxLayout.encloseY(status, buttons);
+            bar.setUIID("SkinDesignerFooterNarrow");
+            return bar;
+        }
         Container bar = new Container(new BorderLayout());
-        bar.setUIID("SkinDesignerStatusbar");
-        bar.add(BorderLayout.WEST, statusName);
-        bar.add(BorderLayout.EAST, statusSpec);
+        bar.setUIID("SkinDesignerFooter");
+        if (back != null) {
+            bar.add(BorderLayout.WEST, back);
+        }
+        bar.add(BorderLayout.CENTER, status);
+        if (next != null) {
+            bar.add(BorderLayout.EAST, next);
+        }
         return bar;
     }
 
-    private void updateStatusbar() {
+    private void updateFooter() {
+        if (statusName == null) {
+            return;
+        }
         if (device == null) {
-            statusName.setText("Ready");
+            statusName.setText("No device picked yet");
             statusSpec.setText("");
         } else {
-            statusName.setText(skin.name + ".skin");
-            statusSpec.setText(device.resolutionW + " × " + device.resolutionH
-                    + " · " + device.ppi + " ppi · Saved locally");
+            statusName.setText((skin.name == null || skin.name.isEmpty() ? "skin" : skin.name) + ".skin");
+            statusSpec.setText(device.resolutionW + " \u00d7 " + device.resolutionH
+                    + " \u00b7 " + device.ppi + " ppi" + (isNarrow() ? "" : " \u00b7 Saved locally"));
         }
-        statusName.getParent().revalidate();
+        if (statusName.getComponentForm() != null) {
+            statusName.getParent().revalidate();
+        }
     }
 
     // ====================================================================
@@ -338,7 +408,8 @@ public class SkinDesigner extends Lifecycle {
         if (skin == null) {
             skin = new SkinModel();
         }
-        if (device != null && (skin.name == null || skin.name.isEmpty())) {
+        // Not for a name that was cleared: this also runs when the window is resized.
+        if (device != null && skin.name == null) {
             skin.resetForDevice(device);
         }
         clearHoverState();
@@ -359,7 +430,6 @@ public class SkinDesigner extends Lifecycle {
         }
         rebuildStepper();
         rebuildWizardNav();
-        updateStatusbar();
         applyDarkRecursive(form);
         bodyHolder.revalidate();
         saveState();
@@ -380,6 +450,21 @@ public class SkinDesigner extends Lifecycle {
      *  platforms stay responsive on a filter switch. */
     private static final int DEVICE_GRID_LIMIT = 60;
 
+    /** A step's question. It wraps, as a phone has no room for it in one line. */
+    private static SpanLabel heading(String text) {
+        SpanLabel h = new SpanLabel(text);
+        h.setUIID("SkinDesignerSubBlock");
+        h.setTextUIID("SkinDesignerH1");
+        return h;
+    }
+
+    private static SpanLabel help(String text) {
+        SpanLabel h = new SpanLabel(text);
+        h.setUIID("SkinDesignerHelpBlock");
+        h.setTextUIID("SkinDesignerHelpText");
+        return h;
+    }
+
     private Label deviceCountLabel;
     private UITimer searchDebounce;
 
@@ -389,8 +474,7 @@ public class SkinDesigner extends Lifecycle {
 
         Container heading = new Container(new BoxLayout(BoxLayout.Y_AXIS));
         heading.setUIID("SkinDesignerStepHead");
-        Label h1 = new Label("Which device is this skin for?");
-        h1.setUIID("SkinDesignerH1");
+        SpanLabel h1 = heading("Which device is this skin for?");
         // SpanLabel wraps cleanly without inheriting TextArea's default
         // underline/border styling (which was reading as a thick divider).
         SpanLabel sub = new SpanLabel(
@@ -401,19 +485,18 @@ public class SkinDesigner extends Lifecycle {
         heading.add(h1);
         heading.add(sub);
 
-        TextField search = new TextField("", "Search devices…", 24, TextField.ANY);
-        search.setUIID("SkinDesignerSearchField");
-        // Magnifier glass material icon as the hint icon. Force the icon
-        // style's bg transparent so the baked image doesn't carry the
-        // search field's solid white block (visible after dark-mode swap).
-        Style searchIconStyle = new Style(search.getStyle());
-        searchIconStyle.setBgTransparency(0);
-        search.setHintIcon(FontImage.createMaterial(
-                FontImage.MATERIAL_SEARCH, searchIconStyle, 3.4f));
+        if (searchDebounce != null) {
+            // It belongs to the step this one replaces.
+            searchDebounce.cancel();
+            searchDebounce = null;
+        }
+        TextField search = new TextField(deviceQuery, "Search devices", 24, TextField.ANY);
+        search.setUIID(themedUiid("SkinDesignerSearchField", websiteDarkMode));
+        searchField = search;
+        applySearchIcon();
 
         String[] filterIds = { "all", "phone", "tablet", "fold" };
         String[] filterLabels = { "All", "Phones", "Tablets", "Foldables" };
-        final String[] activeFilter = { "all" };
         Button[] filters = new Button[filterIds.length];
         Container filterRow = new Container(new FlowLayout(Component.CENTER));
         filterRow.setUIID("SkinDesignerFilterRow");
@@ -425,7 +508,10 @@ public class SkinDesigner extends Lifecycle {
         deviceCountLabel = new Label("");
         deviceCountLabel.setUIID("SkinDesignerEmptyHint");
 
-        Runnable refresh = () -> rebuildDeviceGrid(grid, search.getText(), activeFilter[0]);
+        Runnable refresh = () -> {
+            deviceQuery = search.getText();
+            rebuildDeviceGrid(grid, deviceQuery, deviceFilter);
+        };
 
         // Debounce search keystrokes so we don't rebuild 5k cards on each char.
         Runnable debouncedRefresh = () -> {
@@ -439,10 +525,10 @@ public class SkinDesigner extends Lifecycle {
             final String id = filterIds[i];
             Button b = new Button(filterLabels[i]);
             b.setUIID(themedUiid(
-                    "all".equals(id) ? "SkinDesignerFilterTagActive" : "SkinDesignerFilterTag",
+                    deviceFilter.equals(id) ? "SkinDesignerFilterTagActive" : "SkinDesignerFilterTag",
                     websiteDarkMode));
             b.addActionListener(e -> {
-                activeFilter[0] = id;
+                deviceFilter = id;
                 // Compose the dark suffix when needed, otherwise the chips
                 // would all flash to their light-mode UIID on every click.
                 for (int j = 0; j < filters.length; j++) {
@@ -462,7 +548,11 @@ public class SkinDesigner extends Lifecycle {
         }
 
         search.addActionListener(e -> refresh.run());
-        search.addDataChangedListener((type, index) -> debouncedRefresh.run());
+        search.addDataChangedListener((type, index) -> {
+            // Only the grid waits: a resize before then builds the field again from this.
+            deviceQuery = search.getText();
+            debouncedRefresh.run();
+        });
 
         Container topInner = BoxLayout.encloseY(heading, FlowLayout.encloseCenter(search), filterRow,
                 FlowLayout.encloseCenter(deviceCountLabel));
@@ -479,15 +569,23 @@ public class SkinDesigner extends Lifecycle {
                 goToStep(STEP_SOURCE);
             }
         });
-        Container footer = FlowLayout.encloseRight(cont);
-        footer.setUIID("SkinDesignerFooter");
+        Container footer = buildFooter(null, cont);
 
-        rebuildDeviceGrid(grid, "", "all");
+        rebuildDeviceGrid(grid, deviceQuery, deviceFilter);
 
         Container scroll = new Container(new BorderLayout());
         scroll.setUIID("SkinDesignerStepScroll");
-        scroll.add(BorderLayout.NORTH, topInner);
-        scroll.add(BorderLayout.CENTER, grid);
+        if (isNarrow()) {
+            // The question, the search field and the filters fill a phone by themselves, so
+            // they scroll away with the devices.
+            grid.setScrollableY(false);
+            Container all = BoxLayout.encloseY(topInner, grid);
+            all.setScrollableY(true);
+            scroll.add(BorderLayout.CENTER, all);
+        } else {
+            scroll.add(BorderLayout.NORTH, topInner);
+            scroll.add(BorderLayout.CENTER, grid);
+        }
 
         // Handles used by selectDevice() to re-style cards in place and to
         // toggle Continue without doing a full step rebuild (which would
@@ -522,7 +620,7 @@ public class SkinDesigner extends Lifecycle {
                 deviceCountLabel.setText(totalMatched + " device" + (totalMatched == 1 ? "" : "s"));
             } else {
                 deviceCountLabel.setText("Showing " + matched.size() + " of " + totalMatched
-                        + " — type to narrow");
+                        + ". Type to narrow.");
             }
         }
 
@@ -637,7 +735,7 @@ public class SkinDesigner extends Lifecycle {
         if (grid != null) {
             applySelectionToGrid(grid, d.id);
         }
-        updateStatusbar();
+        updateFooter();
         saveState();
     }
 
@@ -775,8 +873,7 @@ public class SkinDesigner extends Lifecycle {
         Container root = new Container(new BorderLayout());
         root.setUIID("SkinDesignerStepRoot");
 
-        Label h1 = new Label("How would you like to start?");
-        h1.setUIID("SkinDesignerH1");
+        SpanLabel h1 = heading("How would you like to start?");
         // Render "Build a skin for <bold device name>." with the device name bold.
         Label subPrefix = new Label("Build a skin for ");
         subPrefix.setUIID("SkinDesignerSub");
@@ -791,7 +888,7 @@ public class SkinDesigner extends Lifecycle {
         Container heading = BoxLayout.encloseY(h1, subRow);
         heading.setUIID("SkinDesignerStepHead");
 
-        Container cards = new Container(new GridLayout(1, 3));
+        Container cards = new Container(isNarrow() ? new GridLayout(3, 1) : new GridLayout(1, 3));
         cards.setUIID("SkinDesignerSourceRow");
         cards.add(buildSourceCard("Pick a shape",
                 "Start from a common phone silhouette and tweak dimensions and cutouts from there.",
@@ -814,8 +911,7 @@ public class SkinDesigner extends Lifecycle {
         back.setUIID("SkinDesignerSecondaryButton");
         applyMaterialIcon(back, FontImage.MATERIAL_CHEVRON_LEFT);
         back.addActionListener(e -> goToStep(STEP_DEVICE));
-        Container footer = FlowLayout.encloseIn(back);
-        footer.setUIID("SkinDesignerFooter");
+        Container footer = buildFooter(back, null);
 
         root.add(BorderLayout.CENTER, body);
         root.add(BorderLayout.SOUTH, footer);
@@ -864,24 +960,36 @@ public class SkinDesigner extends Lifecycle {
     // ====================================================================
 
     private DevicePreview livePreview;
+    /** What {@link #livePreview} shows, to tell a rebuilt editor from one for another device. */
+    private Object previewedDevice;
     private Container cutoutListHolder;
     private int selectedCutout = -1;
+
+    private Container editorSidebar;
+
+    /** The height of the controls below the preview, where the window is narrow. */
+    private static int sidebarHeight() {
+        return Display.getInstance().getDisplayHeight() * 2 / 5;
+    }
 
     private Container buildEditorStep() {
         Container root = new Container(new BorderLayout());
         root.setUIID("SkinDesignerStepRoot");
 
+        String posture = livePreview != null && previewedDevice == device && skin.foldable
+                ? livePreview.getPosture() : DevicePreview.POSTURE_FLAT;
+        previewedDevice = device;
         livePreview = new DevicePreview(false);
         livePreview.setSkin(skin);
+        livePreview.setPosture(posture);
         if (SkinModel.SOURCE_IMAGE.equals(source) && bodyImage != null) {
             livePreview.setBodyImage(bodyImage);
         }
 
         Container stage = new Container(new LayeredLayout());
         stage.setUIID("SkinDesignerStage");
-        Container previewWrap = new Container(new FlowLayout(Component.CENTER, Component.CENTER));
-        previewWrap.add(livePreview);
-        stage.add(previewWrap);
+        // The preview scales the device to whatever room it is given.
+        stage.add(BorderLayout.center(livePreview));
 
         Container chips = new Container(new BoxLayout(BoxLayout.X_AXIS));
         chips.setUIID("SkinDesignerStageChips");
@@ -892,14 +1000,23 @@ public class SkinDesigner extends Lifecycle {
         stage.add(chipsLayer);
 
         Container sidebar = buildSidebar();
+        editorSidebar = sidebar;
 
-        // Use a 65/35 split via a container with computed widths
+        // The controls on the left and what they make on the right, as in the other tools
+        // on the site. On a phone the preview goes above them.
         Container split = new Container(new BorderLayout());
         split.add(BorderLayout.CENTER, stage);
-        split.add(BorderLayout.EAST, sidebar);
-        sidebar.setPreferredW(CN.convertToPixels(60));
+        if (isNarrow()) {
+            sidebar.setUIID("SkinDesignerSidebarBelow");
+            split.add(BorderLayout.SOUTH, sidebar);
+            sidebar.setPreferredH(sidebarHeight());
+        } else {
+            split.add(BorderLayout.WEST, sidebar);
+            sidebar.setPreferredW(CN.convertToPixels(60));
+        }
 
         root.add(BorderLayout.CENTER, split);
+        root.add(BorderLayout.SOUTH, buildEditorFooter());
         return root;
     }
 
@@ -947,6 +1064,12 @@ public class SkinDesigner extends Lifecycle {
         sidebarBody.setScrollableY(true);
         rebuildSidebarBody();
 
+        sidebar.add(BorderLayout.NORTH, tabs);
+        sidebar.add(BorderLayout.CENTER, sidebarBody);
+        return sidebar;
+    }
+
+    private Container buildEditorFooter() {
         Button back = new Button("Back");
         back.setUIID("SkinDesignerSecondaryButton");
         applyMaterialIcon(back, FontImage.MATERIAL_CHEVRON_LEFT);
@@ -964,15 +1087,7 @@ public class SkinDesigner extends Lifecycle {
             goToStep(STEP_DONE);
         });
 
-        Container foot = new Container(new BorderLayout());
-        foot.setUIID("SkinDesignerSidebarFoot");
-        foot.add(BorderLayout.WEST, back);
-        foot.add(BorderLayout.EAST, finish);
-
-        sidebar.add(BorderLayout.NORTH, tabs);
-        sidebar.add(BorderLayout.CENTER, sidebarBody);
-        sidebar.add(BorderLayout.SOUTH, foot);
-        return sidebar;
+        return buildFooter(back, finish);
     }
 
     private void rebuildSidebarBody() {
@@ -992,12 +1107,10 @@ public class SkinDesigner extends Lifecycle {
 
     private void buildShapeTab(Container parent) {
         if (SkinModel.SOURCE_SHAPE.equals(source)) {
-            parent.add(sectionLabel("PRESET"));
+            parent.add(sectionLabel("Preset"));
             parent.add(buildPresetGrid());
         } else if (SkinModel.SOURCE_IMAGE.equals(source)) {
-            Label help = new Label("Upload a device image. The screen rectangle and cutouts will be positioned on top.");
-            help.setUIID("SkinDesignerHelpBlock");
-            parent.add(help);
+            parent.add(help("Upload a device image. The screen rectangle and cutouts will be positioned on top."));
             Button upload = new Button(bodyImage != null ? "Replace image" : "Upload image");
             upload.setUIID("SkinDesignerSecondaryButton");
             applyMaterialIcon(upload, FontImage.MATERIAL_FILE_UPLOAD);
@@ -1008,7 +1121,7 @@ public class SkinDesigner extends Lifecycle {
             parent.add(upload);
         }
 
-        parent.add(sectionLabel("DIMENSIONS"));
+        parent.add(sectionLabel("Dimensions"));
         parent.add(numericPair("Corner radius", "px", skin.cornerR, v -> {
             skin.cornerR = Math.max(0, v);
             livePreview.repaint();
@@ -1029,12 +1142,12 @@ public class SkinDesigner extends Lifecycle {
     private Container buildPresetGrid() {
         // Mirrors SHAPE_PRESETS in Editor.jsx
         String[][] presets = {
-                { "rr", "Rounded rect" },
+                { "rr", "Rounded" },
                 { "notch", "Notch" },
-                { "island", "Dynamic Island" },
+                { "island", "Island" },
                 { "hole", "Punch-hole" },
                 { "holeCorner", "Corner hole" },
-                { "classic", "Classic (home)" },
+                { "classic", "Classic" },
         };
         Container row = new Container(new GridLayout(2, 3));
         row.setUIID("SkinDesignerPresetGrid");
@@ -1093,11 +1206,10 @@ public class SkinDesigner extends Lifecycle {
     }
 
     private void buildCutoutsTab(Container parent) {
-        Label help = new Label("Cutouts (notch, island, camera hole) hide rendering and ignore touch input. Positions are relative to the top-center of the screen.");
-        help.setUIID("SkinDesignerHelpBlock");
-        parent.add(help);
+        parent.add(help("Cutouts (notch, island, camera hole) hide rendering and ignore touch input. "
+                + "Positions are relative to the top-center of the screen."));
 
-        parent.add(sectionLabel("CUTOUTS (" + skin.cutouts.size() + ")"));
+        parent.add(sectionLabel("Cutouts (" + skin.cutouts.size() + ")"));
         cutoutListHolder = new Container(new BoxLayout(BoxLayout.Y_AXIS));
         rebuildCutoutList();
         parent.add(cutoutListHolder);
@@ -1207,17 +1319,17 @@ public class SkinDesigner extends Lifecycle {
     }
 
     private void buildInfoTab(Container parent) {
-        parent.add(sectionLabel("SKIN"));
+        parent.add(sectionLabel("Skin"));
         TextField nameField = new TextField(skin.name, "Name", 32, TextField.ANY);
         nameField.setUIID("SkinDesignerField");
         nameField.addDataChangedListener((type, idx) -> {
             skin.name = nameField.getText();
-            updateStatusbar();
+            updateFooter();
             saveState();
         });
         parent.add(fieldRow("Name", nameField));
 
-        parent.add(sectionLabel("DEVICE (from library)"));
+        parent.add(sectionLabel("Device (from the library)"));
         parent.add(numericPair("Width", "px", device.resolutionW, null,
                 "Height", "px", device.resolutionH, null));
         // CN1 wants pixel ratio as pixels per millimeter — derive from PPI.
@@ -1225,7 +1337,7 @@ public class SkinDesigner extends Lifecycle {
         parent.add(numericPair("PPI", "", device.ppi, null,
                 "Px/mm × 100", "", ppmm100, null));
 
-        parent.add(sectionLabel("SAFE AREA"));
+        parent.add(sectionLabel("Safe area"));
         // The units Apple and Google publish their insets in, and the units
         // the device catalog stores: points on iOS, dp on Android. The
         // generated skin multiplies them by the device's density scale, so
@@ -1244,7 +1356,7 @@ public class SkinDesigner extends Lifecycle {
      * change what the preview shows; the simulator animates the real fold.
      */
     private void buildFoldTab(Container parent) {
-        parent.add(sectionLabel("FOLD"));
+        parent.add(sectionLabel("Fold"));
         parent.add(boolPair("Foldable device", skin.foldable, v -> {
             skin.foldable = v;
             if (!v) {
@@ -1255,10 +1367,8 @@ public class SkinDesigner extends Lifecycle {
             livePreview.repaint();
         }));
         if (!skin.foldable) {
-            Label help = new Label("Turn this on for a book or flip foldable. The simulator then shows the hinge, "
-                    + "animates between postures and switches to the cover display when closed.");
-            help.setUIID("SkinDesignerHelpBlock");
-            parent.add(help);
+            parent.add(help("Turn this on for a book or flip foldable. The simulator then shows the hinge, "
+                    + "animates between postures and switches to the cover display when closed."));
             return;
         }
         parent.add(boolPair("Book fold (hinge top to bottom)", skin.foldVertical, v -> {
@@ -1277,22 +1387,20 @@ public class SkinDesigner extends Lifecycle {
             saveState();
         }));
 
-        parent.add(sectionLabel("POSTURES"));
+        parent.add(sectionLabel("Postures"));
         parent.add(boolPair("Half opened", skin.foldHalf, v -> { skin.foldHalf = v; saveState(); }));
         parent.add(boolPair("Closed", skin.foldClosed, v -> { skin.foldClosed = v; saveState(); }));
 
-        parent.add(sectionLabel("COVER DISPLAY (0 = none)"));
+        parent.add(sectionLabel("Cover display (0 = none)"));
         parent.add(numericPair("Width", "px", skin.coverW, v -> { skin.coverW = Math.max(0, v); livePreview.repaint(); saveState(); },
                 "Height", "px", skin.coverH, v -> { skin.coverH = Math.max(0, v); livePreview.repaint(); saveState(); }));
         parent.add(numericField("PPI", "", skin.coverPpi, v -> { skin.coverPpi = Math.max(0, v); saveState(); }));
         if (device.fold != null && device.fold.estimated) {
-            Label est = new Label("The manufacturer has not published every resolution for this device; "
-                    + "the catalog values are estimates.");
-            est.setUIID("SkinDesignerHelpBlock");
-            parent.add(est);
+            parent.add(help("The manufacturer has not published every resolution for this device; "
+                    + "the catalog values are estimates."));
         }
 
-        parent.add(sectionLabel("PREVIEW"));
+        parent.add(sectionLabel("Preview"));
         Container postures = new Container(new GridLayout(1, 3));
         String[][] options = {
                 { DevicePreview.POSTURE_FLAT, "Flat" },
@@ -1327,8 +1435,7 @@ public class SkinDesigner extends Lifecycle {
     private Container boolPair(String label, boolean value, BooleanSetter setter) {
         Label l = new Label(label);
         l.setUIID("SkinDesignerFieldLabel");
-        OnOffSwitch sw = new OnOffSwitch();
-        sw.setUIID("SkinDesignerField");
+        Switch sw = new Switch();
         sw.setValue(value);
         if (setter != null) {
             sw.addActionListener(e -> setter.set(sw.isValue()));
@@ -1445,9 +1552,7 @@ public class SkinDesigner extends Lifecycle {
         Container checkWrap = FlowLayout.encloseCenter(check);
         root.add(checkWrap);
 
-        Label h1 = new Label(savedOk ? "Skin saved" : "Skin ready");
-        h1.setUIID("SkinDesignerH1");
-        root.add(FlowLayout.encloseCenter(h1));
+        root.add(heading(savedOk ? "Skin saved" : "Skin ready"));
 
         SpanLabel msg = new SpanLabel(savedOk
                 ? "Your skin file has been generated. Click \"Download skin\" "
@@ -1492,15 +1597,13 @@ public class SkinDesigner extends Lifecycle {
         restartBtn.addActionListener(e -> restart());
 
         Container actions = new Container(new FlowLayout(Component.CENTER));
-        actions.add(back);
         actions.add(download);
+        actions.add(back);
         actions.add(restartBtn);
         root.add(actions);
 
-        Container scroll = new Container(new BorderLayout());
-        scroll.setScrollableY(true);
-        scroll.add(BorderLayout.CENTER, root);
-        return scroll;
+        root.setScrollableY(true);
+        return root;
     }
 
     private Container summaryRow(String k, String v) {
@@ -2225,12 +2328,19 @@ public class SkinDesigner extends Lifecycle {
     }
 
     // ====================================================================
-    //  Theming helpers (light/dark via URL ?theme=)
+    //  Theming helpers (light/dark, as the website around the app)
     // ====================================================================
 
-    private boolean readThemeFromUrl() {
-        // The translated app runs in a Web Worker (no window.location /
-        // matchMedia), so the "?theme=" the website passes on the iframe URL is
+    /** The page keeps its loading screen up until the app says it has painted. */
+    private void notifyUiReady() {
+        if (websiteTheme != null && websiteTheme.isSupported()) {
+            websiteTheme.notifyUiReady();
+        }
+    }
+
+    private boolean readWebsiteTheme() {
+        // The translated app runs in a Web Worker (no window or
+        // matchMedia), so the theme of the page around it is
         // read through the WebsiteTheme native interface, whose JavaScript
         // implementation runs on the main-thread front end. On every other
         // platform isSupported() is false and we fall back to Display.isDarkMode().
@@ -2271,7 +2381,8 @@ public class SkinDesigner extends Lifecycle {
         // transparent area matches the surrounding button.
         Object iconChar = c.getClientProperty("materialIcon");
         if (iconChar instanceof Character && c instanceof Label) {
-            applyMaterialIcon((Label) c, (Character) iconChar);
+            Object size = c.getClientProperty("materialIconSize");
+            applyMaterialIcon((Label) c, (Character) iconChar, size instanceof Float ? (Float) size : 4f);
         }
         if (c instanceof Container) {
             Container container = (Container) c;
@@ -2283,25 +2394,18 @@ public class SkinDesigner extends Lifecycle {
 
     /**
      * Sets a material icon on the label and remembers the char so
-     * {@link #applyDarkRecursive(Component)} can re-bake it after a theme
-     * switch. Forces a transparent style background so the icon image
-     * never carries a solid colored block (which produced a "white square
-     * behind the arrow" in dark mode where the button was light at the
-     * time of icon creation).
+     * {@link #applyDarkRecursive(Component)} can draw it again in the colors of the
+     * other theme. A button gets one for each of its states.
      */
     private static void applyMaterialIcon(Label l, char icon) {
-        l.putClientProperty("materialIcon", icon);
-        Style s = new Style(l.getUnselectedStyle());
-        s.setBgTransparency(0);
-        l.setIcon(FontImage.createMaterial(icon, s, 4f));
+        applyMaterialIcon(l, icon, 4f);
     }
 
     /** Variant with explicit size in mm. */
     private static void applyMaterialIcon(Label l, char icon, float sizeMM) {
         l.putClientProperty("materialIcon", icon);
-        Style s = new Style(l.getUnselectedStyle());
-        s.setBgTransparency(0);
-        l.setIcon(FontImage.createMaterial(icon, s, sizeMM));
+        l.putClientProperty("materialIconSize", sizeMM);
+        FontImage.setMaterialIcon(l, icon, sizeMM);
     }
 
     private String themedUiid(String uiid, boolean dark) {
@@ -2328,22 +2432,21 @@ public class SkinDesigner extends Lifecycle {
         }
         @Override
         public void paint(Graphics g) {
-            int w = getWidth(), h = getHeight();
-            int pad = Math.max(1, w / 12);
+            // A phone's proportions, however wide the tile is.
+            int rh = getHeight() - 2, rw = rh * 10 / 19;
             g.setColor(0x7F8AA3);
-            int rx = getX() + pad, ry = getY() + pad;
-            int rw = w - pad * 2, rh = h - pad * 2;
+            int rx = getX() + (getWidth() - rw) / 2, ry = getY() + 1;
             int corner = "classic".equals(id) ? rw / 8 : rw / 4;
             g.drawRoundRect(rx, ry, rw, rh, corner * 2, corner * 2);
-            g.setColor(0x112247);
+            g.setColor(getUnselectedStyle().getFgColor());
             switch (id) {
                 case "notch": {
-                    int nw = rw / 3, nh = rh / 14;
+                    int nw = rw / 2, nh = Math.max(3, rh / 14);
                     g.fillRoundRect(rx + (rw - nw) / 2, ry + 2, nw, nh, nh, nh);
                     break;
                 }
                 case "island": {
-                    int iw = rw / 3, ih = rh / 18;
+                    int iw = rw / 3, ih = Math.max(3, rh / 18);
                     g.fillRoundRect(rx + (rw - iw) / 2, ry + ih, iw, ih, ih, ih);
                     break;
                 }

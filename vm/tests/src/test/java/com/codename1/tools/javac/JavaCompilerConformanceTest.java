@@ -24,6 +24,7 @@ package com.codename1.tools.javac;
 
 import com.codename1.tools.translator.CompilerHelper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -38,6 +39,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -83,6 +85,8 @@ class JavaCompilerConformanceTest {
                 continue;
             }
             Result refRun = run(Arrays.asList(java, "-Xverify:all", "-Xss512k", "-cp", ref.toString(), name), ref);
+            // Two programs that crash alike say nothing about what follows the crash.
+            assertEquals(0, refRun.exit, "corpus program " + name + " fails when javac compiles it: " + refRun.out);
             Result ourRun = run(Arrays.asList(java, "-Xverify:all", "-Xss512k", "-cp", ours.toString(), name), ours);
             if (refRun.exit != ourRun.exit || !refRun.out.equals(ourRun.out)) {
                 failures.add(name + ": javac's program printed\n" + refRun.out + "(exit " + refRun.exit
@@ -182,6 +186,36 @@ class JavaCompilerConformanceTest {
         assertTrue(r.getClasses().containsKey("Main$\u7ec4\u4ef6"), String.valueOf(r.getClasses().keySet()));
         StubLibrary packed = new StubLibrary(StubLibrary.pack(r.getClasses()));
         assertTrue(packed.classBytes("Main$\u7ec4\u4ef6") != null, "the packed classes lost the nested class");
+    }
+
+    @Test
+    void aHostReplacesMethodsAndASuperclass(@TempDir Path dir) throws Exception {
+        String src = "class B { String who() { return \"B\"; } }\n"
+                + "class M extends B { String who() { return \"M\" + super.who(); } }\n"
+                + "class R extends M { R() { super(); } String who() { return \"R\" + super.who(); } }\n"
+                + "class U extends B { U() { super(); } U(int i) { this(); } String who() { return \"U\" + super.who(); } }\n"
+                + "class Hook {\n"
+                + "    static void removeRange(java.util.ArrayList<?> l, int a, int b) { System.out.println(\"hook \" + a + b); }\n"
+                + "    static int parse(String s) { return 42; }\n}\n"
+                + "public class Main extends java.util.ArrayList<String> {\n"
+                + "    static M choose(boolean r) { return r ? new R() : new M(); }\n"
+                + "    void cut() { new Runnable() { public void run() {\n"
+                + "        removeRange(0, 1);\n        Main.super.removeRange(0, 2);\n    } }.run(); removeRange(0, 3); }\n"
+                + "    public static void main(String[] a) {\n"
+                + "        System.out.println(new U(1).who() + \" \" + new B() { }.who() + \" \" + new B().who());\n"
+                + "        System.out.println(choose(true).who() + \" \" + choose(false).who() + \" \" + Integer.parseInt(\"1\"));\n"
+                + "        new Main().cut();\n    }\n}\n";
+        JavaCompiler.Result r = new JavaCompiler(RuntimeLibraryCompile.RUNTIME).addSource("Main.java", src)
+                .replaceSuperclass("B", "R")
+                .redirectCall("java/util/ArrayList", "removeRange", "(II)V", "Hook", "removeRange")
+                .redirectCall("java/lang/Integer", "parseInt", "(Ljava/lang/String;)I", "Hook", "parse").compile();
+        assertTrue(r.isSuccess(), String.valueOf(r.getDiagnostics()));
+        for (Map.Entry<String, byte[]> c : r.getClasses().entrySet()) {
+            Files.write(dir.resolve(c.getKey() + ".class"), c.getValue());
+        }
+        Result ran = run(Arrays.asList(jdkAtLeast(17).resolve("bin/java").toString(), "-Xverify:all", "-cp",
+                dir.toString(), "Main"), dir);
+        assertEquals("URMB RMB RMB\nRMB MB 42\nhook 01\nhook 02\nhook 03\n", ran.out.replace("\r\n", "\n"));
     }
 
     @Test

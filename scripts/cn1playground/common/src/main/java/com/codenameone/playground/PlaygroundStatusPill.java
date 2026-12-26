@@ -1,3 +1,25 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
 package com.codenameone.playground;
 
 import com.codename1.ui.Component;
@@ -12,8 +34,10 @@ final class PlaygroundStatusPill extends Container {
     private final Label dot;
     private final Label text;
     private final Container textWrap;
+    private final Container dotWrap;
     private boolean darkMode;
     private boolean failed;
+    private boolean busy;
 
     PlaygroundStatusPill(boolean darkMode) {
         super(BoxLayout.x());
@@ -38,7 +62,7 @@ final class PlaygroundStatusPill extends Container {
         // their own top edge, so wrapping in FlowLayout(CENTER, CENTER) gives us
         // a cross-axis-centered dot. Right margin matches the 1.3 mm gap used
         // between icons and labels in the top-bar buttons.
-        Container dotWrap = new Container(new com.codename1.ui.layouts.FlowLayout(Component.CENTER, Component.CENTER));
+        dotWrap = new Container(new com.codename1.ui.layouts.FlowLayout(Component.CENTER, Component.CENTER));
         dotWrap.getAllStyles().setBgTransparency(0);
         dotWrap.getAllStyles().setPadding(0, 0, 0, 0);
         dotWrap.getAllStyles().setPaddingUnit(Style.UNIT_TYPE_DIPS);
@@ -72,17 +96,28 @@ final class PlaygroundStatusPill extends Container {
         text.setHidden(compact);
         textWrap.setVisible(!compact);
         textWrap.setHidden(compact);
+        // The gap to the text goes with the text.
+        dotWrap.getAllStyles().setPadding(0f, 0f, 0f, compact ? 0f : 2f);
         if (getComponentForm() != null) {
             revalidate();
         }
     }
 
+    /** Neither live nor failed: something has to finish first. */
+    void showBusy(String label) {
+        failed = false;
+        busy = true;
+        applyState(false, darkMode, label);
+    }
+
     void showLive() {
+        busy = false;
         failed = false;
         applyState(false, darkMode, "Live");
     }
 
     void showFailed() {
+        busy = false;
         failed = true;
         applyState(true, darkMode, "Build failed");
     }
@@ -103,7 +138,7 @@ final class PlaygroundStatusPill extends Container {
         } else {
             pillUiid = dark ? "PlaygroundStatusPillDark" : "PlaygroundStatusPill";
             labelUiid = dark ? "PlaygroundStatusLabelDark" : "PlaygroundStatusLabel";
-            dotColor = dark ? 0x5FCF7C : 0x36A853;
+            dotColor = busy ? (dark ? 0x4D86FF : 0x2F6BFF) : (dark ? 0xB8D532 : 0x8FB81E);
         }
         // Only the outer container carries the pill border/background. The inner
         // label uses its own UIID (transparent background, no border) so the pill

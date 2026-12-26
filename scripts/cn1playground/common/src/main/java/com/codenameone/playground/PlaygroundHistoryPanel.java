@@ -1,3 +1,25 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
 package com.codenameone.playground;
 
 import com.codename1.l10n.L10NManager;
@@ -24,7 +46,7 @@ final class PlaygroundHistoryPanel {
     PlaygroundHistoryPanel(boolean darkMode, Runnable onClose, Listener listener) {
         this.darkMode = darkMode;
         this.listener = listener;
-        panel = new PlaygroundSidePanel("HISTORY", darkMode, onClose);
+        panel = new PlaygroundSidePanel("History", darkMode, onClose);
         listContainer = new Container(BoxLayout.y());
         listContainer.getAllStyles().setBgTransparency(0);
         panel.getBody().add(listContainer);
@@ -64,7 +86,7 @@ final class PlaygroundHistoryPanel {
     private Component createRow(PlaygroundStateStore.HistoryEntry entry) {
         Label line1 = new Label(entry.detail(currentEntries));
         line1.setUIID(darkMode ? "PlaygroundHistoryLine1Dark" : "PlaygroundHistoryLine1");
-        Label line2 = new Label(formatRelative(entry.timestamp));
+        Label line2 = new Label(entry.language.label + ", " + formatRelative(entry.timestamp));
         line2.setUIID(darkMode ? "PlaygroundHistoryLine2Dark" : "PlaygroundHistoryLine2");
 
         Container lines = new Container(BoxLayout.y());

@@ -20,7 +20,7 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-/** Outer.super.m() from anonymous and local classes, through a synthetic accessor. */
+/** Outer.super.m(), and the protected m() Outer inherits, from anonymous and local classes: through a synthetic accessor. */
 public class OuterSuper {
     static class Base {
         String who(int n, long l) { return "base " + n + " " + l; }
@@ -42,7 +42,41 @@ public class OuterSuper {
             return new Local().go() + " | " + who(1, 1L);
         }
     }
+    static class Items extends java.util.ArrayList<String> {
+        protected void removeRange(int from, int to) {
+            super.removeRange(from, to);
+            System.out.println("removed " + (to - from));
+        }
+    }
+    static class Plain extends java.util.ArrayList<String> {
+        void cut(final java.util.ArrayList<String> out) {
+            new Runnable() {
+                public void run() {
+                    removeRange(0, 2);
+                    Runnable again = () -> removeRange(0, 1);
+                    again.run();
+                    Plain.super.removeRange(0, 1);
+                    out.addAll(Plain.this);
+                }
+            }.run();
+        }
+    }
+    static class Loud extends Plain {
+        protected void removeRange(int from, int to) {
+            System.out.println("loud " + from + " " + to);
+            super.removeRange(from, to);
+        }
+    }
     public static void main(String[] args) {
+        for (Plain p : new Plain[] {new Plain(), new Loud()}) {
+            p.addAll(java.util.Arrays.asList("a", "b", "c", "d", "e"));
+            java.util.ArrayList<String> out = new java.util.ArrayList<String>();
+            p.cut(out);
+            System.out.println(out);
+        }
+        Items items = new Items();
+        items.add("x");
+        items.removeRange(0, 1);
         System.out.println(new Derived().viaInner());
     }
 }

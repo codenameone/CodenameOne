@@ -28,9 +28,8 @@ import com.codename1.ui.CodeDiagnostic;
 import com.codename1.ui.CodeEditor;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
-import com.codename1.ui.TextArea;
+import com.codename1.ui.Font;
 import com.codename1.ui.layouts.BorderLayout;
-import com.codename1.ui.plaf.Style;
 import com.codename1.util.SuccessCallback;
 
 import java.util.ArrayList;
@@ -45,12 +44,17 @@ final class PlaygroundCodeEditor {
 
     enum Mode {
         JAVA("java"),
+        PYTHON("python"),
         CSS("css");
 
         private final String language;
 
         Mode(String language) {
             this.language = language;
+        }
+
+        static Mode of(PlaygroundLanguage language) {
+            return language == PlaygroundLanguage.PYTHON ? PYTHON : JAVA;
         }
     }
 
@@ -69,11 +73,10 @@ final class PlaygroundCodeEditor {
     };
 
     private final CodeEditor editor;
-    private final TextArea messages;
+    private final PlaygroundConsole messages;
     private final Container component;
     private final Listener listener;
-    private final Mode mode;
-    private List<PlaygroundRunner.InlineMessage> inlineMessages = new ArrayList<PlaygroundRunner.InlineMessage>();
+    private Mode mode;
     private final List<String> uiidCompletions = new ArrayList<String>();
     private List<CodeDiagnostic> runnerDiagnostics = new ArrayList<CodeDiagnostic>();
     private List<CodeDiagnostic> heuristicDiagnostics = new ArrayList<CodeDiagnostic>();
@@ -93,14 +96,7 @@ final class PlaygroundCodeEditor {
         editor.setShowLineNumbers(true);
         editor.setTabSize(4);
 
-        messages = new TextArea("", 4, 80, TextArea.ANY);
-        messages.setEditable(false);
-        messages.setSingleLineTextArea(false);
-        messages.setGrowByContent(true);
-        messages.setUIID("Label");
-        // setHidden collapses the preferred size; setVisible(false) would keep reserving the
-        // empty strip's rows under the editor
-        messages.setHidden(true);
+        messages = new PlaygroundConsole(darkMode);
 
         component = new Container(new BorderLayout());
         component.add(BorderLayout.CENTER, editor);
@@ -112,6 +108,31 @@ final class PlaygroundCodeEditor {
 
     Component getComponent() {
         return component;
+    }
+
+    /// The editor draws in the font of its style, which is the application's: right for a
+    /// formula bar, wrong for source, where columns have to line up.
+    private static void useCodeFont(Component c) {
+        c.getAllStyles().setFont(Font.createSystemFont(Font.FACE_MONOSPACE, Font.STYLE_PLAIN, Font.SIZE_SMALL));
+        if (c instanceof Container) {
+            Container container = (Container) c;
+            for (int i = 0; i < container.getComponentCount(); i++) {
+                useCodeFont(container.getComponentAt(i));
+            }
+        }
+    }
+
+    /// The language of the source pane. The text is replaced separately, by [#setSource(String)].
+    void setLanguage(PlaygroundLanguage language) {
+        Mode next = Mode.of(language);
+        if (next == mode) {
+            return;
+        }
+        mode = next;
+        runnerDiagnostics = new ArrayList<CodeDiagnostic>();
+        heuristicDiagnostics = new ArrayList<CodeDiagnostic>();
+        editor.setLanguage(next.language);
+        refreshDiagnostics();
     }
 
     void setSource(String source) {
@@ -149,7 +170,7 @@ final class PlaygroundCodeEditor {
     /// cases the interpreter recovers from silently.
     private void refreshDiagnostics() {
         List<CodeDiagnostic> all = new ArrayList<CodeDiagnostic>(runnerDiagnostics);
-        if (mode != Mode.CSS) {
+        if (mode == Mode.JAVA) {
             all.addAll(heuristicDiagnostics);
         }
         editor.setDiagnostics(all);
@@ -189,12 +210,13 @@ final class PlaygroundCodeEditor {
             return out;
         }
 
-        // Java pane. After `receiver.` offer that type's members (faux reflection over the CN1
+        // Source pane. After `receiver.` offer that type's members (faux reflection over the CN1
         // access index) and nothing else -- global names are irrelevant in a member position.
         PlaygroundCompletionModel model = PlaygroundCompletionModel.get();
         // An unresolved receiver offers nothing rather than global names, which are
         // never right after a dot.
-        String type = model.receiverType(code, cursor);
+        boolean python = mode == Mode.PYTHON;
+        String type = python ? model.pythonReceiverType(code, cursor) : model.receiverType(code, cursor);
         if (type != null) {
             for (String member : model.memberSignatures(type)) {
                 add(out, seen, member, prefix, "member", insertFor(member));
@@ -206,14 +228,16 @@ final class PlaygroundCodeEditor {
         for (String uiid : uiidCompletions) {
             add(out, seen, uiid, prefix, "uiid", null);
         }
-        for (String global : model.globals().keySet()) {
-            add(out, seen, global, prefix, "variable", null);
+        if (!python) {
+            for (String global : model.globals().keySet()) {
+                add(out, seen, global, prefix, "variable", null);
+            }
         }
         for (String simple : model.typeSimpleNames()) {
             add(out, seen, simple, prefix, "type", null);
         }
         addBufferIdentifiers(out, seen, code, cursor, prefix);
-        for (String keyword : model.keywords()) {
+        for (String keyword : python ? model.pythonKeywords() : model.keywords()) {
             add(out, seen, keyword, prefix, "keyword", null);
         }
         return out;
@@ -319,24 +343,22 @@ final class PlaygroundCodeEditor {
     }
 
     void setInlineMessages(List<PlaygroundRunner.InlineMessage> inlineMessages) {
-        this.inlineMessages = inlineMessages == null
-                ? new ArrayList<PlaygroundRunner.InlineMessage>()
-                : new ArrayList<PlaygroundRunner.InlineMessage>(inlineMessages);
-        renderMessages();
+        messages.setMessages(inlineMessages);
+        if (component.getComponentForm() != null) {
+            component.revalidate();
+        }
     }
 
     void applyTheme(boolean darkMode) {
         editor.setUIID(darkMode ? "PlaygroundSourceEditorDark" : "PlaygroundSourceEditor");
         editor.setTheme(darkMode ? "dark" : "light");
 
-        Style messageStyle = messages.getAllStyles();
-        messageStyle.setBgColor(darkMode ? 0x0f172a : 0xffffff);
-        messageStyle.setFgColor(darkMode ? 0xe2e8f0 : 0x0f172a);
-        messageStyle.setBgTransparency(255);
-        messageStyle.setPaddingUnit(Style.UNIT_TYPE_DIPS);
-        messageStyle.setPadding(1f, 1f, 1.5f, 1.5f);
-        editor.repaint();
-        messages.repaint();
+        messages.applyTheme(darkMode);
+        // The editor builds the view that draws the text a moment after it is created.
+        editor.onReady(() -> {
+            useCodeFont(editor);
+            editor.repaint();
+        });
     }
 
     private void readChangedSource() {
@@ -354,7 +376,7 @@ final class PlaygroundCodeEditor {
                     return;
                 }
                 PlaygroundCodeEditor.this.source = updated;
-                if (mode != Mode.CSS) {
+                if (mode == Mode.JAVA) {
                     // recompute the lightweight heuristic markers immediately so squiggles track typing
                     // without waiting for the debounced run
                     heuristicDiagnostics = PlaygroundHeuristicLint.compute(updated);
@@ -365,20 +387,5 @@ final class PlaygroundCodeEditor {
                 }
             }
         });
-    }
-
-    private void renderMessages() {
-        StringBuilder out = new StringBuilder();
-        for (PlaygroundRunner.InlineMessage message : inlineMessages) {
-            if (out.length() > 0) {
-                out.append('\n');
-            }
-            out.append(message.text == null ? "" : message.text);
-        }
-        messages.setText(out.toString());
-        messages.setHidden(out.length() == 0);
-        if (component.getComponentForm() != null) {
-            component.revalidate();
-        }
     }
 }

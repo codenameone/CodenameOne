@@ -2289,19 +2289,25 @@ const jvm = {
     this.remappedMethodIdCache[cacheKey] = cached;
     return cached;
   },
+  // The definition of the class an object is an instance of. A Class object's own
+  // __classDef is the class it stands for: Button.class is no Button.
+  definitionOf(obj) {
+    return obj.__class === "java_lang_Class" ? this.classes["java_lang_Class"] : obj.__classDef;
+  },
   instanceOf(obj, className) {
-    if (!obj || !obj.__classDef || !obj.__classDef.assignableTo) {
-      return false;
+    const cd = obj ? this.definitionOf(obj) : null;
+    if (!cd || !cd.assignableTo) {
+      return !!obj && obj.__class === className;
     }
-    if (obj.__classDef.assignableTo[className]) {
+    if (cd.assignableTo[className]) {
       return true;
     }
     if (obj.__class && this.assignableViaAncestors(obj.__class, className)) {
-      obj.__classDef.assignableTo[className] = 1;
+      cd.assignableTo[className] = 1;
       return true;
     }
     if (obj.__array && obj.__class && jvm.arrayAssignable(obj.__class, className)) {
-      obj.__classDef.assignableTo[className] = 1;
+      cd.assignableTo[className] = 1;
       return true;
     }
     return false;
@@ -4049,7 +4055,7 @@ jvm.arrayAssignable = function(srcClass, targetClass) {
 };
 jvm.cC = function(value, className) {
   if (value == null) return;
-  const cd = value.__classDef;
+  const cd = jvm.definitionOf(value);
   if (value.__class === className || (cd && cd.assignableTo && cd.assignableTo[className])) return;
   if (value.__class && jvm.assignableViaAncestors(value.__class, className)) {
     if (cd && cd.assignableTo) cd.assignableTo[className] = 1;
@@ -4146,7 +4152,7 @@ jvm.fr = function(n) {
 jvm.iO = function(value, className) {
   if (value == null) return false;
   if (value.__class === className) return true;
-  const cd = value.__classDef;
+  const cd = jvm.definitionOf(value);
   if (cd && cd.assignableTo && cd.assignableTo[className]) return true;
   if (value.__class && jvm.assignableViaAncestors(value.__class, className)) {
     if (cd && cd.assignableTo) cd.assignableTo[className] = 1;

@@ -23,6 +23,7 @@
 package com.codename1.tools.translator;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -57,6 +58,7 @@ public final class JavascriptIncremental {
 
     private static boolean active;
     private static final Set<String> external = new HashSet<String>();
+    private static final Set<String> plain = new HashSet<String>();
     private static final Set<String> adapters = new LinkedHashSet<String>();
 
     private JavascriptIncremental() {
@@ -69,6 +71,11 @@ public final class JavascriptIncremental {
     /** Is this (sanitized) class part of the host rather than the code being translated? */
     static boolean isExternal(String sanitizedClass) {
         return active && sanitizedClass != null && external.contains(sanitizedClass);
+    }
+
+    /** Is this method of this (sanitized) class emitted without the text passes? */
+    static boolean isUnoptimized(String sanitizedClass, String method) {
+        return active && (plain.contains(sanitizedClass) || plain.contains(sanitizedClass + '#' + method));
     }
 
     /** The adapter alias a call to host function {@code fn} goes through; recorded for the preamble. */
@@ -91,11 +98,29 @@ public final class JavascriptIncremental {
      * Translates {@code userClasses} (internal name to class-file bytes) against the
      * host. Returns the JavaScript; throws on a class the host does not have.
      */
-    public static synchronized String translate(Map<String, byte[]> userClasses, ClassSource host) throws Exception {
+    public static String translate(Map<String, byte[]> userClasses, ClassSource host) throws Exception {
+        return translate(userClasses, host, Collections.<String>emptySet());
+    }
+
+    /**
+     * As {@link #translate(Map, ClassSource)}, leaving the text passes over the method bodies
+     * of the classes in {@code unoptimized} (internal names, or {@code class#method} for one
+     * method) out. The passes only make the
+     * emitted code shorter and faster, and they are most of what translating costs: large
+     * generated code that runs rarely is ready several times sooner without them.
+     */
+    public static synchronized String translate(Map<String, byte[]> userClasses, ClassSource host,
+            Set<String> unoptimized) throws Exception {
         ByteCodeTranslator.OutputType savedOutput = ByteCodeTranslator.output;
         Parser.cleanup();
         external.clear();
         adapters.clear();
+        plain.clear();
+        for (String name : unoptimized) {
+            int method = name.indexOf('#');
+            plain.add(method < 0 ? jsClassName(name)
+                    : jsClassName(name.substring(0, method)) + name.substring(method));
+        }
         active = true;
         ByteCodeTranslator.output = ByteCodeTranslator.OutputType.OUTPUT_TYPE_JAVASCRIPT;
         try {
@@ -161,6 +186,7 @@ public final class JavascriptIncremental {
         } finally {
             active = false;
             external.clear();
+            plain.clear();
             JavascriptMethodGenerator.setClassIndex(null);
             Parser.cleanup();
             ByteCodeTranslator.output = savedOutput;

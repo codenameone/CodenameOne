@@ -9610,6 +9610,10 @@ public class HTML5Implementation extends CodenameOneImplementation {
         "return null;")
     private static native void fireSaveBlobHandler();
 
+    private static String toDownloadUrl(byte[] bytes) {
+        return "data:application/octet-stream;base64," + com.codename1.util.Base64.encodeNoNewline(bytes);
+    }
+
     /**
      * JS-port-only fast path for "download these bytes as a file". Skips the
      * LocalForage/IndexedDB round-trip used by Display.execute(file:// URL)
@@ -9635,9 +9639,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             // serialization (toHostTransferArg has no Blob case), so
             // __cn1_register_save_blob__ never reaches the host. A plain string
             // data: URL marshals cleanly through invokeHostNative.
-            String dataUrl = "data:application/octet-stream;base64,"
-                    + com.codename1.util.Base64.encodeNoNewline(bytes);
-            registerSaveBlobHandlerDataUrl(fileName, dataUrl);
+            registerSaveBlobHandlerDataUrl(fileName, toDownloadUrl(bytes));
         } catch (Throwable t) {
             return false;
         }
@@ -10505,13 +10507,21 @@ public class HTML5Implementation extends CodenameOneImplementation {
         // browser.
         if (!hasScheme(url, "data") && exists(rawUrl)) {
             try {
-                Blob blob = openFileAsBlob(rawUrl);
                 char sep = getFileSystemSeparator();
                 fileName = rawUrl;
                 if (fileName.indexOf(sep) >= 0) {
                     fileName = fileName.substring(fileName.lastIndexOf(sep) + 1);
                 }
-                registerSaveBlobHandler(fileName, blob);
+                if (isTempFile(rawUrl)) {
+                    // The page made this Blob (a camera capture, a picked file), so
+                    // what crosses to it is a reference to its own object.
+                    registerSaveBlobHandler(fileName, openFileAsBlob(rawUrl));
+                } else {
+                    // One made here from the stored bytes does not survive the
+                    // crossing; see downloadBytesAsFile.
+                    registerSaveBlobHandlerDataUrl(fileName, toDownloadUrl(
+                            com.codename1.io.Util.readInputStream(openFileInputStream(rawUrl))));
+                }
                 useBlobHandler = true;
             } catch (Throwable ex) {
                 // openFileAsBlob failed -- fall through to the no-blob-handler
@@ -10543,7 +10553,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             return;
         } else {
             // A local/storage path we could not turn into a Blob: exists() said
-            // no, or openFileAsBlob() threw (see downloadBytesAsFile above on
+            // no, or reading it threw (see downloadBytesAsFile above on
             // how readily the storage round trip fails on this port). Keep it
             // off the external-link target policy -- under auto or _self that
             // would point the page at a path the server does not serve and
