@@ -74,6 +74,9 @@ public class HTML5Media extends AbstractMedia {
 
     /** The play request the user is being asked about, if any. */
     private PlayRequestInternal prompting;
+
+    /** Whether the page was told of a prompt and not yet that it is over. */
+    private boolean promptAnnounced;
     
     public HTML5Media(HTMLMediaElement el, boolean isVideo){
         this.el = el;
@@ -595,7 +598,20 @@ public class HTML5Media extends AbstractMedia {
         }
         prompting = null;
         closePlayMediaSheet();
+        if (currPrompt == null || currPrompt.getPromptPromise().isDone()) {
+            // Now rather than when the sheet has left: the next prompt may be announced first,
+            // and the page would take this for its answer. A prompt of the app's own stays up,
+            // so that one is over when the app answers it.
+            announcePromptOver(false);
+        }
         out.error(new MediaException(MediaErrorType.Aborted, "Paused before it could play"));
+    }
+
+    private void announcePromptOver(boolean response) {
+        if (promptAnnounced) {
+            promptAnnounced = false;
+            Window.current().dispatchEvent(createPromptResponseEvent(response));
+        }
     }
 
     private void closePlayMediaSheet() {
@@ -636,6 +652,7 @@ public class HTML5Media extends AbstractMedia {
         Event evt = createJavascriptPromptEvent("MEDIA_READY");
         System.out.println("Prompting user to play media "+this);
         //System.out.println("Request is done? "+out.isDone());
+        promptAnnounced = true;
         Window.current().dispatchEvent(evt);
         // Give the app developer a chance to create his own dialog
         PromptPromise result = new PromptPromise();
@@ -649,7 +666,7 @@ public class HTML5Media extends AbstractMedia {
                 } else {
                     onCancel.actionPerformed(promptEvent);
                 }
-                Window.current().dispatchEvent(createPromptResponseEvent(true));
+                announcePromptOver(true);
             }
         });
         
@@ -665,7 +682,7 @@ public class HTML5Media extends AbstractMedia {
         if (prompting == null) {
             // The app answered the message by pausing or cleaning up.
             currPrompt = null;
-            Window.current().dispatchEvent(createPromptResponseEvent(false));
+            announcePromptOver(false);
             return;
         }
         System.out.println("Prompt event was not consumed.  Showing popup prompt");
@@ -678,7 +695,6 @@ public class HTML5Media extends AbstractMedia {
             final ActionListener onCancel) {
         if (prompting != asking) {
             // Called off while an earlier prompt was still leaving.
-            Window.current().dispatchEvent(createPromptResponseEvent(false));
             return;
         }
         if (closingSheet != null && closingSheet.getComponentForm() == CN.getCurrentForm()) {
@@ -693,32 +709,32 @@ public class HTML5Media extends AbstractMedia {
             return;
         }
         closingSheet = null;
-        final boolean[] playButtonPressed = new boolean[1];
         final Sheet sheet = new Sheet(Sheet.getCurrentSheet(), "Media Ready");
         Button playButton = new Button("Play Now");
         playButton.setMaterialIcon(FontImage.MATERIAL_PLAY_ARROW);
         playButton.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent arg0) {
-                playButtonPressed[0] = true;
                 onPlay.actionPerformed(arg0);
                 closePlayMediaSheet();
-                Window.current().dispatchEvent(createPromptResponseEvent(true));
+                announcePromptOver(true);
             }
 
         });
         sheet.addCloseListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent t) {
-                if (playMediaSheet == sheet) {
+                // Otherwise it was closed by its button or by a pause, which has said so.
+                boolean dismissed = playMediaSheet == sheet;
+                if (dismissed) {
                     playMediaSheet = null;
                 }
                 if (closingSheet == sheet) {
                     closingSheet = null;
                 }
-                if (!playButtonPressed[0]) {
+                if (dismissed) {
                     onCancel.actionPerformed(t);
-                    Window.current().dispatchEvent(createPromptResponseEvent(false));
+                    announcePromptOver(false);
                 }
             }
 

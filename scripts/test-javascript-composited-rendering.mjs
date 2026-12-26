@@ -518,7 +518,10 @@ async function media(name, browserType, blocked) {
   try {
     const page = await browser.newPage({ viewport: { width: 700, height: 600 } });
     await page.addInitScript(([refuse, mute]) => {
-      window.__cn1Media = { ended: 0, refused: 0, silent: 0 };
+      window.__cn1Media = { ended: 0, refused: 0, silent: 0, told: [] };
+      // What a page around the app hears, to know when its user is being asked.
+      window.addEventListener('cn1userprompt', () => { window.__cn1Media.told.push('asked'); });
+      window.addEventListener('cn1userpromptresponse', (e) => { window.__cn1Media.told.push(e.detail); });
       let pressed = !refuse;
       window.addEventListener('pointerdown', (e) => { pressed = pressed || e.isTrusted; }, true);
       const play = HTMLMediaElement.prototype.play;
@@ -569,7 +572,11 @@ async function media(name, browserType, blocked) {
       const paused = blocked.startsWith('pauseprompt');
       if (blocked !== 'pausepromptnow') check(await within(15000, () => span(page, 'Play Now')), `${label}: a refused clip brings up the prompt`);
       const refusals = blocked === 'toggleprompt' ? 2 : 1;
-      check(await within(15000, async () => await page.evaluate(() => window.__cn1Media.refused) === refusals), `${label}: every play was refused`);
+      // The replay makes its second attempt by itself, maybe before this looks.
+      check(await within(15000, async () => {
+        const refused = await page.evaluate(() => window.__cn1Media.refused);
+        return blocked === 'replayprompt' ? refused >= refusals : refused === refusals;
+      }), `${label}: every play was refused`);
       if (!paused && blocked !== 'replayprompt') await press('Play Now');
       if (blocked === 'autoplay') {
         check(await says('Clip completed'), `${label}: the clip plays from the prompt`);
@@ -611,6 +618,12 @@ async function media(name, browserType, blocked) {
       await press('Bad clip');
       check(await says('Broken refused'), `${label}: a broken clip is an IOException`);
     }
+    // One answer for each question, and before the next question.
+    const told = { autoplay: ['asked', true], toggleprompt: ['asked', true], replayprompt: ['asked', false, 'asked', true],
+      pauseprompt: ['asked', false], pausepromptnow: ['asked', false] }[blocked] || [];
+    const heard = async () => JSON.stringify(await page.evaluate(() => window.__cn1Media.told));
+    check(await within(5000, async () => await heard() === JSON.stringify(told)),
+      `${label}: the page hears when a prompt opens and closes`, await heard());
     check((await page.evaluate(() => window.__cn1Media.silent)) === 0, `${label}: nothing played muted or at no volume`);
     // A MEDIA line is the app reporting an answer, such as a play the pause called off.
     const errors = logs.filter((l) => !l.includes('MEDIA: ') && /is not a function|is not defined|Exception/.test(l));
