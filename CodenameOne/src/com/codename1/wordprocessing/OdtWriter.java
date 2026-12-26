@@ -23,6 +23,8 @@
 package com.codename1.wordprocessing;
 
 import com.codename1.impl.office.OdfText;
+import com.codename1.impl.office.Rgb;
+import com.codename1.impl.office.XmlText;
 import com.codename1.util.StringUtil;
 import com.codename1.io.zip.ZipArchiveOutputStream;
 
@@ -386,9 +388,9 @@ final class OdtWriter {
         }
         for (Map.Entry<String, String> e : kept.types().entrySet()) {
             b.append("<manifest:file-entry manifest:full-path=\"");
-            DocxWriter.esc(b, e.getKey());
+            XmlText.escape(b, e.getKey());
             b.append("\" manifest:media-type=\"");
-            DocxWriter.esc(b, e.getValue());
+            XmlText.escape(b, e.getValue());
             b.append("\"/>");
         }
         return b.append("</manifest:manifest>").toString();
@@ -400,7 +402,7 @@ final class OdtWriter {
                 .append("<meta:generator>Codename One</meta:generator>");
         if (doc.title != null && doc.title.length() > 0) {
             b.append("<dc:title>");
-            DocxWriter.esc(b, doc.title);
+            XmlText.escape(b, doc.title);
             b.append("</dc:title>");
         }
         return b.append("</office:meta></office:document-meta>").toString();
@@ -472,7 +474,7 @@ final class OdtWriter {
                 .append("style:run-through=\"background\" svg:width=\"16cm\" svg:height=\"4cm\" ")
                 .append("draw:transform=\"rotate(0.785398163397448) translate(1.5cm 14cm)\">")
                 .append("<text:p>");
-        DocxWriter.esc(b, doc.watermark);
+        XmlText.escape(b, doc.watermark);
         b.append("</text:p><draw:enhanced-geometry svg:viewBox=\"0 0 21600 21600\" ")
                 .append("draw:text-path=\"true\" draw:text-path-mode=\"shape\" ")
                 .append("draw:type=\"fontwork-plain-text\"/></draw:custom-shape></text:p>");
@@ -502,9 +504,9 @@ final class OdtWriter {
         }
         int dash = lang.indexOf('-');
         StringBuilder b = new StringBuilder(" fo:language=\"");
-        DocxWriter.esc(b, dash < 0 ? lang : lang.substring(0, dash));
+        XmlText.escape(b, dash < 0 ? lang : lang.substring(0, dash));
         b.append("\" fo:country=\"");
-        DocxWriter.esc(b, dash < 0 ? "none" : lang.substring(dash + 1));
+        XmlText.escape(b, dash < 0 ? "none" : lang.substring(dash + 1));
         b.append('"');
         return b.toString();
     }
@@ -568,9 +570,9 @@ final class OdtWriter {
         }
         for (Map.Entry<String, String> e : namedStyles.entrySet()) {
             b.append("<style:style style:name=\"");
-            DocxWriter.esc(b, e.getValue());
+            XmlText.escape(b, e.getValue());
             b.append("\" style:display-name=\"");
-            DocxWriter.esc(b, e.getKey());
+            XmlText.escape(b, e.getKey());
             StyleDef d = doc.styleDef(e.getKey());
             b.append(d != null && d.character ? "\" style:family=\"text\""
                     : "\" style:family=\"paragraph\" style:parent-style-name=\"Standard\"");
@@ -581,7 +583,7 @@ final class OdtWriter {
             b.append("><style:text-properties");
             if (d.font != null) {
                 b.append(" fo:font-family=\"");
-                DocxWriter.esc(b, d.font.indexOf(' ') >= 0 ? "'" + d.font + "'" : d.font);
+                XmlText.escape(b, d.font.indexOf(' ') >= 0 ? "'" + d.font + "'" : d.font);
                 b.append('"');
             }
             if (d.size > 0) {
@@ -612,12 +614,12 @@ final class OdtWriter {
             // the document theme, as a paragraph style nothing uses: its fonts are the
             // heading font, and the whole theme rides in an attribute other readers skip
             b.append("<style:style style:name=\"Cn1Theme\" style:display-name=\"Theme ");
-            DocxWriter.esc(b, doc.theme.name);
+            XmlText.escape(b, doc.theme.name);
             b.append("\" style:family=\"paragraph\" xmlns:cn1=\"urn:codenameone:theme\"")
                     .append(" cn1:theme=\"");
-            DocxWriter.esc(b, doc.theme.encode());
+            XmlText.escape(b, doc.theme.encode());
             b.append("\"><style:text-properties fo:font-family=\"");
-            DocxWriter.esc(b, doc.theme.majorFont);
+            XmlText.escape(b, doc.theme.majorFont);
             b.append("\"/></style:style>");
         }
         notesConfiguration(b, "footnote", doc.page.footnoteNumbering());
@@ -652,11 +654,11 @@ final class OdtWriter {
                     .append("\" fo:margin-bottom=\"").append(pt(p.bottom))
                     .append("\" fo:margin-left=\"").append(pt(p.left)).append('"');
             if (p.pageColor >= 0) {
-                b.append(" fo:background-color=\"#").append(hex6(p.pageColor)).append('"');
+                b.append(" fo:background-color=\"#").append(Rgb.hex(p.pageColor)).append('"');
             }
             if (p.borderWidth > 0) {
                 b.append(" fo:border=\"").append(pt(p.borderWidth)).append(" solid #")
-                        .append(hex6(p.borderColor)).append('"');
+                        .append(Rgb.hex(p.borderColor)).append('"');
             }
             if (p.numberFormat != PageSpec.NUMBER_DECIMAL) {
                 String[] f = {"1", "i", "I", "a", "A"};
@@ -783,7 +785,7 @@ final class OdtWriter {
             if (bullet) {
                 b.append("<text:list-level-style-bullet text:level=\"").append(l)
                         .append("\" text:bullet-char=\"");
-                DocxWriter.esc(b, format.length() > 0 ? format : bullets[(l - 1) % 3]);
+                XmlText.escape(b, format.length() > 0 ? format : bullets[(l - 1) % 3]);
                 b.append('"');
             } else {
                 b.append("<text:list-level-style-number text:level=\"").append(l)
@@ -814,7 +816,7 @@ final class OdtWriter {
         b.append("<style:style style:name=\"").append(name).append("\" style:family=\"text\"");
         if (parent != null) {
             b.append(" style:parent-style-name=\"");
-            DocxWriter.esc(b, parent);
+            XmlText.escape(b, parent);
             b.append('"');
         }
         b.append('>');
@@ -832,19 +834,19 @@ final class OdtWriter {
         if (lang.length() > 0) {
             int dash = lang.indexOf('-');
             extra.append(" fo:language=\"");
-            DocxWriter.esc(extra, dash < 0 ? lang : lang.substring(0, dash));
+            XmlText.escape(extra, dash < 0 ? lang : lang.substring(0, dash));
             extra.append("\" fo:country=\"");
-            DocxWriter.esc(extra, dash < 0 ? "none" : lang.substring(dash + 1));
+            XmlText.escape(extra, dash < 0 ? "none" : lang.substring(dash + 1));
             extra.append('"');
         }
         if (s.themeColor.length() > 0) {
             extra.append(" loext:cn1-theme-color=\"");
-            DocxWriter.esc(extra, s.themeColor);
+            XmlText.escape(extra, s.themeColor);
             extra.append('"');
         }
         if (s.themeFill.length() > 0) {
             extra.append(" loext:cn1-theme-fill=\"");
-            DocxWriter.esc(extra, s.themeFill);
+            XmlText.escape(extra, s.themeFill);
             extra.append('"');
         }
         if (extra.length() > 0) {
@@ -929,7 +931,7 @@ final class OdtWriter {
     private String paraStyleName(Paragraph p, String master, String breakKind) {
         StringBuilder key = new StringBuilder();
         key.append(" style:parent-style-name=\"");
-        DocxWriter.esc(key, parentName(p.style));
+        XmlText.escape(key, parentName(p.style));
         key.append("\"><style:paragraph-properties fo:margin-top=\"").append(pt(p.before))
                 .append("\" fo:margin-bottom=\"").append(pt(p.after))
                 .append("\" fo:margin-left=\"").append(pt(p.indent))
@@ -956,13 +958,13 @@ final class OdtWriter {
             key.append(" style:writing-mode=\"lr-tb\"");
         }
         if (p.shading >= 0) {
-            key.append(" fo:background-color=\"#").append(hex6(p.shading)).append('"');
+            key.append(" fo:background-color=\"#").append(Rgb.hex(p.shading)).append('"');
         }
         String[] sides = {"top", "bottom", "left", "right"};
         for (int i = 0; i < 4; i++) {
             if ((p.borders & 1 << i) != 0) {
                 key.append(" fo:border-").append(sides[i]).append("=\"").append(pt(p.borderWidth))
-                        .append(" solid #").append(hex6(p.borderColor)).append('"');
+                        .append(" solid #").append(Rgb.hex(p.borderColor)).append('"');
             }
         }
         if (breakKind != null) {
@@ -1032,7 +1034,7 @@ final class OdtWriter {
             // the legacy spelling it keeps for older consumers
             key.insert(key.length() - "</style:style>".length(),
                     "<loext:graphic-properties draw:fill=\"solid\" draw:fill-color=\"#"
-                    + hex6(p.shading) + "\"/>");
+                    + Rgb.hex(p.shading) + "\"/>");
         }
         String keptText = p.keptOdfMarkText();
         if (keptText != null) {
@@ -1355,7 +1357,7 @@ final class OdtWriter {
                     b.append("<text:index-entry-tab-stop style:type=\"right\" style:leader-char=\".\"/>");
                 } else {
                     b.append("<text:index-entry-span>");
-                    DocxWriter.esc(b, t.getSeparator());
+                    XmlText.escape(b, t.getSeparator());
                     b.append("</text:index-entry-span>");
                 }
                 b.append("<text:index-entry-page-number/>");
@@ -1409,14 +1411,6 @@ final class OdtWriter {
         int gt = head.indexOf('>');
         int end = sp > 0 && sp < gt ? sp : gt;
         return "</text:index-body></" + head.substring(1, end) + ">";
-    }
-
-    private static String hex6(int rgb) {
-        String h = Integer.toHexString(rgb & 0xffffff);
-        while (h.length() < 6) {
-            h = "0" + h;
-        }
-        return h;
     }
 
     private void paragraph(StringBuilder b, Paragraph p) {
@@ -1525,7 +1519,7 @@ final class OdtWriter {
         if ("CITATION".equals(type)) {
             Source src = doc.source(arg);
             b.append("<text:bibliography-mark text:identifier=\"");
-            DocxWriter.esc(b, arg);
+            XmlText.escape(b, arg);
             b.append("\" text:bibliography-type=\"")
                     .append(src == null ? "book" : bibliographyType(src.type)).append('"');
             if (src != null) {
@@ -1537,7 +1531,7 @@ final class OdtWriter {
             }
             cn1Instruction(b, f);
             b.append('>');
-            DocxWriter.esc(b, f.result);
+            XmlText.escape(b, f.result);
             b.append("</text:bibliography-mark>");
         } else if ("SEQ".equals(type)) {
             if (f.odfAttributes != null && arg.equals(odfAttribute(f.odfAttributes, "text:name"))) {
@@ -1545,16 +1539,16 @@ final class OdtWriter {
                 b.append("<text:sequence").append(f.odfAttributes);
             } else {
                 b.append("<text:sequence text:name=\"");
-                DocxWriter.esc(b, arg);
+                XmlText.escape(b, arg);
                 b.append("\" style:num-format=\"1\"");
             }
             cn1Instruction(b, f);
             b.append('>');
-            DocxWriter.esc(b, f.result);
+            XmlText.escape(b, f.result);
             b.append("</text:sequence>");
         } else if ("XE".equals(type)) {
             b.append("<text:alphabetical-index-mark text:string-value=\"");
-            DocxWriter.esc(b, arg);
+            XmlText.escape(b, arg);
             b.append('"');
             cn1Instruction(b, f);
             b.append("/>");
@@ -1562,7 +1556,7 @@ final class OdtWriter {
             b.append("<text:meta");
             cn1Instruction(b, f);
             b.append('>');
-            DocxWriter.esc(b, f.result);
+            XmlText.escape(b, f.result);
             b.append("</text:meta>");
         }
         b.append("</text:span>");
@@ -1591,7 +1585,7 @@ final class OdtWriter {
                 b.append("<text:tab/>");
                 space = false;
             } else {
-                DocxWriter.esc(b, String.valueOf(c));
+                XmlText.escape(b, String.valueOf(c));
                 space = false;
             }
         }
@@ -1714,7 +1708,7 @@ final class OdtWriter {
             }
         } else {
             b.append("<field:param field:name=\"vnd.oasis.opendocument.field.code\" field:value=\"");
-            DocxWriter.esc(b, m.instruction);
+            XmlText.escape(b, m.instruction);
             b.append("\"/>");
         }
         b.append("</field:fieldmark-start>");
@@ -1766,7 +1760,7 @@ final class OdtWriter {
 
     private static void cn1Instruction(StringBuilder b, Field f) {
         b.append(" cn1:instruction=\"");
-        DocxWriter.esc(b, f.instruction);
+        XmlText.escape(b, f.instruction);
         b.append('"');
     }
 
@@ -1789,7 +1783,7 @@ final class OdtWriter {
     private static void attribute(StringBuilder b, String name, String value) {
         if (value.length() > 0) {
             b.append(' ').append(name).append("=\"");
-            DocxWriter.esc(b, value);
+            XmlText.escape(b, value);
             b.append('"');
         }
     }
@@ -1876,12 +1870,12 @@ final class OdtWriter {
                 a.append('>');
                 if (c.author != null) {
                     a.append("<dc:creator>");
-                    DocxWriter.esc(a, c.author);
+                    XmlText.escape(a, c.author);
                     a.append("</dc:creator>");
                 }
                 if (c.date != null) {
                     a.append("<dc:date>");
-                    DocxWriter.esc(a, c.date);
+                    XmlText.escape(a, c.date);
                     a.append("</dc:date>");
                 }
                 String text = c.text == null ? "" : c.text;
@@ -1895,7 +1889,7 @@ final class OdtWriter {
                 while (from >= 0) {
                     int nl = text.indexOf('\n', from);
                     a.append("<text:p>");
-                    DocxWriter.esc(a, nl < 0 ? text.substring(from) : text.substring(from, nl));
+                    XmlText.escape(a, nl < 0 ? text.substring(from) : text.substring(from, nl));
                     a.append("</text:p>");
                     if (nl < 0) {
                         break;
@@ -1941,9 +1935,9 @@ final class OdtWriter {
         String id = "ct" + ++changeCount;
         changes.append("<text:changed-region text:id=\"").append(id).append("\"><text:deletion>")
                 .append("<office:change-info><dc:creator>");
-        DocxWriter.esc(changes, r.author == null ? "" : r.author);
+        XmlText.escape(changes, r.author == null ? "" : r.author);
         changes.append("</dc:creator><dc:date>");
-        DocxWriter.esc(changes, r.date == null ? "1970-01-01T00:00:00" : r.date);
+        XmlText.escape(changes, r.date == null ? "1970-01-01T00:00:00" : r.date);
         changes.append("</dc:date></office:change-info><text:p>").append(inner);
         int at = changes.length();
         changes.append("</text:p></text:deletion></text:changed-region>");
@@ -1982,9 +1976,9 @@ final class OdtWriter {
                 .append(r.isDeletion() ? "<text:deletion>" : formatChange(r) ? "<text:format-change>"
                         : "<text:insertion>")
                 .append("<office:change-info><dc:creator>");
-        DocxWriter.esc(changes, r.author == null ? "" : r.author);
+        XmlText.escape(changes, r.author == null ? "" : r.author);
         changes.append("</dc:creator><dc:date>");
-        DocxWriter.esc(changes, r.date == null ? "1970-01-01T00:00:00" : r.date);
+        XmlText.escape(changes, r.date == null ? "1970-01-01T00:00:00" : r.date);
         changes.append("</dc:date></office:change-info>");
         OdfFrames.Kept whole = r.isDeletion() && doc.odtDeletionMarkup != null
                 && (link == null || link.length() == 0) && deletedText != null
@@ -1998,10 +1992,10 @@ final class OdtWriter {
             boolean linked = link != null && link.length() > 0;
             if (linked) {
                 changes.append("<text:a xlink:type=\"simple\" xlink:href=\"");
-                DocxWriter.esc(changes, link);
+                XmlText.escape(changes, link);
                 changes.append("\">");
             }
-            DocxWriter.esc(changes, deletedText);
+            XmlText.escape(changes, deletedText);
             if (linked) {
                 changes.append("</text:a>");
             }
@@ -2024,7 +2018,7 @@ final class OdtWriter {
     private static void linkOpen(StringBuilder b, TextStyle style, Field f) {
         if (linkedField(style, f)) {
             b.append("<text:a xlink:type=\"simple\" xlink:href=\"");
-            DocxWriter.esc(b, style.link);
+            XmlText.escape(b, style.link);
             b.append("\">");
         }
     }
@@ -2050,10 +2044,10 @@ final class OdtWriter {
             boolean linked = style.link != null && style.link.length() > 0;
             if (linked) {
                 inner.append("<text:a xlink:type=\"simple\" xlink:href=\"");
-                DocxWriter.esc(inner, style.link);
+                XmlText.escape(inner, style.link);
                 inner.append("\">");
             }
-            DocxWriter.esc(inner, s);
+            XmlText.escape(inner, s);
             if (linked) {
                 inner.append("</text:a>");
             }
@@ -2067,7 +2061,7 @@ final class OdtWriter {
         boolean link = style.link != null && style.link.length() > 0;
         if (link) {
             b.append("<text:a xlink:type=\"simple\" xlink:href=\"");
-            DocxWriter.esc(b, style.link);
+            XmlText.escape(b, style.link);
             b.append("\">");
         }
         if (style.ruby.length() > 0 && style.rubyOdf.length() > 0) {
@@ -2113,7 +2107,7 @@ final class OdtWriter {
                 lastSpace = true;
             } else {
                 int at = b.length();
-                DocxWriter.esc(b, String.valueOf(c));
+                XmlText.escape(b, String.valueOf(c));
                 if (b.length() == at) {
                     b.append(' ');
                 }
@@ -2124,7 +2118,7 @@ final class OdtWriter {
         b.append("</text:span>");
         if (style.ruby.length() > 0) {
             b.append("</text:ruby-base><text:ruby-text>");
-            DocxWriter.esc(b, style.ruby);
+            XmlText.escape(b, style.ruby);
             b.append("</text:ruby-text></text:ruby>");
         }
         if (link) {
@@ -2143,7 +2137,7 @@ final class OdtWriter {
                     .append(e.display ? "block" : "inline").append("\"><math:semantics>");
             MathXml.mathml(b, MathNode.row(new MathNode[] {e.tree()}));
             b.append("<math:annotation encoding=\"UnicodeMath\">");
-            DocxWriter.esc(b, e.linear);
+            XmlText.escape(b, e.linear);
             b.append("</math:annotation></math:semantics></math:math></draw:object></draw:frame>");
             lastSpace = false;
         } else if (o instanceof ContentControl
@@ -2153,7 +2147,7 @@ final class OdtWriter {
             b.append("<loext:content-control").append(c.odfStartAttributes())
                     .append("><text:span text:style-name=\"").append(textStyleName(style))
                     .append("\">");
-            DocxWriter.esc(b, c.valueText());
+            XmlText.escape(b, c.valueText());
             b.append("</text:span></loext:content-control>");
             lastSpace = false;
         } else if (o instanceof ContentControl) {
@@ -2161,7 +2155,7 @@ final class OdtWriter {
             ContentControl c = (ContentControl) o;
             b.append("<text:span text:style-name=\"").append(textStyleName(style))
                     .append("\"><text:text-input text:description=\"");
-            DocxWriter.esc(b, c.title);
+            XmlText.escape(b, c.title);
             String[] attrs = {"control", c.typeName(), "tag", c.tag, "text", c.text,
                 "placeholder", c.placeholder, "items", ContentControl.joinItems(c.items()),
                 "date-format", c.dateFormat, "gallery", c.gallery,
@@ -2169,10 +2163,10 @@ final class OdtWriter {
                 "lock-control", String.valueOf(c.lockControl)};
             for (int i = 0; i < attrs.length; i += 2) {
                 b.append("\" cn1:").append(attrs[i]).append("=\"");
-                DocxWriter.esc(b, attrs[i + 1]);
+                XmlText.escape(b, attrs[i + 1]);
             }
             b.append("\">");
-            DocxWriter.esc(b, c.valueText());
+            XmlText.escape(b, c.valueText());
             b.append("</text:text-input></text:span>");
             lastSpace = false;
         } else if (o instanceof PositionalTab) {
@@ -2217,7 +2211,7 @@ final class OdtWriter {
                 // its white space as read: a consumer collapses a bare run of spaces
                 metaText(b, f.result);
             } else {
-                DocxWriter.esc(b, f.result);
+                XmlText.escape(b, f.result);
             }
             b.append("</").append(odfPrefix(f)).append(f.odfElement).append("></text:span>");
             linkClose(b, style, f);
@@ -2268,7 +2262,7 @@ final class OdtWriter {
             if ("database-display".equals(element)) {
                 // a mail merge column, which LibreOffice reads from its own data source
                 b.append(" text:table-name=\"\" text:table-type=\"table\" text:column-name=\"");
-                DocxWriter.esc(b, fieldArgument(f.instruction));
+                XmlText.escape(b, fieldArgument(f.instruction));
                 b.append('"');
             }
             if (element.startsWith("variable-")) {
@@ -2295,11 +2289,11 @@ final class OdtWriter {
             if (!f.instruction.equals(type)) {
                 // ODF has no place for Word's switches; keep them for our own reader
                 b.append(" cn1:instruction=\"");
-                DocxWriter.esc(b, f.instruction);
+                XmlText.escape(b, f.instruction);
                 b.append('"');
             }
             b.append('>');
-            DocxWriter.esc(b, f.result);
+            XmlText.escape(b, f.result);
             b.append("</text:").append(element).append("></text:span>");
             linkClose(b, style, f);
             lastSpace = false;
@@ -2313,9 +2307,9 @@ final class OdtWriter {
                     .append("\"><text:note-citation");
             if (n.mark != null && n.mark.length() > 0) {
                 b.append(" text:label=\"");
-                DocxWriter.esc(b, n.mark);
+                XmlText.escape(b, n.mark);
                 b.append("\">");
-                DocxWriter.esc(b, n.mark);
+                XmlText.escape(b, n.mark);
             } else {
                 b.append('>').append(id);
             }
@@ -2332,7 +2326,7 @@ final class OdtWriter {
         } else if (o instanceof Picture) {
             if (style.link != null && style.link.length() > 0) {
                 b.append("<text:a xlink:type=\"simple\" xlink:href=\"");
-                DocxWriter.esc(b, style.link);
+                XmlText.escape(b, style.link);
                 b.append("\">");
                 frame(b, (Picture) o);
                 b.append("</text:a>");
@@ -2407,7 +2401,7 @@ final class OdtWriter {
     private static void desc(StringBuilder b, Picture p) {
         if (p.description.length() > 0) {
             b.append("<svg:desc>");
-            DocxWriter.esc(b, p.description);
+            XmlText.escape(b, p.description);
             b.append("</svg:desc>");
         }
     }
@@ -2430,11 +2424,11 @@ final class OdtWriter {
         boolean filled = s.fill >= 0 && !s.isLine();
         k.append(" draw:fill=\"").append(filled ? "solid" : "none").append('"');
         if (filled) {
-            k.append(" draw:fill-color=\"#").append(DrawingShape.hex(s.fill)).append('"');
+            k.append(" draw:fill-color=\"#").append(Rgb.hex(s.fill)).append('"');
         }
         k.append(" draw:stroke=\"").append(s.line >= 0 ? "solid" : "none").append('"');
         if (s.line >= 0) {
-            k.append(" svg:stroke-color=\"#").append(DrawingShape.hex(s.line))
+            k.append(" svg:stroke-color=\"#").append(Rgb.hex(s.line))
                     .append("\" svg:stroke-width=\"").append(pt(s.lineWidth)).append('"');
         }
         if (s.verticalText) {
@@ -2442,7 +2436,7 @@ final class OdtWriter {
         }
         k.append(" draw:textarea-vertical-align=\"").append(s.anchor).append("\" draw:shadow=\"")
                 .append(s.shadow ? "visible" : "hidden").append("\"/><style:text-properties fo:color=\"#")
-                .append(DrawingShape.hex(s.textColor)).append("\" fo:font-size=\"").append(pt(s.textSize))
+                .append(Rgb.hex(s.textColor)).append("\" fo:font-size=\"").append(pt(s.textSize))
                 .append("\" fo:font-weight=\"").append(s.bold ? "bold" : "normal")
                 .append("\"/></style:style>");
         int n = ++frameCount;
@@ -2454,7 +2448,7 @@ final class OdtWriter {
             // applications show the content instead of an empty box
             b.append("<draw:g draw:name=\"Graphic").append(n)
                     .append("\" xmlns:cn1=\"urn:codenameone:drawing\" cn1:cn1drawing=\"");
-            DocxWriter.esc(b, extra);
+            XmlText.escape(b, extra);
             b.append(p.isFloating() ? "\" text:anchor-type=\"paragraph\">" : "\" text:anchor-type=\"as-char\">");
         }
         // a custom shape takes no table in ODF: a shape whose text holds one is written as a
@@ -2473,7 +2467,7 @@ final class OdtWriter {
         if (extra != null) {
             // the editable source of SmartArt, a chart or ink, and the rotation
             b.append("\" xmlns:cn1=\"urn:codenameone:drawing\" cn1:cn1drawing=\"");
-            DocxWriter.esc(b, extra);
+            XmlText.escape(b, extra);
         }
         if (p.isFloating()) {
             b.append("\" text:anchor-type=\"paragraph\" svg:y=\"").append(pt(p.offsetY));
@@ -2509,7 +2503,7 @@ final class OdtWriter {
         while (plain && s.text.length() > 0) {
             int nl = s.text.indexOf('\n', start);
             b.append("<text:p>");
-            DocxWriter.esc(b, nl < 0 ? s.text.substring(start) : s.text.substring(start, nl));
+            XmlText.escape(b, nl < 0 ? s.text.substring(start) : s.text.substring(start, nl));
             b.append("</text:p>");
             if (nl < 0) {
                 break;
@@ -2546,7 +2540,7 @@ final class OdtWriter {
             k.append(" draw:fill=\"none\" draw:stroke=\"none\" draw:textarea-vertical-align=")
                     .append("\"middle\" draw:textarea-horizontal-align=\"center\" fo:padding=\"0pt\"/>")
                     .append("<style:paragraph-properties fo:text-align=\"center\"/>")
-                    .append("<style:text-properties fo:color=\"#").append(DrawingShape.hex(m.textColor))
+                    .append("<style:text-properties fo:color=\"#").append(Rgb.hex(m.textColor))
                     .append("\" fo:font-size=\"").append(pt(m.textSize)).append("\"/></style:style>");
             b.append("<draw:custom-shape draw:style-name=\"").append(graphicStyleName(k.toString()))
                     .append("\" svg:x=\"").append(pt(m.tx)).append("\" svg:y=\"").append(pt(originY + m.ty))
@@ -2556,7 +2550,7 @@ final class OdtWriter {
             while (true) {
                 int nl = m.text.indexOf('\n', start);
                 b.append("<text:p>");
-                DocxWriter.esc(b, nl < 0 ? m.text.substring(start) : m.text.substring(start, nl));
+                XmlText.escape(b, nl < 0 ? m.text.substring(start) : m.text.substring(start, nl));
                 b.append("</text:p>");
                 if (nl < 0) {
                     break;
@@ -2569,11 +2563,11 @@ final class OdtWriter {
         }
         k.append(" draw:fill=\"").append(m.fill >= 0 ? "solid" : "none").append('"');
         if (m.fill >= 0) {
-            k.append(" draw:fill-color=\"#").append(DrawingShape.hex(m.fill)).append('"');
+            k.append(" draw:fill-color=\"#").append(Rgb.hex(m.fill)).append('"');
         }
         k.append(" draw:stroke=\"").append(m.line >= 0 ? "solid" : "none").append('"');
         if (m.line >= 0) {
-            k.append(" svg:stroke-color=\"#").append(DrawingShape.hex(m.line))
+            k.append(" svg:stroke-color=\"#").append(Rgb.hex(m.line))
                     .append("\" svg:stroke-width=\"").append(pt(m.lineWidth))
                     .append("\" svg:stroke-linecap=\"round\" draw:stroke-linejoin=\"round\"");
         }
@@ -2611,7 +2605,7 @@ final class OdtWriter {
         if (p.isLinked()) {
             // a linked picture has no bytes to embed: the frame links its image instead
             StringBuilder href = new StringBuilder();
-            DocxWriter.esc(href, p.source);
+            XmlText.escape(href, p.source);
             name = href.toString();
         } else {
             String ext = "image/png".equals(p.mimeType) ? "png" : "image/jpeg".equals(p.mimeType)
@@ -2646,7 +2640,7 @@ final class OdtWriter {
                 .append("\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>");
         if (p.description.length() > 0) {
             b.append("<svg:desc>");
-            DocxWriter.esc(b, p.description);
+            XmlText.escape(b, p.description);
             b.append("</svg:desc>");
         }
         b.append("</draw:frame>");
@@ -2693,12 +2687,12 @@ final class OdtWriter {
         }
         p.append("><style:table-cell-properties");
         if (f.shading >= 0) {
-            p.append(" fo:background-color=\"#").append(Ids.hex(f.shading)).append('"');
+            p.append(" fo:background-color=\"#").append(Rgb.hex(f.shading)).append('"');
         }
         if (f.borderWidth == 0) {
             p.append(" fo:border=\"none\"");
         } else if (f.borderWidth > 0) {
-            p.append(" fo:border=\"").append(pt(f.borderWidth)).append(" solid #").append(Ids.hex(f.borderColor))
+            p.append(" fo:border=\"").append(pt(f.borderWidth)).append(" solid #").append(Rgb.hex(f.borderColor))
                     .append('"');
         }
         if (f.margin >= 0) {
@@ -2747,7 +2741,7 @@ final class OdtWriter {
         if (t.style().length() > 0 || t.look() != Table.LOOK_DEFAULT) {
             if (t.style().length() > 0) {
                 b.append(" table:template-name=\"");
-                DocxWriter.esc(b, t.style());
+                XmlText.escape(b, t.style());
                 b.append('"');
             }
             int look = t.look();
@@ -2770,12 +2764,12 @@ final class OdtWriter {
         b.append('>');
         if (t.caption().length() > 0) {
             b.append("<table:title>");
-            DocxWriter.esc(b, t.caption());
+            XmlText.escape(b, t.caption());
             b.append("</table:title>");
         }
         if (t.description().length() > 0) {
             b.append("<table:desc>");
-            DocxWriter.esc(b, t.description());
+            XmlText.escape(b, t.description());
             b.append("</table:desc>");
         }
         List<Float> widths = t.columnWidths();

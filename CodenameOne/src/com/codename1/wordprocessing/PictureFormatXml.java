@@ -22,6 +22,7 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.impl.office.Rgb;
 import com.codename1.impl.xml.XmlScanner;
 
 /// Writes and reads a `PictureFormat` in DrawingML (DOCX), OpenDocument graphic properties
@@ -29,11 +30,6 @@ import com.codename1.impl.xml.XmlScanner;
 /// change by a line each.
 final class PictureFormatXml {
     private PictureFormatXml() {
-    }
-
-    private static String hex(int rgb) {
-        String h = Integer.toHexString(0x1000000 | (rgb & 0xffffff));
-        return h.substring(1);
     }
 
     private static int parseHex(String v) {
@@ -84,7 +80,7 @@ final class PictureFormatXml {
     static void docxShapeProperties(StringBuilder b, PictureFormat f) {
         if (f.borderColor >= 0) {
             b.append("<a:ln w=\"").append(Math.round(f.borderWidth * 12700.0))
-                    .append("\"><a:solidFill><a:srgbClr val=\"").append(hex(f.borderColor))
+                    .append("\"><a:solidFill><a:srgbClr val=\"").append(Rgb.hex(f.borderColor))
                     .append("\"/></a:solidFill></a:ln>");
         }
         if (f.shadow) {
@@ -155,7 +151,7 @@ final class PictureFormatXml {
         }
         if (f.borderColor >= 0) {
             k.append(" fo:border=\"").append(Ids.fmt(f.borderWidth)).append("pt solid #")
-                    .append(hex(f.borderColor)).append('"');
+                    .append(Rgb.hex(f.borderColor)).append('"');
         }
         if (f.transparency > 0) {
             k.append(" draw:image-opacity=\"").append(100 - f.transparency).append("%\"");

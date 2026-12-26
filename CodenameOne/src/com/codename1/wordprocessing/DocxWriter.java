@@ -22,6 +22,8 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.impl.office.Rgb;
+import com.codename1.impl.office.XmlText;
 import com.codename1.presentation.ChartSpec;
 import com.codename1.presentation.ChartXml;
 import com.codename1.impl.office.RawXml;
@@ -168,7 +170,7 @@ final class DocxWriter {
         StringBuilder body = new StringBuilder();
         body.append(XML).append("<w:document").append(NS).append('>');
         if (doc.page.pageColor >= 0) {
-            body.append("<w:background w:color=\"").append(hex6(doc.page.pageColor)).append("\"/>");
+            body.append("<w:background w:color=\"").append(Rgb.hex(doc.page.pageColor)).append("\"/>");
         }
         body.append("<w:body>");
         // Word keeps a section's properties at its end: in the last paragraph of each section
@@ -365,7 +367,7 @@ final class DocxWriter {
                 b.append("<w:").append(sides[i]).append(" w:val=\"single\" w:sz=\"")
                         .append(Math.max(2, Math.round(p.borderWidth * 8))).append("\" w:space=\"")
                         .append(Math.min(31, Math.round(space[i]))).append("\" w:color=\"")
-                        .append(hex6(p.borderColor)).append("\"/>");
+                        .append(Rgb.hex(p.borderColor)).append("\"/>");
             }
             b.append("</w:pgBorders>");
         }
@@ -521,7 +523,7 @@ final class DocxWriter {
                 .append("mso-position-vertical:center;mso-position-vertical-relative:margin\" ")
                 .append("fillcolor=\"silver\" stroked=\"f\"><v:fill opacity=\".5\"/>")
                 .append("<v:textpath style=\"font-family:&quot;Calibri&quot;;font-size:1pt\" string=\"");
-        esc(b, doc.watermark);
+        XmlText.escape(b, doc.watermark);
         b.append("\"/></v:shape></w:pict></w:r></w:p>");
     }
 
@@ -706,22 +708,22 @@ final class DocxWriter {
         StringBuilder b = new StringBuilder(XML);
         String a = "http://schemas.openxmlformats.org/drawingml/2006/main";
         b.append("<a:theme xmlns:a=\"").append(a).append("\" name=\"");
-        esc(b, t.name);
+        XmlText.escape(b, t.name);
         b.append("\"><a:themeElements><a:clrScheme name=\"");
-        esc(b, t.name);
+        XmlText.escape(b, t.name);
         b.append("\">");
         for (int i = 0; i < DocTheme.COLORS; i++) {
             b.append("<a:").append(DocTheme.schemeName(i)).append("><a:srgbClr val=\"")
-                    .append(DrawingShape.hex(t.color(i))).append("\"/></a:")
+                    .append(Rgb.hex(t.color(i))).append("\"/></a:")
                     .append(DocTheme.schemeName(i)).append('>');
         }
         b.append("</a:clrScheme><a:fontScheme name=\"");
-        esc(b, t.name);
+        XmlText.escape(b, t.name);
         b.append("\"><a:majorFont><a:latin typeface=\"");
-        esc(b, t.majorFont);
+        XmlText.escape(b, t.majorFont);
         b.append("\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/></a:majorFont>")
                 .append("<a:minorFont><a:latin typeface=\"");
-        esc(b, t.minorFont);
+        XmlText.escape(b, t.minorFont);
         b.append("\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/></a:minorFont>")
                 .append("</a:fontScheme><a:fmtScheme name=\"Office\"><a:fillStyleLst>");
         for (int i = 0; i < 3; i++) {
@@ -742,7 +744,7 @@ final class DocxWriter {
         }
         b.append("</a:bgFillStyleLst></a:fmtScheme></a:themeElements>")
                 .append("<a:extLst><a:ext uri=\"urn:codenameone:theme\"><cn1theme v=\"");
-        esc(b, t.encode());
+        XmlText.escape(b, t.encode());
         return b.append("\"/></a:ext></a:extLst></a:theme>").toString();
     }
 
@@ -756,7 +758,7 @@ final class DocxWriter {
         b.append("<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/")
                 .append("metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\">");
         b.append("<dc:title>");
-        esc(b, doc.title == null ? "" : doc.title);
+        XmlText.escape(b, doc.title == null ? "" : doc.title);
         b.append("</dc:title>");
         return b.append("</cp:coreProperties>").toString();
     }
@@ -798,7 +800,7 @@ final class DocxWriter {
         b.append("<Relationship Id=\"").append(id).append("\" Type=\"")
                 .append(type.startsWith("http") ? "" : REL).append(type)
                 .append("\" Target=\"");
-        esc(b, target);
+        XmlText.escape(b, target);
         b.append('"');
         if (external) {
             b.append(" TargetMode=\"External\"");
@@ -841,7 +843,7 @@ final class DocxWriter {
                     .append("<w:sz w:val=\"24\"/>");
             if (lang.length() > 0) {
                 b.append("<w:lang w:val=\"");
-                esc(b, lang);
+                XmlText.escape(b, lang);
                 b.append("\"/>");
             }
             b.append("</w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:widowControl/></w:pPr></w:pPrDefault>")
@@ -900,13 +902,13 @@ final class DocxWriter {
                 b.append(" w:customStyle=\"1\"");
             } else if (src[1] != null) {
                 b.append(" w:customStyle=\"");
-                esc(b, src[1]);
+                XmlText.escape(b, src[1]);
                 b.append('"');
             }
             b.append(" w:styleId=\"");
-            esc(b, styleId(name));
+            XmlText.escape(b, styleId(name));
             b.append("\"><w:name w:val=\"");
-            esc(b, name);
+            XmlText.escape(b, name);
             b.append("\"/>");
             if (src != null) {
                 // the source's own links, which the model does not edit
@@ -918,15 +920,15 @@ final class DocxWriter {
                 b.append("<w:rPr>");
                 if (d.font != null) {
                     b.append("<w:rFonts w:ascii=\"");
-                    esc(b, d.font);
+                    XmlText.escape(b, d.font);
                     b.append("\" w:hAnsi=\"");
-                    esc(b, d.font);
+                    XmlText.escape(b, d.font);
                     b.append("\"/>");
                 }
                 b.append(d.bold ? "<w:b/>" : "").append(d.italic ? "<w:i/>" : "")
                         .append(d.underline ? "<w:u w:val=\"single\"/>" : "");
                 if (d.color != StyleDef.NO_COLOR) {
-                    b.append("<w:color w:val=\"").append(hex6(d.color)).append("\"/>");
+                    b.append("<w:color w:val=\"").append(Rgb.hex(d.color)).append("\"/>");
                 }
                 if (d.size > 0) {
                     b.append("<w:sz w:val=\"").append(Math.round(d.size * 2)).append("\"/>");
@@ -1024,7 +1026,7 @@ final class DocxWriter {
                     int tagEnd = body.indexOf('>', sh);
                     if (f >= 0 && f < tagEnd) {
                         int q = body.indexOf('"', f + 8);
-                        read[slot] = Table.hex(q < 0 ? "" : body.substring(f + 8, q));
+                        read[slot] = Rgb.parse6(q < 0 ? "" : body.substring(f + 8, q), -1);
                     }
                 }
             }
@@ -1055,15 +1057,15 @@ final class DocxWriter {
                     continue;
                 }
                 b.append("<w:style w:type=\"table\" w:customStyle=\"1\" w:styleId=\"");
-                esc(b, t.style());
+                XmlText.escape(b, t.style());
                 b.append("\"><w:name w:val=\"");
-                esc(b, t.style());
+                XmlText.escape(b, t.style());
                 b.append("\"/><w:basedOn w:val=\"TableGrid\"/>");
                 String[] parts = {"firstRow", "band1Horz", "firstCol"};
                 for (int i = 0; i < 3; i++) {
                     if (fills[i] >= 0) {
                         b.append("<w:tblStylePr w:type=\"").append(parts[i]).append("\"><w:tcPr><w:shd w:val=\"clear\" ")
-                                .append("w:color=\"auto\" w:fill=\"").append(hex6(fills[i])).append("\"/></w:tcPr></w:tblStylePr>");
+                                .append("w:color=\"auto\" w:fill=\"").append(Rgb.hex(fills[i])).append("\"/></w:tcPr></w:tblStylePr>");
                     }
                 }
                 b.append("</w:style>");
@@ -1227,7 +1229,7 @@ final class DocxWriter {
             b.append("<w:lvl w:ilvl=\"").append(l).append("\"><w:start w:val=\"1\"/><w:numFmt w:val=\"")
                     .append(bullet ? "bullet" : multi ? "decimal" : format).append("\"/><w:lvlText w:val=\"");
             if (bullet) {
-                esc(b, format);
+                XmlText.escape(b, format);
             } else if (multi) {
                 for (int k = 0; k <= l; k++) {
                     b.append('%').append(k + 1).append('.');
@@ -1240,14 +1242,6 @@ final class DocxWriter {
                     .append("\" w:hanging=\"360\"/></w:pPr></w:lvl>");
         }
         b.append("</w:abstractNum>");
-    }
-
-    private static String hex6(int rgb) {
-        String h = Integer.toHexString(rgb & 0xffffff);
-        while (h.length() < 6) {
-            h = "0" + h;
-        }
-        return h;
     }
 
     private String notesPart(String root, String element, StringBuilder notes) {
@@ -1268,12 +1262,12 @@ final class DocxWriter {
             b.append("<w:comment w:id=\"").append(commentIds.get(c.id)).append('"');
             if (c.author != null) {
                 b.append(" w:author=\"");
-                esc(b, c.author);
+                XmlText.escape(b, c.author);
                 b.append('"');
             }
             if (c.date != null && c.date.length() > 0) {
                 b.append(" w:date=\"");
-                esc(b, c.date);
+                XmlText.escape(b, c.date);
                 b.append('"');
             }
             b.append('>');
@@ -1480,7 +1474,7 @@ final class DocxWriter {
             if (id != null && c.durableId != null) {
                 b.append("<w16cid:commentId w16cid:paraId=\"").append(paraId(id.intValue()))
                         .append("\" w16cid:durableId=\"");
-                esc(b, c.durableId);
+                XmlText.escape(b, c.durableId);
                 b.append("\"/>");
             }
         }
@@ -1496,11 +1490,11 @@ final class DocxWriter {
         for (Comment c : doc.comments) {
             if (c.durableId != null && commentIds.get(c.id) != null) {
                 b.append("<w16cex:commentExtensible w16cex:durableId=\"");
-                esc(b, c.durableId);
+                XmlText.escape(b, c.durableId);
                 b.append('"');
                 if (c.dateUtc != null) {
                     b.append(" w16cex:dateUtc=\"");
-                    esc(b, c.dateUtc);
+                    XmlText.escape(b, c.dateUtc);
                     b.append('"');
                 }
                 b.append("/>");
@@ -1535,7 +1529,7 @@ final class DocxWriter {
             return "";
         }
         StringBuilder b = new StringBuilder("<w:documentProtection w:edit=\"");
-        esc(b, doc.protection);
+        XmlText.escape(b, doc.protection);
         return b.append("\" w:enforcement=\"1\"/>").toString();
     }
 
@@ -1555,7 +1549,7 @@ final class DocxWriter {
             sourceField(b, "SourceType", src.type);
             if (src.author.length() > 0) {
                 b.append("<b:Author><b:Author><b:Corporate>");
-                esc(b, src.author);
+                XmlText.escape(b, src.author);
                 b.append("</b:Corporate></b:Author></b:Author>");
             }
             sourceField(b, "Title", src.title);
@@ -1570,7 +1564,7 @@ final class DocxWriter {
     private static void sourceField(StringBuilder b, String name, String value) {
         if (value.length() > 0) {
             b.append("<b:").append(name).append('>');
-            esc(b, value);
+            XmlText.escape(b, value);
             b.append("</b:").append(name).append('>');
         }
     }
@@ -1881,7 +1875,7 @@ final class DocxWriter {
                 styleNames.add(p.style);
             }
             b.append("<w:pStyle w:val=\"");
-            esc(b, builtIn(p.style) ? p.style : styleId(p.style));
+            XmlText.escape(b, builtIn(p.style) ? p.style : styleId(p.style));
             b.append("\"/>");
         }
         toggle(b, "keepNext", p.keepNext, p.style, p.propMarkup);
@@ -1933,7 +1927,7 @@ final class DocxWriter {
             }
             b.append("<w:numPr><w:ilvl w:val=\"").append(p.listLevel).append("\"/><w:numId w:val=\"");
             if (kept != null) {
-                esc(b, kept);
+                XmlText.escape(b, kept);
             } else {
                 b.append(num);
             }
@@ -1945,7 +1939,7 @@ final class DocxWriter {
             if (kept != null) {
                 b.append("<w:numPr><w:ilvl w:val=\"").append(p.listLevel)
                         .append("\"/><w:numId w:val=\"");
-                esc(b, kept);
+                XmlText.escape(b, kept);
                 b.append("\"/></w:numPr>");
             }
         }
@@ -1958,14 +1952,14 @@ final class DocxWriter {
                 if ((p.borders & bits[i]) != 0) {
                     b.append("<w:").append(sides[i]).append(" w:val=\"single\" w:sz=\"")
                             .append(Math.max(2, Math.round(p.borderWidth * 8)))
-                            .append("\" w:space=\"1\" w:color=\"").append(hex6(p.borderColor))
+                            .append("\" w:space=\"1\" w:color=\"").append(Rgb.hex(p.borderColor))
                             .append("\"/>");
                 }
             }
             b.append("</w:pBdr>");
         }
         if (p.shading >= 0) {
-            b.append("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"").append(hex6(p.shading))
+            b.append("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"").append(Rgb.hex(p.shading))
                     .append("\"/>");
         }
         b.append("<w:spacing w:before=\"").append(tw(p.before)).append("\" w:after=\"")
@@ -2064,7 +2058,7 @@ final class DocxWriter {
         for (String n : p.bookmarks) {
             marks[mi] = bookmarkId(n);
             b.append("<w:bookmarkStart w:id=\"").append(marks[mi++]).append("\" w:name=\"");
-            esc(b, n);
+            XmlText.escape(b, n);
             b.append("\"/>");
         }
         permissions(b, p.permBefore);
@@ -2352,7 +2346,7 @@ final class DocxWriter {
         if (!fieldLink(style) && style.link != null && style.link.length() > 0) {
             if (style.link.startsWith("#")) {
                 b.append("<w:hyperlink w:anchor=\"");
-                esc(b, style.link.substring(1));
+                XmlText.escape(b, style.link.substring(1));
                 b.append("\">");
             } else {
                 String id = "rIdL" + rels.size();
@@ -2375,7 +2369,7 @@ final class DocxWriter {
             boolean deleted = style.revision != null && style.revision.isDeletion();
             b.append("<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:")
                     .append(deleted ? "delInstrText" : "instrText").append(" xml:space=\"preserve\"> ");
-            esc(b, style.linkField);
+            XmlText.escape(b, style.linkField);
             b.append(" </w:").append(deleted ? "delInstrText" : "instrText")
                     .append("></w:r><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>");
         }
@@ -2424,19 +2418,19 @@ final class DocxWriter {
             moveRange++;
             b.append('<').append(tag).append("RangeStart w:id=\"").append(moveRange)
                     .append("\" w:name=\"");
-            esc(b, rev.name.length() > 0 ? rev.name : "move" + revisionId(rev));
+            XmlText.escape(b, rev.name.length() > 0 ? rev.name : "move" + revisionId(rev));
             b.append("\"/>");
         }
         b.append('<').append(tag).append(" w:id=\"")
                 .append(revisionId(rev)).append('"');
         if (rev.author != null) {
             b.append(" w:author=\"");
-            esc(b, rev.author);
+            XmlText.escape(b, rev.author);
             b.append('"');
         }
         if (rev.date != null && rev.date.length() > 0) {
             b.append(" w:date=\"");
-            esc(b, rev.date);
+            XmlText.escape(b, rev.date);
             b.append('"');
         }
         b.append('>');
@@ -2457,12 +2451,12 @@ final class DocxWriter {
         b.append('<').append(tag).append(" w:id=\"").append(revisionId(rev)).append('"');
         if (rev.author.length() > 0) {
             b.append(" w:author=\"");
-            esc(b, rev.author);
+            XmlText.escape(b, rev.author);
             b.append('"');
         }
         if (rev.date.length() > 0) {
             b.append(" w:date=\"");
-            esc(b, rev.date);
+            XmlText.escape(b, rev.date);
             b.append('"');
         }
         b.append("/>");
@@ -2507,7 +2501,7 @@ final class DocxWriter {
                 if (sym) {
                     // a symbol font glyph (see DocxReader): Word's own form for it
                     b.append("<w:sym w:font=\"");
-                    esc(b, style.font == null ? "Symbol" : style.font);
+                    XmlText.escape(b, style.font == null ? "Symbol" : style.font);
                     b.append("\" w:char=\"");
                     String hx = Integer.toHexString(c);
                     for (int h = 0; h < hx.length(); h++) {
@@ -2586,7 +2580,7 @@ final class DocxWriter {
             b.append(" xml:space=\"preserve\"");
         }
         b.append('>');
-        esc(b, s);
+        XmlText.escape(b, s);
         b.append("</w:").append(name).append('>');
     }
 
@@ -2615,7 +2609,7 @@ final class DocxWriter {
             return defaults;
         }
         StringBuilder l = new StringBuilder("<w:lang w:val=\"");
-        esc(l, lang);
+        XmlText.escape(l, lang);
         l.append("\"/>");
         int end = defaults.indexOf("</w:rPr>");
         if (end >= 0) {
@@ -2654,7 +2648,7 @@ final class DocxWriter {
         }
         if (lang.length() > 0) {
             StringBuilder l = new StringBuilder(" w:val=\"");
-            esc(l, lang);
+            XmlText.escape(l, lang);
             l.append('"');
             tag = "<w:lang" + l + tag.substring(7);
         }
@@ -2740,7 +2734,7 @@ final class DocxWriter {
             b.append("<w:rStyle w:val=\"").append(charStyle).append("\"/>");
         } else if (s.charStyle.length() > 0) {
             b.append("<w:rStyle w:val=\"");
-            esc(b, styleId(s.charStyle));
+            XmlText.escape(b, styleId(s.charStyle));
             b.append("\"/>");
         }
         String font = s.font;
@@ -2752,11 +2746,11 @@ final class DocxWriter {
             font = "Courier New";
         }
         b.append("<w:rFonts w:ascii=\"");
-        esc(b, font);
+        XmlText.escape(b, font);
         b.append("\" w:hAnsi=\"");
-        esc(b, font);
+        XmlText.escape(b, font);
         b.append("\" w:cs=\"");
-        esc(b, font);
+        XmlText.escape(b, font);
         b.append("\"/>");
         b.append(s.bold ? "<w:b/>" : "<w:b w:val=\"0\"/>");
         b.append(s.italic ? "<w:i/>" : "<w:i w:val=\"0\"/>");
@@ -2765,17 +2759,17 @@ final class DocxWriter {
             b.append(s.has(TextStyle.DOUBLE_STRIKE) ? "<w:dstrike/>" : "<w:strike/>");
         }
         effects(b, s, 2, EFFECT_NAMES.length);
-        b.append("<w:color w:val=\"").append(Ids.hex(s.color)).append('"');
+        b.append("<w:color w:val=\"").append(Rgb.hex(s.color)).append('"');
         themeAttrs(b, s.themeColor, "w:themeColor", "w:themeTint", "w:themeShade");
         b.append("/>");
         spacing(b, s);
         b.append("<w:sz w:val=\"").append(Math.max(2, Math.round(s.size * 2))).append("\"/>");
         if (s.background != TextStyle.NO_BACKGROUND && s.highlight.length() > 0) {
             b.append("<w:highlight w:val=\"");
-            esc(b, s.highlight);
+            XmlText.escape(b, s.highlight);
             b.append("\"/>");
         } else if (s.background != TextStyle.NO_BACKGROUND) {
-            b.append("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"").append(Ids.hex(s.background))
+            b.append("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"").append(Rgb.hex(s.background))
                     .append('"');
             themeAttrs(b, s.themeFill, "w:themeFill", "w:themeFillTint", "w:themeFillShade");
             b.append("/>");
@@ -2801,7 +2795,7 @@ final class DocxWriter {
         if (lang.length() > 0 && s.markup.indexOf("<w:lang ") < 0) {
             // ODF's "zxx" (no language) has no Word equivalent beyond the tag itself
             StringBuilder l = new StringBuilder("<w:lang w:val=\"");
-            esc(l, lang);
+            XmlText.escape(l, lang);
             l.append("\"/>");
             String sorted = schemaOrder(b.substring(inner) + l, RPR_ORDER);
             b.setLength(inner);
@@ -2944,7 +2938,7 @@ final class DocxWriter {
 
     private static void val(StringBuilder b, String element, String value) {
         b.append('<').append(element).append(" w:val=\"");
-        esc(b, value);
+        XmlText.escape(b, value);
         b.append("\"/>");
     }
 
@@ -3006,9 +3000,9 @@ final class DocxWriter {
                 b.append('<').append(el).append('>');
                 for (int i = 0; i < c.itemCount(); i++) {
                     b.append("<w:listItem w:displayText=\"");
-                    esc(b, c.item(i));
+                    XmlText.escape(b, c.item(i));
                     b.append("\" w:value=\"");
-                    esc(b, c.item(i));
+                    XmlText.escape(b, c.item(i));
                     b.append("\"/>");
                 }
                 b.append("</").append(el).append('>');
@@ -3165,7 +3159,7 @@ final class DocxWriter {
             Field f = (Field) o;
             open(b, style.withLink(null));
             b.append("<w:fldSimple w:instr=\"");
-            esc(b, f.instruction);
+            XmlText.escape(b, f.instruction);
             b.append('"');
             if (f.locked) {
                 b.append(" w:fldLock=\"1\"");
@@ -3257,11 +3251,11 @@ final class DocxWriter {
             b.append("<w:r>");
             runProps(b, style, null);
             b.append("<w:ptab w:relativeTo=\"");
-            esc(b, t.relativeTo);
+            XmlText.escape(b, t.relativeTo);
             b.append("\" w:alignment=\"");
-            esc(b, t.alignment);
+            XmlText.escape(b, t.alignment);
             b.append("\" w:leader=\"");
-            esc(b, t.leader);
+            XmlText.escape(b, t.leader);
             b.append("\"/></w:r>");
             close(b, style);
         } else if (o instanceof EmbeddedComponent) {
@@ -3330,7 +3324,7 @@ final class DocxWriter {
         }
         b.append(n).append("\" name=\"Picture ").append(n)
                 .append("\" descr=\"");
-        esc(b, p.description);
+        XmlText.escape(b, p.description);
         b.append("\"/>").append(frameLocks(p)).append("<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/")
                 .append("drawingml/2006/picture\"><pic:pic><pic:nvPicPr><pic:cNvPr id=\"")
                 .append(n).append("\" name=\"Picture ").append(n)
@@ -3374,7 +3368,7 @@ final class DocxWriter {
         }
         b.append("<wp:docPr id=\"").append(n).append("\" name=\"").append(kind).append(' ').append(n)
                 .append("\" descr=\"");
-        esc(b, p.description);
+        XmlText.escape(b, p.description);
         if (drawingLink != null && drawingLink.length() > 0 && !drawingLink.startsWith("#")) {
             // the shape's own hyperlink, which is how Word records a linked drawing; the
             // w:hyperlink around the run carries it for readers that look only there
@@ -3412,7 +3406,7 @@ final class DocxWriter {
         if (color < 0) {
             b.append("<a:noFill/>");
         } else {
-            b.append("<a:solidFill><a:srgbClr val=\"").append(DrawingShape.hex(color))
+            b.append("<a:solidFill><a:srgbClr val=\"").append(Rgb.hex(color))
                     .append("\"/></a:solidFill>");
         }
     }
@@ -3594,10 +3588,10 @@ final class DocxWriter {
                 int nl = m.text.indexOf('\n', start);
                 b.append("<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\"/><w:jc w:val=\"")
                         .append("center\"/></w:pPr><w:r><w:rPr><w:color w:val=\"")
-                        .append(DrawingShape.hex(m.textColor)).append("\"/><w:sz w:val=\"")
+                        .append(Rgb.hex(m.textColor)).append("\"/><w:sz w:val=\"")
                         .append(Math.max(2, Math.round(m.textSize * 2)))
                         .append("\"/></w:rPr><w:t xml:space=\"preserve\">");
-                esc(b, nl < 0 ? m.text.substring(start) : m.text.substring(start, nl));
+                XmlText.escape(b, nl < 0 ? m.text.substring(start) : m.text.substring(start, nl));
                 b.append("</w:t></w:r></w:p>");
                 if (nl < 0) {
                     break;
@@ -3669,7 +3663,7 @@ final class DocxWriter {
             solid(b, color);
             return;
         }
-        b.append("<a:solidFill><a:srgbClr val=\"").append(DrawingShape.hex(color))
+        b.append("<a:solidFill><a:srgbClr val=\"").append(Rgb.hex(color))
                 .append("\"><a:alpha val=\"").append(Math.round(alpha * 100000))
                 .append("\"/></a:srgbClr></a:solidFill>");
     }
@@ -3704,7 +3698,7 @@ final class DocxWriter {
             // ignores an extension it does not know
             b.append("<a:extLst><a:ext uri=\"urn:codenameone:drawing\"><cn1:cn1drawing ")
                     .append("xmlns:cn1=\"urn:codenameone:drawing\" v=\"");
-            esc(b, extra);
+            XmlText.escape(b, extra);
             b.append("\"/></a:ext></a:extLst>");
         }
         b.append("</wps:spPr>");
@@ -3736,10 +3730,10 @@ final class DocxWriter {
                 if (s.bold) {
                     b.append("<w:b/>");
                 }
-                b.append("<w:color w:val=\"").append(DrawingShape.hex(s.textColor))
+                b.append("<w:color w:val=\"").append(Rgb.hex(s.textColor))
                         .append("\"/><w:sz w:val=\"").append(Math.round(s.textSize * 2))
                         .append("\"/></w:rPr><w:t xml:space=\"preserve\">");
-                esc(b, para);
+                XmlText.escape(b, para);
                 b.append("</w:t></w:r></w:p>");
                 if (nl < 0) {
                     break;
@@ -3777,7 +3771,7 @@ final class DocxWriter {
         int inner = b.length();
         if (t.style().length() > 0) {
             b.append("<w:tblStyle w:val=\"");
-            esc(b, t.style());
+            XmlText.escape(b, t.style());
             b.append("\"/>");
         }
         if (t.rtl()) {
@@ -3804,12 +3798,12 @@ final class DocxWriter {
         }
         if (t.caption().length() > 0) {
             b.append("<w:tblCaption w:val=\"");
-            esc(b, t.caption());
+            XmlText.escape(b, t.caption());
             b.append("\"/>");
         }
         if (t.description().length() > 0) {
             b.append("<w:tblDescription w:val=\"");
-            esc(b, t.description());
+            XmlText.escape(b, t.description());
             b.append("\"/>");
         }
         if (t.propMarkup().length() > 0) {
@@ -3976,7 +3970,7 @@ final class DocxWriter {
                     b.append(" w:val=\"nil\"/>");
                 } else {
                     b.append(" w:val=\"single\" w:sz=\"").append(Math.max(2, Math.round(f.borderWidth * 8)))
-                            .append("\" w:space=\"0\" w:color=\"").append(Ids.hex(f.borderColor)).append("\"/>");
+                            .append("\" w:space=\"0\" w:color=\"").append(Rgb.hex(f.borderColor)).append("\"/>");
                 }
             }
             b.append("</w:tcBorders>");
@@ -3984,7 +3978,7 @@ final class DocxWriter {
         if (f.docxShd() != null) {
             b.append(f.docxShd());
         } else if (f.shading >= 0) {
-            b.append("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"").append(Ids.hex(f.shading))
+            b.append("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"").append(Rgb.hex(f.shading))
                     .append("\"/>");
         }
         if (f.docxNoWrap) {
@@ -4022,36 +4016,6 @@ final class DocxWriter {
     }
 
     // ------------------------------------------------------------------ escaping
-
-    static void esc(StringBuilder b, String s) {
-        if (s == null) {
-            return;
-        }
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            switch (c) {
-                case '&':
-                    b.append("&amp;");
-                    break;
-                case '<':
-                    b.append("&lt;");
-                    break;
-                case '>':
-                    b.append("&gt;");
-                    break;
-                case '"':
-                    b.append("&quot;");
-                    break;
-                default:
-                    if (c < 0x20 && c != '\t' && c != '\n' && c != '\r' || c == 0xfffe
-                            || c == 0xffff) {
-                        b.append(' ');
-                    } else {
-                        b.append(c);
-                    }
-            }
-        }
-    }
 
     // the horizontal placement of a floating picture: its offset from the column, or its alignment
     private static String positionH(Picture p) {

@@ -22,6 +22,7 @@
  */
 package com.codename1.presentation;
 
+import com.codename1.impl.office.Rgb;
 import com.codename1.ui.chart.View3D;
 import com.codename1.impl.xml.XmlOut;
 import com.codename1.impl.xml.XmlScanner;
@@ -90,19 +91,11 @@ final class NativeSlidesFormat {
         return String.valueOf(Math.round(f * 1000) / 1000.0);
     }
 
-    private static String hex(int c) {
-        String h = Integer.toHexString(c & 0xffffff);
-        while (h.length() < 6) {
-            h = "0" + h;
-        }
-        return h;
-    }
-
     private static void theme(XmlOut x, Theme t) throws IOException {
         x.raw("<theme").attr("name", t.name).attr("major", t.majorFont)
                 .attr("minor", t.minorFont);
         for (int i = 0; i < Theme.NAMES.length; i++) {
-            x.attr(Theme.NAMES[i], hex(t.color(i)));
+            x.attr(Theme.NAMES[i], Rgb.hex(t.color(i)));
         }
         x.raw("/>");
     }
@@ -160,9 +153,9 @@ final class NativeSlidesFormat {
         }
         x.raw("<").raw(tag).attr("kind", f.kind == Fill.SOLID ? "solid"
                 : f.kind == Fill.GRADIENT ? "gradient" : "picture")
-                .attr("color", hex(f.color));
+                .attr("color", Rgb.hex(f.color));
         if (f.kind == Fill.GRADIENT) {
-            x.attr("color2", hex(f.color2)).attr("angle", fmt(f.angle));
+            x.attr("color2", Rgb.hex(f.color2)).attr("angle", fmt(f.angle));
             if (f.hasStops()) {
                 // "position:color" pairs, space separated
                 float[] pos = f.getStopPositions();
@@ -172,7 +165,7 @@ final class NativeSlidesFormat {
                     if (i > 0) {
                         b.append(' ');
                     }
-                    b.append(fmt(pos[i])).append(':').append(hex(cols[i]));
+                    b.append(fmt(pos[i])).append(':').append(Rgb.hex(cols[i]));
                 }
                 x.attr("stops", b.toString());
                 if (f.isRadial()) {
@@ -250,7 +243,7 @@ final class NativeSlidesFormat {
         if (l == null || !l.isVisible()) {
             return;
         }
-        x.raw("<line").attr("color", hex(l.color)).attr("width", fmt(l.width))
+        x.raw("<line").attr("color", Rgb.hex(l.color)).attr("width", fmt(l.width))
                 .attr("dash", l.dash).attr("alpha", fmt(l.alpha)).attr("head", l.head)
                 .attr("tail", l.tail).raw("/>");
     }
@@ -279,7 +272,7 @@ final class NativeSlidesFormat {
             x.attr("shadowDistance", fmt(sh.distance));
             x.attr("shadowAngle", fmt(sh.angle));
             x.attr("shadowBlur", fmt(sh.blur));
-            x.attr("shadowColor", hex(sh.color));
+            x.attr("shadowColor", Rgb.hex(sh.color));
             x.attr("shadowOpacity", fmt(sh.opacity));
         }
     }
@@ -346,11 +339,11 @@ final class NativeSlidesFormat {
             DiagramElement d = (DiagramElement) e;
             x.raw("<diagram");
             frame(x, e);
-            x.attr("arrangement", d.arrangement).attr("color", hex(d.color))
-                    .attr("textColor", hex(d.textColor)).raw(">");
+            x.attr("arrangement", d.arrangement).attr("color", Rgb.hex(d.color))
+                    .attr("textColor", Rgb.hex(d.textColor)).raw(">");
             for (DiagramElement.Node n : d.nodes) {
                 x.raw("<node").attr("id", n.id).attr("label", n.label).attr("shape", n.shape)
-                        .attr("color", n.color < 0 ? null : hex(n.color)).raw("/>");
+                        .attr("color", n.color < 0 ? null : Rgb.hex(n.color)).raw("/>");
             }
             for (String[] edge : d.edges) {
                 x.raw("<edge").attr("from", edge[0]).attr("to", edge[1]).raw("/>");
@@ -389,7 +382,7 @@ final class NativeSlidesFormat {
             x.raw("<series").attr("name", c.seriesName(i));
             int col = c.seriesColor(i);
             if (col >= 0) {
-                x.attr("color", hex(col));
+                x.attr("color", Rgb.hex(col));
             }
             StringBuilder sb = new StringBuilder();
             double[] v = c.values(i);

@@ -22,6 +22,7 @@
  */
 package com.codename1.presentation;
 
+import com.codename1.impl.office.Rgb;
 import com.codename1.impl.xml.XmlOut;
 import com.codename1.ui.chart.View3D;
 import java.io.IOException;
@@ -71,7 +72,7 @@ final class PptxChart {
                     .raw("</cx:v></cx:txData></cx:tx>");
             int col = c.seriesColor(i);
             if (col >= 0) {
-                x.raw("<cx:spPr><a:solidFill><a:srgbClr val=\"").raw(PptxWriter.hex(col))
+                x.raw("<cx:spPr><a:solidFill><a:srgbClr val=\"").raw(Rgb.hex(col))
                         .raw("\"/></a:solidFill></cx:spPr>");
             }
             x.raw("<cx:dataId").attr("val", i)
@@ -295,7 +296,7 @@ final class PptxChart {
                     .raw("</c:v></c:tx>");
             int col = c.seriesColor(i);
             if (col >= 0) {
-                String clr = "<a:solidFill><a:srgbClr val=\"" + PptxWriter.hex(col)
+                String clr = "<a:solidFill><a:srgbClr val=\"" + Rgb.hex(col)
                         + "\"/></a:solidFill>";
                 x.raw("<c:spPr>");
                 if (lineColor) {

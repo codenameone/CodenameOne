@@ -22,6 +22,7 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.impl.office.Rgb;
 import com.codename1.presentation.ChartSpec;
 import com.codename1.presentation.ShapeGeometry;
 import com.codename1.ui.geom.GeneralPath;
@@ -703,7 +704,7 @@ public final class DrawingGraphic {
             b.append('\n');
         }
         b.append(PENCIL.equals(tool) || HIGHLIGHTER.equals(tool) ? tool : PEN).append(' ')
-                .append(DrawingShape.hex(rgb)).append(' ').append(num(width));
+                .append(Rgb.hex(rgb)).append(' ').append(num(width));
         for (int i = 0; i + 1 < points.length; i += 2) {
             b.append(' ').append(num(points[i])).append(',').append(num(points[i + 1]));
         }

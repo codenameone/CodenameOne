@@ -22,6 +22,8 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.impl.office.Rgb;
+import com.codename1.impl.office.XmlText;
 import com.codename1.impl.xml.XmlScanner;
 
 import java.io.ByteArrayInputStream;
@@ -349,7 +351,7 @@ final class SmartArtParts {
             parents[lv + 1] = node;
             pts.append("<dgm:pt modelId=\"").append(guid(node)).append("\"><dgm:prSet phldrT=\"[Text]\"/>")
                     .append("<dgm:spPr/><dgm:t><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>");
-            DocxWriter.esc(pts, line.substring(level(line)));
+            XmlText.escape(pts, line.substring(level(line)));
             pts.append("</a:t></a:r></a:p></dgm:t></dgm:pt>");
             trans(pts, par, "parTrans", cxn);
             trans(pts, sib, "sibTrans", cxn);
@@ -439,9 +441,9 @@ final class SmartArtParts {
                     int nl = m.text.indexOf('\n', start);
                     b.append("<a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\" sz=\"")
                             .append(Math.max(100, Math.round(m.textSize * 100))).append("\"><a:solidFill>")
-                            .append("<a:srgbClr val=\"").append(DrawingShape.hex(m.textColor))
+                            .append("<a:srgbClr val=\"").append(Rgb.hex(m.textColor))
                             .append("\"/></a:solidFill></a:rPr><a:t>");
-                    DocxWriter.esc(b, nl < 0 ? m.text.substring(start) : m.text.substring(start, nl));
+                    XmlText.escape(b, nl < 0 ? m.text.substring(start) : m.text.substring(start, nl));
                     b.append("</a:t></a:r></a:p>");
                     if (nl < 0) {
                         break;

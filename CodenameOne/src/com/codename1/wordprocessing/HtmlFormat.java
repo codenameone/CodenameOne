@@ -22,6 +22,8 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.impl.office.Rgb;
+import com.codename1.impl.office.XmlText;
 import com.codename1.ui.html.HTMLParser;
 import com.codename1.util.Base64;
 import com.codename1.xml.Element;
@@ -706,7 +708,7 @@ final class HtmlFormat {
         StringBuilder b = new StringBuilder();
         List<Note> notes = new Notes(componentSources);
         b.append("<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>");
-        escape(b, d.title);
+        XmlText.escapeMarkup(b, d.title);
         b.append("</title></head>\n<body>\n");
         blocks(b, d.blocks, notes);
         for (int n = 0; n < notes.size(); n++) {
@@ -807,7 +809,7 @@ final class HtmlFormat {
                 notes.add(note);
                 String mark = note.mark.length() > 0 ? note.mark : String.valueOf(notes.size());
                 b.append("<sup><a href=\"#note-").append(notes.size()).append("\">");
-                escape(b, mark);
+                XmlText.escapeMarkup(b, mark);
                 b.append("</a></sup>");
                 continue;
             }
@@ -817,7 +819,7 @@ final class HtmlFormat {
                 b.append('<').append(tag);
                 if (s.revision.author.length() > 0) {
                     b.append(" title=\"");
-                    escape(b, s.revision.author);
+                    XmlText.escapeMarkup(b, s.revision.author);
                     b.append('"');
                 }
                 b.append('>');
@@ -825,7 +827,7 @@ final class HtmlFormat {
             }
             if (s.link.length() > 0) {
                 b.append("<a href=\"");
-                escape(b, s.link);
+                XmlText.escapeMarkup(b, s.link);
                 b.append("\">");
                 close.add("a");
             }
@@ -838,10 +840,10 @@ final class HtmlFormat {
             }
             if (s.color != TextStyle.DEFAULT.color && (s.link.length() == 0
                     || s.color != 0x1a5fb4)) {
-                css.append("color:").append("#" + Ids.hex(s.color)).append(';');
+                css.append("color:").append("#" + Rgb.hex(s.color)).append(';');
             }
             if (s.background != TextStyle.NO_BACKGROUND) {
-                css.append("background-color:").append("#" + Ids.hex(s.background)).append(';');
+                css.append("background-color:").append("#" + Rgb.hex(s.background)).append(';');
             }
             effectsCss(css, s);
             if (css.length() > 0) {
@@ -878,7 +880,7 @@ final class HtmlFormat {
             int start = 0;
             for (int k = 0; k <= run.length(); k++) {
                 if (k == run.length() || run.charAt(k) == '\n') {
-                    escape(b, run.substring(start, k));
+                    XmlText.escapeMarkup(b, run.substring(start, k));
                     if (k < run.length()) {
                         b.append("<br>");
                     }
@@ -935,14 +937,14 @@ final class HtmlFormat {
         byte[] snap = c.snapshot();
         b.append("<img src=\"");
         if (source || snap == null) {
-            escape(b, EmbeddedComponents.toSource(c));
+            XmlText.escapeMarkup(b, EmbeddedComponents.toSource(c));
         } else {
             b.append("data:image/png;base64,").append(Base64.encodeNoNewline(snap));
         }
         b.append("\" data-cn1-component=\"");
-        escape(b, c.type);
+        XmlText.escapeMarkup(b, c.type);
         b.append("\" data-cn1-state=\"");
-        escape(b, c.state);
+        XmlText.escapeMarkup(b, c.state);
         b.append("\" style=\"width:").append(Ids.fmt(c.width)).append("pt;height:")
                 .append(Ids.fmt(c.height)).append("pt\" alt=\"\">");
     }
@@ -950,7 +952,7 @@ final class HtmlFormat {
     private static void picture(StringBuilder b, Picture p) {
         b.append("<img src=\"");
         if (p.isLinked()) {
-            escape(b, p.source);
+            XmlText.escapeMarkup(b, p.source);
         } else {
             b.append("data:").append(p.mimeType).append(";base64,")
                     .append(Base64.encodeNoNewline(p.data()));
@@ -958,30 +960,8 @@ final class HtmlFormat {
         b.append("\" style=\"width:")
                 .append(Ids.fmt(p.width)).append("pt;height:").append(Ids.fmt(p.height))
                 .append("pt\" alt=\"");
-        escape(b, p.description);
+        XmlText.escapeMarkup(b, p.description);
         b.append("\">");
     }
 
-    static void escape(StringBuilder b, String s) {
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            switch (c) {
-                case '&':
-                    b.append("&amp;");
-                    break;
-                case '<':
-                    b.append("&lt;");
-                    break;
-                case '>':
-                    b.append("&gt;");
-                    break;
-                case '"':
-                    b.append("&quot;");
-                    break;
-                default:
-                    b.append(c);
-                    break;
-            }
-        }
-    }
 }
