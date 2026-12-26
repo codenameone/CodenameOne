@@ -32,10 +32,10 @@ var o = {};
             var parentBody = parentDoc && parentDoc.body ? parentDoc.body : null;
             var classes = parentBody && parentBody.classList ? parentBody.classList : null;
             if (classes) {
-                if (classes.contains("dark") || classes.contains("cn1-initializr-dark")) {
+                if (classes.contains("dark") || classes.contains("cn1-playground-dark")) {
                     return true;
                 }
-                if (classes.contains("light") || classes.contains("cn1-initializr-light")) {
+                if (classes.contains("light") || classes.contains("cn1-playground-light")) {
                     return false;
                 }
             }

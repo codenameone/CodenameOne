@@ -29,9 +29,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -89,10 +94,13 @@ class JavascriptIncrementalLoopTest {
 
     /// The translation of SOURCE, which is all these tests read.
     private static String js;
+    /// The same with `Maker`, and not `Maker.Holder`, left as it was generated.
+    private static String plain;
 
     @BeforeAll
     static void translate() throws Exception {
-        js = translateMaker();
+        js = translateMaker(Collections.<String>emptySet());
+        plain = translateMaker(Collections.singleton("inc/Maker"));
     }
 
     @Test
@@ -108,7 +116,37 @@ class JavascriptIncrementalLoopTest {
         assertFalse(js.contains("_Lc["), "a literal slot is shared with the host's own literals:\n" + js);
     }
 
-    private static String translateMaker() throws Exception {
+    /// Leaving a class unoptimized trades its speed for the time the text passes take. It
+    /// must still define and name everything the optimized one does.
+    @Test
+    void anUnoptimizedClassDefinesTheSameFunctions() {
+        assertFalse(js.equals(plain), "the class was optimized all the same");
+        assertEquals(definitions(js), definitions(plain));
+        assertFalse(plain.contains("___NEW__"), "an allocation function is called and defined nowhere:\n" + plain);
+        assertFalse(plain.contains("_Lc["), "a literal slot is shared with the host's own literals:\n" + plain);
+    }
+
+    /// One method can be left out by name: a long one that runs once, in a class whose others
+    /// are worth optimizing.
+    @Test
+    void oneMethodIsLeftUnoptimized() throws Exception {
+        String one = translateMaker(Collections.singleton("inc/Maker#make"));
+        assertFalse(one.equals(js), "the method was optimized all the same");
+        assertFalse(one.equals(plain), "the rest of the class was left out as well");
+        assertEquals(definitions(js), definitions(one));
+    }
+
+    private static Set<String> definitions(String translation) {
+        Set<String> names = new TreeSet<>();
+        Matcher m = Pattern.compile("function\\*?\\s+(cn1_inc_\\w+)").matcher(translation);
+        while (m.find()) {
+            names.add(m.group(1));
+        }
+        assertFalse(names.isEmpty(), "no function of the application was found:\n" + translation);
+        return names;
+    }
+
+    private static String translateMaker(Set<String> unoptimized) throws Exception {
         CompilerHelper.CompilerConfig config = selectCompiler();
         assertNotNull(config, "No JavaAPI-compatible compiler available");
         Path javaApiDir = Files.createTempDirectory("incremental-alloc-japi");
@@ -144,7 +182,7 @@ class JavascriptIncrementalLoopTest {
             } catch (java.io.IOException e) {
                 throw new java.io.UncheckedIOException(e);
             }
-        });
+        }, unoptimized);
     }
 
     private static CompilerHelper.CompilerConfig selectCompiler() {

@@ -25,8 +25,12 @@
     return null;
   }
 
+  // The Playground is one page for both; a link to it names the language of its code,
+  // which is no reason to change what the reader chose for the rest of the site.
+  const asked = location.pathname.startsWith("/playground/")
+    ? new URLSearchParams(location.search).get("lang") : null;
   const pageTrack = document.documentElement.dataset.cn1Track || fromPath();
-  const track = pageTrack || stored() || "java";
+  const track = pageTrack || (TRACKS.includes(asked) ? asked : null) || stored() || "java";
   if (pageTrack) remember(pageTrack);
   document.documentElement.dataset.cn1ActiveTrack = track;
 

@@ -27,13 +27,42 @@ final class PlaygroundExamples {
     static final class Sample {
         final String title;
         final String slug;
+        /** The Java edition; null for a sample that exists in Python alone. */
         final String script;
+        /** The Python edition, or null. */
+        final String python;
 
         Sample(String title, String script) {
+            this(title, script, null);
+        }
+
+        Sample(String title, String script, String python) {
             this.title = title;
             this.slug = slugify(title);
             this.script = script;
+            this.python = python;
         }
+
+        /** The sample's code in a language, or null when it has none. */
+        String in(PlaygroundLanguage language) {
+            return language == PlaygroundLanguage.PYTHON ? python : script;
+        }
+    }
+
+    /** What a language starts with: the first sample that has an edition in it. */
+    static String defaultScript(PlaygroundLanguage language) {
+        return language == PlaygroundLanguage.PYTHON ? PlaygroundPythonExamples.WELCOME : DEFAULT_SCRIPT;
+    }
+
+    /** The sample a script is, unedited, or null. */
+    static Sample findByScript(String script, PlaygroundLanguage language) {
+        for (int i = 0; i < SAMPLES.length; i++) {
+            String code = SAMPLES[i].in(language);
+            if (code != null && code.equals(script)) {
+                return SAMPLES[i];
+            }
+        }
+        return null;
     }
 
     static final String DEFAULT_SCRIPT = """
@@ -637,24 +666,25 @@ final class PlaygroundExamples {
             """;
 
     static final Sample[] SAMPLES = new Sample[]{
-            new Sample("Welcome", DEFAULT_SCRIPT),
+            new Sample("Welcome", DEFAULT_SCRIPT, PlaygroundPythonExamples.WELCOME),
             new Sample("UI Showcase", UI_SHOWCASE_SCRIPT),
-            new Sample("Hello World", HELLO_WORLD_SCRIPT),
-            new Sample("Lifecycle Demo", LIFECYCLE_SCRIPT),
-            new Sample("Date Picker", DATE_PICKER_SCRIPT),
-            new Sample("Menu List", LIST_SCRIPT),
-            new Sample("Profile Form", FORM_SCRIPT),
-            new Sample("Tabs", TABS_SCRIPT),
+            new Sample("Hello World", HELLO_WORLD_SCRIPT, PlaygroundPythonExamples.HELLO_WORLD),
+            new Sample("Lifecycle Demo", LIFECYCLE_SCRIPT, PlaygroundPythonExamples.LIFECYCLE),
+            new Sample("Date Picker", DATE_PICKER_SCRIPT, PlaygroundPythonExamples.DATE_PICKER),
+            new Sample("Menu List", LIST_SCRIPT, PlaygroundPythonExamples.MENU_LIST),
+            new Sample("Profile Form", FORM_SCRIPT, PlaygroundPythonExamples.PROFILE_FORM),
+            new Sample("Tabs", TABS_SCRIPT, PlaygroundPythonExamples.TABS),
             new Sample("BrowserComponent", BROWSER_SCRIPT),
             new Sample("Network Fetch", NETWORK_SCRIPT),
-            new Sample("REST Request", REST_SCRIPT),
+            new Sample("REST Request", REST_SCRIPT, PlaygroundPythonExamples.REST),
             new Sample("Camera Capture", CAMERA_SCRIPT),
-            new Sample("Clipboard", CLIPBOARD_SCRIPT),
+            new Sample("Clipboard", CLIPBOARD_SCRIPT, PlaygroundPythonExamples.CLIPBOARD),
             new Sample("Native Share", SHARE_SCRIPT),
             new Sample("Fullscreen", FULLSCREEN_SCRIPT),
             new Sample("Printing", PRINT_SCRIPT),
-            new Sample("Bouncing Balls", PHYSICS_SCRIPT),
-            new Sample("3D / GPU", GPU_SCRIPT)
+            new Sample("Bouncing Balls", PHYSICS_SCRIPT, PlaygroundPythonExamples.BOUNCING_BALLS),
+            new Sample("3D / GPU", GPU_SCRIPT),
+            new Sample("Data and JSON", null, PlaygroundPythonExamples.DATA)
     };
 
     private PlaygroundExamples() {

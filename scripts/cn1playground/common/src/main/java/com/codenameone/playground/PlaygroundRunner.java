@@ -33,10 +33,13 @@ import com.codename1.ui.Component;
 import com.codename1.ui.Display;
 import com.codename1.ui.Form;
 
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Runs Playground code: real Java, compiled in-process by the Codename One Java
@@ -131,10 +134,20 @@ final class PlaygroundRunner {
     static final class Compiled {
         final Map<String, byte[]> classes;
         final String mainClass;
+        /** Generated classes, or class#method, that hardly run: translated without optimizing them. */
+        final Set<String> cold;
+        /** Classes the running VM still has from an earlier run, unchanged. */
+        final Set<String> loaded;
 
         Compiled(Map<String, byte[]> classes, String mainClass) {
+            this(classes, mainClass, Collections.<String>emptySet(), Collections.<String>emptySet());
+        }
+
+        Compiled(Map<String, byte[]> classes, String mainClass, Set<String> cold, Set<String> loaded) {
             this.classes = classes;
             this.mainClass = mainClass;
+            this.cold = cold;
+            this.loaded = loaded;
         }
     }
 
@@ -154,7 +167,12 @@ final class PlaygroundRunner {
     private static boolean definerLookedUp;
 
     RunResult run(String script, PlaygroundContext context) {
-        RunResult r = runImpl(script, context);
+        return run(script, PlaygroundLanguage.JAVA, context);
+    }
+
+    /** Python needs {@link PlaygroundPython#load} to have finished. */
+    RunResult run(String script, PlaygroundLanguage language, PlaygroundContext context) {
+        RunResult r = runImpl(script, language, context);
         // One console line per run (the browser console on the web): what happened and where the time went.
         StringBuilder line = new StringBuilder("[playground] ");
         if (r.getComponent() != null) {
@@ -163,7 +181,7 @@ final class PlaygroundRunner {
             Diagnostic d = r.getDiagnostics().isEmpty() ? null : r.getDiagnostics().get(0);
             line.append("failed: ").append(d == null ? "?" : d.line + ":" + d.column + " " + d.message);
         }
-        line.append(" (compile ").append(lastCompileMillis).append("ms, load ").append(lastLoadMillis)
+        line.append(" (").append(language.id).append(", compile ").append(lastCompileMillis).append("ms, load ").append(lastLoadMillis)
                 .append("ms, run ").append(lastRunMillis).append("ms)");
         System.out.println(line.toString());
         return r;
@@ -173,7 +191,7 @@ final class PlaygroundRunner {
     private long lastLoadMillis;
     private long lastRunMillis;
 
-    private RunResult runImpl(String script, PlaygroundContext context) {
+    private RunResult runImpl(String script, PlaygroundLanguage language, PlaygroundContext context) {
         List<InlineMessage> messages = new ArrayList<InlineMessage>();
         lastCompileMillis = 0;
         lastLoadMillis = 0;
@@ -181,7 +199,7 @@ final class PlaygroundRunner {
         Compiled compiled;
         long t0 = System.currentTimeMillis();
         try {
-            compiled = compile(script);
+            compiled = language == PlaygroundLanguage.PYTHON ? PlaygroundPython.compile(script) : compile(script);
         } catch (CompileFailure f) {
             lastCompileMillis = System.currentTimeMillis() - t0;
             for (Diagnostic d : f.diagnostics) {
@@ -194,22 +212,32 @@ final class PlaygroundRunner {
         lastCompileMillis = System.currentTimeMillis() - t0;
         context.clearCreatedComponents();
         context.clearShownForm();
+        PlaygroundContext.removeNetworkErrorListeners();
         PlaygroundContext.activate(context);
         PlaygroundGlobals.ctx = context;
         Object value;
         long t1 = System.currentTimeMillis();
         try {
+            if (language == PlaygroundLanguage.PYTHON) {
+                PlaygroundPython.beginRun(context);
+            }
             PlaygroundEntry entry = (PlaygroundEntry) instantiate(compiled);
             lastLoadMillis = System.currentTimeMillis() - t1;
             long t2 = System.currentTimeMillis();
             try {
+                if (language == PlaygroundLanguage.PYTHON) {
+                    PlaygroundPython.started(compiled);
+                }
                 value = entry.run(context);
             } finally {
                 lastRunMillis = System.currentTimeMillis() - t2;
+                if (language == PlaygroundLanguage.PYTHON) {
+                    PlaygroundPython.endRun();
+                }
             }
         } catch (Throwable t) {
             context.markRunFinished();
-            return failure("Runtime error: " + describe(t), messages);
+            return failure(PlaygroundPythonLine.of(t), "Runtime error: " + describe(t), messages);
         }
         context.markRunFinished();
         Object result = value;
@@ -228,6 +256,10 @@ final class PlaygroundRunner {
             if (result != null && !(result instanceof Component)) {
                 return failure("Script produced " + result.getClass().getName()
                         + " instead of a previewable Component.", messages);
+            }
+            if (language == PlaygroundLanguage.PYTHON) {
+                return failure("Nothing to preview: show a Form, assign a component to a variable, or define start().",
+                        messages);
             }
             return failure("Script must return a com.codename1.ui.Component, define build(ctx), or define lifecycle "
                     + "methods such as init(Object) and start().", messages);
@@ -256,13 +288,23 @@ final class PlaygroundRunner {
     }
 
     private static RunResult failure(String message, List<InlineMessage> messages) {
+        return failure(0, message, messages);
+    }
+
+    /** {@code line} is 0 when it is not known. */
+    private static RunResult failure(int line, String message, List<InlineMessage> messages) {
         List<Diagnostic> diagnostics = new ArrayList<Diagnostic>();
-        diagnostics.add(new Diagnostic(1, 1, 1, 2, message, "error"));
-        messages.add(new InlineMessage(0, message, "error"));
+        int at = Math.max(1, line);
+        diagnostics.add(new Diagnostic(at, 1, at, 2, message, "error"));
+        messages.add(new InlineMessage(line, message, "error"));
         return new RunResult(null, diagnostics, messages);
     }
 
-    private static String describe(Throwable t) {
+    static String describe(Throwable t) {
+        String python = PlaygroundPython.describe(t);
+        if (python != null) {
+            return python;
+        }
         String m = t.getMessage();
         String name = t.getClass().getName();
         return m == null || m.length() == 0 ? name : name + ": " + m;
@@ -285,14 +327,7 @@ final class PlaygroundRunner {
         // public class in the API has that simple name; an ambiguous one (List
         // in java.util and com.codename1.ui) is left to the user, so the error
         // they see is still javac's.
-        List<String> autoImports = new ArrayList<String>();
-        JavaCompiler.Result r = null;
-        for (int round = 0; round <= AUTO_IMPORT_ROUNDS; round++) {
-            r = compileScript(api, script, autoImports);
-            if (r.isSuccess() || !r.isWellFormed() || !addAutoImports(r.getDiagnostics(), autoImports)) {
-                break;
-            }
-        }
+        JavaCompiler.Result r = compileWithImports(api, script);
         if (!r.isSuccess()) {
             throw new CompileFailure(toDiagnostics(r.getDiagnostics()), r.isWellFormed());
         }
@@ -319,6 +354,18 @@ final class PlaygroundRunner {
         }
         classes.putAll(lr.getClasses());
         return new Compiled(classes, prefix + LAUNCHER_CLASS);
+    }
+
+    private static JavaCompiler.Result compileWithImports(StubLibrary api, String script) {
+        List<String> autoImports = new ArrayList<String>();
+        JavaCompiler.Result r = null;
+        for (int round = 0; round <= AUTO_IMPORT_ROUNDS; round++) {
+            r = compileScript(api, script, autoImports);
+            if (r.isSuccess() || !r.isWellFormed() || !addAutoImports(r.getDiagnostics(), autoImports)) {
+                break;
+            }
+        }
+        return r;
     }
 
     private static JavaCompiler.Result compileScript(StubLibrary api, String script, List<String> autoImports) {
@@ -353,6 +400,58 @@ final class PlaygroundRunner {
             }
         }
         return added;
+    }
+
+    /// A project has none of the imports a script gets by itself, so the ones the
+    /// source of {@code className} needs are written into it, after its package line.
+    static String addMissingImports(String className, String source) throws IOException {
+        StubLibrary api = PlaygroundApi.library();
+        List<String> added = new ArrayList<String>();
+        String out = source;
+        for (int round = 0; round <= AUTO_IMPORT_ROUNDS; round++) {
+            JavaCompiler jc = new JavaCompiler(api);
+            jc.addSource(className + ".java", out);
+            JavaCompiler.Result r = jc.compile();
+            StringBuilder imports = new StringBuilder();
+            for (com.codename1.tools.javac.Diagnostic d : r.getDiagnostics()) {
+                String name = d.error ? missingSymbol(d.message) : null;
+                String cls = name == null ? null : defaultImport(api, name);
+                if (name != null && cls == null) {
+                    cls = PlaygroundApi.uniqueClassForSimpleName(name);
+                }
+                if (cls != null && !added.contains(cls)) {
+                    added.add(cls);
+                    imports.append("import ").append(cls).append(";\n");
+                }
+            }
+            if (imports.length() == 0) {
+                break;
+            }
+            int at = out.indexOf('\n', out.indexOf("package ")) + 1;
+            int first = out.indexOf("\nimport ");
+            out = first >= at - 1 ? out.substring(0, first + 1) + imports + out.substring(first + 1)
+                    : out.substring(0, at) + "\n" + imports + out.substring(at);
+        }
+        return out;
+    }
+
+    static boolean compiles(String className, String source) throws IOException {
+        return new JavaCompiler(PlaygroundApi.library()).addSource(className + ".java", source)
+                .addSource("PlaygroundContext.java", PlaygroundJavaProgram.CONTEXT_SOURCE).compile().isSuccess();
+    }
+
+    /// The class {@link #DEFAULT_IMPORTS} give a simple name, or null.
+    private static String defaultImport(StubLibrary api, String name) {
+        for (String d : DEFAULT_IMPORTS) {
+            if (d.startsWith("static ")) {
+                continue;
+            }
+            String cls = d.endsWith(".*") ? d.substring(0, d.length() - 1) + name : d;
+            if (cls.endsWith("." + name) && !CONTEXT.equals(cls) && api.classBytes(cls.replace('.', '/')) != null) {
+                return cls;
+            }
+        }
+        return null;
     }
 
     /// The name in javac's "cannot find symbol ... symbol: class X" (or
@@ -438,6 +537,21 @@ final class PlaygroundRunner {
         for (String d : DEFAULT_IMPORTS) {
             jc.addDefaultImport(d);
         }
+        jc.replaceSuperclass("com/codename1/system/Lifecycle", "com/codenameone/playground/PlaygroundLifecycle");
+        // What an application sets up once would be set up for the Playground, at every run.
+        String context = "com/codenameone/playground/PlaygroundContext";
+        String theme = ")Lcom/codename1/ui/util/Resources;";
+        String listener = "(Lcom/codename1/ui/events/ActionListener;)V";
+        jc.redirectCall("com/codename1/ui/plaf/UIManager", "initFirstTheme", "(Ljava/lang/String;" + theme, context, "initTheme");
+        jc.redirectCall("com/codename1/ui/plaf/UIManager", "initNamedTheme", "(Ljava/lang/String;Ljava/lang/String;" + theme,
+                context, "initTheme");
+        jc.redirectCall("com/codename1/ui/CN", "addNetworkErrorListener", listener, context, "addNetworkErrorListener");
+        jc.redirectCall("com/codename1/io/NetworkManager", "addErrorListener", listener, context, "addNetworkErrorListener");
+        jc.redirectCall("com/codename1/io/Log", "bindCrashProtection", "(Z)V", context, "bindCrashProtection");
+        return redirectShow(jc);
+    }
+
+    static JavaCompiler redirectShow(JavaCompiler jc) {
         // form.show() / showBack() become the preview rather than replacing the Playground.
         jc.redirectCall("com/codename1/ui/Form", "show", "()V", "com/codenameone/playground/PlaygroundContext", "showForm");
         jc.redirectCall("com/codename1/ui/Form", "showBack", "()V", "com/codenameone/playground/PlaygroundContext", "showForm");
@@ -461,7 +575,7 @@ final class PlaygroundRunner {
      * A launcher for a class-shaped entry, or null when the script's statements are
      * the entry. Looks, in order, for a top-level {@code build(PlaygroundContext)} (or
      * {@code build(Object)}) in the script, lifecycle methods in the script, then a
-     * class declaring {@code start()} (with an optional {@code init}), then a class
+     * class declaring {@code start()} (with an optional {@code init}) or extending {@code Lifecycle}, then a class
      * declaring {@code build}.
      */
     /** The package (internal form, "" for none) the script's statements were compiled into. */
@@ -501,6 +615,39 @@ final class PlaygroundRunner {
         b.append("    public Object run(").append(CONTEXT).append(" ctx) throws Throwable {\n");
         b.append("        ").append(SCRIPT_CLASS).append(" script = new ").append(SCRIPT_CLASS).append("();\n");
         b.append("        Object values = script.run(ctx);\n");
+        String call = entryCall(infos, script);
+        if (call == null) {
+            return null;
+        }
+        b.append(call);
+        b.append("    }\n}\n");
+        return b.toString();
+    }
+
+    /**
+     * How a script that compiles enters its own build() or start(), as statements that
+     * return its result, over a script object named {@code script} and a context named
+     * {@code ctx}; null when it has neither, or does not compile.
+     */
+    static String entryCall(String script) throws IOException {
+        JavaCompiler.Result r = compileWithImports(PlaygroundApi.library(), script);
+        if (!r.isSuccess()) {
+            return null;
+        }
+        JavaCompiler.ClassInfo own = null;
+        for (JavaCompiler.ClassInfo ci : r.getClassInfos()) {
+            if (isScriptClass(ci)) {
+                own = ci;
+            }
+        }
+        String call = entryCall(r.getClassInfos(), own);
+        String pkg = scriptPackage(r.getClassInfos());
+        return call == null || pkg.length() == 0 ? call
+                : com.codename1.util.StringUtil.replaceAll(call, pkg.replace('/', '.') + ".", "");
+    }
+
+    private static String entryCall(List<JavaCompiler.ClassInfo> infos, JavaCompiler.ClassInfo script) {
+        StringBuilder b = new StringBuilder();
         String call = null;
         if (script != null) {
             call = buildCall(script, "script", false);
@@ -509,12 +656,25 @@ final class PlaygroundRunner {
             }
         }
         if (call == null) {
+            // A Lifecycle is the application, whatever the classes beside it have.
+            JavaCompiler.ClassInfo app = null;
+            boolean lifecycle = false;
             for (JavaCompiler.ClassInfo ci : infos) {
-                if (isCandidate(ci) && declaresStart(ci)) {
-                    String target = sourceName(ci.getName());
-                    b.append("        ").append(target).append(" app = new ").append(target).append("();\n");
-                    call = lifecycleCall(ci, "app");
-                    break;
+                if (!lifecycle && isCandidate(ci)) {
+                    lifecycle = isLifecycle(ci, infos);
+                    app = lifecycle || app == null && declaresStart(ci) ? ci : app;
+                }
+            }
+            if (app != null) {
+                String target = sourceName(app.getName());
+                b.append("        ").append(target).append(" app = new ").append(target).append("();\n");
+                if (!lifecycle) {
+                    call = lifecycleCall(app, "app");
+                } else {
+                    String start = inherited(app, infos, "start");
+                    b.append("        app.init((Object) ctx);\n        ");
+                    call = start == null || "V".equals(start) ? "app.start();\n        return null;\n"
+                            : "return app.start();\n";
                 }
             }
         }
@@ -536,12 +696,29 @@ final class PlaygroundRunner {
                 }
             }
         }
-        if (call == null) {
-            return null;
+        return call == null ? null : b.append(call).toString();
+    }
+
+    /** Whether it is an application written as a {@code Lifecycle}, directly or through a class beside it. */
+    private static boolean isLifecycle(JavaCompiler.ClassInfo ci, List<JavaCompiler.ClassInfo> infos) {
+        String parent = ci.getSuperclass();
+        for (JavaCompiler.ClassInfo other : infos) {
+            if (other.getName().equals(parent)) {
+                return isLifecycle(other, infos);
+            }
         }
-        b.append(call);
-        b.append("    }\n}\n");
-        return b.toString();
+        return "com/codename1/system/Lifecycle".equals(parent);
+    }
+
+    /** What a method without parameters returns, of a class or a parent of it in the script; null without one. */
+    private static String inherited(JavaCompiler.ClassInfo ci, List<JavaCompiler.ClassInfo> infos, String method) {
+        String ret = ci.returnDescriptor(method, "()", false);
+        for (JavaCompiler.ClassInfo other : infos) {
+            if (ret == null && other.getName().equals(ci.getSuperclass())) {
+                return inherited(other, infos, method);
+            }
+        }
+        return ret;
     }
 
     private static boolean isCandidate(JavaCompiler.ClassInfo ci) {
@@ -611,15 +788,26 @@ final class PlaygroundRunner {
     /** Loads the compiled classes into this VM and instantiates the entry class. */
     static Object instantiate(final Compiled compiled) throws Exception {
         if ("HTML5".equals(Display.getInstance().getPlatformName())) {
-            final StubLibrary api = PlaygroundApi.library();
-            String js = JavascriptIncremental.translate(compiled.classes, new JavascriptIncremental.ClassSource() {
+            Map<String, byte[]> fresh = new LinkedHashMap<String, byte[]>(compiled.classes);
+            for (String name : compiled.loaded) {
+                fresh.remove(name);
+            }
+            String js = JavascriptIncremental.translate(fresh, new JavascriptIncremental.ClassSource() {
                 @Override
                 public byte[] classBytes(String internalName) {
-                    return api.classBytes(internalName);
+                    byte[] own = compiled.classes.get(internalName);
+                    if (own != null) {
+                        return own;
+                    }
+                    try {
+                        return PlaygroundPython.classBytes(internalName);
+                    } catch (IOException e) {
+                        throw new IllegalStateException(e.toString());
+                    }
                 }
-            });
+            }, compiled.cold);
             StringBuilder names = new StringBuilder();
-            for (String internal : compiled.classes.keySet()) {
+            for (String internal : fresh.keySet()) {
                 if (names.length() > 0) {
                     names.append(',');
                 }

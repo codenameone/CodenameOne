@@ -37,4 +37,23 @@ final class PlaygroundJs {
      */
     @org.teavm.jso.JSBody(params = {"source", "classNames"}, script = "__cn1LoadClasses(source, classNames);")
     static native void loadClasses(String source, String classNames);
+
+    /**
+     * Fetches a script of this bundle and evaluates it in the VM worker, without blocking
+     * the UI; {@link #chunkState} says how far it got. The worker's own query is the bundle
+     * version, so the script is cached exactly as long as the rest of the bundle.
+     */
+    @org.teavm.jso.JSBody(params = {"name"}, script = "var s = self.__cn1PlaygroundChunk = {state: 1, error: ''};"
+            + "fetch(new URL(name, self.location.href).href + self.location.search).then(function(r) {"
+            + "if (!r.ok) { throw new Error('HTTP ' + r.status); } return r.text(); }).then(function(source) {"
+            + "__cn1LoadClasses(source, ''); s.state = 2; })"
+            + "['catch'](function(e) { s.error = String(e && e.message || e); s.state = 3; });")
+    static native void startChunk(String name);
+
+    /** 1 while {@link #startChunk} is under way, 2 when the script ran, 3 when it failed. */
+    @org.teavm.jso.JSBody(script = "return self.__cn1PlaygroundChunk ? self.__cn1PlaygroundChunk.state : 0;")
+    static native int chunkState();
+
+    @org.teavm.jso.JSBody(script = "return self.__cn1PlaygroundChunk ? self.__cn1PlaygroundChunk.error : '';")
+    static native String chunkError();
 }
