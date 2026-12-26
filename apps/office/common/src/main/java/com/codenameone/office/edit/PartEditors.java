@@ -734,7 +734,7 @@ public final class PartEditors {
             // tab does in any spreadsheet: left open, its text turned up in the next sheet, or
             // took that sheet's first key
             com.codename1.ui.Form form = grid.getComponentForm();
-            com.codename1.ui.Component focus = form == null ? null : form.getFocused();
+            Component focus = form == null ? null : form.getFocused();
             // the keyboard was in this editor (an edit's field sits in a layer of the form, not
             // under the root); a field elsewhere, the assistant's, keeps it
             boolean keys = form != null && (focus == null || grid.isEditing() || root.contains(focus));
@@ -1060,14 +1060,18 @@ public final class PartEditors {
             if (value) {
                 view.setSorterShown(false);
             }
-            com.codename1.ui.layouts.BorderLayout bl = (com.codename1.ui.layouts.BorderLayout) view.getLayout();
+            // never a cast that could fail: ParparVM does not check one
+            if (!(view.getLayout() instanceof BorderLayout)) {
+                return;
+            }
+            BorderLayout bl = (BorderLayout) view.getLayout();
             Component canvas = bl.getCenter();
             if (canvas != null) {
                 canvas.setEnabled(!value);
             }
             Component notes = bl.getSouth();
-            if (notes instanceof com.codename1.wordprocessing.DocumentView) {
-                ((com.codename1.wordprocessing.DocumentView) notes).setEditable(!value);
+            if (notes instanceof DocumentView) {
+                ((DocumentView) notes).setEditable(!value);
             }
         }
 

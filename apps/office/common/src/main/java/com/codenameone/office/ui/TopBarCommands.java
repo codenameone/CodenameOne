@@ -142,8 +142,10 @@ public final class TopBarCommands {
             boolean enabled = c == null || c.isEnabled();
             if (k.isEnabled() != enabled) {
                 k.setEnabled(enabled);
-                String why = c == null ? null : c.getDisabledReason();
-                ((Button) k).setTooltip(enabled || why == null ? c.getLabel() : c.getLabel() + ": " + why);
+                if (c != null && k instanceof Button) {
+                    String why = c.getDisabledReason();
+                    ((Button) k).setTooltip(enabled || why == null ? c.getLabel() : c.getLabel() + ": " + why);
+                }
                 k.repaint();
             }
         }

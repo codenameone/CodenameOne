@@ -126,14 +126,7 @@ public final class ShareDialog {
         problem.setHidden(true);
         // as wide as a dialog of this kind, wrapping its notes: a long note asked for the
         // whole window, and the dialog stretched from edge to edge when one appeared
-        Container body = new Container(BoxLayout.y()) {
-            @Override
-            protected Dimension calcPreferredSize() {
-                Dimension d = super.calcPreferredSize();
-                d.setWidth(Math.min(d.getWidth(), Display.getInstance().convertToPixels(110)));
-                return d;
-            }
-        };
+        Container body = new NarrowBody();
         access.setName("share.access");
         named(access, "Access");
         Container address = new Container(new BorderLayout());
@@ -457,5 +450,19 @@ public final class ShareDialog {
             row.add(remove);
         }
         return row;
+    }
+
+    /// The dialog's body: as wide as a dialog of this kind, wrapping its notes.
+    private static final class NarrowBody extends Container {
+        NarrowBody() {
+            super(BoxLayout.y());
+        }
+
+        @Override
+        protected Dimension calcPreferredSize() {
+            Dimension d = super.calcPreferredSize();
+            d.setWidth(Math.min(d.getWidth(), Display.getInstance().convertToPixels(110)));
+            return d;
+        }
     }
 }

@@ -67,7 +67,15 @@ public class AccessibilityThemeTest {
             int g = (rgb >> 8) & 0xff;
             int b = rgb & 0xff;
             boolean grey = Math.abs(r - g) < 24 && Math.abs(g - b) < 24 && r > 0x40 && r < 0xc0;
-            if (grey) {
+            // a control that cannot be used now is exempt (WCAG 1.4.3 "inactive user interface
+            // components"), and has to read dimmer than one that can
+            String selectors = light.substring(light.lastIndexOf('}', m.start()) + 1, light.lastIndexOf('{', m.start()))
+                    .replaceAll("(?s)/\\*.*?\\*/", "");
+            boolean inactive = true;
+            for (String sel : selectors.split(",")) {
+                inactive &= sel.trim().endsWith(".disabled");
+            }
+            if (grey && !inactive) {
                 assertTrue(contrast(rgb, canvas) >= 4.5, "#" + m.group(1) + " is "
                         + contrast(rgb, canvas) + ":1 on the canvas");
             }

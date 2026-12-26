@@ -1013,13 +1013,13 @@ public final class ServerStorageProvider implements StorageProvider {
 
     private static void learnKind(String id, byte[] data) {
         if (id == null || data == null || isOutboxId(id)
-                || com.codename1.io.Preferences.get(KIND + id, null) != null) {
+                || Preferences.get(KIND + id, null) != null) {
             return;
         }
         try {
             com.codenameone.office.model.PartKind k = com.codenameone.office.model.OfficeFile.read(data).getRoot().getKind();
             if (k != null) {
-                com.codename1.io.Preferences.set(KIND + id, k.getId());
+                Preferences.set(KIND + id, k.getId());
             }
         } catch (IOException locked) {
             // a password-protected file keeps its kind to itself too, and is listed without one
@@ -1027,7 +1027,7 @@ public final class ServerStorageProvider implements StorageProvider {
     }
 
     static com.codenameone.office.model.PartKind knownKind(String id) {
-        String k = id == null ? null : com.codename1.io.Preferences.get(KIND + id, null);
+        String k = id == null ? null : Preferences.get(KIND + id, null);
         return k == null ? null : com.codenameone.office.model.PartKind.forId(k);
     }
 

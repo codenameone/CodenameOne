@@ -224,6 +224,12 @@
     <Class name="com.codenameone.office.storage.Http$Reply"/>
     <Bug pattern="EI_EXPOSE_REP"/>
   </Match>
+  <!-- A menu shortcut is the entry's command, compared as any Command is (by name and
+       id); the entry it runs adds nothing to compare. -->
+  <Match>
+    <Class name="com.codenameone.office.ui.AppMenus$ShortcutCommand"/>
+    <Bug pattern="EQ_DOESNT_OVERRIDE_EQUALS"/>
+  </Match>
   <!-- ConnectionRequest.equals serves duplicate-request detection, which this
        request turns off (setDuplicateSupported); its body adds nothing to compare. -->
   <Match>
@@ -296,10 +302,14 @@
     <Bug pattern="EI_EXPOSE_STATIC_REP2,MS_EXPOSE_REP"/>
   </Match>
   <!-- The transport seals with the live crypto state of the document: epochs and the
-       replay table it advances are shared with the code that rotates keys. -->
+       replay table it advances are shared with the code that rotates keys, and a rekey
+       hands it the state opened afresh for the new members. -->
   <Match>
     <Class name="com.codenameone.office.server.RelayTransport"/>
-    <Method name="setCrypto"/>
+    <Or>
+      <Method name="setCrypto"/>
+      <Method name="rekey"/>
+    </Or>
     <Bug pattern="EI_EXPOSE_REP2"/>
   </Match>
   <!-- null is the refusal: a forged, tampered or replayed envelope, or text that is

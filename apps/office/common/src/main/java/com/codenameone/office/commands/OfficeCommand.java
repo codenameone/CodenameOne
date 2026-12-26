@@ -307,8 +307,9 @@ public final class OfficeCommand {
     ///
     /// the reason, or null
     public String getDisabledReason() {
-        if (refusedToViewer()) {
-            return owner.getViewOnly();
+        CommandSet set = owner;
+        if (set != null && set.getViewOnly() != null && !CommandSet.viewerMay(id)) {
+            return set.getViewOnly();
         }
         return isEnabled() ? null : disabledReason;
     }

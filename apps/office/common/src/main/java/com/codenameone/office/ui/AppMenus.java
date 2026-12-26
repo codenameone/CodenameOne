@@ -705,15 +705,7 @@ public final class AppMenus {
             if (i.separator || i.key == 0 || i.action == null || i.role != null) {
                 continue;
             }
-            Command c = new Command(i.title) {
-                @Override
-                public void actionPerformed(ActionEvent e) {
-                    if (i.enabled != null && !i.enabled.on()) {
-                        return;
-                    }
-                    i.action.run();
-                }
-            };
+            Command c = new ShortcutCommand(i);
             c.setDesktopShortcut(i.key, toFramework(i.modifiers));
             form.addKeyboardShortcut(c);
             added.add(c);
@@ -813,5 +805,23 @@ public final class AppMenus {
             out |= Command.DESKTOP_SHORTCUT_MODIFIER_ALT;
         }
         return out;
+    }
+
+    /// A menu entry's keyboard shortcut, which runs the entry while it is enabled.
+    private static final class ShortcutCommand extends Command {
+        private final Item item;
+
+        ShortcutCommand(Item item) {
+            super(item.title);
+            this.item = item;
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            if (item.enabled != null && !item.enabled.on()) {
+                return;
+            }
+            item.action.run();
+        }
     }
 }

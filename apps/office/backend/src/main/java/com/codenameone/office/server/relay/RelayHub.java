@@ -67,7 +67,7 @@ public class RelayHub {
     ///
     /// - `documentId`: the document
     /// - `title`: its stored title; an end-to-end document's is sealed, and each app opens it
-    void retitled(String documentId, String title) {
+    final void retitled(String documentId, String title) {
         List<WebSocketSession> open;
         synchronized (this) {
             List<WebSocketSession> at = byDocument.get(documentId);
