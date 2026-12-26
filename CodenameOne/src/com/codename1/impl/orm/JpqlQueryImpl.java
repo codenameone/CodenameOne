@@ -1193,9 +1193,6 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                 if (parens) {
                     expect(")");
                 }
-                if (each == null && session.oracle() && keepsEmpty(left)) {
-                    each = left.sql + " IN (" + values + ")" + found(left);
-                }
                 return node(each != null ? (not ? "NOT (" : "(") + each + ")"
                                 : left.sql + (not ? " NOT IN (" : " IN (") + values + ")", Attribute.BOOLEAN,
                         operands.toArray(new Expr[operands.size()]));
@@ -1302,12 +1299,12 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
             // The column first, whichever side it was written on. A parameter's
             // own kind is only known from the side it is compared with, so the
             // text side decides.
-            boolean columnLeft = left.kind == Attribute.TEXT && left.parameter == null
-                    && (!left.literal || right.parameter != null);
+            boolean columnLeft = left.kind == Attribute.TEXT && !given(left)
+                    && (!left.literal || given(right));
             Expr text = columnLeft ? left : right;
             Expr value = columnLeft ? right : left;
             boolean literal = value.literal && value.literalValue instanceof String;
-            if (text.kind != Attribute.TEXT || text.literal && literal || value.parameter == null && !literal) {
+            if (text.kind != Attribute.TEXT || text.literal && literal || !given(value) && !literal) {
                 return null;
             }
             String l = text.sql;
@@ -1338,7 +1335,7 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                 return false;
             }
             Expr column = rowColumn(text);
-            return text.nonNull || column != null && column.query.required(column.field);
+            return bare(text).nonNull || column != null && column.query.required(column.field);
         }
         /// Makes a comparison with a text that keeps '' false where the text is '', and leaves it
         /// unknown where a LEFT JOIN found no entity.
@@ -1346,13 +1343,22 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
             String key = absentKey(text);
             return " AND (" + text.sql + " IS NOT NULL" + (key == null ? "" : " OR " + key + " <> " + key) + ")";
         }
-        /// The column whose entity's key may be named here, of a text that is one: as it is, in
-        /// parentheses, or in a function that answers NULL for a NULL.
-        private Expr rowColumn(Expr e) {
-            Expr column = e;
-            while (column.kind == Attribute.TEXT && column.nullPreserving && column.children.size() == 1) {
-                column = column.children.get(0);
+        /// What a text is made from, without parentheses and functions that answer NULL for a NULL.
+        private Expr bare(Expr e) {
+            Expr from = e;
+            while (from.kind == Attribute.TEXT && from.nullPreserving && from.children.size() == 1) {
+                from = from.children.get(0);
             }
+            return from;
+        }
+        /// Whether the text comes with the query: a parameter, or a function of one or of a literal.
+        private boolean given(Expr e) {
+            Expr from = bare(e);
+            return from.parameter != null || from.literal && !e.literal;
+        }
+        /// The column a text is made from, if its entity's key may be named here.
+        private Expr rowColumn(Expr e) {
+            Expr column = bare(e);
             return column.query != null && column.field != null && column.sql.equals(column.query.column(column.field))
                     && rowsOf(column.query) ? column : null;
         }
@@ -1419,7 +1425,8 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                         left = session.numericOperand(left, Attribute.REAL);
                         right = session.numericOperand(right, Attribute.REAL);
                     }
-                    test = node("(" + left + " = " + right + ")", Attribute.BOOLEAN, operand, test);
+                    Expr text = session.oracle() ? oracleText(operand, "=", test) : null;
+                    test = text != null ? text : node("(" + left + " = " + right + ")", Attribute.BOOLEAN, operand, test);
                 }
                 predicates.add(condition(test));
                 conditions.add(test);

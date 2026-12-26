@@ -682,16 +682,29 @@ class ManagedSessionTest {
                 for(String same:new String[]{"("+column+")","lower("+column+")","trim("+column+")"}) {
                     String wrapped=turned?value+" "+op+" "+same:same+" "+op+" "+value;
                     assertEquals(kept,names(s,"select r.id"+from+"where "+wrapped+" order by r.id",row[1],all),wrapped);
+                    wrapped=same+" "+op+" lower("+value+")";
+                    assertEquals(kept,names(s,"select r.id"+from+"where "+wrapped+" order by r.id",row[1],all),wrapped);
+                }
+                if(op.equals("=")) {
+                    String simple="case "+column+" when "+value+" then 1 else 0 end = 1";
+                    assertEquals(kept,names(s,"select r.id"+from+"where "+simple+" order by r.id",row[1],all),simple);
                 }
             }
-            String[][] lists={{"('bob')",null,"bob"},{"('bob', '')",null,"bob,[]"},{"(:n)","bob","bob"},{"('amy', :n)","bob","bob,amy"},{"('bob', :n)","","bob,[]"},
+            String[][] lists={{"('bob')",null,"bob"},{"('bob', '')",null,"bob,[]"},{"(:n)","bob","bob"},{"('amy', :n)","bob","bob,amy"},{"('bob', :n)","","bob,[]"},{"('amy', lower(:n))","bob","bob,amy"},
                     {"(select i.name from ManagedSessionTest$Record i where i.name = 'bob')",null,"bob"}};
+            // The empty name is among those of the query, so it is never a name that is not.
+            for(String column:new String[]{"e.name","r.name"}) assertEquals("",names(s,"select r.id"+from+"where "+column+" not in (select i.name from ManagedSessionTest$Record i) order by r.id",null,all));
+            for(String same:new String[]{"r.name","(r.name)","lower(r.name)"})
+                assertEquals(3,s.createQuery("select r.name from ManagedSessionTest$Record r group by r.name having "+same+" <> 'bob'",Object.class).list().size(),same);
             for(String[] row:lists) for(String column:new String[]{"e.name","r.name"}) {
                 // On its own the parameter is the whole list.
                 Object given=row[0].equals("(:n)")?java.util.Collections.singletonList(row[1]):row[1];
                 assertEquals(row[2],names(s,"select r.id"+from+"where "+column+" in "+row[0]+" order by r.id",given,all),column+" in "+row[0]);
                 for(String none:new String[]{column+" not in "+row[0],"not ("+column+" in "+row[0]+")"}) {
-                    assertEquals(others(row[2],column.startsWith("e")),names(s,"select r.id"+from+"where "+none+" order by r.id",given,all),none);
+                    String rest=others(row[2],column.startsWith("e"));
+                    // Oracle cannot tell whether the '' it keeps as NULL is in a list it has not seen.
+                    if(db.dialect()==com.codename1.db.sql.Dialect.ORACLE && !row[0].startsWith("('")) rest=rest.replace(",[]","");
+                    assertEquals(rest,names(s,"select r.id"+from+"where "+none+" order by r.id",given,all),none);
                 }
             }
             // Where nothing was joined there is no name, so null is not equal to it either.
