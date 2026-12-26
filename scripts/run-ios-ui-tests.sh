@@ -718,7 +718,16 @@ ri_host_load() {
 # spindump needs root, which a hosted runner grants without a password; anywhere
 # else this does nothing. The summary goes to the job log because the artifact
 # upload of a runner in this state stalls.
+# The marker directory makes it once a run: a stalled suite asks for the sample
+# too, since ps can keep the loop below from its next reading for 17 minutes.
+KERNEL_STACKS_MARKER="$ARTIFACTS_DIR/.kernel-stacks"
+rm -rf "$KERNEL_STACKS_MARKER"
 ri_kernel_stacks() {
+  mkdir "$KERNEL_STACKS_MARKER" 2>/dev/null || return 0
+  ri_sample_kernel || true
+  touch "$KERNEL_STACKS_MARKER/done"
+}
+ri_sample_kernel() {
   local out="$ARTIFACTS_DIR/host-kernel-stacks.txt"
   sudo -n true 2>/dev/null || return 0
   ri_log "The kernel has the whole CPU; sampling it"
@@ -1249,8 +1258,24 @@ ri_bounded() {
   return "$status"
 }
 
+# Ends the simulator without asking it. In the 2026-12-26 Metal runs the kernel
+# kept the whole CPU after the app was gone, and until the simulator was: simctl
+# shutdown took 20 minutes to get through (job 160747193197), and the machine was
+# well two seconds later. The processes go together with their launchd_sim: with
+# that one alone gone the device reads "Shutdown" and some 230 of them run on.
+ri_end_simulator() {
+  local root children
+  [ -n "$SIM_DEVICE_ID" ] || return 0
+  root="$(pgrep -f "^launchd_sim .*/Devices/${SIM_DEVICE_ID}/" | head -n 1)" || true
+  [ -n "$root" ] || return 0
+  children="$(ps -Axo pid=,ppid= | awk -v root="$root" '$2 == root { print $1 }')" || true
+  ri_log "Ending the simulator (pid $root and $(printf '%s\n' "$children" | grep -c .) processes)"
+  # shellcheck disable=SC2086 # a list of process ids
+  kill -9 "$root" $children 2>/dev/null || true
+}
+
 capture_hang_diagnostics() {
-  local pid spam idle
+  local pid spam idle system start
   # Everything after this point shares one budget (see ri_bounded).
   RI_DIAG_DEADLINE=$(( $(date +%s) + ${CN1SS_HANG_DIAG_BUDGET_SECONDS:-900} ))
   # Into the job log first, before anything that can stall: which test the
@@ -1260,9 +1285,10 @@ capture_hang_diagnostics() {
   ri_log "Last CN1SS progress (${idle}s ago): ${LAST_PROGRESS_LINE:-<none>}"
   # Every test logs "suite starting test=<name>" before it runs and "suite
   # finished test=<name>" after (run-macos-ui-tests.sh report_inflight_test).
+  # A stall before the first test has neither line: that must not end the script.
   local started finished
-  started="$(grep -oE 'suite starting test=[^ ]+' "$TEST_LOG" 2>/dev/null | sed -E 's/.*test=//' | tail -n 1)"
-  finished="$(grep -oE 'suite finished test=[^ ]+' "$TEST_LOG" 2>/dev/null | sed -E 's/.*test=//' | tail -n 1)"
+  started="$(grep -oE 'suite starting test=[^ ]+' "$TEST_LOG" 2>/dev/null | sed -E 's/.*test=//' | tail -n 1)" || true
+  finished="$(grep -oE 'suite finished test=[^ ]+' "$TEST_LOG" 2>/dev/null | sed -E 's/.*test=//' | tail -n 1)" || true
   ri_log "STAGE:HUNG_TEST -> in flight: '${started:-<none>}' (last completed: '${finished:-<none>}')"
   ri_log "Device log: $(du -h "$TEST_LOG" 2>/dev/null | cut -f1)"
   echo "::group::device-runner.log (last 60 lines)"
@@ -1306,6 +1332,15 @@ capture_hang_diagnostics() {
   else
     ri_log "No live ${APP_EXECUTABLE_NAME:-<unknown>} process found to sample"
   fi
+  # The kernel's stacks have to be taken before the simulator goes.
+  system="$(iostat -C -d -w 1 -c 2 2>/dev/null | awk 'END { print $(NF - 1) + 0 }')" || true
+  if [ "${system:-0}" -ge 90 ]; then ri_kernel_stacks; fi
+  start="$(date +%s)"
+  while [ -d "$KERNEL_STACKS_MARKER" ] && [ ! -e "$KERNEL_STACKS_MARKER/done" ] \
+      && [ $(( $(date +%s) - start )) -lt 300 ]; do
+    sleep 2
+  done
+  ri_end_simulator
   # grep -c prints 0 AND exits 1 on no match, so "|| echo 0" made "0<newline>0"
   # and the test below failed with "integer expression expected".
   spam="$(grep -c 'We had a signal' "$TEST_LOG" 2>/dev/null || true)"
@@ -1389,9 +1424,13 @@ ri_stop_stream "$APP_CONSOLE_PID"
 APP_CONSOLE_PID=0
 
 FALLBACK_LOG="$ARTIFACTS_DIR/device-runner-fallback.log"
-ri_bounded 300 "log show (fallback log)" "$FALLBACK_LOG" "$SIMCTL" spawn "$SIM_DEVICE_ID" \
-  log show --style syslog --start "$RUN_LOG_START" \
-  --predicate '(composedMessage CONTAINS "CN1SS") OR (eventMessage CONTAINS "CN1SS")' || true
+: > "$FALLBACK_LOG"
+# After a stall the simulator is gone, and its log with it.
+if [ -z "$SUITE_TIMEOUT_REASON" ]; then
+  ri_bounded 300 "log show (fallback log)" "$FALLBACK_LOG" "$SIMCTL" spawn "$SIM_DEVICE_ID" \
+    log show --style syslog --start "$RUN_LOG_START" \
+    --predicate '(composedMessage CONTAINS "CN1SS") OR (eventMessage CONTAINS "CN1SS")' || true
+fi
 ri_log "Artifacts so far: $(du -sh "$ARTIFACTS_DIR" 2>/dev/null | cut -f1); device log $(du -h "$TEST_LOG" 2>/dev/null | cut -f1)"
 
 # Collect any crash reports the OS wrote for the app during this run
