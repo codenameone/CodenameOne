@@ -161,7 +161,7 @@ public class AppearanceToggleTest {
     }
 
     /// A window's own editor, not one opened from inside a document.
-    static final class EditorHost implements EditorShell.Host {
+    public static final class EditorHost implements EditorShell.Host {
         public void home() {
         }
 

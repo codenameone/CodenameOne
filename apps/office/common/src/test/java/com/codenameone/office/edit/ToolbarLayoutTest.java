@@ -77,6 +77,22 @@ public class ToolbarLayoutTest {
         Display.getInstance().callSeriallyAndWait(() -> { });
     }
 
+    // the component with that name, shown or not
+    private static Component named(Container c, String name) {
+        for (Component k : c) {
+            if (name.equals(k.getName())) {
+                return k;
+            }
+            if (k instanceof Container) {
+                Component f = named((Container) k, name);
+                if (f != null) {
+                    return f;
+                }
+            }
+        }
+        return null;
+    }
+
     private static Component find(Container c, String name) {
         for (Component k : c) {
             if (name.equals(k.getName()) && k.isVisible() && k.getWidth() > 0) {
@@ -173,6 +189,80 @@ public class ToolbarLayoutTest {
         Container lp = form.getLayeredPane(Popover.class, true);
         assertNotNull(find(lp, "insert.chart"), "the overflow menu holds the collapsed Chart");
         shot("deck-640-overflow");
+    }
+
+    // On a phone the Sheets bar showed Undo and no Redo: Format, Organize and Sheet are pinned
+    // at the right, and the room left held Undo and the >> menu alone. Undo and Redo are a
+    // pair; when the bar cannot hold them beside the pinned entries, those go into >>.
+    // On a phone the Sheets bar showed Undo and no Redo: Format, Organize and Sheet are pinned
+    // at the right, and the room left held Undo and the >> menu alone. Undo and Redo are a
+    // pair; when the bar cannot hold them beside the pinned entries, those go into >>.
+    @Test
+    public void aPhoneWideBarKeepsUndoAndRedo() throws Exception {
+        com.codenameone.office.ui.OfficeScreensTest.installTheme();
+        Preferences.delete(CommandBar.PREF_ICON_ONLY);
+        set = new CommandSet();
+        java.util.List<OfficeCommand> lead = new java.util.ArrayList<OfficeCommand>();
+        lead.add(set.add(new OfficeCommand("edit.undo", "Home", "Undo", "Undo",
+                com.codename1.ui.FontImage.MATERIAL_UNDO, a -> { })));
+        lead.add(set.add(new OfficeCommand("edit.redo", "Home", "Undo", "Redo",
+                com.codename1.ui.FontImage.MATERIAL_REDO, a -> { })));
+        set.add(new OfficeCommand("cell.bold", "Home", "Font", "Bold", com.codename1.ui.FontImage.MATERIAL_FORMAT_BOLD,
+                a -> { }));
+        // the three panels Numbers pins at the right, as the Sheets bar has them
+        String[] pinned = {"view.format", "view.organize", "view.sheet"};
+        for (String id : pinned) {
+            set.add(new OfficeCommand(id, "View", "Panels", id.substring(5),
+                    com.codename1.ui.FontImage.MATERIAL_TUNE, a -> { }));
+        }
+        bar = new CommandBar(set, lead, new String[]{"cell.bold"}, new String[0], pinned,
+                new java.util.ArrayList<String>(), java.util.Arrays.asList("Home"));
+        form = new Form("tb", new BorderLayout());
+        form.add(BorderLayout.NORTH, bar);
+        form.show();
+        settle();
+        form.setWidth(390);
+        form.setHeight(800);
+        form.revalidate();
+        settle();
+        shot("bar-390");
+        assertWhole("edit.undo");
+        assertWhole("edit.redo");
+        assertNothingClipped(bar);
+        Component more = find(bar, "commands.overflow");
+        assertNotNull(more, "the >> menu shows");
+        assertTrue(find(bar, "view.format") == null, "Format left the bar");
+        ((Button) more).pressed();
+        ((Button) more).released();
+        settle();
+        Container lp = form.getLayeredPane(Popover.class, true);
+        assertNotNull(find(lp, "view.format"), "and the >> menu holds it");
+        form.setWidth(1000);
+        form.revalidate();
+        settle();
+        assertWhole("view.format");
+        assertWhole("edit.redo");
+    }
+
+    // A long name on a phone was cut off mid-letter, with nothing to say there was more.
+    @Test
+    public void aLongTitleThatDoesNotFitEndsInAnEllipsis() throws Exception {
+        com.codenameone.office.ui.OfficeScreensTest.installTheme();
+        PartEditor ed = PartEditors.open(PartKind.SHEET, PartKind.SHEET.empty());
+        ToolStrips s = new ToolStrips(ed);
+        List<Component> tools = s.build(ed::undo, ed::redo, k -> { });
+        form = new Form("tb", new BorderLayout());
+        new EditorShell(form, PartKind.SHEET, "Quarterly budget forecast for the northern region 2027",
+                ed.getComponent(), tools, new com.codenameone.office.ui.AppearanceToggleTest.EditorHost());
+        form.show();
+        settle();
+        // a phone puts the name beside the tile, a window centres it; both cut it the same way
+        Component t = named(form.getContentPane(), "docTitle");
+        if (t == null) {
+            t = named(form.getTitleArea(), "docTitle");
+        }
+        assertNotNull(t, "the title is on the bar");
+        assertTrue(((com.codename1.ui.Label) t).isEndsWith3Points(), "a name with no room ends in ... where it is cut");
     }
 
     @Test

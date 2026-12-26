@@ -175,6 +175,8 @@ public final class EditorShell {
         title = new Button(fileTitle, "DocTitle");
         title.setName("docTitle");
         title.setFocusable(false);
+        // a name longer than the bar's room ends in "...": on a phone it was cut mid-letter
+        title.setEndsWith3Points(true);
         title.setTooltip("Rename");
         title.setAccessibilityText("Rename " + fileTitle);
         title.addActionListener(e -> {

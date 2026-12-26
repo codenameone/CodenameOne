@@ -80,6 +80,12 @@ public final class CommandBar extends Container {
     // the ">>" tool that holds whatever the row has no room for
     private final Button overflow;
     private final List<Component> collapsed = new ArrayList<Component>();
+    // the entries pinned at the right (Format, Organize, Sheet) and the divider before them,
+    // which go into the ">>" menu when the bar cannot hold them beside undo and redo
+    private final List<Component> pinned = new ArrayList<Component>();
+    private Container east;
+    private int leadCount;
+    private boolean pinnedCollapsed;
     private final Container contextual = new Container(BoxLayout.xCenter());
     private final List<Button> tools = new ArrayList<Button>();
     private final List<OfficeCommand> toolCommands = new ArrayList<OfficeCommand>();
@@ -127,7 +133,7 @@ public final class CommandBar extends Container {
     /// - `panelSections`: the sections the side panel lists
     public CommandBar(CommandSet commands, List<OfficeCommand> lead, String[] leading, String[] centre,
             String[] trailing, List<String> menus, List<String> panelSections) {
-        super(new BorderLayout(), "CommandBar");
+        super(new BarLayout(), "CommandBar");
         this.commands = commands;
         this.panelSections = panelSections;
         overflow = Shell.tool(FontImage.MATERIAL_KEYBOARD_DOUBLE_ARROW_RIGHT, "More tools", e -> showOverflow());
@@ -135,6 +141,7 @@ public final class CommandBar extends Container {
         for (OfficeCommand c : lead) {
             add(row, tool(c), 0);
         }
+        leadCount = lead.size();
         addEntries(row, leading, 0);
         // with no centred group the menus and the contextual sections follow the start's tools
         int menuZone = centre.length > 0 ? 1 : 0;
@@ -153,12 +160,16 @@ public final class CommandBar extends Container {
         panelToggle = Shell.tool(FontImage.MATERIAL_TUNE, "More: layout, references, review, view",
                 e -> togglePanel());
         panelToggle.setName("commands.panel");
-        Container east = new Container(BoxLayout.xCenter());
+        east = new Container(BoxLayout.xCenter());
         east.add(Shell.divider());
         east.add(search);
         if (trailing.length > 0) {
+            int first = east.getComponentCount();
             east.add(Shell.divider());
             addEntries(east, trailing, 2);
+            for (int i = first; i < east.getComponentCount(); i++) {
+                pinned.add(east.getComponentAt(i));
+            }
         }
         east.add(panelToggle);
         add(BorderLayout.CENTER, row);
@@ -674,6 +685,53 @@ public final class CommandBar extends Container {
     }
 
     // the ">>" menu: everything the row had no room for, in the row's order
+    /// Undo and redo are a pair, and on a phone the entries pinned at the right left room for
+    /// undo and the ">>" menu alone. When the bar cannot hold the lead tools and ">>" beside
+    /// them, the pinned entries leave the bar for the ">>" menu. Decided from the bar's width
+    /// alone, so laying out again never flips it back.
+    void fitPinned() {
+        if (pinned.isEmpty() || leadCount == 0) {
+            return;
+        }
+        int pinnedW = 0;
+        for (Component c : pinned) {
+            pinnedW += outerW(c);
+        }
+        int eastW = outerW(east) + (pinnedCollapsed ? pinnedW : 0);
+        int need = row.getStyle().getHorizontalPadding() + row.getStyle().getHorizontalMargins() + outerW(overflow);
+        for (int i = 0; i < leadCount && i < row.getComponentCount(); i++) {
+            need += outerW(row.getComponentAt(i));
+        }
+        boolean collapse = getWidth() - getStyle().getHorizontalPadding() < eastW + need;
+        if (collapse == pinnedCollapsed) {
+            return;
+        }
+        pinnedCollapsed = collapse;
+        if (collapse) {
+            for (Component c : pinned) {
+                east.removeComponent(c);
+            }
+        } else {
+            int at = east.getComponentIndex(panelToggle);
+            for (Component c : pinned) {
+                east.addComponent(at++, c);
+            }
+        }
+        east.setShouldCalcPreferredSize(true);
+        row.setShouldCalcPreferredSize(true);
+    }
+
+    // CommandBar's own layout: a border layout that first settles whether the pinned entries fit
+    private static final class BarLayout extends BorderLayout {
+        @Override
+        public void layoutContainer(Container parent) {
+            if (parent instanceof CommandBar) {
+                ((CommandBar) parent).fitPinned();
+            }
+            super.layoutContainer(parent);
+        }
+    }
+
     private void showOverflow() {
         Popover d = new Popover();
         boolean first = true;
@@ -743,7 +801,7 @@ public final class CommandBar extends Container {
                 keep[i] = parent.getComponentAt(i) != overflow; //NOPMD CompareObjectsWithEquals - the same component
             }
             int ow = outerW(overflow);
-            boolean any = false;
+            boolean any = pinnedCollapsed;
             while (true) {
                 int total = shown(parent, keep, shown);
                 if (total + (any ? ow : 0) <= avail) {
@@ -802,6 +860,14 @@ public final class CommandBar extends Container {
                     cx = place(c, cx, top, height);
                 } else {
                     x = place(c, x, top, height);
+                }
+            }
+            for (Component c : pinned) {
+                if (pinnedCollapsed && !isDivider(c)) {
+                    collapsed.add(c);
+                    c.putClientProperty(COLLAPSED_INTO, overflow);
+                } else {
+                    c.putClientProperty(COLLAPSED_INTO, null);
                 }
             }
             if (any) {
