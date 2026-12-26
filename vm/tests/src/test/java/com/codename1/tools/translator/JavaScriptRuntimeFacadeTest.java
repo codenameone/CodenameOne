@@ -858,6 +858,22 @@ class JavaScriptRuntimeFacadeTest {
         assertTrue(html5.contains("if (!isPlainFamilyName(family))"), "a name goes into the CSS only as plain text");
     }
 
+    // The bold cell of a spreadsheet drew in the regular weight in a browser. Bold is derived
+    // from the regular face and keeps its name, and the weight of a named native face was
+    // answered before the style was looked at. Bold wins now unless the face is heavier.
+    @Test
+    void aFaceDerivedBoldIsDrawnBold() throws Exception {
+        String html5 = new String(Files.readAllBytes(HTML5_SOURCE), StandardCharsets.UTF_8);
+        int weight = html5.indexOf("private String fontWeight() {");
+        int face = html5.indexOf("private String faceWeight() {");
+        assertTrue(weight > 0 && face > weight, "the weight asks the face, then the style");
+        String body = html5.substring(weight, face);
+        assertTrue(body.contains("(style & Font.STYLE_BOLD) != 0"), "a bold style is looked at first");
+        assertTrue(body.contains("return \"bold\";"), "and drawn bold");
+        assertFalse(html5.substring(face, html5.indexOf("public String getCSS()", face)).contains("STYLE_BOLD"),
+                "the face's own weight no longer decides alone");
+    }
+
     // A picked file reached the app as cn1capture-0-Budget.csv, the name an app shows as the
     // document's title and writes back to. It is stored under its own name, in a folder of its
     // own named for the pick, since the counter starts again with the page.

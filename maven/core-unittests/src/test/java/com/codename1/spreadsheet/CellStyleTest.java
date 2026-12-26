@@ -213,6 +213,34 @@ class CellStyleTest extends UITestBase {
         assertEquals(-1, styler.getAlignment(grid, other, columns[1]));
     }
 
+    // A negative under "0;[Red]-0" was drawn in the text colour of the sheet: the colour a
+    // section of the number format names was dropped. It is painted now, by section, over the
+    // font's colour as in the programs that write the code, and a filled cell keeps it too.
+    @FormTest
+    void theNumberFormatsColourPaintsTheValue() {
+        Workbook book = new Workbook();
+        Sheet s = book.addSheet("S");
+        s.addRow("h", "h", "h", "h");
+        s.addRow(Double.valueOf(-42), Double.valueOf(42), Double.valueOf(-7), "word");
+        s.setCellFormat(1, 0, "0;[Red]-0");
+        s.setCellFormat(1, 1, "[Blue]0;[Red]-0");
+        s.setCellFormat(1, 2, "[color10]0;[COLOR4]-0");
+        s.setCellFormat(1, 3, "0;-0;0;[Magenta]@");
+        s.setCellStyle(1, 2, CellStyle.DEFAULT.withTextColor(0x112233).withFillColor(0xffffcc));
+        DataGrid grid = new DataGrid(s);
+        GridColumn[] columns = s.createColumns();
+        grid.setColumns(columns);
+        int view = 1;
+        assertEquals(0xff0000, columns[0].getStyler().getTextColor(grid, view, columns[0]), "a red negative");
+        assertEquals(0x0000ff, columns[1].getStyler().getTextColor(grid, view, columns[1]), "a blue positive");
+        assertEquals(0x00ff00, columns[2].getStyler().getTextColor(grid, view, columns[2]),
+                "Color4 is the palette's green, over the font's colour and on a fill");
+        assertEquals(0xff00ff, columns[3].getStyler().getTextColor(grid, view, columns[3]), "the text section");
+        s.setCellValue(1, 0, Double.valueOf(5));
+        assertNotEquals(0xff0000, columns[0].getStyler().getTextColor(grid, view, columns[0]),
+                "a positive under the same code is not red");
+    }
+
     private static void roundTripEach(Workbook.Format format) throws IOException {
         Workbook book = new Workbook();
         Sheet s = book.addSheet("S");

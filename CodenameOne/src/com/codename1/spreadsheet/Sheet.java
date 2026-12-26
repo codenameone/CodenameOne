@@ -709,6 +709,13 @@ public final class Sheet extends AbstractTableModel {
         return workbook.format(c.format).format(workbook.valueOf(c), workbook.isDate1904());
     }
 
+    /// The colour the number format draws a cell's value in, `[Red]` for a negative, as
+    /// 0xRRGGBB; -1 where it names none.
+    int formatColor(int row, int column) {
+        Cell c = cell(row, column);
+        return c == null || c.format == 0 ? -1 : workbook.format(c.format).color(workbook.valueOf(c));
+    }
+
     /// The number format of a cell.
     ///
     /// #### Parameters

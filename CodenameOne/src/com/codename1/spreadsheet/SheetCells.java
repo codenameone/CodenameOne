@@ -226,7 +226,10 @@ final class SheetCells {
         @Override
         public int getTextColor(DataGrid grid, int row, GridColumn column) {
             CellStyle look = look(grid, row, column);
-            int color = look.getTextColor();
+            int sheetRow = sheetRow(sheet, grid, row);
+            // a colour the number format names, the red of a negative, wins over the font's
+            int formatColor = sheetRow < 0 ? -1 : sheet.formatColor(sheetRow, column.getModelColumn());
+            int color = formatColor >= 0 ? formatColor : look.getTextColor();
             int fill = look.getFillColor();
             if (color < 0 && fill >= 0) {
                 // automatic text on a filled cell reads against the fill, not

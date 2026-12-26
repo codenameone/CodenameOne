@@ -28,6 +28,7 @@ import java.io.IOException;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Printing a workbook: pages down and across, hidden columns left out.
@@ -62,5 +63,23 @@ class SheetPdfExportTest {
         pdf.save(out);
         assertTrue(out.size() > 1000);
         assertEquals(1, SheetPdfExport.toPdf(new Workbook()).getPageCount());
+    }
+    // A negative under "0;[Red]-0" printed black: the colour of the format's section was left
+    // to the screen. It prints red, and only the negative does.
+    @Test
+    void theNumberFormatsColourIsPrinted() throws IOException {
+        Workbook book = new Workbook();
+        Sheet s = book.addSheet("S");
+        s.setCellValue(0, 0, Double.valueOf(42));
+        s.setCellFormat(0, 0, "0;[Red]-0");
+        assertFalse(content(book).contains("1 0 0 rg"), "a positive is not red");
+        s.setCellValue(0, 0, Double.valueOf(-42));
+        assertTrue(content(book).contains("1 0 0 rg"), "the negative is");
+    }
+
+    private static String content(Workbook book) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        SheetPdfExport.toPdf(book).setCompress(false).save(out);
+        return new String(out.toByteArray(), "ISO-8859-1");
     }
 }

@@ -431,7 +431,12 @@ public final class SheetPdfExport {
         float ty = y + (h + f.getAscent(pt) - Math.abs(f.getDescent(pt))) / 2;
         c.save();
         c.rect(x, y, w, h).clip();
-        c.setFillColor(st.getTextColor() == CellStyle.NO_COLOR ? 0 : st.getTextColor());
+        // the colour the number format names, the red of a negative, over the font's
+        int color = s.formatColor(r, col);
+        if (color < 0) {
+            color = st.getTextColor() == CellStyle.NO_COLOR ? 0 : st.getTextColor();
+        }
+        c.setFillColor(color);
         PdfMeasurer.drawText(c, f, pt, text, tx, ty);
         c.restore();
     }

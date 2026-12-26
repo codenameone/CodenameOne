@@ -15308,6 +15308,17 @@ public class HTML5Implementation extends CodenameOneImplementation {
         }
         
         private String fontWeight() {
+            String weight = faceWeight();
+            // A face derived bold -- a spreadsheet cell, a bold run in a document -- keeps the
+            // name of the face it came from, and that name answered first: the text of a bold
+            // cell was drawn in the regular weight.
+            if ((style & Font.STYLE_BOLD) != 0 && (weight.length() == 0 || weight.charAt(0) < '6')) {
+                return "bold";
+            }
+            return weight;
+        }
+
+        private String faceWeight() {
             
             if ("native-MainThin".equals(fontName)) {
                 /*font-weight:100; 
@@ -15360,10 +15371,6 @@ public class HTML5Implementation extends CodenameOneImplementation {
     
             if ("native-ItalicBold".equals(fontName)) {
                 return "600";
-            }
-    
-            if ((style & Font.STYLE_BOLD) != 0) {
-                return "bold";
             }
             
             return "";
