@@ -112,6 +112,21 @@ public class JsPrimitiveArraySemanticsApp {
             score |= 16384;
         }
 
+        // A copy of an array of arrays is one of the same type: the cast after clone() checks it.
+        int[][] rows = new int[][] {{1, 2}, {3}};
+        int[][] rowsCopy = rows.clone();
+        Object[][] objects = new Object[][] {{"a"}, null};
+        Object[][] objectsCopy = objects.clone();
+        long[][][] deep = new long[2][1][1];
+        long[][][] deepCopy = deep.clone();
+        int[] flat = rows[0].clone();
+        if (rowsCopy != rows && rowsCopy.length == 2 && rowsCopy[1] == rows[1] && rowsCopy.getClass() == rows.getClass()
+                && objectsCopy[0] == objects[0] && objectsCopy[1] == null
+                && deepCopy[1] == deep[1] && deepCopy.getClass() == deep.getClass()
+                && flat != rows[0] && flat[1] == 2) {
+            score |= 32768;
+        }
+
         result = score;
         System.exit(score);
     }
