@@ -290,12 +290,83 @@ public final class CommentsPane extends Container {
         return b;
     }
 
-    // an ISO stamp as "2026-12-13 10:42"; anything else as written
+    // an ISO stamp as "2026-12-13 10:42" in the reader's time zone; anything else as written.
+    // Comments are stamped in UTC, as the file formats want: printing the stamp's digits put a
+    // comment made at 14:30 in a UTC+2 zone at 12:30
     static String time(String date) {
-        if (date.length() >= 16 && date.charAt(10) == 'T') {
-            return date.substring(0, 10) + " " + date.substring(11, 16);
+        if (date.length() < 16 || date.charAt(10) != 'T') {
+            return date;
         }
-        return date;
+        String local = date.substring(0, 10) + " " + date.substring(11, 16);
+        int zone = zoneStart(date);
+        int[] f = {digits(date, 0, 4), digits(date, 5, 2), digits(date, 8, 2), digits(date, 11, 2), digits(date, 14, 2)};
+        for (int v : f) {
+            if (v < 0) {
+                return date;
+            }
+        }
+        if (zone < 0) {
+            // no zone: a local time already
+            return local;
+        }
+        int offsetMinutes = 0;
+        if (date.charAt(zone) != 'Z') {
+            int h = digits(date, zone + 1, 2);
+            int m = date.length() >= zone + 6 ? digits(date, zone + 4, 2) : 0;
+            if (h < 0 || m < 0) {
+                return local;
+            }
+            offsetMinutes = (h * 60 + m) * (date.charAt(zone) == '-' ? -1 : 1);
+        }
+        java.util.Calendar utc = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
+        utc.setTime(new java.util.Date(0));
+        utc.set(java.util.Calendar.YEAR, f[0]);
+        utc.set(java.util.Calendar.MONTH, f[1] - 1);
+        utc.set(java.util.Calendar.DAY_OF_MONTH, f[2]);
+        utc.set(java.util.Calendar.HOUR_OF_DAY, f[3]);
+        utc.set(java.util.Calendar.MINUTE, f[4]);
+        long at = utc.getTime().getTime() - offsetMinutes * 60000L;
+        java.util.Calendar c = java.util.Calendar.getInstance(java.util.TimeZone.getDefault());
+        c.setTime(new java.util.Date(at));
+        StringBuilder b = new StringBuilder();
+        b.append(c.get(java.util.Calendar.YEAR)).append('-');
+        two(b, c.get(java.util.Calendar.MONTH) + 1).append('-');
+        two(b, c.get(java.util.Calendar.DAY_OF_MONTH)).append(' ');
+        two(b, c.get(java.util.Calendar.HOUR_OF_DAY)).append(':');
+        return two(b, c.get(java.util.Calendar.MINUTE)).toString();
+    }
+
+    // where the zone of an ISO stamp starts (Z, + or -, after the time), or -1 for none
+    private static int zoneStart(String date) {
+        for (int i = 16; i < date.length(); i++) {
+            char ch = date.charAt(i);
+            if (ch == 'Z' || ch == '+' || ch == '-') {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static int digits(String s, int from, int count) {
+        if (from + count > s.length()) {
+            return -1;
+        }
+        int v = 0;
+        for (int i = from; i < from + count; i++) {
+            char ch = s.charAt(i);
+            if (ch < '0' || ch > '9') {
+                return -1;
+            }
+            v = v * 10 + (ch - '0');
+        }
+        return v;
+    }
+
+    private static StringBuilder two(StringBuilder b, int v) {
+        if (v < 10) {
+            b.append('0');
+        }
+        return b.append(v);
     }
 
     /// The initials an author's avatar shows.
