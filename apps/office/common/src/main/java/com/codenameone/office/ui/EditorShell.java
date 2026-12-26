@@ -32,6 +32,7 @@ import com.codename1.ui.Label;
 import com.codename1.ui.events.PointerEvent;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.layouts.FlowLayout;
 import com.codenameone.office.model.PartKind;
 import java.util.List;
 
@@ -294,8 +295,8 @@ public final class EditorShell {
         if (serverId != null && com.codenameone.office.server.OfficeServer.isSignedIn()) {
             // the sensitivity label of a server document; the server decides who may
             // change it (owner or administrator) and refuses everyone else
-            status.add(BorderLayout.CENTER, com.codenameone.office.server.PrivacyUi.badge(serverId,
-                    host.ownsServerDocument()));
+            status.add(BorderLayout.CENTER, statusBadge(com.codenameone.office.server.PrivacyUi.badge(serverId,
+                    host.ownsServerDocument())));
         }
         // the zoom, at the right of the status bar as Pages puts it under the page; it zooms the
         // content and nothing else
@@ -520,6 +521,20 @@ public final class EditorShell {
     public void rename(String name) {
         setTitle(name);
         host.rename(name);
+    }
+
+    /// The sensitivity label's place in the status bar: as wide as its word, after the status
+    /// at the left. Put in the bar's centre slot directly, "Internal" stretched across it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `badge`: the label's button
+    ///
+    /// #### Returns
+    ///
+    /// what the status bar holds
+    static Container statusBadge(Component badge) {
+        return FlowLayout.encloseIn(badge);
     }
 
     /// Shows a new name in the title area.
