@@ -22,7 +22,9 @@
  */
 package com.codenameone.office.edit;
 
+import com.codename1.ui.Component;
 import com.codename1.ui.FontImage;
+import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.wordprocessing.DocumentView;
 import com.codename1.wordprocessing.NoteNumbering;
 import com.codename1.wordprocessing.PageSpec;
@@ -383,8 +385,11 @@ final class DocInspector extends InspectorPane {
                     && Math.abs(p.top - p.bottom) < 0.01f ? p.top : null;
         }, v -> run("layout.margins", InspectorPane.numberLabel(v)));
         section("Headers & Footers");
-        tools(null, wide("document.header", "Edit header", () -> run("insert.editHeader", null)),
-                wide("document.footer", "Edit footer", () -> run("insert.editFooter", null)));
+        // one above the other, each as wide as the controls' column: side by side they did
+        // not fit, and the footer's button wrapped under the header's at another indent
+        row("", BoxLayout.encloseY(
+                column(wide("document.header", "Edit header", () -> run("insert.editHeader", null))),
+                column(wide("document.footer", "Edit footer", () -> run("insert.editFooter", null)))));
         if (has("layout.differentFirstPage")) {
             check("document.firstPage", "Different first page", () -> on("layout.differentFirstPage"),
                     () -> run("layout.differentFirstPage", null));
@@ -452,5 +457,13 @@ final class DocInspector extends InspectorPane {
                 i -> run(id, NOTE_FORMATS[rules(end).format] + " " + NOTE_RESTARTS[i]));
         choice(name + "Position", "Place", NOTE_POSITION_LABELS, () -> rules(end).position,
                 i -> run(id, NOTE_FORMATS[rules(end).format] + " " + NOTE_POSITIONS[i]));
+    }
+
+    // a button that fills the controls' column: its border on the column's edges, as the check
+    // boxes and fields below start there, rather than inset by a toolbar button's side margins
+    private static Component column(Component b) {
+        b.getAllStyles().setMarginLeft(0);
+        b.getAllStyles().setMarginRight(0);
+        return b;
     }
 }

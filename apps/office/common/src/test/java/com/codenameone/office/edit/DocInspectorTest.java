@@ -326,4 +326,35 @@ public class DocInspectorTest {
         b.setRGB(0, 0, w, h, px, 0, w);
         javax.imageio.ImageIO.write(b, "png", new java.io.File(dir, name + ".png"));
     }
+
+    // "Different odd and even pages" was cut off at the inspector's width, and the Edit header
+    // and Edit footer buttons did not line up with the rows around them.
+    @Test
+    public void theHeaderAndFooterSectionFitsTheInspector() throws Exception {
+        open();
+        set.run("view.document", null);
+        settle();
+        // asserted here, on the test's thread: a failure thrown on the EDT is only logged
+        final int[] g = new int[7];
+        Display.getInstance().callSeriallyAndWait(() -> {
+            Component odd = named("document.oddEven");
+            Component caption = null;
+            for (Component k : odd.getParent()) {
+                if (k != odd) {
+                    caption = k;
+                }
+            }
+            g[0] = caption.getWidth();
+            g[1] = caption.getHeight();
+            g[2] = caption.getPreferredW();
+            g[3] = caption.getPreferredH();
+            g[4] = caption instanceof com.codename1.ui.Label ? 1 : 0;
+            g[5] = named("document.firstPage").getAbsoluteX();
+            g[6] = named("document.header").getAbsoluteX() * 10000 + named("document.footer").getAbsoluteX();
+        });
+        assertTrue(g[1] >= g[3] && (g[4] == 0 || g[0] >= g[2]),
+                "the caption is shown whole, not " + g[0] + "x" + g[1] + " of " + g[2] + "x" + g[3]);
+        assertEquals(g[5], g[6] / 10000, "Edit header starts where the rows' controls start");
+        assertEquals(g[5], g[6] % 10000, "and so does Edit footer");
+    }
 }

@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.ui;
 
+import com.codename1.components.SpanLabel;
 import com.codename1.io.Preferences;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
@@ -1023,8 +1024,12 @@ public abstract class InspectorPane extends Container {
         });
         Container c = new Container(new BorderLayout());
         c.add(BorderLayout.WEST, b);
-        // the row labels' face, on the box's centre line rather than a field caption's
-        c.add(BorderLayout.CENTER, new Label(label, "InspectorCheckLabel"));
+        // the row labels' face, on the box's centre line rather than a field caption's; it
+        // wraps, as "Different odd and even pages" was cut off at the inspector's width
+        SpanLabel caption = new SpanLabel(label);
+        caption.setUIID("Container");
+        caption.setTextUIID("InspectorCheckLabel");
+        c.add(BorderLayout.CENTER, caption);
         c.setLeadComponent(b);
         row("", c);
         return b;
