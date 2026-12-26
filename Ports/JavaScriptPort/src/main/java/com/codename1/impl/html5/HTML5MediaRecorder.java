@@ -25,7 +25,6 @@ package com.codename1.impl.html5;
 
 import com.codename1.impl.html5.HTML5Implementation.JSRunnable;
 import static com.codename1.impl.html5.HTML5Implementation._log;
-import com.codename1.impl.html5.HTML5Media.NotAllowedHandler;
 import com.codename1.io.Log;
 import com.codename1.io.Util;
 import com.codename1.media.AbstractMedia;
@@ -64,6 +63,14 @@ import com.codename1.html5.js.dom.Event;
 import com.codename1.html5.js.typedarrays.Float32Array;
 
 public class HTML5MediaRecorder extends AbstractMedia {
+    /**
+     * Told when the browser refuses to record.
+     */
+    @JSFunctor
+    interface NotAllowedHandler extends JSObject {
+        void onNotAllowed();
+    }
+
     
     private CN1AudioRecorder peer;
     //private boolean pauseFlag;
@@ -658,15 +665,15 @@ public class HTML5MediaRecorder extends AbstractMedia {
                     removeMediaErrorListener(onError);
                     if (out.isDone()) {
                         
-                        //Window.current().dispatchEvent(createJavascriptPromptCompleteEvent(false));
+                        //Window.current().dispatchEvent(HTML5Media.createPromptResponseEvent(false));
                         return;
                     }
                     if (err == null && res) {
                         out.promptedByUser = true;
-                        //Window.current().dispatchEvent(createJavascriptPromptCompleteEvent(true));
+                        //Window.current().dispatchEvent(HTML5Media.createPromptResponseEvent(true));
                         playAsync(out);
                     } else {
-                        //Window.current().dispatchEvent(createJavascriptPromptCompleteEvent(false));
+                        //Window.current().dispatchEvent(HTML5Media.createPromptResponseEvent(false));
                         out.error(new MediaException(MediaErrorType.Aborted, "Record canceled by the user"));
                     }
                 }
@@ -701,15 +708,15 @@ public class HTML5MediaRecorder extends AbstractMedia {
                 stateListeners.removeListener(onStateChange);
                 removeMediaErrorListener(onError);
                 if (out.isDone()) {
-                    Window.current().dispatchEvent(createJavascriptPromptCompleteEvent(false));
+                    Window.current().dispatchEvent(HTML5Media.createPromptResponseEvent(false));
                     return;
                 }
                 if (err == null && res) {
                     out.promptedByUser = true;
-                    Window.current().dispatchEvent(createJavascriptPromptCompleteEvent(true));
+                    Window.current().dispatchEvent(HTML5Media.createPromptResponseEvent(true));
                     playAsync(out);
                 } else {
-                    Window.current().dispatchEvent(createJavascriptPromptCompleteEvent(false));
+                    Window.current().dispatchEvent(HTML5Media.createPromptResponseEvent(false));
                     out.error(new MediaException(MediaErrorType.Aborted, "Record canceled by the user"));
                 }
             }
@@ -732,13 +739,13 @@ public class HTML5MediaRecorder extends AbstractMedia {
             stateListeners.removeListener(onStateChange);
             removeMediaErrorListener(onError);
             out.error(new MediaException(MediaErrorType.Aborted, "Record canceled by the user"));
-            Window.current().dispatchEvent(createJavascriptPromptCompleteEvent(false));
+            Window.current().dispatchEvent(HTML5Media.createPromptResponseEvent(false));
             return out;
         }
         stateListeners.removeListener(onStateChange);
         removeMediaErrorListener(onError);
         out.promptedByUser = true;
-        Window.current().dispatchEvent(createJavascriptPromptCompleteEvent(true));
+        Window.current().dispatchEvent(HTML5Media.createPromptResponseEvent(true));
         playAsync(out);
         */
         //if (true) return out;
@@ -771,7 +778,7 @@ public class HTML5MediaRecorder extends AbstractMedia {
                 playAsync(out);
 
                 
-                Window.current().dispatchEvent(createJavascriptPromptCompleteEvent(true));
+                Window.current().dispatchEvent(HTML5Media.createPromptResponseEvent(true));
                 sheet.back();
             }
 
@@ -788,13 +795,13 @@ public class HTML5MediaRecorder extends AbstractMedia {
                     
                     if (!recordPressed[0]) {
                         sheet.back();
-                        Window.current().dispatchEvent(createJavascriptPromptCompleteEvent(false));
+                        Window.current().dispatchEvent(HTML5Media.createPromptResponseEvent(false));
                     }
                     return;
                 }
                 if (!recordPressed[0]) {
                     out.error(new MediaException(MediaErrorType.Aborted, "Record canceled by the user"));
-                    Window.current().dispatchEvent(createJavascriptPromptCompleteEvent(false));
+                    Window.current().dispatchEvent(HTML5Media.createPromptResponseEvent(false));
                 }
             }
 
@@ -807,11 +814,9 @@ public class HTML5MediaRecorder extends AbstractMedia {
         return out;
     }
 
-    @JSBody(params={"description"}, script="return new CustomEvent('cn1userprompt', {detail: description})")
-    private native static Event createJavascriptPromptEvent(String description);
-    
-    @JSBody(params={"response"}, script="return new CustomEvent('cn1userpromptresponse', {detail: response})")
-    private native static Event createJavascriptPromptCompleteEvent(boolean response);
+    private static Event createJavascriptPromptEvent(String description) {
+        return HTML5Implementation.createCustomEvent("cn1userprompt", description, 0);
+    }
     
     
     @Override
@@ -1080,7 +1085,7 @@ public class HTML5MediaRecorder extends AbstractMedia {
     }
     
     public interface CN1AudioRecorder extends JSObject {
-        public void record(HTML5Media.NotAllowedHandler notAllowedCallback);
+        public void record(NotAllowedHandler notAllowedCallback);
         public void pause();
         public void stop();
         public void resume();

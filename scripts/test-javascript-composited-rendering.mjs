@@ -45,6 +45,8 @@
  *       not defined"; also run on the phone);
  *     - the arrow keys move a ComboBox popup's selection and Escape closes it (Bootstrap
  *       cancelled those keys on the accessibility tree's listbox element);
+ *     - sound plays, completes, pauses and refuses a broken clip through the Media API, and
+ *       a clip the browser blocks before any gesture plays from the port's prompt (#6509);
  *   phone (Chromium with touch emulation):
  *     - a swipe scrolls the content (#5912: it did nothing at all);
  *     - a swipe, a wheel and a mouse drag read no pixels back from the display: this app
@@ -61,6 +63,8 @@
  * Environment:
  *   CN1_COMPOSITED_BROWSERS  desktop browsers, comma separated (default "chromium,firefox")
  *   CN1_COMPOSITED_TIMEOUT   boot timeout in seconds (default 180)
+ *   CN1_COMPOSITED_ONLY      groups to run, comma separated: desktop, media, phone, ios
+ *                            (default all, which is what CI runs)
  */
 import fs from 'fs';
 import http from 'http';
@@ -80,6 +84,15 @@ fs.mkdirSync(outDir, { recursive: true });
 const bootTimeout = Number(process.env.CN1_COMPOSITED_TIMEOUT || '180') * 1000;
 const desktopBrowsers = (process.env.CN1_COMPOSITED_BROWSERS || 'chromium,firefox')
   .split(',').map((s) => s.trim()).filter(Boolean);
+
+const GROUPS = ['desktop', 'media', 'phone', 'ios'];
+const only = (process.env.CN1_COMPOSITED_ONLY || GROUPS.join(','))
+  .split(',').map((s) => s.trim()).filter(Boolean);
+if (!only.length || only.some((g) => !GROUPS.includes(g))) {
+  console.error(`CN1_COMPOSITED_ONLY takes ${GROUPS.join(', ')}`);
+  process.exit(2);
+}
+const wanted = (group) => only.includes(group);
 
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
@@ -483,6 +496,145 @@ async function comboKeys(name, page) {
   fs.writeFileSync(path.join(outDir, `${name}-combo-console.txt`), logs.join('\n'));
 }
 
+async function within(ms, test) {
+  for (const end = Date.now() + ms; Date.now() < end;) {
+    if (await test()) return true;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return false;
+}
+
+// Sound through com.codename1.media (#6509). The page's own media elements are watched as well:
+// the app's word that a clip completed has to match an element that really played and ended.
+// `blocked` starts one before any gesture and has play() refuse it: 'autoplay' then plays from the
+// prompt, 'pauseprompt' pauses while the prompt is up and 'pausepromptnow' as it comes in,
+// 'replayprompt' plays again as soon as that pause has called the first play off, 'toggleprompt' plays, pauses and plays
+// before the first refusal, which only the second play may ask about. Every time the port has to hear
+// the refusal and offer its prompt. The refusal is made here: a browser's own policy cannot be
+// relied on, because every page.evaluate() counts as a gesture to it.
+async function media(name, browserType, blocked) {
+  const browser = await browserType.launch();
+  const logs = [];
+  try {
+    const page = await browser.newPage({ viewport: { width: 700, height: 600 } });
+    await page.addInitScript(([refuse, mute]) => {
+      window.__cn1Media = { ended: 0, refused: 0, silent: 0, told: [] };
+      // What a page around the app hears, to know when its user is being asked.
+      window.addEventListener('cn1userprompt', () => { window.__cn1Media.told.push('asked'); });
+      window.addEventListener('cn1userpromptresponse', (e) => { window.__cn1Media.told.push(e.detail); });
+      let pressed = !refuse;
+      window.addEventListener('pointerdown', (e) => { pressed = pressed || e.isTrusted; }, true);
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function() {
+        if (!pressed) {
+          window.__cn1Media.refused++;
+          return Promise.reject(new DOMException('no gesture yet', 'NotAllowedError'));
+        }
+        if (this.src && !this.__cn1Watched && (this.muted || !this.volume)) window.__cn1Media.silent++;
+        // With no sound device, as on a CI runner, Firefox ends an audible clip with a decode
+        // error partway through. What the app asked for is recorded above, before this.
+        if (mute) this.muted = true;
+        if (this.src && !this.__cn1Watched) {
+          this.__cn1Watched = true;
+          this.addEventListener('ended', () => { window.__cn1Media.ended++; });
+        }
+        return play.call(this);
+      };
+    }, [!!blocked, name === 'firefox']);
+    const label = `${name}${blocked ? ` (blocked ${blocked})` : ''}`;
+    // Text over a form a sheet has covered is painted on the canvas; the accessibility tree
+    // still has the control and where it is.
+    const find = async (text) => await span(page, text) || page.evaluate((t) => {
+      const e = Array.from(document.querySelectorAll('#cn1-accessibility-tree *'))
+        .find((n) => (n.getAttribute('aria-label') || n.textContent).trim() === t && n.offsetWidth);
+      if (!e) return null;
+      const r = e.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    }, text);
+    const press = async (text) => {
+      await within(10000, () => find(text));
+      let at = await find(text);
+      check(!!at, `${label}: "${text}" is on the screen`);
+      // A sheet slides in: wait for the text to stop before pressing it.
+      for (let i = 0, last = at; last && i < 50; i++) {
+        await page.waitForTimeout(150);
+        at = await find(text);
+        if (!at || (at.x === last.x && at.y === last.y)) break;
+        last = at;
+      }
+      if (at) await page.mouse.click(Math.round(at.x), Math.round(at.y));
+    };
+    let from = 0;
+    const says = (text) => within(15000, () => logs.slice(from).some((l) => l.endsWith(`MEDIA: ${text}`)));
+    await boot(page, logs, blocked ? `?screen=media&${blocked}` : '?screen=media',
+      blocked && blocked !== 'pausepromptnow' ? 'play now' : 'media');
+    if (blocked) {
+      const paused = blocked.startsWith('pauseprompt');
+      if (blocked !== 'pausepromptnow') check(await within(15000, () => span(page, 'Play Now')), `${label}: a refused clip brings up the prompt`);
+      const refusals = blocked === 'toggleprompt' ? 2 : 1;
+      // The replay makes its second attempt by itself, maybe before this looks.
+      check(await within(15000, async () => {
+        const refused = await page.evaluate(() => window.__cn1Media.refused);
+        return blocked === 'replayprompt' ? refused >= refusals : refused === refusals;
+      }), `${label}: every play was refused`);
+      if (!paused && blocked !== 'replayprompt') await press('Play Now');
+      if (blocked === 'autoplay') {
+        check(await says('Clip completed'), `${label}: the clip plays from the prompt`);
+      } else if (blocked === 'replayprompt') {
+        check(await says('Prompt paused'), `${label}: the pause finishes before the newer play`);
+        check(await within(15000, async () => await page.evaluate(() => window.__cn1Media.refused) === 2),
+          `${label}: the newer play was refused as well`);
+        await page.waitForTimeout(1500);
+        await press('Play Now');
+        check(await says('Replay true'), `${label}: the newer play has a prompt that works`);
+        check(await within(10000, async () => !await find('Play Now')), `${label}: and no prompt comes back`);
+      } else if (blocked === 'toggleprompt') {
+        check(await says('Toggle true'), `${label}: play, pause, play ends up playing`);
+        check(await says('Toggle paused true'), `${label}: and can still be paused`);
+      } else {
+        check(await says('Prompt paused'), `${label}: a pause made while the prompt is up finishes unanswered`);
+        // The form under the sheet takes no press until the sheet has gone.
+        check(await within(10000, async () => !await find('Play Now')), `${label}: the prompt closes`);
+        await page.waitForTimeout(500);
+        await press('Resume tone');
+        check(await says('Tone resumed true'), `${label}: the media still plays afterwards`);
+      }
+    } else {
+      await press('Play clip');
+      check(await says('Clip completed'), `${label}: a clip plays and completes`);
+      check((await page.evaluate(() => window.__cn1Media.ended)) === 1, `${label}: an element on the page played it`);
+      await press('Hold tone');
+      check(await says('Tone true'), `${label}: playAsync() reports that it plays`);
+      await press('Release tone');
+      check(await says('Tone paused true'), `${label}: pauseAsync() reports that it stopped`);
+      await press('Toggle tone');
+      check(await says('Toggle true'), `${label}: play, pause, play ends up playing`);
+      check(await says('Toggle paused true'), `${label}: and can still be paused`);
+      await press('Drop tone');
+      check(await says('Drop settled'), `${label}: a pause cut short by cleanup() still settles`);
+      from = logs.length;
+      await press('Play clip');
+      check(await says('Clip completed'), `${label}: a clip plays on the element cleanup() gave back`);
+      await press('Bad clip');
+      check(await says('Broken refused'), `${label}: a broken clip is an IOException`);
+    }
+    // One answer for each question, and before the next question.
+    const told = { autoplay: ['asked', true], toggleprompt: ['asked', true], replayprompt: ['asked', false, 'asked', true],
+      pauseprompt: ['asked', false], pausepromptnow: ['asked', false] }[blocked] || [];
+    const heard = async () => JSON.stringify(await page.evaluate(() => window.__cn1Media.told));
+    check(await within(5000, async () => await heard() === JSON.stringify(told)),
+      `${label}: the page hears when a prompt opens and closes`, await heard());
+    check((await page.evaluate(() => window.__cn1Media.silent)) === 0, `${label}: nothing played muted or at no volume`);
+    // A MEDIA line is the app reporting an answer, such as a play the pause called off.
+    const errors = logs.filter((l) => !l.includes('MEDIA: ') && /is not a function|is not defined|Exception/.test(l));
+    check(errors.length === 0, `${label}: no script error while playing`, errors.length ? errors[0].slice(0, 200) : '');
+    await page.screenshot({ path: path.join(outDir, `${name}-media${blocked ? `-${blocked}` : ''}.png`) });
+  } finally {
+    fs.writeFileSync(path.join(outDir, `${name}-media${blocked ? `-${blocked}` : ''}.log`), logs.join('\n'));
+    await browser.close();
+  }
+}
+
 async function desktop(name, browserType) {
   const browser = await browserType.launch();
   try {
@@ -745,10 +897,15 @@ try {
   const types = { chromium, firefox, webkit };
   for (const name of desktopBrowsers) {
     if (!types[name]) { check(false, `unknown browser ${name}`); continue; }
-    await desktop(name, types[name]);
+    if (wanted('desktop')) await desktop(name, types[name]);
+    if (wanted('media')) {
+      await Promise.all([media(name, types[name], ''), media(name, types[name], 'autoplay'),
+        media(name, types[name], 'pauseprompt'), media(name, types[name], 'toggleprompt'), media(name, types[name], 'pausepromptnow'),
+        media(name, types[name], 'replayprompt')]);
+    }
   }
-  await phone();
-  await iosUserAgent();
+  if (wanted('phone')) await phone();
+  if (wanted('ios')) await iosUserAgent();
 } catch (err) {
   check(false, 'the run completed', err && err.stack ? err.stack : String(err));
 } finally {

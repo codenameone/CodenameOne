@@ -2262,6 +2262,25 @@ bindNative([
   return jvm.wrapJsObject(event, "com_codename1_html5_js_dom_Event");
 });
 
+// HTML5Media (#6509): the element is on the page, so the page plays it and answers with what its
+// promise settles to -- null, or the error's name and message.
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5Media_playAndWait_com_codename1_impl_html5_JSOImplementations_HTMLMediaElement_R_java_lang_String"
+], function*(el) {
+  const error = yield jvm.invokeHostNative("__cn1_media_play__", [{ el: jvm.unwrapJsValue(el) }]);
+  return error == null ? null : jvm.createStringLiteral(String(error));
+});
+
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5Media_createPromptResponseEvent_boolean_R_com_codename1_html5_js_dom_Event"
+], function*(response) {
+  const event = yield jvm.invokeHostNative("__cn1_create_custom_event__", [{
+    type: "cn1userpromptresponse",
+    detail: !!response
+  }]);
+  return event == null ? null : jvm.wrapJsObject(event, "com_codename1_html5_js_dom_Event");
+});
+
 bindNative([
   "cn1_com_codename1_impl_html5_HTML5Implementation_createCustomEvent_java_lang_String_java_lang_String_int_R_com_codename1_html5_js_dom_Event",
   "cn1_com_codename1_impl_html5_HTML5Implementation_createCustomEvent___java_lang_String_java_lang_String_int_R_com_codename1_html5_js_dom_Event"

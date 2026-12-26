@@ -76,7 +76,9 @@ public class HTML5Peer extends PeerComponent {
         if (cssClass == null){
             cssClass = "";
         }
-        cssClass += "cn1-native-peer";
+        if ((" " + cssClass + " ").indexOf(" cn1-native-peer ") < 0) {
+            cssClass = (cssClass + " cn1-native-peer").trim();
+        }
         if (HTML5Implementation.getInstance().paintNativePeersBehind()) {
             el.getStyle().setProperty("z-index", "-1000");
         }
@@ -215,9 +217,6 @@ public class HTML5Peer extends PeerComponent {
         return ("text".equals(type) || "email".equals(type) || "password".equals(type) || "search".equals(type) || "tel".equals(type) || "url".equals(type));
     }
     
-    @JSBody(params={"el"}, script="return el.tagName")
-    private native static String tagName(HTMLElement el);
-    
     @Override
     protected Dimension calcPreferredSize() {
         HTMLElement el = el();
@@ -226,20 +225,21 @@ public class HTML5Peer extends PeerComponent {
             return super.calcPreferredSize();
         }
         
-        if ("iframe".equalsIgnoreCase(tagName(el))) {
+        String tag = el.getTagName();
+        if ("iframe".equalsIgnoreCase(tag)) {
             return new Dimension(CN.getDisplayWidth(), CN.getDisplayHeight());
         }
         
-        if ("video".equalsIgnoreCase(tagName(el))) {
+        if ("video".equalsIgnoreCase(tag)) {
             
             return new Dimension(640, 480);
         }
         
-        if ("audio".equalsIgnoreCase(tagName(el))) {
+        if ("audio".equalsIgnoreCase(tag)) {
             return new Dimension(640, getStyle().getFont().getHeight() * 2);
         }
         
-        if ("input".equalsIgnoreCase(tagName(el))) {
+        if ("input".equalsIgnoreCase(tag)) {
             com.codename1.ui.Font f = getStyle().getFont();
             int h = (int)Math.round(f.getHeight() * 1.8 + getStyle().getVerticalPadding());
             int charW = f.charWidth('M');
@@ -251,7 +251,7 @@ public class HTML5Peer extends PeerComponent {
             return new Dimension(w, h);
         }
         
-        if ("select".equalsIgnoreCase(tagName(el))) {
+        if ("select".equalsIgnoreCase(tag)) {
             com.codename1.ui.Font f = getStyle().getFont();
             int h = (int)Math.round(f.getHeight() * 1.8 + getStyle().getVerticalPadding());
             int charW = f.charWidth('M');

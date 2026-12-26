@@ -49,9 +49,6 @@ import com.codename1.util.AsyncResult;
 import com.codename1.util.SuccessCallback;
 import java.util.ArrayList;
 import java.util.List;
-import com.codename1.html5.js.JSBody;
-import com.codename1.html5.js.JSFunctor;
-import com.codename1.html5.js.JSObject;
 import com.codename1.html5.js.browser.Window;
 import com.codename1.html5.js.dom.Event;
 import com.codename1.html5.js.dom.EventListener;
@@ -65,20 +62,23 @@ public class HTML5Media extends AbstractMedia {
     private MediaComponent component;
     private List<Runnable> completionHandlers;
     private StateInternal currentState = new StateInternal();
-    private boolean pausePending;
     private int pendingTime=-1;
 
     private Sheet playMediaSheet;
+    /** A prompt on its way off the screen. */
+    private Sheet closingSheet;
     private final EventDispatcher stateListeners = new EventDispatcher();
 
-    private PlayRequestInternal pendingPlayRequest;
-    private PauseRequestInternal pendingPauseRequest;
-    
-    @JSBody(params={"el"}, script="if (window.cn1OnCreateMedia) window.cn1OnCreateMedia(el);")
-    private static native void onCreateMedia(HTMLMediaElement el);
+    /** The newest play or pause request; each one waits for the one before it. */
+    private Request lastRequest;
+
+    /** The play request the user is being asked about, if any. */
+    private PlayRequestInternal prompting;
+
+    /** Whether the page was told of a prompt and not yet that it is over. */
+    private boolean promptAnnounced;
     
     public HTML5Media(HTMLMediaElement el, boolean isVideo){
-        onCreateMedia(el);
         this.el = el;
         this.el.setVolume(1.0);
         this.el.setMuted(false);
@@ -91,31 +91,14 @@ public class HTML5Media extends AbstractMedia {
         final EventListener onPlay = new EventListener() {
             @Override
             public void handleEvent(Event evt) {
-                final StateInternal newState = new StateInternal(currentState);
-                newState.playing = true;
-                newState.paused = false;
-                new Thread(new Runnable(){
-                    public void run() {
-                        setState(newState);
-                    }
-                }).start();
-                
+                markPlaying(true);
             }
               
         };
         final EventListener onPause = new EventListener() {
             @Override
             public void handleEvent(Event evt) {
-                final StateInternal newState = new StateInternal(currentState);
-                newState.playing = false;
-                newState.paused = true;
-                pausePending = false;
-                new Thread(new Runnable(){
-                    public void run() {
-                        setState(newState);
-                    }
-                }).start();
-                
+                markPlaying(false);
             }
             
         };
@@ -127,13 +110,13 @@ public class HTML5Media extends AbstractMedia {
                     HTML5Media.this.el.setCurrentTime(pendingTime/1000.0);
                     pendingTime = 0;
                 }
-                final StateInternal newState = new StateInternal(currentState);
-                newState.canPlay = true;
                 new Thread(new Runnable(){
                     public void run() {
                         if (seeking) {
                             waitWhileSeeking(5000);
                         }
+                        StateInternal newState = new StateInternal(currentState);
+                        newState.canPlay = true;
                         setState(newState);
                     }
                 }).start();
@@ -147,10 +130,13 @@ public class HTML5Media extends AbstractMedia {
                     return;
                 }
                 
-                final String errorMessage = getErrorMessage(HTML5Media.this.el);
-                final int code = getErrorCode(HTML5Media.this.el);
+                final JSOImplementations.MediaError error = HTML5Media.this.el.getError();
+                final String errorMessage = error == null ? "" : error.getMessage();
+                final int code = error == null ? 0 : error.getCode();
                 new Thread(new Runnable(){
                     public void run() {
+                        // The element stops without a pause event when its media fails.
+                        updatePlaying(false);
                         fireMediaError(createMediaException(errorMessage, code));
                     }
                 }).start();
@@ -162,14 +148,7 @@ public class HTML5Media extends AbstractMedia {
             @Override
             public void handleEvent(Event evt) {
                 if (!currentState.paused) {
-                    final StateInternal newState = new StateInternal(currentState);
-                    newState.playing = false;
-                    newState.paused = true;
-                    new Thread(new Runnable(){
-                        public void run() {
-                            setState(newState);
-                        }
-                    }).start();
+                    markPlaying(false);
                 }
                 
             }
@@ -246,6 +225,7 @@ public class HTML5Media extends AbstractMedia {
         }
         
         StateInternal(boolean canPlay, boolean playing, boolean paused) {
+            this.canPlay = canPlay;
             this.playing = playing;
             this.paused = paused;
         }
@@ -259,6 +239,28 @@ public class HTML5Media extends AbstractMedia {
         
     }
     
+    /** Applies a play or pause event, off the event handler. */
+    private void markPlaying(final boolean playing) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                updatePlaying(playing);
+            }
+        }).start();
+    }
+
+    // Copies the state here and not when the event arrived: a copy held across a wait would put
+    // back what another event changed in between.
+    private void updatePlaying(boolean playing) {
+        if (currentState.playing == playing && currentState.paused != playing) {
+            return;
+        }
+        StateInternal newState = new StateInternal(currentState);
+        newState.playing = playing;
+        newState.paused = !playing;
+        setState(newState);
+    }
+
     private void setState(StateInternal state) {
         StateInternal oldState = new StateInternal(currentState);
         currentState = state;
@@ -300,14 +302,7 @@ public class HTML5Media extends AbstractMedia {
                 @Override
                 public void handleEvent(Event evt) {
                     if (!currentState.paused) {
-                        final StateInternal newState = new StateInternal(currentState);
-                        newState.playing = false;
-                        newState.paused = true;
-                        new Thread(new Runnable(){
-                            public void run() {
-                                setState(newState);
-                            }
-                        }).start();
+                        markPlaying(false);
                     }
                     new Thread(){
                         public void run(){
@@ -349,168 +344,123 @@ public class HTML5Media extends AbstractMedia {
         return component;
     }
 
-    private static boolean playMethodReturnsPromise;
-    private static boolean playMethodReturnsPromiseChecked;
-    
-    @JSBody(params={}, script="try { var promise = document.createElement('video').play(); return promise !== undefined;} catch (e) {return false;}")
-    private native static boolean _playMethodReturnsPromise();
-    private static boolean playMethodReturnsPromise() {
-        if (!playMethodReturnsPromiseChecked) {
-            playMethodReturnsPromiseChecked = true;
-            playMethodReturnsPromise = _playMethodReturnsPromise();
-            //HTML5Implementation._log("Play method returns promise? "+playMethodReturnsPromise);
-        }
-        return playMethodReturnsPromise;
-    }
-    
     /**
-     * Callback used for {@link #playCatch(com.codename1.impl.html5.JSOImplementations.HTMLMediaElement, com.codename1.impl.html5.HTML5Media.NotAllowedHandler) }
-     * to handle the case where media playback was not allowed.
+     * Calls play() on the page's own element and waits for the promise it answers with. The
+     * promise can take as long as the network does, so only a thread made for it may call this.
+     * @param el
+     * @return null once the media plays, otherwise the name of the error, then a colon and its
+     * message. NotAllowedError is the browser refusing to make a sound before the user has
+     * interacted with the page.
      */
-    @JSFunctor
-    static interface NotAllowedHandler extends JSObject {
-        public void onNotAllowed();
-    }
-    
-    @JSFunctor 
-    static interface FailedToPlayHandler extends JSObject {
-        public void failedToPlay(String msg);
-    }
-    
-    
-    @JSBody(params={"el", "onNotAllowed", "failedToPlay"}, script="try {\n"
-            + "var promise = window.cn1Play ? window.cn1Play(el) : el.play(); \n"
-            + "if (promise !== undefined) {\n"
-            + "  promise.then(function(){\n"
-            + "    el.setAttribute('data-cn1-unlocked', 'true');\n"
-            + "    console.log('HTML5Media#playCatch: Audio playback started.  id='+el.getAttribute('cn1-audio-id'));\n"
-            + "  });\n"
-            + "}\n"
-            + "promise.catch(function(err){\n"
-            + " if (err.name=='NotAllowedError'){\n"
-            + "     onNotAllowed();\n"
-            + " } else {\n"
-            + "     console.log('Failed to play media with id='+el.getAttribute('cn1-audio-id'), err, el);\n"
-            + "     if (failedToPlay) {\n"
-            + "         failedToPlay(''+err);\n"
-            + "     }\n"
-            + " }\n"
-            + "});\n"
-            + "} catch (ex){\n"
-            + " console.log(ex);\n"
-            + " if (failedToPlay) {\n"
-            + "     failedToPlay(''+err);\n"
-            + " }\n"
-            + "}")
-    private static native void playCatch(HTMLMediaElement el, NotAllowedHandler onNotAllowed, FailedToPlayHandler failedToPlay);
-    
-    /**
-     * Plays media but catches any exceptions.  Only used when the browser doesn't support 
-     * media.play() returning promises.    See compatibility chart for returning promises
-     * at https://developer.mozilla.org/en-US/docs/Web/API/HTMLMediaElement/play
-     * @param el 
-     */
-    @JSBody(params={"el"}, script="try {el.play()} catch (ex){console.log(ex);}")
-    private static native void playSafe(HTMLMediaElement el);
-    
-   
-    @JSBody(params={"el"}, script="if (!el) return ''; if (!el.error) return ''; try {return el.error.message;} catch (e) { return '';}")
-    private static native String getErrorMessage(HTMLMediaElement el);
-    
-    @JSBody(params={"el"}, script="if (!el) return 0; if (!el.error) return 0; try {return el.error.code;} catch (e) { return 0;}")
-    private static native int getErrorCode(HTMLMediaElement el);
-    
+    // Bound in port.js: the element exists only on the main thread.
+    private static native String playAndWait(HTMLMediaElement el);
+
     public PlayRequestInternal playAsyncInternal() {
-        return playAsync(new PlayRequestInternal());
+        PlayRequestInternal out = new PlayRequestInternal();
+        out.enqueue();
+        return out;
     }
 
     
-    private class PlayRequestInternal extends AsyncResource<Media> {
+    /**
+     * A play or pause request. Requests run strictly in the order they were made, each waiting
+     * only for the one made before it, so no two can ever wait for each other.
+     */
+    private abstract class Request extends AsyncResource<Media> {
+        /** Does the work. Called on the EDT when every earlier request has settled. */
+        abstract void run();
+
+        final void enqueue() {
+            if (!CN.isEdt()) {
+                CN.callSerially(new Runnable() {
+                    @Override
+                    public void run() {
+                        enqueue();
+                    }
+                });
+                return;
+            }
+            if (prompting != null && this instanceof PauseRequestInternal) {
+                // Nobody has to answer for media that is no longer wanted. In line before the
+                // play is told, since its error callback may well play again.
+                lastRequest = this;
+                cancelPrompt();
+                runOnEdt();
+                return;
+            }
+            Request previous = lastRequest;
+            if (previous == null || previous.isDone()) {
+                lastRequest = this;
+                runOnEdt();
+            } else if (previous.getClass() == getClass()) {
+                // The same thing is under way: share its outcome.
+                previous.ready(new SuccessCallback<Media>() {
+                    @Override
+                    public void onSucess(Media t) {
+                        complete(t);
+                    }
+                }).except(new SuccessCallback<Throwable>() {
+                    @Override
+                    public void onSucess(Throwable t) {
+                        error(t);
+                    }
+                });
+            } else {
+                lastRequest = this;
+                previous.ready(new SuccessCallback<Media>() {
+                    @Override
+                    public void onSucess(Media t) {
+                        runOnEdt();
+                    }
+                }).except(new SuccessCallback<Throwable>() {
+                    @Override
+                    public void onSucess(Throwable t) {
+                        runOnEdt();
+                    }
+                });
+            }
+        }
+
+        final void runOnEdt() {
+            if (!CN.isEdt()) {
+                CN.callSerially(new Runnable() {
+                    @Override
+                    public void run() {
+                        runOnEdt();
+                    }
+                });
+                return;
+            }
+            if (isDone()) {
+                return;
+            }
+            if (el == null) {
+                error(new IllegalStateException("Media has already been cleaned up"));
+                return;
+            }
+            run();
+        }
+    }
+
+    private class PlayRequestInternal extends Request {
         private boolean initiatedByUserPrompt;
         private boolean disallowed;
 
         @Override
-        public void complete(Media value) {
-            if (pendingPlayRequest == this) {
-                pendingPlayRequest = null;
+        void run() {
+            if (disallowed && lastRequest != this) {
+                // Paused while the browser or the user was still being asked.
+                error(new MediaException(MediaErrorType.Aborted, "Paused before it could play"));
+            } else if (currentState.playing) {
+                complete(HTML5Media.this);
+            } else {
+                // Media that has not loaded yet is played all the same: play() loads what it
+                // needs, and a browser may hold canplay back until something asks to play.
+                startPlaying(this);
             }
-            super.complete(value); //To change body of generated methods, choose Tools | Templates.
         }
-
-        @Override
-        public void error(Throwable t) {
-            if (pendingPlayRequest == this) {
-                pendingPlayRequest = null;
-            }
-            super.error(t); 
-        }
-        
-        
-        
-        
     }
     
-    /**
-     * Loads the media then plays it.  This is called by playAsync()
-     * if it detects that the media isn't loaded yet.
-     * @param out
-     * @return 
-     */
-    private PlayRequestInternal loadThenPlay(final PlayRequestInternal out) {
-         // We're not in playable state yet.
-        // Let's trigger a load on this media, and 
-        // wait for the state to change so that we can play
-        // Then we'll try to play again.
-
-        class StateChangeListener implements ActionListener {
-            ActionListener<MediaErrorEvent> onError;
-            @Override
-            public void actionPerformed(ActionEvent t) {
-                if (out.isDone()) {
-                    stateListeners.removeListener(this);
-                    if (onError != null) {
-                        removeMediaErrorListener(onError);
-                    }
-                    return;
-                }
-                StateChangeEventInternal evt = (StateChangeEventInternal)t;
-
-                
-
-                if (evt.newState.canPlay) {
-                    stateListeners.removeListener(this);
-                    if (onError != null) {
-                        removeMediaErrorListener(onError);
-                    }
-                    playAsync(out);
-                    return;
-                }
-            }
-
-        };
-        final StateChangeListener onStateChange = new StateChangeListener();
-        
-        ActionListener<MediaErrorEvent> onError = new ActionListener<MediaErrorEvent>() {
-            @Override
-            public void actionPerformed(MediaErrorEvent t) {
-                removeMediaErrorListener(this);
-                stateListeners.removeListener(onStateChange);
-                if (out.isDone()) {
-                    return;
-                }
-                
-                out.error(t.getMediaException());
-                
-            }
-            
-        };
-        onStateChange.onError = onError;
-        stateListeners.addListener(onStateChange);
-        addMediaErrorListener(onError);
-        loadMedia(el);
-        return out;
-    }
-
     @Override
     public String toString() {
         if (el == null) {
@@ -522,52 +472,8 @@ public class HTML5Media extends AbstractMedia {
     
     
     
-    private PlayRequestInternal playAsyncForBrowsersThatReturnPromise(final PlayRequestInternal out) {
-        // This browser will return a promise from the media play() method
-        // so we can detect if play was disallowed.
-        if (out.isDone()) {
-            return out;
-        }
-
-        class StateChangeListener implements ActionListener {
-            ActionListener<MediaErrorEvent> onError;
-            @Override
-            public void actionPerformed(ActionEvent t) {
-                if (out.isDone()) {
-                    stateListeners.removeListener(this);
-                    if (onError != null) {
-                        removeMediaErrorListener(onError);
-                    }
-                    return;
-                }
-                StateChangeEventInternal evt = (StateChangeEventInternal)t;
-                if (evt.newState.playing) {
-                    stateListeners.removeListener(this);
-                    if (onError != null) {
-                        removeMediaErrorListener(onError);
-                    }
-                    out.complete(HTML5Media.this);
-                    return;
-                }
-            }
-
-        };
-        final StateChangeListener onStateChange = new StateChangeListener();
-        final ActionListener<MediaErrorEvent> onError = new ActionListener<MediaErrorEvent>() {
-            @Override
-            public void actionPerformed(MediaErrorEvent t) {
-                stateListeners.removeListener(onStateChange);
-                removeMediaErrorListener(this);
-                if (out.isDone()) {
-                    return;
-                }
-                out.error(t.getMediaException());
-            }
-            
-        };
-        onStateChange.onError = onError;
-        stateListeners.addListener(onStateChange);
-        addMediaErrorListener(onError);
+    private void startPlaying(final PlayRequestInternal out) {
+        // play() answers with a promise, so a refusal is told from a failure.
         if (!out.disallowed) {
             // This play request hasn't been disallowed yet
             // So we'll just go ahead and try to play the media.
@@ -576,139 +482,48 @@ public class HTML5Media extends AbstractMedia {
             // then it will give us a not allowed error.
             // In that case we'll respond by prompting the user to play 
             // the media.
-            final boolean wasUnlocked = isUnlocked(el);
-            _log("HTML5Media#playAsyncForBrowsersThatReturnPromise: Attempt to play media id="+getMediaID(el)+", unlocked="+wasUnlocked+", disallowed=false");
-            playCatch(el, new NotAllowedHandler() {
-                @Override
-                public void onNotAllowed() {
-                    new Thread(new Runnable() {
-                        public void run() {
-                            _log("HTML5Media#playAsyncForBrowsersThatReturnPromise: Play not allowed. id="+getMediaID(el)+", unlocked="+wasUnlocked+", disallows=false");
-                            stateListeners.removeListener(onStateChange);
-                            removeMediaErrorListener(onError);
-                            
-                            if (out.isDone()) {
-                                return;
-                            }
-                            if (out.initiatedByUserPrompt) {
-                                // This was already initiated by a user prompt
-                                // so the failure must have been for a reason that
-                                // we can't remedy with a user prompt.
-                                // In this case, just return the error
-                                out.error(new MediaException(MediaErrorType.Aborted, "Play disallowed by the user or browser"));
-                            } else {
-                                // This wasn't initiated by a user prompt
-                                // so we can give that a try.
-                                out.disallowed = true;
-                                CN.callSerially(new Runnable() {
-                                    public void run() {
-                                        playAsync(out);
-                                    }
-                                });
-                                
-                            }
-
-                        }
-                    }).start();
-                }
-            }, new FailedToPlayHandler() {
-                @Override
-                public void failedToPlay(final String msg) {
-                    new Thread(new Runnable() {
-                        public void run() {
-                            _log("HTML5Media#playAsyncForBrowsersThatReturnPromise: Failed to play. id="+getMediaID(el)+", unlocked="+wasUnlocked+", disallows=false");
-                            stateListeners.removeListener(onStateChange);
-                            removeMediaErrorListener(onError);
-                            
-                            if (out.isDone()) {
-                                return;
-                            }
-                            out.error(new MediaException(MediaErrorType.Unknown, msg));
-
-
-                        }
-                    }).start();
-                }
-            });
+            _log("HTML5Media#startPlaying: Attempt to play media id="+getMediaID(el)+", unlocked="+isUnlocked(el)+", disallowed=false");
+            attemptToPlay(out, true);
         } else {
             HTML5Implementation impl = HTML5Implementation.getInstance();
-            if (impl.isBacksideHookAvailable()) {
-                _log("HTML5Media#playAsyncForBrowsersThatReturnPromise:Adding back-side hook for media. id="+getMediaID(el)+", unlocked="+isUnlocked(el)+", disallowed=true");
+            if (out.initiatedByUserPrompt && !impl.isBacksideHookAvailable()) {
+                // The user has just agreed, so do not ask again.
+                attemptToPlay(out, false);
+            } else if (impl.isBacksideHookAvailable()) {
+                _log("HTML5Media#startPlaying:Adding back-side hook for media. id="+getMediaID(el)+", unlocked="+isUnlocked(el)+", disallowed=true");
                 impl.addBacksideHook(new HTML5Implementation.JSRunnable() {
                     @Override
                     public void run() {
-                        // IMPORTANT: This is run on the Main thread so we can't do any fancy 
-                        // synchronous stuff.
-                        final boolean wasUnlocked = isUnlocked(el);
-                        
-                        _log("HTML5Media#playAsyncForBrowsersThatReturnPromise:Trying to play media inside back-side hook. id="+getMediaID(el)+", unlocked="+wasUnlocked+", disallowed=true");
-                        playCatch(el, new NotAllowedHandler() {
-                            @Override
-                            public void onNotAllowed() {
-                                _log("HTML5Media#playAsyncForBrowsersThatReturnPromise:Playing media disallowed inside back-side hook. id="+getMediaID(el)+", unlocked="+wasUnlocked+", disallowed=true");
-                                new Thread(new Runnable() {
-                                    @Override
-                                    public void run() {
-                                        stateListeners.removeListener(onStateChange);
-                                        removeMediaErrorListener(onError);
-                                        
-                                        if (out.isDone()) {
-                                            return;
-                                        }
-                                        out.disallowed = true;
-                                        // Apparently we're not allowed to run this, even on the backside hook.
-                                        out.error(new MediaException(MediaErrorType.Aborted, "Media was blocked by the browser"));
-
-                                    }
-
-                                }).start();
-                            }
-                        }, new FailedToPlayHandler() {
-                            @Override
-                            public void failedToPlay(final String msg) {
-                                _log("HTML5Media#playAsyncForBrowsersThatReturnPromise:Failed to play media inside back-side hook. msg="+msg+", id="+getMediaID(el)+", unlocked="+wasUnlocked+", disallowed=true");
-                                new Thread(new Runnable() {
-                                    @Override
-                                    public void run() {
-                                        stateListeners.removeListener(onStateChange);
-                                        removeMediaErrorListener(onError);
-                                        
-                                        if (out.isDone()) {
-                                            return;
-                                        }
-                                        out.error(new MediaException(MediaErrorType.Unknown, msg));
-                                    }
-
-                                });
-                            }
-                        });
+                        attemptToPlay(out, false);
                     }
                 });
             } else {
                 // We've already been disallowed once, and there are no backside hooks available
                 // So we'll prompt the user to play the media, which should generate a backside
                 // hook that we can use.
-                _log("HTML5Media#playAsyncForBrowsersThatReturnPromise:Prompting user to play media because it has been disallowed once, and there are no back-side hooks available. id="+getMediaID(el)+", unlocked="+isUnlocked(el)+", disallowed=true");
+                _log("HTML5Media#startPlaying:Prompting user to play media because it has been disallowed once, and there are no back-side hooks available. id="+getMediaID(el)+", unlocked="+isUnlocked(el)+", disallowed=true");
+                prompting = out;
                 promptUserToPlayMedia(new ActionListener() {
                     @Override
                     public void actionPerformed(ActionEvent t) {
-                        _log("HTML5Media#playAsyncForBrowsersThatReturnPromise:User confirmed playing media in prompt. id="+getMediaID(el)+", unlocked="+isUnlocked(el)+", disallowed=true");
-                        stateListeners.removeListener(onStateChange);
-                        removeMediaErrorListener(onError);
+                        if (prompting == out) {
+                            prompting = null;
+                        }
+                        _log("HTML5Media#startPlaying:User confirmed playing media in prompt. id="+getMediaID(el)+", unlocked="+isUnlocked(el)+", disallowed=true");
                         if (out.isDone()) {
-
                             return;
                         }
                         out.initiatedByUserPrompt = true;
-                        playAsync(out);
+                        out.runOnEdt();
                     }
 
                 }, new ActionListener() {
                     @Override
                     public void actionPerformed(ActionEvent t) {
-                        _log("HTML5Media#playAsyncForBrowsersThatReturnPromise:Cancelled playing media at prompt. id="+getMediaID(el)+", unlocked="+isUnlocked(el)+", disallowed=true");
-                        stateListeners.removeListener(onStateChange);
-                        removeMediaErrorListener(onError);
+                        if (prompting == out) {
+                            prompting = null;
+                        }
+                        _log("HTML5Media#startPlaying:Cancelled playing media at prompt. id="+getMediaID(el)+", unlocked="+isUnlocked(el)+", disallowed=true");
                         if (out.isDone()) {
                             return;
                         }
@@ -719,142 +534,94 @@ public class HTML5Media extends AbstractMedia {
                 });
             }
         }
-        return out;
     }
     
-    private PlayRequestInternal playAsyncForBrowsersThatDoNotReturnPromise(final PlayRequestInternal out) {
-        // This browser will return a promise from the media play() method
-        // so we can detect if play was disallowed.
-        if (out.isDone()) {
-            return out;
+    /**
+     * Makes one attempt to play and settles the request with the page's answer.
+     * @param mayPrompt whether a refusal by the browser may go on to ask the user
+     */
+    private void attemptToPlay(final PlayRequestInternal out, final boolean mayPrompt) {
+        final HTMLMediaElement playing = el;
+        if (playing == null) {
+            out.error(new IllegalStateException("Attempt to play media that has already been cleaned up"));
+            return;
         }
-        class StateChangeListener implements ActionListener {
-            ActionListener<MediaErrorEvent> onError;
+        new Thread(new Runnable() {
             @Override
-            public void actionPerformed(ActionEvent t) {
-                if (out.isDone()) {
-                    stateListeners.removeListener(this);
-                    if (onError != null) {
-                        removeMediaErrorListener(onError);
+            public void run() {
+                // The page may hold back the first play of an element until it is unlocked.
+                boolean heldBack = !HTML5MediaPool.isUnlocked(playing);
+                String error = playAndWait(playing);
+                if (error == null && heldBack && el != playing) {
+                    // Cleaned up while it was held back. It was not unlocked then, so the pool
+                    // did not take it and nothing else plays it.
+                    playing.pause();
+                } else if (error == null && !playing.isPaused()) {
+                    if (!currentState.canPlay) {
+                        // The canplay event can come before its listener.
+                        StateInternal ready = new StateInternal(currentState);
+                        ready.canPlay = true;
+                        setState(ready);
                     }
+                    // The answer can overtake the element's own play event.
+                    updatePlaying(true);
+                }
+                if (out.isDone()) {
                     return;
                 }
-                StateChangeEventInternal evt = (StateChangeEventInternal)t;
-                
-                if (evt.newState.playing) {
-                    stateListeners.removeListener(this);
-                    if (onError != null) {
-                        removeMediaErrorListener(onError);
-                    }
+                if (error == null) {
                     out.complete(HTML5Media.this);
-                    return;
+                } else if (!error.startsWith("NotAllowedError")) {
+                    JSOImplementations.MediaError cause = playing.getError();
+                    out.error(cause == null ? new MediaException(MediaErrorType.Unknown, error)
+                            : createMediaException(cause.getMessage(), cause.getCode()));
+                } else if (mayPrompt && !out.initiatedByUserPrompt) {
+                    out.disallowed = true;
+                    out.runOnEdt();
+                } else {
+                    // The user already answered a prompt or has just touched the page, so
+                    // asking again cannot help.
+                    out.error(new MediaException(MediaErrorType.Aborted, "Media was blocked by the browser"));
                 }
             }
-
-        };
-        final StateChangeListener onStateChange = new StateChangeListener();
-        final ActionListener<MediaErrorEvent> onError = new ActionListener<MediaErrorEvent>() {
-            @Override
-            public void actionPerformed(MediaErrorEvent t) {
-                stateListeners.removeListener(onStateChange);
-                removeMediaErrorListener(this);
-                if (out.isDone()) {
-                    return;
-                }
-                out.error(t.getMediaException());
-            }
-            
-        };
-        onStateChange.onError = onError;
-        
-        stateListeners.addListener(onStateChange);
-        addMediaErrorListener(onError);
-        playSafe(el);
-        return out;
+        }).start();
     }
-    
-    private PlayRequestInternal playAsync(final PlayRequestInternal out) {
-        if (out.isDone()) {
-            return out;
-        }
-        if (!CN.isEdt()) {
-            CN.callSerially(new Runnable() {
-                public void run() {
-                    playAsync(out);
-                }
-            });
-            return out;
-        }
-        if (el == null) {
-            out.error(new IllegalStateException("Attempt to playAsync() media that has already been cleaned up"));
-            return out;
-        }
-        if (pendingPauseRequest != null) {
-            pendingPauseRequest.ready(new SuccessCallback<Media>() {
-                @Override
-                public void onSucess(Media t) {
-                    if (!out.isDone()) {
-                        playAsync(out);
-                    }
-                }
-            }).except(new SuccessCallback<Throwable>() {
-                @Override
-                public void onSucess(Throwable t) {
-                    if (!out.isDone()) {
-                        playAsync(out);
-                    }
-                }
-            });
-            pendingPauseRequest = null;
-            pendingPlayRequest = out;
-            return out;
-        }
-        if (pendingPlayRequest != null && pendingPlayRequest != out) {
-            pendingPlayRequest.ready(new SuccessCallback<Media>() {
-                @Override
-                public void onSucess(Media t) {
-                    if (!out.isDone()) {
-                        out.complete(HTML5Media.this);
-                    }
-                }
-            }).except(new SuccessCallback<Throwable>() {
-                @Override
-                public void onSucess(Throwable t) {
-                    if (!out.isDone()) {
-                        out.error(t);
-                    }
-                }
-            });
-            return out;
-        }
-        if (currentState.playing  && !pausePending) {
-            // It's already playing
-            // If there is a pause pending, then we'll flush this through
-            // to override the pending pause as this should hit after the pause.
-            out.complete(this);
-            return out;
-        }
-        pendingPlayRequest = out;
-        if (!currentState.canPlay) {
-            // the media isn't loaded enough to play yet.
-            // Let's start the load, and then play when the media can play.
-            return loadThenPlay(out);
-        }
-        
-        
-        if (playMethodReturnsPromise()) {
-            // Most newer browsers return a promise from play() so we're able to handle
-            // permissions errors more elegantly.  Because the workflow is different
-            // we handle the two types of browsers separately.
-            return playAsyncForBrowsersThatReturnPromise(out);
-        } else {
-            return playAsyncForBrowsersThatDoNotReturnPromise(out);
-        }
 
-    }
     
     private MessageEvent currPrompt;
     
+    /** Calls off the play the user is being asked about, and takes the question away. */
+    private void cancelPrompt() {
+        PlayRequestInternal out = prompting;
+        if (out == null) {
+            return;
+        }
+        prompting = null;
+        closePlayMediaSheet();
+        if (currPrompt == null || currPrompt.getPromptPromise().isDone()) {
+            // Now rather than when the sheet has left: the next prompt may be announced first,
+            // and the page would take this for its answer. A prompt of the app's own stays up,
+            // so that one is over when the app answers it.
+            announcePromptOver(false);
+        }
+        out.error(new MediaException(MediaErrorType.Aborted, "Paused before it could play"));
+    }
+
+    private void announcePromptOver(boolean response) {
+        if (promptAnnounced) {
+            promptAnnounced = false;
+            Window.current().dispatchEvent(createPromptResponseEvent(response));
+        }
+    }
+
+    private void closePlayMediaSheet() {
+        if (playMediaSheet != null) {
+            closingSheet = playMediaSheet;
+            playMediaSheet = null;
+            closingSheet.back();
+        }
+    }
+
     private void promptUserToPlayMedia(final ActionListener onPlay, final ActionListener onCancel) {
         if (!CN.isEdt()) {
             System.out.println("not on EDT in promptUserToPlayMedia:  Redispatching on EDT");
@@ -876,7 +643,7 @@ public class HTML5Media extends AbstractMedia {
                     } else {
                         onCancel.actionPerformed(new ActionEvent(null));
                     }
-                    //Window.current().dispatchEvent(createJavascriptPromptCompleteEvent(true));
+                    //Window.current().dispatchEvent(createPromptResponseEvent(true));
                 }
             });
             return;
@@ -885,6 +652,7 @@ public class HTML5Media extends AbstractMedia {
         Event evt = createJavascriptPromptEvent("MEDIA_READY");
         System.out.println("Prompting user to play media "+this);
         //System.out.println("Request is done? "+out.isDone());
+        promptAnnounced = true;
         Window.current().dispatchEvent(evt);
         // Give the app developer a chance to create his own dialog
         PromptPromise result = new PromptPromise();
@@ -898,7 +666,7 @@ public class HTML5Media extends AbstractMedia {
                 } else {
                     onCancel.actionPerformed(promptEvent);
                 }
-                Window.current().dispatchEvent(createJavascriptPromptCompleteEvent(true));
+                announcePromptOver(true);
             }
         });
         
@@ -911,14 +679,36 @@ public class HTML5Media extends AbstractMedia {
             System.out.println("Prompt event was consumed.");
             return;
         }
+        if (prompting == null) {
+            // The app answered the message by pausing or cleaning up.
+            currPrompt = null;
+            announcePromptOver(false);
+            return;
+        }
         System.out.println("Prompt event was not consumed.  Showing popup prompt");
         
         currPrompt = null;
-        if (playMediaSheet != null) {
-            playMediaSheet.back();
-            playMediaSheet = null;
+        showPlayMediaSheet(prompting, onPlay, onCancel);
+    }
+
+    private void showPlayMediaSheet(final PlayRequestInternal asking, final ActionListener onPlay,
+            final ActionListener onCancel) {
+        if (prompting != asking) {
+            // Called off while an earlier prompt was still leaving.
+            return;
         }
-        final boolean[] playButtonPressed = new boolean[1];
+        if (closingSheet != null && closingSheet.getComponentForm() == CN.getCurrentForm()) {
+            // A sheet that leaves empties the pane this one would be shown in, and as its parent
+            // it would come back when this one closes.
+            CN.setTimeout(100, new Runnable() {
+                @Override
+                public void run() {
+                    showPlayMediaSheet(asking, onPlay, onCancel);
+                }
+            });
+            return;
+        }
+        closingSheet = null;
         final Sheet sheet = new Sheet(Sheet.getCurrentSheet(), "Media Ready");
         Button playButton = new Button("Play Now");
         playButton.setMaterialIcon(FontImage.MATERIAL_PLAY_ARROW);
@@ -926,19 +716,25 @@ public class HTML5Media extends AbstractMedia {
             @Override
             public void actionPerformed(ActionEvent arg0) {
                 onPlay.actionPerformed(arg0);
-                playButtonPressed[0] = true;
-                sheet.back();
-                Window.current().dispatchEvent(createJavascriptPromptCompleteEvent(true));
+                closePlayMediaSheet();
+                announcePromptOver(true);
             }
 
         });
         sheet.addCloseListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent t) {
-
-                if (!playButtonPressed[0]) {
+                // Otherwise it was closed by its button or by a pause, which has said so.
+                boolean dismissed = playMediaSheet == sheet;
+                if (dismissed) {
+                    playMediaSheet = null;
+                }
+                if (closingSheet == sheet) {
+                    closingSheet = null;
+                }
+                if (dismissed) {
                     onCancel.actionPerformed(t);
-                    Window.current().dispatchEvent(createJavascriptPromptCompleteEvent(false));
+                    announcePromptOver(false);
                 }
             }
 
@@ -950,125 +746,43 @@ public class HTML5Media extends AbstractMedia {
     }
     
     
-    @JSBody(params={"description"}, script="return new CustomEvent('cn1userprompt', {detail: description})")
-    private native static Event createJavascriptPromptEvent(String description);
-    
-    @JSBody(params={"response"}, script="return new CustomEvent('cn1userpromptresponse', {detail: response})")
-    private native static Event createJavascriptPromptCompleteEvent(boolean response);
-    
-   
-    @JSBody(params={"el"}, script="try{ el.load();} catch (e) {console.log(e);}")
-    private static native void loadMedia(HTMLMediaElement el);
-    
-    private class PauseRequestInternal extends AsyncResource<Media> {
+    private static Event createJavascriptPromptEvent(String description) {
+        return HTML5Implementation.createCustomEvent("cn1userprompt", description, 0);
+    }
 
-        @Override
-        public void complete(Media value) {
-            if (pendingPauseRequest == this) {
-                pendingPauseRequest = null;
-            }
-            super.complete(value); //To change body of generated methods, choose Tools | Templates.
-        }
+    // Bound in port.js: only the page can make an event its listeners receive, and theirs is
+    // promised a boolean detail.
+    static native Event createPromptResponseEvent(boolean response);
 
+    private class PauseRequestInternal extends Request {
         @Override
-        public void error(Throwable t) {
-            if (pendingPauseRequest == this) {
-                pendingPauseRequest = null;
+        void run() {
+            if (currentState.paused) {
+                complete(HTML5Media.this);
+                return;
             }
-            super.error(t); //To change body of generated methods, choose Tools | Templates.
+            if (el.isPaused()) {
+                // It stopped without a pause event, so none is coming.
+                updatePlaying(false);
+                complete(HTML5Media.this);
+                return;
+            }
+            stateListeners.addListener(new ActionListener() {
+                @Override
+                public void actionPerformed(ActionEvent t) {
+                    if (((StateChangeEventInternal) t).newState.paused) {
+                        stateListeners.removeListener(this);
+                        complete(HTML5Media.this);
+                    }
+                }
+            });
+            el.pause();
         }
-        
-        
-        
     }
     
     private PauseRequestInternal pauseAsyncInternal() {
-        return pauseAsync(new PauseRequestInternal());
-    }
-    
-    private PauseRequestInternal pauseAsync(final PauseRequestInternal out) {
-        if (!CN.isEdt()) {
-            CN.callSerially(new Runnable() {
-                public void run() {
-                    pauseAsync(out);
-                }
-            });
-            return out;
-        }
-        if (out.isDone()) {
-            return out;
-        }
-        if (el == null) {
-            out.error(new IllegalStateException("Media has already been cleaned up"));
-            return out;
-        }
-        if (pendingPlayRequest != null) {
-            pendingPlayRequest.ready(new SuccessCallback<Media>() {
-                @Override
-                public void onSucess(Media t) {
-                    if (!out.isDone()) {
-                        pauseAsync(out);
-                    }
-                }
-            }).except(new SuccessCallback<Throwable>() {
-                @Override
-                public void onSucess(Throwable t) {
-                    if (!out.isDone()) {
-                        pauseAsync(out);
-                    }
-                }
-            });
-            pendingPlayRequest = null;
-            pendingPauseRequest = out;
-            return out;
-        }
-        if (pendingPauseRequest != null && pendingPauseRequest != out) {
-            pendingPauseRequest.ready(new SuccessCallback<Media>() {
-                @Override
-                public void onSucess(Media t) {
-                    if (!out.isDone()) {
-                        out.complete(t);
-                    }
-                }
-            }).except(new SuccessCallback<Throwable>() {
-                @Override
-                public void onSucess(Throwable t) {
-                    if (!out.isDone()) {
-                        out.error(t);
-                    }
-                }
-            });
-            return out;
-        }
-        pendingPauseRequest = out;
-        if (currentState.paused) {
-            // It's already playing
-            // If there is a pause pending, then we'll flush this through
-            // to override the pending pause as this should hit after the pause.
-            out.complete(this);
-            return out;
-        }
-        
-        final ActionListener onStateChange = new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent t) {
-                if (out.isDone()) {
-                    stateListeners.removeListener(this);
-                    return;
-                }
-                StateChangeEventInternal evt = (StateChangeEventInternal)t;
-                
-                if (evt.newState.paused) {
-                    stateListeners.removeListener(this);
-                    out.complete(HTML5Media.this);
-                    return;
-                }
-            }
-
-        };
-        stateListeners.addListener(onStateChange);
-        //el.pause();
-        pauseNative(el);
+        PauseRequestInternal out = new PauseRequestInternal();
+        out.enqueue();
         return out;
     }
 
@@ -1081,9 +795,6 @@ public class HTML5Media extends AbstractMedia {
     protected void playImpl() {
         throw new RuntimeException("Shouldn't need this because we override playAsync()");
     }
-    
-    @JSBody(params={"el"}, script="if (window.cn1DebugPauseFunction) window.cn1DebugPauseFunction(el); else el.pause();")
-    private static native void pauseNative(HTMLMediaElement el);
     
 
     @Override
@@ -1201,7 +912,8 @@ public class HTML5Media extends AbstractMedia {
 
     @Override
     public void setTime(int time) {
-        pendingTime = time;
+        // Only media that cannot seek yet has to be told again once it can.
+        pendingTime = currentState.canPlay ? 0 : time;
         if (el == null) {
             return;
         }
@@ -1229,7 +941,11 @@ public class HTML5Media extends AbstractMedia {
      @Override
     public void prepare() {
         if (el != null) {
-            loadMedia(el);
+            el.load();
+            if (currentState.playing) {
+                // Loading again stops the element without a pause event.
+                updatePlaying(false);
+            }
         }
     }
 
@@ -1238,11 +954,15 @@ public class HTML5Media extends AbstractMedia {
         _log("In Media.cleanup");
         
         if (el != null) {
-            //el.pause();
-            pauseNative(el);
+            el.pause();
             HTMLMediaElement tmp = el;
             el = null;
             HTML5Implementation.getInstance().mediaPool().returnMediaElement(tmp);
+            cancelPrompt();
+            if (currentState.playing) {
+                // The pause event may find its listener gone, and a pause request waits for it.
+                updatePlaying(false);
+            }
         }
     }
 
@@ -1337,10 +1057,11 @@ public class HTML5Media extends AbstractMedia {
     
     
     private static boolean isUnlocked(HTMLMediaElement el) {
-        return HTML5MediaPool.isUnlocked(el);
+        return el != null && HTML5MediaPool.isUnlocked(el);
     }
     
     private static String getMediaID(HTMLMediaElement el) {
-        return HTML5MediaPool.getMediaID(el);
+        // Cleaned up while a prompt was open.
+        return el == null ? "" : HTML5MediaPool.getMediaID(el);
     }
 }
