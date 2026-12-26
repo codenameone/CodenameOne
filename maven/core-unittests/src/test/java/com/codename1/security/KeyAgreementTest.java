@@ -53,6 +53,23 @@ class KeyAgreementTest extends UITestBase {
     }
 
     @Test
+    void hkdfRfc5869Case2LongInputs() {
+        byte[] ikm = new byte[80];
+        byte[] salt = new byte[80];
+        byte[] info = new byte[80];
+        for (int i = 0; i < 80; i++) {
+            ikm[i] = (byte) i;
+            salt[i] = (byte) (0x60 + i);
+            info[i] = (byte) (0xb0 + i);
+        }
+        assertArrayEquals(hex("06a6b88c5853361a06104c9ceb35b45cef760014904671014a193f40c15fc244"),
+                Hkdf.extract("SHA-256", salt, ikm));
+        assertArrayEquals(hex("b11e398dc80327a1c8e7f78c596a49344f012eda2d4efad8a050cc4c19afa97c"
+                + "59045a99cac7827271cb41c65e590e09da3275600c2f09b8367793a9aca3db71"
+                + "cc30c58179ec3e87c14c01d5c1f3434f1d87"), Hkdf.derive("SHA-256", salt, ikm, info, 82));
+    }
+
+    @Test
     void hkdfRfc5869Case3EmptySaltAndInfo() {
         byte[] okm = Hkdf.derive("SHA-256", null,
                 hex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"), null, 42);

@@ -1,0 +1,334 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.script;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/// Runs JavaScript or Python source inside the application, with no reflection and no
+/// access to anything the host did not hand it.
+///
+/// A script sees only the globals the host `set`s and a small standard library:
+/// strings, lists, maps, `Math`/`JSON` in JavaScript and `math`, `json` and `random` in
+/// Python. Hand it objects by implementing `ScriptObject` and functions by implementing
+/// `ScriptFunction`. Values cross the boundary as `String`, `Boolean`, `Double` (JavaScript
+/// numbers and Python floats), `Long` (Python ints), `java.util.List`, `java.util.Map` and
+/// null; other Java numbers and arrays are converted on the way in.
+///
+/// Every engine counts steps, so a runaway loop ends in a `ScriptException` instead of
+/// hanging the application:
+///
+/// ```java
+/// ScriptEngine py = ScriptEngine.python();
+/// py.set("rate", Double.valueOf(0.17));
+/// py.eval("total = 100 * (1 + rate)");
+/// Object total = py.get("total");
+/// ```
+///
+/// The engine runs on the thread that calls it; scripts are single threaded.
+public final class ScriptEngine {
+    /// Receives what a script prints.
+    public interface Output {
+        /// One line, or part of one when `partial` is true (Python's `end=` argument).
+        ///
+        /// #### Parameters
+        ///
+        /// - `text`: the text, without the line break
+        ///
+        /// - `partial`: true when the line continues with the next call
+        void print(String text, boolean partial);
+    }
+
+    private final boolean py;
+    private final Ctx ctx;
+    private final Scope globals = new Scope(null, true);
+    private Output output;
+
+    private ScriptEngine(boolean py) {
+        this.py = py;
+        this.ctx = new Ctx(this, py, 10000000L, 200);
+    }
+
+    /// A JavaScript engine.
+    ///
+    /// #### Returns
+    ///
+    /// a new engine with empty globals
+    public static ScriptEngine javascript() {
+        return new ScriptEngine(false);
+    }
+
+    /// A Python engine.
+    ///
+    /// #### Returns
+    ///
+    /// a new engine with empty globals
+    public static ScriptEngine python() {
+        return new ScriptEngine(true);
+    }
+
+    /// Whether this engine runs Python.
+    ///
+    /// #### Returns
+    ///
+    /// true for Python, false for JavaScript
+    public boolean isPython() {
+        return py;
+    }
+
+    /// Limits how many steps one `eval` or `call` may take; the default is ten million.
+    ///
+    /// #### Parameters
+    ///
+    /// - `steps`: the limit
+    public void setMaxSteps(long steps) {
+        ctx.maxSteps = steps;
+    }
+
+    /// Limits how deeply script functions may recurse; the default is 200.
+    ///
+    /// #### Parameters
+    ///
+    /// - `depth`: the limit
+    public void setMaxDepth(int depth) {
+        ctx.maxDepth = depth;
+    }
+
+    /// Where `print` and `console.log` go; by default they go to standard out.
+    ///
+    /// #### Parameters
+    ///
+    /// - `output`: the receiver, or null for the default
+    public void setOutput(Output output) {
+        this.output = output;
+    }
+
+    /// Checks source for syntax errors without running it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `source`: the script
+    ///
+    /// #### Throws
+    ///
+    /// - `ScriptException`: describing the first syntax error
+    public void compile(String source) {
+        parse(source);
+    }
+
+    private Node parse(String source) {
+        return py ? new PyParser(source).program() : new JsParser(source).program();
+    }
+
+    /// Runs a script.
+    ///
+    /// #### Parameters
+    ///
+    /// - `source`: the script
+    ///
+    /// #### Returns
+    ///
+    /// the value of the last expression statement, or null
+    ///
+    /// #### Throws
+    ///
+    /// - `ScriptException`: on a syntax or runtime error, or a limit reached
+    public Object eval(String source) {
+        Node program = parse(source);
+        ctx.steps = 0;
+        ctx.flow = Ctx.NORMAL;
+        ctx.depth = 0;
+        Object last = null;
+        ScriptDebugger dbg = ctx.debugger;
+        if (dbg != null) {
+            dbg.begin(ctx);
+        }
+        try {
+            last = program.eval(ctx, globals);
+        } catch (StackOverflowError e) {
+            throw new ScriptException("RecursionError: the script recursed too deeply", 0, //NOPMD PreserveStackTrace - script error replaces it
+                    new ScriptError("RecursionError", "maximum recursion depth exceeded"));
+        } finally {
+            ctx.flow = Ctx.NORMAL;
+            if (dbg != null) {
+                dbg.end();
+            }
+        }
+        return toHost(last);
+    }
+
+    /// Attaches a debugger to the scripts this engine runs, or detaches it.
+    ///
+    /// The debugger pauses on the thread running the script: its listener is called
+    /// synchronously at a breakpoint or step, and the script resumes when the listener
+    /// returns. No thread or lock is involved, so a UI shows its paused state with a
+    /// modal (`invokeAndBlock`) loop on the EDT.
+    ///
+    /// #### Parameters
+    ///
+    /// - `debugger`: the debugger, or null to run at full speed
+    public void setDebugger(ScriptDebugger debugger) {
+        ctx.debugger = debugger;
+    }
+
+    /// Sets a global.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the name scripts use
+    ///
+    /// - `value`: the value, converted as described above
+    public void set(String name, Object value) {
+        globals.declare(name, fromHost(value), false);
+    }
+
+    /// Reads a global.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the name
+    ///
+    /// #### Returns
+    ///
+    /// its value, or null when it is not defined
+    public Object get(String name) {
+        return globals.find(name) == null ? null : toHost(globals.get(name));
+    }
+
+    /// Calls a function the script defined.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the global function name
+    ///
+    /// - `args`: the arguments
+    ///
+    /// #### Returns
+    ///
+    /// what it returned
+    ///
+    /// #### Throws
+    ///
+    /// - `ScriptException`: if it is not a function or fails
+    public Object call(String name, Object... args) {
+        Object f = globals.find(name) == null ? null : globals.get(name);
+        if (!(f instanceof ScriptFunction)) {
+            throw new ScriptException((py ? "NameError: " : "TypeError: ") + name
+                    + " is not a function", 0, null);
+        }
+        Object[] a = new Object[args == null ? 0 : args.length];
+        for (int i = 0; i < a.length; i++) {
+            a[i] = fromHost(args[i]);
+        }
+        ctx.steps = 0;
+        ctx.depth = 0;
+        try {
+            return toHost(Node.Call.invoke(ctx, f, null, a, null, null, 0, name));
+        } catch (StackOverflowError e) {
+            throw new ScriptException("RecursionError: the script recursed too deeply", 0, //NOPMD PreserveStackTrace - script error replaces it
+                    new ScriptError("RecursionError", "maximum recursion depth exceeded"));
+        } finally {
+            ctx.flow = Ctx.NORMAL;
+        }
+    }
+
+    // ------------------------------------------------------------------ package API
+
+    void print(String text, String end, boolean partial) {
+        String t = text + end;
+        if (output != null) {
+            output.print(t, partial);
+        } else {
+            // standard out rather than Log: the engine depends on nothing above
+            // java.*, so it runs wherever the class library does
+            System.out.print(partial ? t : t + "\n"); //NOPMD SystemPrintln - the documented default when no Output is set
+        }
+    }
+
+    Object builtin(String name) {
+        String[] fns = py ? Builtins.PY_GLOBALS : Builtins.JS_GLOBALS;
+        for (String f : fns) {
+            if (f.equals(name)) {
+                return new Builtins.Fn(name, ctx);
+            }
+        }
+        for (String e : py ? Builtins.PY_ERRORS : Builtins.JS_ERRORS) {
+            if (e.equals(name)) {
+                return new Builtins.ErrorType(name, ctx);
+            }
+        }
+        if (!py && Builtins.functions(name) != null && Character.isUpperCase(name.charAt(0))
+                || !py && "console".equals(name)) {
+            return new Builtins.Module(name, ctx);
+        }
+        return null;
+    }
+
+    Object module(String name) {
+        if (py && ("math".equals(name) || "json".equals(name) || "random".equals(name))) {
+            return new Builtins.Module(name, ctx);
+        }
+        Object g = globals.find(name) == null ? null : globals.get(name);
+        return g instanceof ScriptObject ? g : null;
+    }
+
+    /// Normalizes a Java value into the interpreter's value set.
+    Object fromHost(Object v) {
+        if (v == null || v instanceof String || v instanceof Boolean || v instanceof Double
+                || v instanceof List || v instanceof Map || v instanceof ScriptObject
+                || v instanceof ScriptFunction || v instanceof Range) {
+            return v;
+        }
+        if (v instanceof Long) {
+            return py ? v : Double.valueOf(((Long) v).doubleValue());
+        }
+        if (v instanceof Integer || v instanceof Short || v instanceof Byte) {
+            long l = ((Number) v).longValue();
+            return py ? (Object) Long.valueOf(l) : Double.valueOf(l);
+        }
+        if (v instanceof Float) {
+            return Double.valueOf(((Float) v).doubleValue());
+        }
+        if (v instanceof Character) {
+            return String.valueOf(((Character) v).charValue());
+        }
+        if (v instanceof Object[]) {
+            Object[] a = (Object[]) v;
+            List<Object> l = new ArrayList<Object>(a.length);
+            for (Object o : a) {
+                l.add(fromHost(o));
+            }
+            return l;
+        }
+        return String.valueOf(v);
+    }
+
+    /// The value handed back to Java: ranges become lists.
+    Object toHost(Object v) {
+        if (v instanceof Range) {
+            return Ops.iterate(v, ctx, 0, false);
+        }
+        return v;
+    }
+}

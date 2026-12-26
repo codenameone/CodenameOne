@@ -1,0 +1,1141 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.script;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/// The tree both parsers build and the interpreter walks. Statements leave their outcome
+/// in `Ctx.flow`; expressions return their value.
+abstract class Node {
+    final int line;
+
+    Node(int line) {
+        this.line = line;
+    }
+
+    abstract Object eval(Ctx c, Scope s);
+
+    // ------------------------------------------------------------------ expressions
+
+    static final class Lit extends Node {
+        final Object value;
+
+        Lit(int line, Object value) {
+            super(line);
+            this.value = value;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            return value;
+        }
+    }
+
+    static final class Name extends Node {
+        final String name;
+
+        Name(int line, String name) {
+            super(line);
+            this.name = name;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            Scope f = s.find(name);
+            if (f == null) {
+                Object b = c.engine.builtin(name);
+                if (b != null || "undefined".equals(name) && !c.py) {
+                    return b;
+                }
+                throw c.py ? c.error("NameError", "name '" + name + "' is not defined", line)
+                        : c.error("ReferenceError", name + " is not defined", line);
+            }
+            return f.vars.get(name);
+        }
+    }
+
+    static final class Member extends Node {
+        final Node target;
+        final String name;
+        final boolean optional;
+
+        Member(int line, Node target, String name, boolean optional) {
+            super(line);
+            this.target = target;
+            this.name = name;
+            this.optional = optional;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            Object o = target.eval(c, s);
+            if (o == null && optional) {
+                return null;
+            }
+            return Builtins.member(o, name, c, line);
+        }
+    }
+
+    static final class Index extends Node {
+        final Node target;
+        final Node index;
+
+        Index(int line, Node target, Node index) {
+            super(line);
+            this.target = target;
+            this.index = index;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            Object o = target.eval(c, s);
+            return Ops.getIndex(o, index.eval(c, s), c, line);
+        }
+    }
+
+    static final class Slice extends Node {
+        final Node target;
+        final Node lo;
+        final Node hi;
+        final Node step;
+
+        Slice(int line, Node target, Node lo, Node hi, Node step) {
+            super(line);
+            this.target = target;
+            this.lo = lo;
+            this.hi = hi;
+            this.step = step;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            Object o = target.eval(c, s);
+            Object a = lo == null ? null : lo.eval(c, s);
+            Object b = hi == null ? null : hi.eval(c, s);
+            Object st = step == null ? null : step.eval(c, s);
+            return Builtins.slice(o, a, b, st, c, line);
+        }
+    }
+
+    static final class Binary extends Node {
+        final String op;
+        final Node left;
+        final Node right;
+
+        Binary(int line, String op, Node left, Node right) {
+            super(line);
+            this.op = op;
+            this.left = left;
+            this.right = right;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            Object a = left.eval(c, s);
+            Object b = right.eval(c, s);
+            return apply(op, a, b, c, line);
+        }
+
+        static Object apply(String op, Object a, Object b, Ctx c, int line) {
+            if ("==".equals(op)) {
+                return Boolean.valueOf(Ops.equal(a, b, c.py, c.py));
+            }
+            if ("!=".equals(op)) {
+                return Boolean.valueOf(!Ops.equal(a, b, c.py, c.py));
+            }
+            if ("===".equals(op)) {
+                return Boolean.valueOf(Ops.equal(a, b, true, false));
+            }
+            if ("!==".equals(op)) {
+                return Boolean.valueOf(!Ops.equal(a, b, true, false));
+            }
+            if ("is".equals(op)) {
+                return Boolean.valueOf(same(a, b));
+            }
+            if ("is not".equals(op)) {
+                return Boolean.valueOf(!same(a, b));
+            }
+            if ("<".equals(op) || ">".equals(op) || "<=".equals(op) || ">=".equals(op)) {
+                int r = Ops.compare(a, b, c, line);
+                if (r == Integer.MIN_VALUE) {
+                    return Boolean.FALSE;
+                }
+                boolean v = "<".equals(op) ? r < 0 : ">".equals(op) ? r > 0
+                        : "<=".equals(op) ? r <= 0 : r >= 0;
+                return Boolean.valueOf(v);
+            }
+            if ("in".equals(op)) {
+                return Boolean.valueOf(Ops.contains(b, a, c, line));
+            }
+            if ("not in".equals(op)) {
+                return Boolean.valueOf(!Ops.contains(b, a, c, line));
+            }
+            return Ops.arith(op, a, b, c, line);
+        }
+
+        private static boolean same(Object a, Object b) {
+            if (a == null || b == null) {
+                return a == b; //NOPMD CompareObjectsWithEquals - null identity
+            }
+            if (a instanceof Boolean || a instanceof Long || a instanceof String) {
+                return a.equals(b);
+            }
+            return a == b; //NOPMD CompareObjectsWithEquals - Python 'is' is identity
+        }
+    }
+
+    static final class Logical extends Node {
+        final String op;
+        final Node left;
+        final Node right;
+
+        Logical(int line, String op, Node left, Node right) {
+            super(line);
+            this.op = op;
+            this.left = left;
+            this.right = right;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            Object a = left.eval(c, s);
+            if ("??".equals(op)) {
+                return a != null ? a : right.eval(c, s);
+            }
+            boolean t = Ops.truthy(a, c.py);
+            if ("&&".equals(op) ? !t : t) {
+                return a;
+            }
+            return right.eval(c, s);
+        }
+    }
+
+    static final class Unary extends Node {
+        final String op;
+        final Node e;
+
+        Unary(int line, String op, Node e) {
+            super(line);
+            this.op = op;
+            this.e = e;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            if ("typeof".equals(op)) {
+                if (e instanceof Name && !s.has(((Name) e).name)
+                        && c.engine.builtin(((Name) e).name) == null) {
+                    return "undefined";
+                }
+                Object v = e.eval(c, s);
+                return v instanceof List || v instanceof Map || v instanceof ScriptObject
+                        && !(v instanceof ScriptFunction) ? "object" : Ops.typeName(v, false);
+            }
+            Object v = e.eval(c, s);
+            if ("!".equals(op)) {
+                return Boolean.valueOf(!Ops.truthy(v, c.py));
+            }
+            if ("-".equals(op)) {
+                if (c.py && Ops.isPyInt(v)) {
+                    return Long.valueOf(-Ops.toLong(v));
+                }
+                return Ops.num(-Ops.toDouble(v, c, line));
+            }
+            if ("+".equals(op)) {
+                if (c.py && Ops.isPyInt(v)) {
+                    return Long.valueOf(Ops.toLong(v));
+                }
+                return Ops.num(Ops.toDouble(v, c, line));
+            }
+            if ("~".equals(op)) {
+                if (c.py) {
+                    return Long.valueOf(~Ops.toLong(v));
+                }
+                return Ops.num(~(int) (long) Ops.toDouble(v, c, line));
+            }
+            if ("void".equals(op)) {
+                return null;
+            }
+            throw c.error("SyntaxError", "unknown operator " + op, line);
+        }
+    }
+
+    static final class Cond extends Node {
+        final Node test;
+        final Node yes;
+        final Node no;
+
+        Cond(int line, Node test, Node yes, Node no) {
+            super(line);
+            this.test = test;
+            this.yes = yes;
+            this.no = no;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            return Ops.truthy(test.eval(c, s), c.py) ? yes.eval(c, s) : no.eval(c, s);
+        }
+    }
+
+    static final class ArrayLit extends Node {
+        final Node[] items;
+
+        ArrayLit(int line, Node[] items) {
+            super(line);
+            this.items = items;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            List<Object> l = new ArrayList<Object>(items.length);
+            for (Node n : items) {
+                if (n instanceof Spread) {
+                    l.addAll(Ops.iterate(((Spread) n).e.eval(c, s), c, line, false));
+                } else {
+                    l.add(n.eval(c, s));
+                }
+            }
+            return l;
+        }
+    }
+
+    /// `...x` in an array literal or call.
+    static final class Spread extends Node {
+        final Node e;
+
+        Spread(int line, Node e) {
+            super(line);
+            this.e = e;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            return e.eval(c, s);
+        }
+    }
+
+    static final class MapLit extends Node {
+        final Node[] keys;
+        final Node[] values;
+
+        MapLit(int line, Node[] keys, Node[] values) {
+            super(line);
+            this.keys = keys;
+            this.values = values;
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        Object eval(Ctx c, Scope s) {
+            Map<Object, Object> m = Ops.newMap();
+            for (int i = 0; i < keys.length; i++) {
+                if (keys[i] == null) {
+                    Object src = values[i].eval(c, s);
+                    if (src instanceof Map) {
+                        m.putAll((Map<Object, Object>) src);
+                    }
+                    continue;
+                }
+                Object k = Ops.key(keys[i].eval(c, s), c.py);
+                m.put(k, values[i].eval(c, s));
+            }
+            return m;
+        }
+    }
+
+    static final class Template extends Node {
+        final Node[] parts;
+        final String[] specs;
+
+        Template(int line, Node[] parts, String[] specs) {
+            super(line);
+            this.parts = parts;
+            this.specs = specs;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < parts.length; i++) {
+                Object v = parts[i].eval(c, s);
+                String spec = specs == null ? null : specs[i];
+                if (spec != null && spec.startsWith("!")) {
+                    v = spec.length() > 1 && spec.charAt(1) == 'r' ? Ops.repr(v)
+                            : Ops.toStr(v, c.py);
+                    spec = spec.length() > 3 && spec.charAt(2) == ':' ? spec.substring(3) : null;
+                }
+                if (spec != null) {
+                    sb.append(Builtins.formatSpec(v, spec, c, line));
+                } else {
+                    sb.append(Ops.toStr(v, c.py));
+                }
+            }
+            return sb.toString();
+        }
+    }
+
+    static final class FuncLit extends Node {
+        final String name;
+        final String[] params;
+        final Node[] defaults;
+        final String rest;
+        final Node body;
+        final boolean expressionBody;
+        final boolean arrow;
+
+        FuncLit(int line, String name, String[] params, Node[] defaults, String rest,
+                Node body, boolean expressionBody, boolean arrow) {
+            super(line);
+            this.name = name;
+            this.params = params;
+            this.defaults = defaults;
+            this.rest = rest;
+            this.body = body;
+            this.expressionBody = expressionBody;
+            this.arrow = arrow;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            Object self = arrow && !c.py ? s.get("this") : null;
+            return new Closure(name, params, defaults, rest, body, expressionBody, arrow, s, c,
+                    self);
+        }
+    }
+
+    static final class Call extends Node {
+        final Node fn;
+        final Node[] args;
+        final String[] kwNames;
+        final Node[] kwValues;
+
+        Call(int line, Node fn, Node[] args, String[] kwNames, Node[] kwValues) {
+            super(line);
+            this.fn = fn;
+            this.args = args;
+            this.kwNames = kwNames;
+            this.kwValues = kwValues;
+            // `new F(...)` calls F like a plain call: there are no classes or
+            // prototypes, so a constructor is a function that returns its object.
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            Object self = null;
+            Object f;
+            if (fn instanceof Member) {
+                Member m = (Member) fn;
+                self = m.target.eval(c, s);
+                if (self == null && m.optional) {
+                    return null;
+                }
+                f = Builtins.member(self, m.name, c, line);
+            } else {
+                f = fn.eval(c, s);
+            }
+            List<Object> a = new ArrayList<Object>(args.length);
+            for (Node n : args) {
+                if (n instanceof Spread) {
+                    a.addAll(Ops.iterate(((Spread) n).e.eval(c, s), c, line, false));
+                } else {
+                    a.add(n.eval(c, s));
+                }
+            }
+            Object[] kv = null;
+            if (kwNames != null) {
+                kv = new Object[kwValues.length];
+                for (int i = 0; i < kv.length; i++) {
+                    kv[i] = kwValues[i].eval(c, s);
+                }
+            }
+            return invoke(c, f, self, a.toArray(), kwNames, kv, line, describe());
+        }
+
+        private String describe() {
+            if (fn instanceof Name) {
+                return ((Name) fn).name;
+            }
+            if (fn instanceof Member) {
+                return ((Member) fn).name;
+            }
+            return "expression";
+        }
+
+        static Object invoke(Ctx c, Object f, Object self, Object[] args, String[] kn,
+                Object[] kv, int line, String what) {
+            if (f instanceof Callable) {
+                return ((Callable) f).invoke(c, self, args, kn, kv, line);
+            }
+            if (f instanceof ScriptFunction) {
+                c.step(line);
+                try {
+                    return c.engine.fromHost(((ScriptFunction) f).call(args));
+                } catch (ScriptException e) {
+                    throw e;
+                } catch (RuntimeException e) {
+                    String m = e.getMessage();
+                    throw c.error(c.py ? "RuntimeError" : "Error", m == null ? e.toString() : m, //NOPMD PreserveStackTrace - script error replaces it
+                            line);
+                }
+            }
+            throw c.py ? c.error("TypeError", "'" + Ops.typeName(f, true)
+                    + "' object is not callable", line)
+                    : c.error("TypeError", what + " is not a function", line);
+        }
+    }
+
+    /// `[expr for x in items if test]` and the dict and generator forms.
+    static final class Comprehension extends Node {
+        final Node key;
+        final Node value;
+        final Node target;
+        final Node items;
+        final Node[] tests;
+
+        Comprehension(int line, Node key, Node value, Node target, Node items, Node[] tests) {
+            super(line);
+            this.key = key;
+            this.value = value;
+            this.target = target;
+            this.items = items;
+            this.tests = tests;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            Scope inner = new Scope(s, false);
+            List<Object> out = new ArrayList<Object>();
+            Map<Object, Object> m = key == null ? null : Ops.newMap();
+            for (Object o : Ops.iterate(items.eval(c, inner), c, line, false)) {
+                c.step(line);
+                Assign.bind(target, o, c, inner, true);
+                boolean ok = true;
+                for (Node t : tests) {
+                    if (!Ops.truthy(t.eval(c, inner), true)) {
+                        ok = false;
+                        break;
+                    }
+                }
+                if (ok) {
+                    if (m != null) {
+                        m.put(Ops.key(key.eval(c, inner), true), value.eval(c, inner));
+                    } else {
+                        out.add(value.eval(c, inner));
+                    }
+                }
+            }
+            return m != null ? (Object) m : out;
+        }
+    }
+
+    static final class Assign extends Node {
+        final Node target;
+        final String op;
+        final Node value;
+
+        Assign(int line, Node target, String op, Node value) {
+            super(line);
+            this.target = target;
+            this.op = op;
+            this.value = value;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            if (op == null) {
+                Object v = value.eval(c, s);
+                bind(target, v, c, s, false);
+                return v;
+            }
+            if ("&&=".equals(op) || "||=".equals(op) || "??=".equals(op)) {
+                Object cur = target.eval(c, s);
+                boolean keep = "??=".equals(op) ? cur != null
+                        : "&&=".equals(op) != Ops.truthy(cur, c.py);
+                if (keep) {
+                    return cur;
+                }
+                Object v = value.eval(c, s);
+                bind(target, v, c, s, false);
+                return v;
+            }
+            Object v;
+            if (target instanceof Member) {
+                Member m = (Member) target;
+                Object o = m.target.eval(c, s);
+                v = Binary.apply(op, Builtins.member(o, m.name, c, line), value.eval(c, s),
+                        c, line);
+                Builtins.setMember(o, m.name, v, c, line);
+            } else if (target instanceof Index) {
+                Index ix = (Index) target;
+                Object o = ix.target.eval(c, s);
+                Object k = ix.index.eval(c, s);
+                v = Binary.apply(op, Ops.getIndex(o, k, c, line), value.eval(c, s), c, line);
+                Ops.setIndex(o, k, v, c, line);
+            } else {
+                Object cur = target.eval(c, s);
+                Object rhs = value.eval(c, s);
+                if (c.py && "+".equals(op) && cur instanceof List && rhs instanceof List) {
+                    @SuppressWarnings("unchecked")
+                    List<Object> l = (List<Object>) cur;
+                    l.addAll((List<?>) rhs);
+                    return l;
+                }
+                v = Binary.apply(op, cur, rhs, c, line);
+                bind(target, v, c, s, false);
+            }
+            return v;
+        }
+
+        static void bind(Node target, Object v, Ctx c, Scope s, boolean local) {
+            if (target instanceof Name) {
+                String n = ((Name) target).name;
+                if (local) {
+                    s.declare(n, v, false);
+                } else {
+                    s.assign(n, v, c.py, target.line);
+                }
+            } else if (target instanceof Member) {
+                Member m = (Member) target;
+                Builtins.setMember(m.target.eval(c, s), m.name, v, c, target.line);
+            } else if (target instanceof Index) {
+                Index ix = (Index) target;
+                Ops.setIndex(ix.target.eval(c, s), ix.index.eval(c, s), v, c, target.line);
+            } else if (target instanceof ArrayLit) {
+                Node[] ts = ((ArrayLit) target).items;
+                List<Object> vals = Ops.iterate(v, c, target.line, false);
+                if (c.py && vals.size() != ts.length) {
+                    throw c.error("ValueError", "expected " + ts.length + " values to unpack, got "
+                            + vals.size(), target.line);
+                }
+                for (int i = 0; i < ts.length; i++) {
+                    bind(ts[i], i < vals.size() ? vals.get(i) : null, c, s, local);
+                }
+            } else {
+                throw c.error("SyntaxError", "cannot assign to this expression", target.line);
+            }
+        }
+    }
+
+    static final class Update extends Node {
+        final Node target;
+        final boolean increment;
+        final boolean prefix;
+
+        Update(int line, Node target, boolean increment, boolean prefix) {
+            super(line);
+            this.target = target;
+            this.increment = increment;
+            this.prefix = prefix;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            double old = Ops.toDouble(target.eval(c, s), c, line);
+            Object nv = Ops.num(increment ? old + 1 : old - 1);
+            Assign.bind(target, nv, c, s, false);
+            return prefix ? nv : Ops.num(old);
+        }
+    }
+
+    // ------------------------------------------------------------------ statements
+
+    static final class ExprStmt extends Node {
+        final Node e;
+
+        ExprStmt(int line, Node e) {
+            super(line);
+            this.e = e;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            return e.eval(c, s);
+        }
+    }
+
+    static final class Block extends Node {
+        final Node[] body;
+        final boolean scoped;
+
+        Block(int line, Node[] body, boolean scoped) {
+            super(line);
+            this.body = body;
+            this.scoped = scoped;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            Scope inner = scoped ? new Scope(s, false) : s;
+            for (Node n : body) {
+                if (n instanceof Decl && ((Decl) n).hoist) {
+                    n.eval(c, inner);
+                }
+            }
+            Object last = null;
+            for (Node n : body) {
+                if (n instanceof Decl && ((Decl) n).hoist) {
+                    continue;
+                }
+                if (c.debugger != null) {
+                    c.debugger.statement(c, n, inner);
+                }
+                last = n.eval(c, inner);
+                if (c.flow != Ctx.NORMAL) {
+                    break;
+                }
+            }
+            return last;
+        }
+    }
+
+    /// `var`, `let`, `const`, a JavaScript function declaration (hoisted) or a Python `def`.
+    static final class Decl extends Node {
+        final String kind;
+        final Node[] targets;
+        final Node[] values;
+        final boolean hoist;
+
+        Decl(int line, String kind, Node[] targets, Node[] values, boolean hoist) {
+            super(line);
+            this.kind = kind;
+            this.targets = targets;
+            this.values = values;
+            this.hoist = hoist;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            Scope where = "var".equals(kind) ? s.functionScope() : s;
+            for (int i = 0; i < targets.length; i++) {
+                Object v = values[i] == null ? null : values[i].eval(c, s);
+                if (targets[i] instanceof Name) {
+                    String n = ((Name) targets[i]).name;
+                    if (c.py) {
+                        s.assign(n, v, true, line);
+                    } else if (values[i] != null || !where.vars.containsKey(n)) {
+                        where.declare(n, v, "const".equals(kind));
+                    }
+                } else {
+                    Assign.bind(targets[i], v, c, where, true);
+                }
+            }
+            return null;
+        }
+    }
+
+    static final class If extends Node {
+        final Node test;
+        final Node yes;
+        final Node no;
+
+        If(int line, Node test, Node yes, Node no) {
+            super(line);
+            this.test = test;
+            this.yes = yes;
+            this.no = no;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            if (Ops.truthy(test.eval(c, s), c.py)) {
+                yes.eval(c, s);
+            } else if (no != null) {
+                no.eval(c, s);
+            }
+            return null;
+        }
+    }
+
+    /// `while`, `do while` and the classic `for`.
+    static final class Loop extends Node {
+        final Node init;
+        final Node test;
+        final Node update;
+        final Node body;
+        final boolean testAfter;
+        final Node orElse;
+
+        Loop(int line, Node init, Node test, Node update, Node body, boolean testAfter,
+                Node orElse) {
+            super(line);
+            this.init = init;
+            this.test = test;
+            this.update = update;
+            this.body = body;
+            this.testAfter = testAfter;
+            this.orElse = orElse;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            Scope inner = init == null || c.py ? s : new Scope(s, false);
+            if (init != null) {
+                init.eval(c, inner);
+            }
+            boolean first = testAfter;
+            while (true) {
+                c.step(line);
+                if (!first && test != null && !Ops.truthy(test.eval(c, inner), c.py)) {
+                    break;
+                }
+                first = false;
+                body.eval(c, inner);
+                if (c.flow == Ctx.BREAK) {
+                    c.flow = Ctx.NORMAL;
+                    return null;
+                }
+                if (c.flow == Ctx.RETURN) {
+                    return null;
+                }
+                c.flow = Ctx.NORMAL;
+                if (update != null) {
+                    update.eval(c, inner);
+                }
+            }
+            if (orElse != null) {
+                orElse.eval(c, s);
+            }
+            return null;
+        }
+    }
+
+    /// `for (x of items)`, `for (k in object)` and Python's `for x in items`.
+    static final class ForEach extends Node {
+        final Node target;
+        final boolean declare;
+        final Node items;
+        final Node body;
+        final boolean keys;
+        final Node orElse;
+
+        ForEach(int line, Node target, boolean declare, Node items, Node body, boolean keys,
+                Node orElse) {
+            super(line);
+            this.target = target;
+            this.declare = declare;
+            this.items = items;
+            this.body = body;
+            this.keys = keys;
+            this.orElse = orElse;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            Object src = items.eval(c, s);
+            if (src instanceof Range) {
+                Range r = (Range) src;
+                long n = r.size();
+                for (long i = 0; i < n; i++) {
+                    if (once(c, s, Long.valueOf(r.get(i)))) {
+                        return null;
+                    }
+                }
+            } else {
+                for (Object o : Ops.iterate(src, c, line, keys)) {
+                    if (once(c, s, o)) {
+                        return null;
+                    }
+                }
+            }
+            if (orElse != null) {
+                orElse.eval(c, s);
+            }
+            return null;
+        }
+
+        /// One iteration; true when the loop ends early.
+        private boolean once(Ctx c, Scope s, Object o) {
+            c.step(line);
+            Scope inner = c.py ? s : new Scope(s, false);
+            Assign.bind(target, o, c, inner, declare);
+            body.eval(c, inner);
+            if (c.flow == Ctx.BREAK) {
+                c.flow = Ctx.NORMAL;
+                return true;
+            }
+            if (c.flow == Ctx.RETURN) {
+                return true;
+            }
+            c.flow = Ctx.NORMAL;
+            return false;
+        }
+    }
+
+    static final class Jump extends Node {
+        final int flow;
+        final Node value;
+
+        Jump(int line, int flow, Node value) {
+            super(line);
+            this.flow = flow;
+            this.value = value;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            c.ret = value == null ? null : value.eval(c, s);
+            c.flow = flow;
+            return null;
+        }
+    }
+
+    static final class Throw extends Node {
+        final Node value;
+
+        Throw(int line, Node value) {
+            super(line);
+            this.value = value;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            Object v = value == null ? s.get("$caught") : value.eval(c, s);
+            if (c.py && v instanceof Builtins.ErrorType) {
+                v = new ScriptError(((Builtins.ErrorType) v).name, "");
+            }
+            String m = v instanceof ScriptError ? v.toString() : "Uncaught " + Ops.toStr(v, c.py);
+            throw new ScriptException(m, line, v);
+        }
+    }
+
+    static final class Try extends Node {
+        final Node body;
+        final String[][] types;
+        final String[] names;
+        final Node[] handlers;
+        final Node orElse;
+        final Node fin;
+
+        Try(int line, Node body, String[][] types, String[] names, Node[] handlers,
+                Node orElse, Node fin) {
+            super(line);
+            this.body = body;
+            this.types = types;
+            this.names = names;
+            this.handlers = handlers;
+            this.orElse = orElse;
+            this.fin = fin;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            int depth = c.depth;
+            try {
+                try {
+                    body.eval(c, s);
+                } catch (ScriptException e) {
+                    c.depth = depth;
+                    Object v = e.getValue() == null ? new ScriptError("Error", e.getMessage())
+                            : e.getValue();
+                    for (int i = 0; i < handlers.length; i++) {
+                        if (matches(types[i], v)) {
+                            Scope h = c.py ? s : new Scope(s, false);
+                            if (names[i] != null) {
+                                if (c.py) {
+                                    s.assign(names[i], v, true, line);
+                                } else {
+                                    h.declare(names[i], v, false);
+                                }
+                            }
+                            h.declare("$caught", v, false);
+                            handlers[i].eval(c, h);
+                            return null;
+                        }
+                    }
+                    throw e;
+                }
+                if (orElse != null && c.flow == Ctx.NORMAL) {
+                    orElse.eval(c, s);
+                }
+            } finally {
+                if (fin != null) {
+                    int flow = c.flow;
+                    Object ret = c.ret;
+                    c.flow = Ctx.NORMAL;
+                    fin.eval(c, s);
+                    if (c.flow == Ctx.NORMAL) {
+                        c.flow = flow;
+                        c.ret = ret;
+                    }
+                }
+            }
+            return null;
+        }
+
+        private static boolean matches(String[] t, Object v) {
+            if (t == null) {
+                return true;
+            }
+            for (String n : t) {
+                if (v instanceof ScriptError ? ((ScriptError) v).isA(n)
+                        : "Exception".equals(n) || "BaseException".equals(n)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    static final class Switch extends Node {
+        final Node subject;
+        final Node[] cases;
+        final Node[][] bodies;
+
+        Switch(int line, Node subject, Node[] cases, Node[][] bodies) {
+            super(line);
+            this.subject = subject;
+            this.cases = cases;
+            this.bodies = bodies;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            Object v = subject.eval(c, s);
+            Scope inner = new Scope(s, false);
+            int start = -1;
+            for (int i = 0; i < cases.length && start < 0; i++) {
+                if (cases[i] != null && Ops.equal(v, cases[i].eval(c, inner), true, false)) {
+                    start = i;
+                }
+            }
+            for (int i = 0; i < cases.length && start < 0; i++) {
+                if (cases[i] == null) {
+                    start = i;
+                }
+            }
+            if (start < 0) {
+                return null;
+            }
+            for (int i = start; i < bodies.length; i++) {
+                for (Node n : bodies[i]) {
+                    n.eval(c, inner);
+                    if (c.flow != Ctx.NORMAL) {
+                        if (c.flow == Ctx.BREAK) {
+                            c.flow = Ctx.NORMAL;
+                        }
+                        return null;
+                    }
+                }
+            }
+            return null;
+        }
+    }
+
+    /// Python's `global` and `nonlocal`.
+    static final class Outer extends Node {
+        final String[] names;
+
+        Outer(int line, String[] names) {
+            super(line);
+            this.names = names;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            for (String n : names) {
+                s.functionScope().markOuter(n);
+            }
+            return null;
+        }
+    }
+
+    /// Python's `import math` / `from math import sqrt`.
+    static final class Import extends Node {
+        final String module;
+        final String alias;
+        final String[] names;
+        final String[] aliases;
+
+        Import(int line, String module, String alias, String[] names, String[] aliases) {
+            super(line);
+            this.module = module;
+            this.alias = alias;
+            this.names = names;
+            this.aliases = aliases;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            Object m = c.engine.module(module);
+            if (m == null) {
+                throw c.error("ModuleNotFoundError", "No module named '" + module + "'", line);
+            }
+            if (names == null) {
+                s.assign(alias == null ? module : alias, m, true, line);
+                return null;
+            }
+            for (int i = 0; i < names.length; i++) {
+                Object v = Builtins.member(m, names[i], c, line);
+                s.assign(aliases[i] == null ? names[i] : aliases[i], v, true, line);
+            }
+            return null;
+        }
+    }
+
+    static final class Delete extends Node {
+        final Node target;
+
+        Delete(int line, Node target) {
+            super(line);
+            this.target = target;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            if (target instanceof Index) {
+                Index ix = (Index) target;
+                Object o = ix.target.eval(c, s);
+                Object k = ix.index.eval(c, s);
+                if (o instanceof Map) {
+                    Object key = Ops.key(k, c.py);
+                    if (c.py && !((Map<?, ?>) o).containsKey(key)) {
+                        throw c.error("KeyError", Ops.repr(k), line);
+                    }
+                    ((Map<?, ?>) o).remove(key);
+                } else if (o instanceof List) {
+                    List<?> l = (List<?>) o;
+                    int i = Ops.index(k, l.size(), c, line, c.py);
+                    if (i < 0 || i >= l.size()) {
+                        throw c.error("IndexError", "list index out of range", line);
+                    }
+                    l.remove(i);
+                }
+            } else if (target instanceof Member) {
+                Member m = (Member) target;
+                Object o = m.target.eval(c, s);
+                if (o instanceof Map) {
+                    ((Map<?, ?>) o).remove(m.name);
+                }
+            } else if (target instanceof Name) {
+                Scope f = s.find(((Name) target).name);
+                if (f != null) {
+                    f.vars.remove(((Name) target).name);
+                }
+            }
+            return Boolean.TRUE;
+        }
+    }
+}

@@ -1,0 +1,71 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.script;
+
+/// One run's state: the dialect, the control flow signal and the limits.
+final class Ctx {
+    static final int NORMAL = 0;
+    static final int BREAK = 1;
+    static final int CONTINUE = 2;
+    static final int RETURN = 3;
+
+    final boolean py;
+    final ScriptEngine engine;
+    int flow;
+    Object ret;
+    long steps;
+    long maxSteps;
+    int depth;
+    int maxDepth;
+    ScriptDebugger debugger;
+
+    Ctx(ScriptEngine engine, boolean py, long maxSteps, int maxDepth) {
+        this.engine = engine;
+        this.py = py;
+        this.maxSteps = maxSteps;
+        this.maxDepth = maxDepth;
+    }
+
+    void step(int line) {
+        steps++;
+        if (steps > maxSteps) {
+            throw new ScriptException("The script ran more than " + maxSteps + " steps", line,
+                    new ScriptError("RuntimeError", "Step limit reached"));
+        }
+    }
+
+    /// Counts work done in one operation that grows with a number the script chose,
+    /// such as the length of `"x" * n`: one step per unit, so a single expression
+    /// cannot do what the step limit forbids a loop.
+    void charge(long units, int line) {
+        if (units > maxSteps - steps) {
+            steps = maxSteps;
+            step(line);
+        }
+        steps += units > 0 ? units : 0;
+    }
+
+    ScriptException error(String type, String message, int line) {
+        return new ScriptException(type + ": " + message, line, new ScriptError(type, message));
+    }
+}

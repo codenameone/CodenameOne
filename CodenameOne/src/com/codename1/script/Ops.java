@@ -1,0 +1,773 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.script;
+
+import com.codename1.util.MathUtil;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/// Value semantics of both dialects: truth, arithmetic, comparison, conversion to text,
+/// indexing and iteration.
+final class Ops {
+    private Ops() {
+    }
+
+    static boolean isNum(Object o) {
+        return o instanceof Double || o instanceof Long;
+    }
+
+    static boolean truthy(Object v, boolean py) {
+        if (v == null) {
+            return false;
+        }
+        if (v instanceof Boolean) {
+            return ((Boolean) v).booleanValue();
+        }
+        if (v instanceof Long) {
+            return ((Long) v).longValue() != 0;
+        }
+        if (v instanceof Double) {
+            double d = ((Double) v).doubleValue();
+            return d != 0 && !Double.isNaN(d);
+        }
+        if (v instanceof String) {
+            return ((String) v).length() > 0;
+        }
+        if (py) {
+            if (v instanceof List) {
+                return !((List<?>) v).isEmpty();
+            }
+            if (v instanceof Map) {
+                return !((Map<?, ?>) v).isEmpty();
+            }
+            if (v instanceof Range) {
+                return ((Range) v).size() > 0;
+            }
+        }
+        return true;
+    }
+
+    /// A JavaScript number, or a Python float.
+    static double toDouble(Object v, Ctx c, int line) {
+        if (v instanceof Double) {
+            return ((Double) v).doubleValue();
+        }
+        if (v instanceof Long) {
+            return ((Long) v).longValue();
+        }
+        if (v instanceof Boolean) {
+            return ((Boolean) v).booleanValue() ? 1 : 0;
+        }
+        if (c.py) {
+            throw c.error("TypeError", "expected a number, got " + typeName(v, true), line);
+        }
+        if (v == null) {
+            return 0;
+        }
+        if (v instanceof String) {
+            return parseNumber(((String) v).trim());
+        }
+        return Double.NaN;
+    }
+
+    static double parseNumber(String s) {
+        if (s.length() == 0) {
+            return 0;
+        }
+        try {
+            if (s.startsWith("0x") || s.startsWith("0X")) {
+                return Long.parseLong(s.substring(2), 16);
+            }
+            return Double.parseDouble(s);
+        } catch (NumberFormatException e) {
+            return Double.NaN;
+        }
+    }
+
+    static boolean isPyInt(Object v) {
+        return v instanceof Long || v instanceof Boolean;
+    }
+
+    static long toLong(Object v) {
+        if (v instanceof Long) {
+            return ((Long) v).longValue();
+        }
+        if (v instanceof Boolean) {
+            return ((Boolean) v).booleanValue() ? 1 : 0;
+        }
+        return (long) ((Double) v).doubleValue();
+    }
+
+    static Object num(double d) {
+        return Double.valueOf(d);
+    }
+
+    static Object add(Object a, Object b, Ctx c, int line) {
+        if (c.py) {
+            if (isPyInt(a) && isPyInt(b)) {
+                return Long.valueOf(toLong(a) + toLong(b));
+            }
+            if (a instanceof String && b instanceof String) {
+                return (String) a + (String) b;
+            }
+            if (a instanceof List && b instanceof List) {
+                List<Object> r = new ArrayList<Object>((List<?>) a);
+                r.addAll((List<?>) b);
+                return r;
+            }
+            if (isNumeric(a) && isNumeric(b)) {
+                return num(toDouble(a, c, line) + toDouble(b, c, line));
+            }
+            throw c.error("TypeError", "unsupported operand types for +: "
+                    + typeName(a, true) + " and " + typeName(b, true), line);
+        }
+        if (a instanceof String || b instanceof String || !isPrimitive(a) || !isPrimitive(b)) {
+            return toStr(a, false) + toStr(b, false);
+        }
+        return num(toDouble(a, c, line) + toDouble(b, c, line));
+    }
+
+    private static boolean isNumeric(Object o) {
+        return isNum(o) || o instanceof Boolean;
+    }
+
+    private static boolean isPrimitive(Object o) {
+        return o == null || o instanceof Boolean || isNum(o) || o instanceof String;
+    }
+
+    static Object arith(String op, Object a, Object b, Ctx c, int line) {
+        if ("+".equals(op)) {
+            return add(a, b, c, line);
+        }
+        if (c.py && "*".equals(op)) {
+            if (a instanceof String && isPyInt(b)) {
+                return repeat(c, line, (String) a, toLong(b));
+            }
+            if (b instanceof String && isPyInt(a)) {
+                return repeat(c, line, (String) b, toLong(a));
+            }
+            if (a instanceof List && isPyInt(b)) {
+                return repeatList(c, line, (List<?>) a, toLong(b));
+            }
+            if (b instanceof List && isPyInt(a)) {
+                return repeatList(c, line, (List<?>) b, toLong(a));
+            }
+        }
+        if (c.py && "%".equals(op) && a instanceof String) {
+            return Builtins.percentFormat((String) a, b, c, line);
+        }
+        if (c.py && !(isNumeric(a) && isNumeric(b))) {
+            throw c.error("TypeError", "unsupported operand types for " + op + ": "
+                    + typeName(a, true) + " and " + typeName(b, true), line);
+        }
+        if (c.py && isPyInt(a) && isPyInt(b)) {
+            long x = toLong(a);
+            long y = toLong(b);
+            if ("-".equals(op)) {
+                return Long.valueOf(x - y);
+            }
+            if ("*".equals(op)) {
+                return Long.valueOf(x * y);
+            }
+            if ("//".equals(op) || "%".equals(op)) {
+                if (y == 0) {
+                    throw c.error("ZeroDivisionError", "integer division or modulo by zero",
+                            line);
+                }
+                if (y == -1) {
+                    // MIN_VALUE / -1 traps on x86 under ParparVM, whose division is raw C
+                    return "//".equals(op) ? Long.valueOf(-x) : Long.valueOf(0);
+                }
+                long q = x / y;
+                if ((x % y != 0) && ((x < 0) != (y < 0))) {
+                    q--;
+                }
+                return "//".equals(op) ? Long.valueOf(q) : Long.valueOf(x - q * y);
+            }
+            if ("**".equals(op) && y >= 0) {
+                long r = 1;
+                long base = x;
+                for (long e = y; e > 0; e >>= 1) {
+                    if ((e & 1) != 0) {
+                        r *= base;
+                    }
+                    base *= base;
+                }
+                return Long.valueOf(r);
+            }
+            if ("&".equals(op)) {
+                return Long.valueOf(x & y);
+            }
+            if ("|".equals(op)) {
+                return Long.valueOf(x | y);
+            }
+            if ("^".equals(op)) {
+                return Long.valueOf(x ^ y);
+            }
+            if ("<<".equals(op)) {
+                return Long.valueOf(x << y);
+            }
+            if (">>".equals(op)) {
+                return Long.valueOf(x >> y);
+            }
+        }
+        double x = toDouble(a, c, line);
+        double y = toDouble(b, c, line);
+        if ("-".equals(op)) {
+            return num(x - y);
+        }
+        if ("*".equals(op)) {
+            return num(x * y);
+        }
+        if ("/".equals(op)) {
+            if (c.py && y == 0) {
+                throw c.error("ZeroDivisionError", "division by zero", line);
+            }
+            return num(x / y);
+        }
+        if ("%".equals(op)) {
+            if (c.py) {
+                if (y == 0) {
+                    throw c.error("ZeroDivisionError", "float modulo", line);
+                }
+                return num(x - Math.floor(x / y) * y);
+            }
+            return num(x % y);
+        }
+        if ("//".equals(op)) {
+            if (y == 0) {
+                throw c.error("ZeroDivisionError", "float floor division by zero", line);
+            }
+            return num(Math.floor(x / y));
+        }
+        if ("**".equals(op)) {
+            return num(MathUtil.pow(x, y));
+        }
+        int ix = (int) (long) x;
+        int iy = (int) (long) y;
+        if ("&".equals(op)) {
+            return num(ix & iy);
+        }
+        if ("|".equals(op)) {
+            return num(ix | iy);
+        }
+        if ("^".equals(op)) {
+            return num(ix ^ iy);
+        }
+        if ("<<".equals(op)) {
+            return num(ix << (iy & 31));
+        }
+        if (">>".equals(op)) {
+            return num(ix >> (iy & 31));
+        }
+        if (">>>".equals(op)) {
+            return num((((long) ix) & 0xffffffffL) >>> (iy & 31));
+        }
+        throw c.error("SyntaxError", "unknown operator " + op, line);
+    }
+
+    private static String repeat(Ctx c, int line, String s, long n) {
+        chargeRepeat(c, line, s.length(), n);
+        StringBuilder sb = new StringBuilder();
+        for (long i = 0; i < n; i++) {
+            sb.append(s);
+        }
+        return sb.toString();
+    }
+
+    // What a repeat builds is charged before it is built: the count is the script's.
+    static void chargeRepeat(Ctx c, int line, int size, long n) {
+        if (n > 0 && size > 0) {
+            c.charge(n > Long.MAX_VALUE / size ? Long.MAX_VALUE : n * size, line);
+        }
+    }
+
+    private static List<Object> repeatList(Ctx c, int line, List<?> l, long n) {
+        chargeRepeat(c, line, l.size(), n);
+        List<Object> r = new ArrayList<Object>();
+        for (long i = 0; i < n; i++) {
+            r.addAll(l);
+        }
+        return r;
+    }
+
+    static boolean equal(Object a, Object b, boolean strict, boolean py) {
+        if (a == null || b == null) {
+            return a == null && b == null;
+        }
+        if (isNumeric(a) && isNumeric(b) && (py || !strict
+                || isNum(a) == isNum(b))) {
+            if (!py && (a instanceof Boolean) != (b instanceof Boolean) && strict) {
+                return false;
+            }
+            if (a instanceof Long && b instanceof Long) {
+                return ((Long) a).longValue() == ((Long) b).longValue();
+            }
+            return dbl(a) == dbl(b);
+        }
+        if (!py && !strict) {
+            if (isNum(a) && b instanceof String) {
+                return dbl(a) == parseNumber(((String) b).trim());
+            }
+            if (isNum(b) && a instanceof String) {
+                return dbl(b) == parseNumber(((String) a).trim());
+            }
+        }
+        if (py && a instanceof List && b instanceof List) {
+            List<?> x = (List<?>) a;
+            List<?> y = (List<?>) b;
+            if (x.size() != y.size()) {
+                return false;
+            }
+            for (int i = 0; i < x.size(); i++) {
+                if (!equal(x.get(i), y.get(i), true, true)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (py && a instanceof Map && b instanceof Map) {
+            return a.equals(b);
+        }
+        if (a instanceof String || a instanceof Boolean) {
+            return a.equals(b);
+        }
+        return a == b; //NOPMD CompareObjectsWithEquals - objects compare by identity
+    }
+
+    private static double dbl(Object o) {
+        if (o instanceof Long) {
+            return ((Long) o).longValue();
+        }
+        if (o instanceof Boolean) {
+            return ((Boolean) o).booleanValue() ? 1 : 0;
+        }
+        return ((Double) o).doubleValue();
+    }
+
+    /// Negative, zero or positive; NaN comparisons answer `Integer.MIN_VALUE`.
+    static int compare(Object a, Object b, Ctx c, int line) {
+        if (a instanceof String && b instanceof String) {
+            return ((String) a).compareTo((String) b);
+        }
+        if (c.py && a instanceof List && b instanceof List) {
+            List<?> x = (List<?>) a;
+            List<?> y = (List<?>) b;
+            for (int i = 0; i < x.size() && i < y.size(); i++) {
+                int r = compare(x.get(i), y.get(i), c, line);
+                if (r != 0) {
+                    return r;
+                }
+            }
+            return x.size() - y.size();
+        }
+        if (c.py && !(isNumeric(a) && isNumeric(b))) {
+            throw c.error("TypeError", "cannot compare " + typeName(a, true) + " and "
+                    + typeName(b, true), line);
+        }
+        if (a instanceof Long && b instanceof Long) {
+            long x = ((Long) a).longValue();
+            long y = ((Long) b).longValue();
+            return x < y ? -1 : x > y ? 1 : 0;
+        }
+        double x = toDouble(a, c, line);
+        double y = toDouble(b, c, line);
+        if (Double.isNaN(x) || Double.isNaN(y)) {
+            return Integer.MIN_VALUE;
+        }
+        return x < y ? -1 : x > y ? 1 : 0;
+    }
+
+    static String typeName(Object v, boolean py) {
+        if (v == null) {
+            return py ? "NoneType" : "undefined";
+        }
+        if (v instanceof Boolean) {
+            return py ? "bool" : "boolean";
+        }
+        if (v instanceof Long) {
+            return py ? "int" : "number";
+        }
+        if (v instanceof Double) {
+            return py ? "float" : "number";
+        }
+        if (v instanceof String) {
+            return py ? "str" : "string";
+        }
+        if (v instanceof List) {
+            return py ? "list" : "object";
+        }
+        if (v instanceof Map) {
+            return py ? "dict" : "object";
+        }
+        if (v instanceof Range) {
+            return "range";
+        }
+        if (v instanceof ScriptFunction) {
+            return "function";
+        }
+        return "object";
+    }
+
+    static String numStr(double d, boolean py) {
+        if (Double.isNaN(d)) {
+            return py ? "nan" : "NaN";
+        }
+        if (Double.isInfinite(d)) {
+            return d > 0 ? (py ? "inf" : "Infinity") : (py ? "-inf" : "-Infinity");
+        }
+        if (d == Math.floor(d) && Math.abs(d) < 1e15) {
+            String s = Long.toString((long) d);
+            if (py) {
+                return (d == 0 && 1 / d < 0 ? "-" : "") + s + ".0";
+            }
+            return s;
+        }
+        return Double.toString(d);
+    }
+
+    static String toStr(Object v, boolean py) {
+        if (v == null) {
+            return py ? "None" : "null";
+        }
+        if (v instanceof String) {
+            return (String) v;
+        }
+        if (v instanceof Boolean) {
+            boolean b = ((Boolean) v).booleanValue();
+            return py ? (b ? "True" : "False") : (b ? "true" : "false");
+        }
+        if (v instanceof Long) {
+            return Long.toString(((Long) v).longValue());
+        }
+        if (v instanceof Double) {
+            return numStr(((Double) v).doubleValue(), py);
+        }
+        if (v instanceof ScriptError) {
+            ScriptError e = (ScriptError) v;
+            return py ? e.message : e.toString();
+        }
+        if (py) {
+            return repr(v);
+        }
+        if (v instanceof List) {
+            StringBuilder sb = new StringBuilder();
+            List<?> l = (List<?>) v;
+            for (int i = 0; i < l.size(); i++) {
+                if (i > 0) {
+                    sb.append(',');
+                }
+                Object o = l.get(i);
+                if (o != null) {
+                    sb.append(toStr(o, false));
+                }
+            }
+            return sb.toString();
+        }
+        if (v instanceof Map) {
+            return "[object Object]";
+        }
+        return String.valueOf(v);
+    }
+
+    /// Python's repr.
+    static String repr(Object v) {
+        if (v instanceof String) {
+            return quote((String) v, '\'');
+        }
+        if (v instanceof List) {
+            StringBuilder sb = new StringBuilder("[");
+            List<?> l = (List<?>) v;
+            for (int i = 0; i < l.size(); i++) {
+                if (i > 0) {
+                    sb.append(", ");
+                }
+                sb.append(repr(l.get(i)));
+            }
+            return sb.append(']').toString();
+        }
+        if (v instanceof Map) {
+            StringBuilder sb = new StringBuilder("{");
+            boolean first = true;
+            for (Map.Entry<?, ?> e : ((Map<?, ?>) v).entrySet()) {
+                if (!first) {
+                    sb.append(", ");
+                }
+                first = false;
+                sb.append(repr(e.getKey())).append(": ").append(repr(e.getValue()));
+            }
+            return sb.append('}').toString();
+        }
+        if (v instanceof Range) {
+            Range r = (Range) v;
+            return "range(" + r.start + ", " + r.stop + (r.step == 1 ? "" : ", " + r.step)
+                    + ")";
+        }
+        if (v instanceof ScriptError) {
+            ScriptError e = (ScriptError) v;
+            return e.type + "(" + quote(e.message, '\'') + ")";
+        }
+        return toStr(v, true);
+    }
+
+    static String quote(String s, char q) {
+        StringBuilder sb = new StringBuilder(s.length() + 2);
+        sb.append(q);
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch == q || ch == '\\') {
+                sb.append('\\').append(ch);
+            } else if (ch == '\n') {
+                sb.append("\\n");
+            } else if (ch == '\t') {
+                sb.append("\\t");
+            } else if (ch == '\r') {
+                sb.append("\\r");
+            } else {
+                sb.append(ch);
+            }
+        }
+        return sb.append(q).toString();
+    }
+
+    /// A map key: JavaScript keys are strings; Python numbers that are equal are one key.
+    static Object key(Object k, boolean py) {
+        if (!py) {
+            return toStr(k, false);
+        }
+        if (k instanceof Double) {
+            double d = ((Double) k).doubleValue();
+            if (d == Math.floor(d) && !Double.isInfinite(d)) {
+                return Long.valueOf((long) d);
+            }
+        }
+        if (k instanceof Boolean) {
+            return Long.valueOf(((Boolean) k).booleanValue() ? 1 : 0);
+        }
+        return k;
+    }
+
+    static int index(Object idx, int size, Ctx c, int line, boolean wrap) {
+        if (!isNumeric(idx)) {
+            if (!c.py && idx instanceof String) {
+                double d = parseNumber((String) idx);
+                if (d == Math.floor(d)) {
+                    return (int) d;
+                }
+                return -1;
+            }
+            throw c.error("TypeError", "indices must be integers, not " + typeName(idx, c.py),
+                    line);
+        }
+        long i = (long) dbl(idx);
+        if (wrap && i < 0) {
+            i += size;
+        }
+        return i < Integer.MIN_VALUE || i > Integer.MAX_VALUE ? -1 : (int) i;
+    }
+
+    static Object getIndex(Object o, Object idx, Ctx c, int line) {
+        if (o instanceof List) {
+            List<?> l = (List<?>) o;
+            if (!c.py && !isNum(idx) && !(idx instanceof String && isIndexString((String) idx))) {
+                return Builtins.member(o, toStr(idx, false), c, line);
+            }
+            int i = index(idx, l.size(), c, line, c.py);
+            if (i < 0 || i >= l.size()) {
+                if (c.py) {
+                    throw c.error("IndexError", "list index out of range", line);
+                }
+                return null;
+            }
+            return l.get(i);
+        }
+        if (o instanceof String) {
+            String s = (String) o;
+            if (!c.py && !isNum(idx)) {
+                return Builtins.member(o, toStr(idx, false), c, line);
+            }
+            int i = index(idx, s.length(), c, line, c.py);
+            if (i < 0 || i >= s.length()) {
+                if (c.py) {
+                    throw c.error("IndexError", "string index out of range", line);
+                }
+                return null;
+            }
+            return String.valueOf(s.charAt(i));
+        }
+        if (o instanceof Map) {
+            Map<?, ?> m = (Map<?, ?>) o;
+            Object k = key(idx, c.py);
+            if (!m.containsKey(k)) {
+                if (c.py) {
+                    throw c.error("KeyError", repr(idx), line);
+                }
+                return null;
+            }
+            return m.get(k);
+        }
+        if (o instanceof Range) {
+            Range r = (Range) o;
+            long n = r.size();
+            long i = (long) toDouble(idx, c, line);
+            if (i < 0) {
+                i += n;
+            }
+            if (i < 0 || i >= n) {
+                throw c.error("IndexError", "range object index out of range", line);
+            }
+            return Long.valueOf(r.get(i));
+        }
+        if (o instanceof ScriptObject) {
+            return ((ScriptObject) o).getMember(toStr(idx, c.py));
+        }
+        if (o == null) {
+            throw c.error("TypeError", "cannot index " + typeName(null, c.py), line);
+        }
+        if (c.py) {
+            throw c.error("TypeError", "'" + typeName(o, true) + "' object is not subscriptable",
+                    line);
+        }
+        return null;
+    }
+
+    private static boolean isIndexString(String s) {
+        if (s.length() == 0) {
+            return false;
+        }
+        for (int i = 0; i < s.length(); i++) {
+            if (s.charAt(i) < '0' || s.charAt(i) > '9') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    @SuppressWarnings("unchecked")
+    static void setIndex(Object o, Object idx, Object v, Ctx c, int line) {
+        if (o instanceof List) {
+            List<Object> l = (List<Object>) o;
+            int i = index(idx, l.size(), c, line, c.py);
+            if (c.py && (i < 0 || i >= l.size())) {
+                throw c.error("IndexError", "list assignment index out of range", line);
+            }
+            if (i < 0) {
+                return;
+            }
+            while (l.size() <= i) {
+                l.add(null);
+            }
+            l.set(i, v);
+            return;
+        }
+        if (o instanceof Map) {
+            ((Map<Object, Object>) o).put(key(idx, c.py), v);
+            return;
+        }
+        if (o instanceof ScriptObject) {
+            if (!((ScriptObject) o).setMember(toStr(idx, c.py), v)) {
+                throw c.error("TypeError", "cannot assign " + toStr(idx, c.py), line);
+            }
+            return;
+        }
+        throw c.error("TypeError", "cannot assign into " + typeName(o, c.py), line);
+    }
+
+    /// The values a `for` loop visits.
+    static List<Object> iterate(Object v, Ctx c, int line, boolean keys) {
+        List<Object> out = new ArrayList<Object>();
+        if (v instanceof List) {
+            List<?> l = (List<?>) v;
+            if (keys) {
+                for (int i = 0; i < l.size(); i++) {
+                    out.add(String.valueOf(i));
+                }
+            } else {
+                out.addAll(l);
+            }
+        } else if (v instanceof Map) {
+            out.addAll(((Map<?, ?>) v).keySet());
+        } else if (v instanceof String) {
+            String s = (String) v;
+            for (int i = 0; i < s.length(); i++) {
+                out.add(keys ? (Object) String.valueOf(i) : String.valueOf(s.charAt(i)));
+            }
+        } else if (v instanceof Range) {
+            Range r = (Range) v;
+            long n = r.size();
+            for (long i = 0; i < n; i++) {
+                out.add(Long.valueOf(r.get(i)));
+            }
+        } else if (v != null || c.py) {
+            throw c.error("TypeError", "'" + typeName(v, c.py) + "' object is not iterable",
+                    line);
+        }
+        return out;
+    }
+
+    static boolean contains(Object container, Object item, Ctx c, int line) {
+        if (container instanceof String) {
+            if (!(item instanceof String)) {
+                throw c.error("TypeError", "'in <string>' requires string as left operand",
+                        line);
+            }
+            return ((String) container).indexOf((String) item) >= 0;
+        }
+        if (container instanceof Map) {
+            return ((Map<?, ?>) container).containsKey(key(item, c.py));
+        }
+        if (container instanceof List) {
+            for (Object o : (List<?>) container) {
+                if (equal(o, item, true, c.py)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (container instanceof Range) {
+            Range r = (Range) container;
+            if (!isNumeric(item)) {
+                return false;
+            }
+            long n = r.size();
+            for (long i = 0; i < n; i++) {
+                if (equal(Long.valueOf(r.get(i)), item, true, true)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (container instanceof ScriptObject) {
+            return ((ScriptObject) container).getMember(toStr(item, c.py)) != null;
+        }
+        throw c.error("TypeError", "argument of type '" + typeName(container, c.py)
+                + "' is not iterable", line);
+    }
+
+    static Map<Object, Object> newMap() {
+        return new LinkedHashMap<Object, Object>();
+    }
+}
