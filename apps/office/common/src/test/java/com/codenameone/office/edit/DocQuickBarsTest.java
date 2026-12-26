@@ -188,4 +188,80 @@ public class DocQuickBarsTest {
         assertFalse(q.slashTyped(), "a/2 is text, not a request");
         assertEquals("/2", ((Paragraph) view.getModel().getBlock(0)).text.plainText());
     }
+
+    /// The bar was placed against the caret's line, which ends a selection made downward: it
+    /// covered the selected lines above it. It stands above the selection's first line now.
+    @Test
+    void theBarCoversNoneOfTheSelectedLines() throws Exception {
+        DocumentView[] v = new DocumentView[1];
+        DocQuickBars q = open(v);
+        DocumentView view = v[0];
+        com.codename1.wordprocessing.DocumentModel m = view.getModel();
+        Paragraph first = (Paragraph) m.getBlock(0);
+        m.insertText(new TextPosition(first.id, 0), "Line one alpha bravo", DocFormat.caretStyle(view));
+        String[] ids = new String[4];
+        ids[0] = first.id;
+        for (int i = 1; i < 4; i++) {
+            Paragraph last = (Paragraph) m.getBlock(m.getDocument().blocks.size() - 1);
+            TextPosition end = new TextPosition(last.id, last.text.length());
+            TextPosition next = m.splitParagraph(end);
+            m.insertText(next, "Line " + (i + 1) + " charlie delta", DocFormat.caretStyle(view));
+            ids[i] = next.paragraphId;
+        }
+        settle();
+        final TextPosition from = new TextPosition(ids[1], 0);
+        final TextPosition to = new TextPosition(ids[3], 6);
+        final int[] g = new int[4];
+        com.codename1.ui.Display.getInstance().callSeriallyAndWait(() -> {
+            view.setCaret(from);
+            int[] a = view.getCaretRect();
+            view.setCaret(to);
+            int[] b = view.getCaretRect();
+            g[0] = a[1];
+            g[1] = b[1] + b[3];
+        });
+        view.setSelection(from, to);
+        settle();
+        assertTrue(q.isSelectionBarShowing());
+        com.codename1.ui.Display.getInstance().callSeriallyAndWait(() -> {
+            Component bar = q.getSelectionBar();
+            bar.getComponentForm().revalidate();
+            g[2] = bar.getAbsoluteY();
+            g[3] = bar.getAbsoluteY() + bar.getHeight();
+        });
+        assertTrue(g[3] <= g[0] || g[2] >= g[1], "the bar, " + g[2] + " to " + g[3]
+                + ", lies over the selected lines, " + g[0] + " to " + g[1]);
+    }
+
+    /// The bar over a word on one line stands over that word, not over the caret at its end.
+    @Test
+    void theBarOverOneWordIsCentredOnIt() throws Exception {
+        DocumentView[] v = new DocumentView[1];
+        DocQuickBars q = open(v);
+        DocumentView view = v[0];
+        Paragraph p = (Paragraph) view.getModel().getBlock(0);
+        view.getModel().insertText(new TextPosition(p.id, 0), "Line two alpha bravo charlie delta echo foxtrot",
+                DocFormat.caretStyle(view));
+        settle();
+        final TextPosition from = new TextPosition(p.id, 29);
+        final TextPosition to = new TextPosition(p.id, 34);
+        final int[] g = new int[4];
+        com.codename1.ui.Display.getInstance().callSeriallyAndWait(() -> {
+            view.setCaret(from);
+            g[0] = view.getCaretRect()[0];
+            view.setCaret(to);
+            g[1] = view.getCaretRect()[0];
+        });
+        view.setSelection(from, to);
+        settle();
+        com.codename1.ui.Display.getInstance().callSeriallyAndWait(() -> {
+            Component bar = q.getSelectionBar();
+            bar.getComponentForm().revalidate();
+            g[2] = bar.getAbsoluteX() + bar.getWidth() / 2;
+            g[3] = bar.getAbsoluteX();
+        });
+        int word = (g[0] + g[1]) / 2;
+        assertTrue(Math.abs(g[2] - word) <= 2, "the bar is centred at " + g[2]
+                + ", the word at " + word + " (" + g[0] + " to " + g[1] + ")");
+    }
 }

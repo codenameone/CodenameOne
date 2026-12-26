@@ -230,7 +230,7 @@ public final class DocQuickBars {
             }
             layer.add(card);
         }
-        int[] r = view.getCaretRect();
+        int[] r = selectionExtent(sel);
         int w = card.getPreferredW();
         int h = card.getPreferredH();
         int gap = CN.convertToPixels(1.5f);
@@ -238,14 +238,53 @@ public final class DocQuickBars {
         // a card laid against the line covered the one a person reaches for
         int clear = touch ? gap + CN.convertToPixels(2.5f) : gap;
         int x = r[0] - layer.getAbsoluteX() - w / 2;
+        // above the selection's first line; laid against the caret's, which ends a selection
+        // made downward, it covered the selected lines above that one
         int y = r[1] - layer.getAbsoluteY() - h - clear;
         if (y < view.getAbsoluteY() - layer.getAbsoluteY()) {
-            // no room above the line: under it
-            y = r[1] - layer.getAbsoluteY() + r[3] + clear;
+            // no room above it: under its last line
+            y = r[2] - layer.getAbsoluteY() + clear;
         }
-        x = Math.max(gap, Math.min(x, layer.getWidth() - w - gap));
+        // a layer made for this bar is laid out only after it: its width is the form's until then,
+        // and clamping to its 0 put the first bar shown at the left edge, far from the selection
+        int room = layer.getWidth() > 0 ? layer.getWidth() : f.getWidth();
+        x = Math.max(gap, Math.min(x, room - w - gap));
         LayeredLayout ll = (LayeredLayout) layer.getLayout();
         ll.setInsets(card, y + "px auto auto " + x + "px");
         layer.revalidate();
+    }
+
+    // the selection's centre, its top and its bottom on the screen, as {x, top, bottom}. The
+    // view gives the caret's rectangle only, which is one of the two ends; the other is found
+    // from the layout, relative to the caret on the same page. An end on another page leaves
+    // the caret's line to stand for it.
+    private int[] selectionExtent(TextPosition[] sel) {
+        int[] caret = view.getCaretRect();
+        int[] out = {caret[0], caret[1], caret[1] + caret[3]};
+        TextPosition at = view.getCaret();
+        com.codename1.wordprocessing.DocumentLayout layout = view.getLayout();
+        float[] c = at == null || layout == null ? null : layout.caretRect(at);
+        if (c == null) {
+            return out;
+        }
+        float scale = view.getScale();
+        int left = caret[0];
+        int right = caret[0];
+        for (TextPosition end : sel) {
+            float[] e = layout.caretRect(end);
+            if (e == null || (int) e[0] != (int) c[0]) {
+                continue;
+            }
+            int ex = caret[0] + Math.round((e[1] - c[1]) * scale);
+            int ey = caret[1] + Math.round((e[2] - c[2]) * scale);
+            out[1] = Math.min(out[1], ey);
+            out[2] = Math.max(out[2], ey + Math.max(1, Math.round(e[3] * scale)));
+            left = Math.min(left, ex);
+            right = Math.max(right, ex);
+        }
+        // over the selected words when they are on one line; over the caret when they run on
+        boolean oneLine = out[2] - out[1] <= caret[3] * 3 / 2;
+        out[0] = oneLine ? (left + right) / 2 : caret[0];
+        return out;
     }
 }
