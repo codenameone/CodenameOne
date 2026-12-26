@@ -210,6 +210,17 @@ public final class PlaygroundSamplesHarness {
                 + "Form form = new Form(\"Result\");\nform;\n", "Result", failures);
         checkDownload("a returned form after another", "Form first = new Form(\"First\");\nfirst.show();\n"
                 + "return new Form(\"Returned\");\n", "Returned", failures);
+        checkDownload("a returned component of the form that is showing", "Form first = new Form(\"First\");\n"
+                + "Label child = new Label(\"Child\");\nfirst.add(child);\nfirst.show();\nchild;\n", "PlaygroundSnippet", failures);
+        checkDownload("a returned content pane of the form that is showing", "Form first = new Form(\"First\");\n"
+                + "first.show();\nreturn first.getContentPane();\n", "First", failures);
+        checkDownload("the preview root", "ctx.getPreviewRoot().add(BorderLayout.CENTER, new Label(\"Hello\"));\n"
+                + "if (ctx.getPreviewRoot().getComponentCount() != 1) {\n    throw new RuntimeException(\"another root\");\n}\n"
+                + "return ctx.getPreviewRoot();\n", "PlaygroundSnippet", failures);
+        if (PlaygroundJavaProgram.CONTEXT_SOURCE.indexOf("return previewRoot;") < 0) {
+            // The run above has the Playground's own context.
+            failures.add("the downloaded context has no preview root of its own");
+        }
         checkDownload("ctx.log in a literal", "// ctx.log(1)\nctx.log(\"x\");\nnew Form(\"ctx.log(\").show();\n",
                 "ctx.log(", failures);
         checkDownload("public in an annotation", "import com.codename1.system.Lifecycle;\n"
@@ -346,8 +357,8 @@ public final class PlaygroundSamplesHarness {
             // An application starts with nothing showing; this harness has a form up already.
             int at = main.indexOf("public class ") + "public class ".length();
             String name = main.substring(at, main.indexOf(' ', at));
-            String run = main.replace("com.codename1.ui.Display.getInstance().getCurrent() != null",
-                            "com.codenameone.playground.PlaygroundGlobals.ctx.getShownForm() != null")
+            String run = main.replace("com.codename1.ui.Display.getInstance().getCurrent()",
+                            "com.codenameone.playground.PlaygroundGlobals.ctx.getShownForm()")
                     .replace("import static com.codenameone.playground.PlaygroundContext.ctx",
                             "import static com.codenameone.playground.PlaygroundGlobals.ctx")
                     .replace("\npublic class " + name, "\nclass StartDownload {\n    void start() {\n        new " + name

@@ -197,6 +197,16 @@ try {
   await shot(page, 'flow-second-form');
   check('a listener can show a second form', r, r);
 
+  // What the program put on the preview's root, which it may answer as its result.
+  log.length = 0;
+  await setCode('Button b = new Button("Rooted");\nb.addActionListener(e -> System.out.println("PG-ROOT"));\n'
+      + 'ctx.getPreviewRoot().add(BorderLayout.CENTER, b);\nreturn ctx.getPreviewRoot();\n');
+  r = await waitFor(l => l.startsWith('[playground] preview updated'), 30000);
+  await clickPreviewButton('Rooted');
+  r = await waitFor(l => l.startsWith('PG-ROOT'), 10000);
+  await shot(page, 'flow-preview-root');
+  check('a program can answer the preview root', r, r);
+
   // 3. Python: the tool chain is a download of its own, and the lines a user is told about
   // are those of the Python source, not of the Java it became.
   async function openPython(code) {

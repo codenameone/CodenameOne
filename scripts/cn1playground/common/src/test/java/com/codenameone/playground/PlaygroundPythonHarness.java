@@ -181,16 +181,21 @@ public final class PlaygroundPythonHarness {
     }
 
     /// Line tracking rewrites the Java the transpiler writes, which has many shapes: each of
-    /// the transpiler's own test programs still compiles. They are not run here.
+    /// the transpiler's own test programs still compiles. They are not run here. They take
+    /// minutes: `-Dplayground.python.part=1/4` compiles a quarter, for processes side by side.
     private static void checkConformancePrograms() throws Exception {
         File root = new File("").getAbsoluteFile();
         while (root != null && !new File(root, "maven/python-transpiler").isDirectory()) {
             root = root.getParentFile();
         }
         File[] programs = new File(root, "maven/python-transpiler/src/test/resources/conformance").listFiles();
+        java.util.Arrays.sort(programs);
+        String[] part = System.getProperty("playground.python.part", "1/1").split("/");
+        int parts = Integer.parseInt(part[1]);
+        int index = 0;
         int compiled = 0;
         for (File program : programs) {
-            if (program.getName().endsWith(".py")) {
+            if (program.getName().endsWith(".py") && index++ % parts == Integer.parseInt(part[0]) - 1) {
                 try {
                     PlaygroundPython.compile(new String(Files.readAllBytes(program.toPath()), "UTF-8"));
                     compiled++;
@@ -202,7 +207,7 @@ public final class PlaygroundPythonHarness {
                 }
             }
         }
-        check("the transpiler's test programs compile", compiled > 250, compiled + " programs");
+        check("the transpiler's test programs compile", compiled * parts > 250, compiled + " programs");
     }
 
     /// A listener runs after the program has, so nothing but its own code can say where it failed.
@@ -295,6 +300,12 @@ public final class PlaygroundPythonHarness {
                 + "    a.show()\n    if a: return(b)\n", "B");
         checkDownload("start() that names another form the same", imports + "def start():\n    a = Form('A')\n    a.show()\n"
                 + "    a = Form('B')\n    return a\n", "B");
+        checkDownload("start() that returns a component of the form it shows", imports + "def start():\n    form = Form('Parent')\n"
+                + "    child = Label('Child')\n    form.add(child)\n    form.show()\n    return child\n", "PlaygroundSnippet");
+        checkDownload("start() whose function sets another form", imports + "def start():\n    f = Form('A')\n    f.show()\n"
+                + "    def replace():\n        nonlocal f\n        f = Form('B')\n    replace()\n    return f\n", "B");
+        checkDownload("start() whose global another function sets", imports + "f = None\ndef replace():\n    global f\n"
+                + "    f = Form('B')\ndef start():\n    global f\n    f = Form('A')\n    f.show()\n    replace()\n    return f\n", "B");
         checkDownload("a globals of its own", imports + "globals = 1\nf = Form('Wanted')\n", "Wanted");
         checkDownload("a globals of its own and start", imports + "globals = 1\nstart = lambda: Form('Kept')\n", "Kept");
         checkDownload("start set by a function", imports + "def setup():\n    global start\n    start = lambda: Form('Set')\n"
@@ -322,10 +333,12 @@ public final class PlaygroundPythonHarness {
         String main = new String(new PlaygroundProjectExporter().projectFiles(script, PlaygroundLanguage.PYTHON, "")
                 .get("src/main.py"), "UTF-8");
         // An application starts with nothing showing; this harness has a form up already.
-        String nothingShowing = "Display.getInstance().getCurrent() is not None";
+        String current = "Display.getInstance().getCurrent()";
         check(name + " asks for the current form only when it does not show one",
-                main.equals(script) != main.contains(nothingShowing), main);
-        main = main.replace(nothingShowing, "False");
+                main.equals(script) != main.contains(current), main);
+        main = main.replace(current, "PlaygroundContext.getActive().getShownForm()").replace(
+                "import Component, Display, Form\n",
+                "import Component, Display, Form\n    from java.com.codenameone.playground import PlaygroundContext\n");
         final String program = main;
         PlaygroundContext context = HarnessSupport.context(new ArrayList<String>());
         PlaygroundRunner.RunResult[] result = new PlaygroundRunner.RunResult[1];

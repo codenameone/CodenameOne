@@ -873,7 +873,8 @@ public class CN1Playground extends Lifecycle {
             currentRuntimeErrors.clear();
             PlaygroundContext context = new PlaygroundContext(
                     form,
-                    previewColumn.getContentHost(),
+                    // The program's own: it may answer it, and the stage cannot go inside itself.
+                    new Container(new BorderLayout()),
                     theme,
                     message -> {
                         PlaygroundRunner.InlineMessage m = new PlaygroundRunner.InlineMessage(0, message, "info");

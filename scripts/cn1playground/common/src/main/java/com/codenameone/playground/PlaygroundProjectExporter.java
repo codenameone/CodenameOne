@@ -221,13 +221,16 @@ final class PlaygroundProjectExporter {
                 break;
             }
         }
-        // What start() returns is shown whatever it showed before, as in the preview.
+        // What start() returns is shown whatever it showed before, as in the preview: a
+        // component of the form that is showing is taken out of it.
         out.append("\n\ndef " + showFirst + "(result=None):\n"
                 + "    \"\"\"Shows the result, or else the program's first form or component unless one is showing.\"\"\"\n"
                 + "    from java.com.codename1.ui import Component, Display, Form\n"
                 + "    from java.com.codename1.ui.layouts import BorderLayout\n"
-                + "    if Display.getInstance().getCurrent() is not None and (not " + builtins + "isinstance(result, Component)\n"
-                + "            or result.getComponentForm() == Display.getInstance().getCurrent()):\n"
+                + "    current = Display.getInstance().getCurrent()\n"
+                + "    if current is not None and (not " + builtins + "isinstance(result, Component)\n"
+                + "            or result.getComponentForm() == current\n"
+                + "            and (" + builtins + "isinstance(result, Form) or result == current.getContentPane())):\n"
                 + "        return\n"
                 + "    values = [result] if " + builtins + "isinstance(result, Component) else [*" + globals + ".values()]\n"
                 + "    for value in values:\n"
@@ -294,6 +297,13 @@ final class PlaygroundProjectExporter {
             } else if (line.code.endsWith(".show()")
                     && forms.contains(line.code.substring(0, line.code.length() - ".show()".length()))) {
                 shown = line.code.substring(0, line.code.length() - ".show()".length());
+            }
+        }
+        for (PlaygroundPythonCode.Line line : lines) {
+            // A function that start() calls may give the variable another form to return.
+            if (start != null && shown != null && line.scope != start
+                    && (line.declares("nonlocal", shown) || line.declares("global", shown))) {
+                return false;
             }
         }
         return shown != null;

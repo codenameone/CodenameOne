@@ -41,10 +41,12 @@ final class PlaygroundJavaProgram {
             + "import com.codename1.ui.Container;\n"
             + "import com.codename1.ui.Display;\n"
             + "import com.codename1.ui.Form;\n"
+            + "import com.codename1.ui.layouts.BorderLayout;\n"
             + "import com.codename1.ui.util.Resources;\n\n"
             + "/** The {@code ctx} of a program written in the Playground. */\n"
             + "public final class PlaygroundContext {\n"
             + "    public static final PlaygroundContext ctx = new PlaygroundContext();\n\n"
+            + "    private final Container previewRoot = new Container(new BorderLayout());\n\n"
             + "    public static PlaygroundContext getCurrent() {\n"
             + "        return ctx;\n"
             + "    }\n\n"
@@ -60,13 +62,13 @@ final class PlaygroundJavaProgram {
             + "        }\n"
             + "    }\n\n"
             + "    public Container getPreviewRoot() {\n"
-            + "        return getHostForm() == null ? new Container() : getHostForm().getContentPane();\n"
+            + "        return previewRoot;\n"
             + "    }\n\n"
             + "    public void refreshPreview() {\n"
-            + "        getPreviewRoot().revalidate();\n"
+            + "        previewRoot.revalidate();\n"
             + "    }\n\n"
             + "    public void clearPreview() {\n"
-            + "        getPreviewRoot().removeAll();\n"
+            + "        previewRoot.removeAll();\n"
             + "        refreshPreview();\n"
             + "    }\n\n"
             + "    public Resources getTheme() {\n"
@@ -396,7 +398,8 @@ final class PlaygroundJavaProgram {
             + "        }\n"
             + "    }\n";
 
-    /// What a script answers is shown whatever it showed before, as in the preview.
+    /// What a script answers is shown whatever it showed before, as in the preview: a
+    /// component of the form that is showing is taken out of it.
     private static String showResult(String title) {
         return "\n    /** Shows a form, or a component in a form of its own. False when it is neither. */\n"
                 + "    private static boolean showResult(Object value) {\n"
@@ -405,7 +408,8 @@ final class PlaygroundJavaProgram {
                 + "        }\n"
                 + "        com.codename1.ui.Component component = (com.codename1.ui.Component) value;\n"
                 + "        com.codename1.ui.Form form = component.getComponentForm();\n"
-                + "        if (form != null && form == com.codename1.ui.Display.getInstance().getCurrent()) {\n"
+                + "        if (form != null && form == com.codename1.ui.Display.getInstance().getCurrent()\n"
+                + "                && (component == form || component == form.getContentPane())) {\n"
                 + "            return true;\n"
                 + "        }\n"
                 + "        if (component instanceof com.codename1.ui.Form) {\n"
