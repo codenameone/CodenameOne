@@ -449,7 +449,8 @@ jobs:
         # Match the GL envelope; run-ios-ui-tests.sh still fails a stalled
         # DeviceRunner after 12 minutes without CN1SS progress. The Swing and
         # JavaFX compatibility runtimes took the step past 76 minutes.
-        timeout-minutes: 110
+        # and up to ten minutes for the simulator to settle before the suite.
+        timeout-minutes: 125
 
       - name: Upload iOS Metal port status
         if: ${{ !cancelled() && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && (steps.build-metal.outcome == 'failure' || steps.metal-tests.outcome == 'success' || steps.metal-tests.outcome == 'failure') }}

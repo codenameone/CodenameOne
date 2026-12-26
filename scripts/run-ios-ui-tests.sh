@@ -711,9 +711,54 @@ ri_host_load() {
         load, f[n - 2], f[n - 1], f[n], tps, mbs, free, s[6], count, simcount, simcpu, simmem,
         top(cpu, "%"), top(mem, "M") }'
 }
+# What the kernel is doing when it takes the whole CPU, once a run. On the
+# 2026-12-26 master run the machine went to "user 0% system 100%", memory 47%
+# free and the disk idle, seven minutes after the simulator booted, and stayed
+# there: no process is to blame for that, and only kernel stacks name what is.
+# spindump needs root, which a hosted runner grants without a password; anywhere
+# else this does nothing. The summary goes to the job log because the artifact
+# upload of a runner in this state stalls.
+ri_kernel_stacks() {
+  local out="$ARTIFACTS_DIR/host-kernel-stacks.txt"
+  sudo -n true 2>/dev/null || return 0
+  ri_log "The kernel has the whole CPU; sampling it"
+  sudo -n nice -n -20 /usr/sbin/spindump -notarget 3 50 -onlyRunnable -noBinary \
+    -timelimit 180 -noFile >"$out" 2>/dev/null || true
+  if [ ! -s "$out" ]; then
+    ri_log "spindump wrote nothing"
+    return 0
+  fi
+  echo "::group::kernel by samples: system calls, then functions (callers included)"
+  uname -v
+  # "*<samples>  <symbol> + <offset> (<library> + <offset>) [<address>]" is a
+  # kernel frame, and the frame above the first one is the system call. The
+  # kernel's own functions print as "???", so those go by their offset.
+  awk '
+    function add(kind, count,   name, at) {
+      name = $0; sub(/^ *\*?[0-9]+ +/, "", name); sub(/ \[0x.*$/, "", name)
+      if (name ~ /^\?\?\?/) sub(/^\?\?\? /, "", name)
+      else { at = index(name, " + "); if (at) name = substr(name, 1, at - 1) }
+      total[kind " " name] += count
+    }
+    $1 ~ /^\*[0-9]+$/ { n = substr($1, 2)
+      if (user != "") { frame = $0; $0 = user; add("call", n); $0 = frame }
+      user = ""; add("kernel", n); next }
+    $1 ~ /^[0-9]+$/ && $2 !~ /^</ { user = $0; next }
+    { user = "" }
+    END { for (k in total) print total[k], k }' "$out" | sort -rn > "$out.summary" || true
+  grep ' call ' "$out.summary" | head -n 25 || true
+  grep ' kernel ' "$out.summary" | head -n 50 || true
+  echo "::endgroup::"
+}
 (
+  sampled=0
   while kill -0 "$$" 2>/dev/null; do
-    ri_log "$(ri_host_load)"
+    line="$(ri_host_load)" || true
+    ri_log "$line"
+    if [ "$sampled" -eq 0 ] && [[ "$line" =~ system\ (9[0-9]|100)% ]]; then
+      sampled=1
+      ri_kernel_stacks
+    fi
     sleep 30 >/dev/null 2>&1
   done
 ) &
@@ -721,6 +766,30 @@ HOST_LOAD_PID=$!
 ri_stop_host_load() {
   kill "$HOST_LOAD_PID" >/dev/null 2>&1 || true
   wait "$HOST_LOAD_PID" 2>/dev/null || true
+}
+# Waits for the simulator to finish starting. bootstatus returns once the home
+# screen is up, and a new iOS 27 device then goes on for minutes: 600 to 780
+# seconds of CPU in 300 processes (widgets, wallpapers, indexing), measured on a
+# developer's Mac. A runner has three cores, so the suite used to start in the
+# middle of that at a load of 500. Idle is half the CPU in two samples running,
+# and the wait is capped: a simulator that never settles still runs the suite.
+ri_settle_simulator() {
+  local start quiet=0 idle waited limit="${CN1SS_SIM_SETTLE_SECONDS:-600}"
+  start="$(date +%s)"
+  while :; do
+    waited=$(( $(date +%s) - start ))
+    if [ "$waited" -ge "$limit" ]; then
+      ri_log "The simulator has not settled in ${waited}s; starting the suite anyway"
+      return 0
+    fi
+    idle="$(iostat -C -d -w 5 -c 2 2>/dev/null | awk 'END { print $NF + 0 }')" || true
+    if [ "${idle:-0}" -ge 50 ]; then quiet=$(( quiet + 1 )); else quiet=0; fi
+    if [ "$quiet" -ge 2 ]; then
+      ri_log "The simulator settled in $(( $(date +%s) - start ))s"
+      return 0
+    fi
+    sleep 1
+  done
 }
 # Until cleanup() below takes over: a failed build exits before that.
 trap ri_stop_host_load EXIT
@@ -971,6 +1040,7 @@ APP_PROCESS_NAME="${WRAPPER_NAME%.app}"
     xcrun simctl bootstatus "$SIM_DEVICE_ID" -b
     BOOT_END=$(date +%s)
     echo "Simulator Boot (Run) : $(( (BOOT_END - BOOT_START) * 1000 )) ms" >> "$ARTIFACTS_DIR/ios-test-stats.txt"
+    ri_settle_simulator
   else
     ri_log "Warning: simulator UDID not resolved; relying on default booted device"
     xcrun simctl bootstatus booted -b || true
@@ -1006,8 +1076,10 @@ APP_PROCESS_NAME="${WRAPPER_NAME%.app}"
     xcrun simctl terminate "$SIM_DEVICE_ID" "$BUNDLE_IDENTIFIER" >/dev/null 2>&1 || true
     xcrun simctl uninstall "$SIM_DEVICE_ID" "$BUNDLE_IDENTIFIER" >/dev/null 2>&1 || true
 
+    # Not --level debug: every process of the simulator then logs at that level
+    # (8% more CPU while it starts), and CN1SS lines are at the default level.
     "$SIMCTL" spawn "$SIM_DEVICE_ID" \
-      log stream --style compact --level debug \
+      log stream --style compact \
       --predicate '(composedMessage CONTAINS "CN1SS") OR (eventMessage CONTAINS "CN1SS")' \
       > "$TEST_LOG" 2>&1 &
     LOG_STREAM_PID=$!
@@ -1017,7 +1089,7 @@ APP_PROCESS_NAME="${WRAPPER_NAME%.app}"
       > "$ARTIFACTS_DIR/app-console.log" 2>&1 &
     APP_CONSOLE_PID=$!
   else
-    "$SIMCTL" spawn booted log stream --style compact --level debug --predicate '(composedMessage CONTAINS "CN1SS") OR (eventMessage CONTAINS "CN1SS")' > "$TEST_LOG" 2>&1 &
+    "$SIMCTL" spawn booted log stream --style compact --predicate '(composedMessage CONTAINS "CN1SS") OR (eventMessage CONTAINS "CN1SS")' > "$TEST_LOG" 2>&1 &
     LOG_STREAM_PID=$!
     "$SIMCTL" spawn booted log stream --style compact --predicate 'processImagePath CONTAINS "'"$APP_PROC_NAME"'"' > "$ARTIFACTS_DIR/app-console.log" 2>&1 &
     APP_CONSOLE_PID=$!
@@ -1360,8 +1432,13 @@ else
   ri_log "STAGE:SWIFT_DIAG_MISSING -> No swift_diag_status marker found"
 fi
 
+# Nothing below needs the simulator, and a booted one can cost more than all of
+# it: on 2026-12-25 every screenshot had arrived (job 160272541405) and comparing
+# them was still going 40 minutes later when the step hit its limit. This ends
+# the app too, with a bound that `simctl terminate` did not have.
 if [ -n "$SIM_DEVICE_ID" ]; then
-  xcrun simctl terminate "$SIM_DEVICE_ID" "$BUNDLE_IDENTIFIER" >/dev/null 2>&1 || true
+  # Not on the post-hang budget: after a hang is when the runner needs it most.
+  RI_DIAG_DEADLINE='' ri_bounded 180 "simctl shutdown" /dev/null "$SIMCTL" shutdown "$SIM_DEVICE_ID" || true
 fi
 
 # The app has exited; stop the WS server and adopt whatever it received. One
