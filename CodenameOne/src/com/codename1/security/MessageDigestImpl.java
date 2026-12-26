@@ -965,7 +965,11 @@ abstract class MessageDigestImpl {
         // rho, pi and chi written out lane by lane: no array traffic and no
         // index tables inside the 24 rounds.
         private void permute() {
-            long[] st = state;
+            keccakF(state);
+        }
+
+        // the permutation by itself, shared with the SHA-3 / SHAKE sponge in Sha3
+        static void keccakF(long[] st) {
             long a0 = st[0];
             long a1 = st[1];
             long a2 = st[2];

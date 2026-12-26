@@ -1,0 +1,287 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.script;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/// JSON for `JSON.stringify`/`JSON.parse` and Python's `json.dumps`/`json.loads`.
+final class Json {
+    private final String s;
+    private final boolean py;
+    private int at;
+
+    private Json(String s, boolean py) {
+        this.s = s;
+        this.py = py;
+    }
+
+    static String write(Object v, boolean py) {
+        StringBuilder sb = new StringBuilder();
+        write(sb, v, py, new ArrayList<Object>());
+        return sb.toString();
+    }
+
+    // JSON has no way to write a value inside itself: both languages refuse it
+    private static void enterContainer(List<Object> open, Object v, boolean py) {
+        if (!Ops.enter(open, v)) {
+            String m = py ? "Circular reference detected" : "Converting circular structure to JSON";
+            throw new ScriptException((py ? "ValueError: " : "TypeError: ") + m, 0,
+                    new ScriptError(py ? "ValueError" : "TypeError", m));
+        }
+    }
+
+    private static void write(StringBuilder sb, Object v, boolean py, List<Object> open) {
+        if (v == null) {
+            sb.append("null");
+        } else if (v instanceof Boolean) {
+            sb.append(((Boolean) v).booleanValue() ? "true" : "false");
+        } else if (v instanceof Long) {
+            sb.append(((Long) v).longValue());
+        } else if (v instanceof Double) {
+            double d = ((Double) v).doubleValue();
+            if (Double.isNaN(d) || Double.isInfinite(d)) {
+                sb.append(py ? Ops.numStr(d, false) : "null");
+            } else {
+                sb.append(Ops.numStr(d, py));
+            }
+        } else if (v instanceof String) {
+            sb.append('"');
+            String t = (String) v;
+            for (int i = 0; i < t.length(); i++) {
+                char ch = t.charAt(i);
+                if (ch == '"' || ch == '\\') {
+                    sb.append('\\').append(ch);
+                } else if (ch == '\n') {
+                    sb.append("\\n");
+                } else if (ch == '\r') {
+                    sb.append("\\r");
+                } else if (ch == '\t') {
+                    sb.append("\\t");
+                } else if (ch < 0x20 || py && ch > 0x7e) {
+                    String hex = Integer.toHexString(ch);
+                    sb.append("\\u");
+                    for (int k = hex.length(); k < 4; k++) {
+                        sb.append('0');
+                    }
+                    sb.append(hex);
+                } else {
+                    sb.append(ch);
+                }
+            }
+            sb.append('"');
+        } else if (v instanceof List) {
+            enterContainer(open, v, py);
+            sb.append('[');
+            List<?> l = (List<?>) v;
+            for (int i = 0; i < l.size(); i++) {
+                if (i > 0) {
+                    sb.append(py ? ", " : ",");
+                }
+                write(sb, l.get(i), py, open);
+            }
+            sb.append(']');
+            open.remove(open.size() - 1);
+        } else if (v instanceof Map) {
+            enterContainer(open, v, py);
+            sb.append('{');
+            boolean first = true;
+            for (Map.Entry<?, ?> e : ((Map<?, ?>) v).entrySet()) {
+                if (!py && (e.getValue() instanceof ScriptFunction)) {
+                    continue;
+                }
+                if (!first) {
+                    sb.append(py ? ", " : ",");
+                }
+                first = false;
+                write(sb, Ops.toStr(e.getKey(), false), py, open);
+                sb.append(py ? ": " : ":");
+                write(sb, e.getValue(), py, open);
+            }
+            sb.append('}');
+            open.remove(open.size() - 1);
+        } else if (v instanceof Range) {
+            // as CPython: a range is not JSON, and writing one would build it whole
+            throw new ScriptException("TypeError: Object of type range is not JSON serializable", 0,
+                    new ScriptError("TypeError", "Object of type range is not JSON serializable"));
+        } else {
+            write(sb, String.valueOf(v), py, open);
+        }
+    }
+
+    static Object read(String text, boolean py) {
+        Json j = new Json(text, py);
+        j.ws();
+        Object v = j.value();
+        j.ws();
+        if (j.at < text.length()) {
+            throw new IllegalArgumentException("Unexpected text at " + j.at);
+        }
+        return v;
+    }
+
+    private void ws() {
+        while (at < s.length() && s.charAt(at) <= ' ') {
+            at++;
+        }
+    }
+
+    private IllegalArgumentException bad() {
+        return new IllegalArgumentException("Bad JSON at position " + at);
+    }
+
+    private Object value() {
+        if (at >= s.length()) {
+            throw bad();
+        }
+        char ch = s.charAt(at);
+        if (ch == '{') {
+            at++;
+            Map<Object, Object> m = Ops.newMap();
+            ws();
+            if (at < s.length() && s.charAt(at) == '}') {
+                at++;
+                return m;
+            }
+            while (true) {
+                ws();
+                if (at >= s.length() || s.charAt(at) != '"') {
+                    throw bad();
+                }
+                String k = string();
+                ws();
+                expect(':');
+                ws();
+                m.put(k, value());
+                ws();
+                if (at < s.length() && s.charAt(at) == ',') {
+                    at++;
+                } else {
+                    expect('}');
+                    return m;
+                }
+            }
+        }
+        if (ch == '[') {
+            at++;
+            List<Object> l = new ArrayList<Object>();
+            ws();
+            if (at < s.length() && s.charAt(at) == ']') {
+                at++;
+                return l;
+            }
+            while (true) {
+                ws();
+                l.add(value());
+                ws();
+                if (at < s.length() && s.charAt(at) == ',') {
+                    at++;
+                } else {
+                    expect(']');
+                    return l;
+                }
+            }
+        }
+        if (ch == '"') {
+            return string();
+        }
+        if (s.startsWith("true", at)) {
+            at += 4;
+            return Boolean.TRUE;
+        }
+        if (s.startsWith("false", at)) {
+            at += 5;
+            return Boolean.FALSE;
+        }
+        if (s.startsWith("null", at)) {
+            at += 4;
+            return null;
+        }
+        int start = at;
+        boolean real = false;
+        while (at < s.length() && "+-0123456789.eE".indexOf(s.charAt(at)) >= 0) {
+            real |= "eE.".indexOf(s.charAt(at)) >= 0;
+            at++;
+        }
+        if (start == at) {
+            throw bad();
+        }
+        String n = s.substring(start, at);
+        try {
+            if (py && !real) {
+                return Long.valueOf(Long.parseLong(n));
+            }
+            return Double.valueOf(Double.parseDouble(n));
+        } catch (NumberFormatException e) {
+            throw bad();
+        }
+    }
+
+    private void expect(char ch) {
+        if (at >= s.length() || s.charAt(at) != ch) {
+            throw bad();
+        }
+        at++;
+    }
+
+    private String string() {
+        at++;
+        StringBuilder sb = new StringBuilder();
+        while (at < s.length()) {
+            char ch = s.charAt(at++);
+            if (ch == '"') {
+                return sb.toString();
+            }
+            if (ch != '\\') {
+                sb.append(ch);
+                continue;
+            }
+            if (at >= s.length()) {
+                break;
+            }
+            char e = s.charAt(at++);
+            if (e == 'n') {
+                sb.append('\n');
+            } else if (e == 't') {
+                sb.append('\t');
+            } else if (e == 'r') {
+                sb.append('\r');
+            } else if (e == 'b') {
+                sb.append('\b');
+            } else if (e == 'f') {
+                sb.append('\f');
+            } else if (e == 'u' && at + 4 <= s.length()) {
+                try {
+                    sb.append((char) Integer.parseInt(s.substring(at, at + 4), 16));
+                } catch (NumberFormatException ex) {
+                    throw bad();
+                }
+                at += 4;
+            } else {
+                sb.append(e);
+            }
+        }
+        throw bad();
+    }
+}

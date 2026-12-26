@@ -1,0 +1,622 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.script;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// Splits source into tokens. Python's indentation becomes INDENT and DEDENT tokens;
+/// newlines inside brackets are ignored, as Python does.
+final class Lexer {
+    static final int NAME = 1;
+    static final int NUM = 2;
+    static final int STR = 3;
+    static final int OP = 4;
+    static final int TEMPLATE = 5;
+    static final int NEWLINE = 6;
+    static final int INDENT = 7;
+    static final int DEDENT = 8;
+    static final int EOF = 9;
+
+    /// One token.
+    static final class Token {
+        final int type;
+        final String text;
+        final Object value;
+        final int line;
+        final boolean nl;
+        /// The 1-based column of the token's first character.
+        final int col;
+        /// The 0-based source offset of the token's first character.
+        final int pos;
+        /// The 0-based source offset just past the token.
+        final int end;
+
+        Token(int type, String text, Object value, int line, boolean nl, int pos, int end, int col) {
+            this.type = type;
+            this.text = text;
+            this.value = value;
+            this.line = line;
+            this.nl = nl;
+            this.pos = pos;
+            this.end = end;
+            this.col = col;
+        }
+
+        boolean is(String op) {
+            return (type == OP || type == NAME) && text.equals(op);
+        }
+
+        @Override
+        public String toString() {
+            return type == EOF ? "end of input" : type == NEWLINE ? "end of line"
+                    : type == INDENT ? "indent" : type == DEDENT ? "dedent" : "'" + text + "'";
+        }
+    }
+
+    /// A template literal or f-string: literal text and the source of each `${}` / `{}`.
+    static final class Parts {
+        final List<String> text = new ArrayList<String>();
+        final List<String> code = new ArrayList<String>();
+        final List<String> specs = new ArrayList<String>();
+        final List<Integer> lines = new ArrayList<Integer>();
+    }
+
+    private static final String[] JS_OPS = {">>>=", "===", "!==", "**=", "...", "<<=", ">>=",
+        ">>>", "&&=", "||=", "??=", "=>", "==", "!=", "<=", ">=", "&&", "||", "??", "?.", "++",
+        "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "**", "<<", ">>"};
+    private static final String[] PY_OPS = {"**=", "//=", ">>=", "<<=", "**", "//", "==", "!=",
+        "<=", ">=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "->", "<<", ">>", ":="};
+
+    private final String src;
+    private final boolean py;
+    private final List<Token> out = new ArrayList<Token>();
+    private int at;
+    private int line = 1;
+    private int tokStart;
+    private int depth;
+    private boolean nl = true;
+    private final List<Integer> indents = new ArrayList<Integer>();
+
+    private Lexer(String src, boolean py) {
+        this.src = src;
+        this.py = py;
+        indents.add(Integer.valueOf(0));
+    }
+
+    static List<Token> tokenize(String src, boolean py) {
+        Lexer l = new Lexer(src, py);
+        l.run();
+        return l.out;
+    }
+
+    private ScriptException error(String m) {
+        int c = column(src, at);
+        return new ScriptException("SyntaxError: " + m, line, c, at, Math.min(src.length(), at + 1),
+                new ScriptError("SyntaxError", m, line, c));
+    }
+
+    /// The 1-based column of a source offset.
+    static int column(String src, int pos) {
+        int p = Math.min(pos, src.length());
+        return p - (src.lastIndexOf('\n', p - 1) + 1) + 1;
+    }
+
+    private Token token(int type, String text, Object value, int tokLine, boolean tokNl) {
+        int s = Math.min(tokStart, at);
+        return new Token(type, text, value, tokLine, tokNl, s, at, column(src, s));
+    }
+
+    private void add(int type, String text, Object value) {
+        if (type == NEWLINE && at > 0 && src.charAt(at - 1) == '\n') {
+            // the end of a line is reported at the newline, on the line it ends
+            tokStart = at - 1;
+        } else if (type == NEWLINE || type == INDENT || type == DEDENT || type == EOF) {
+            tokStart = at;
+        }
+        out.add(token(type, text, value, line, nl));
+        nl = false;
+    }
+
+    private void run() {
+        boolean lineStart = true;
+        while (at < src.length()) {
+            if (py && lineStart && depth == 0) {
+                lineStart = false;
+                if (indentation()) {
+                    continue;
+                }
+            }
+            char ch = src.charAt(at);
+            tokStart = at;
+            if (ch == '\n') {
+                at++;
+                if (py && depth == 0) {
+                    if (!out.isEmpty() && out.get(out.size() - 1).type != NEWLINE) {
+                        add(NEWLINE, "\n", null);
+                    }
+                    lineStart = true;
+                }
+                line++;
+                nl = true;
+                continue;
+            }
+            if (ch == ' ' || ch == '\t' || ch == '\r' || ch == '\f') {
+                at++;
+                continue;
+            }
+            if (py && ch == '\\' && at + 1 < src.length() && src.charAt(at + 1) == '\n') {
+                at += 2;
+                line++;
+                continue;
+            }
+            if (py && ch == '#' || !py && ch == '/' && peek(1) == '/') {
+                while (at < src.length() && src.charAt(at) != '\n') {
+                    at++;
+                }
+                continue;
+            }
+            if (!py && ch == '/' && peek(1) == '*') {
+                int end = src.indexOf("*/", at + 2);
+                if (end < 0) {
+                    throw error("unterminated comment");
+                }
+                for (int i = at; i < end; i++) {
+                    if (src.charAt(i) == '\n') {
+                        line++;
+                        nl = true;
+                    }
+                }
+                at = end + 2;
+                continue;
+            }
+            if (isDigit(ch) || ch == '.' && isDigit(peek(1))) {
+                number();
+                continue;
+            }
+            if (isNameStart(ch)) {
+                int start = at;
+                while (at < src.length() && isNamePart(src.charAt(at))) {
+                    at++;
+                }
+                String word = src.substring(start, at);
+                if (py && at < src.length() && (src.charAt(at) == '\'' || src.charAt(at) == '"')
+                        && isPrefix(word)) {
+                    pyString(word);
+                    continue;
+                }
+                add(NAME, word, null);
+                continue;
+            }
+            if (ch == '"' || ch == '\'') {
+                if (py) {
+                    pyString("");
+                } else {
+                    add(STR, src.substring(at, at), jsString(ch));
+                }
+                continue;
+            }
+            if (!py && ch == '`') {
+                template();
+                continue;
+            }
+            operator();
+        }
+        if (py) {
+            if (!out.isEmpty() && out.get(out.size() - 1).type != NEWLINE) {
+                add(NEWLINE, "\n", null);
+            }
+            while (indents.size() > 1) {
+                indents.remove(indents.size() - 1);
+                add(DEDENT, "", null);
+            }
+        }
+        add(EOF, "", null);
+    }
+
+    /// Measures a Python line's indentation; true when the line was blank or a comment.
+    private boolean indentation() {
+        int col = 0;
+        int i = at;
+        while (i < src.length()) {
+            char ch = src.charAt(i);
+            if (ch == ' ') {
+                col++;
+            } else if (ch == '\t') {
+                col = (col / 8 + 1) * 8;
+            } else if (ch != '\f') {
+                break;
+            }
+            i++;
+        }
+        if (i >= src.length() || src.charAt(i) == '\n' || src.charAt(i) == '#'
+                || src.charAt(i) == '\r') {
+            while (i < src.length() && src.charAt(i) != '\n') {
+                i++;
+            }
+            if (i < src.length()) {
+                i++;
+                line++;
+            }
+            at = i;
+            return true;
+        }
+        at = i;
+        int cur = indents.get(indents.size() - 1).intValue();
+        if (col > cur) {
+            indents.add(Integer.valueOf(col));
+            add(INDENT, "", null);
+        } else {
+            while (col < indents.get(indents.size() - 1).intValue()) {
+                indents.remove(indents.size() - 1);
+                add(DEDENT, "", null);
+            }
+            if (col != indents.get(indents.size() - 1).intValue()) {
+                throw error("unindent does not match any outer indentation level");
+            }
+        }
+        return false;
+    }
+
+    private char peek(int n) {
+        return at + n < src.length() ? src.charAt(at + n) : 0;
+    }
+
+    private static boolean isDigit(char ch) {
+        return ch >= '0' && ch <= '9';
+    }
+
+    private static boolean isNameStart(char ch) {
+        return ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' || ch == '_' || ch == '$'
+                || ch > 127 && (Character.isUpperCase(ch) || Character.isLowerCase(ch));
+    }
+
+    private static boolean isNamePart(char ch) {
+        return isNameStart(ch) || isDigit(ch);
+    }
+
+    private static boolean isPrefix(String w) {
+        String[] prefixes = {"r", "f", "b", "u", "rf", "fr", "rb", "br"};
+        for (String p : prefixes) {
+            if (p.equalsIgnoreCase(w)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void number() {
+        int start = at;
+        if (src.charAt(at) == '0' && (peek(1) == 'x' || peek(1) == 'X' || peek(1) == 'b'
+                || peek(1) == 'B' || peek(1) == 'o' || peek(1) == 'O')) {
+            char kind = Character.toLowerCase(peek(1));
+            at += 2;
+            int s = at;
+            while (at < src.length() && (Character.digit(src.charAt(at), 16) >= 0
+                    || src.charAt(at) == '_')) {
+                at++;
+            }
+            String digits = Builtins.replaceAll(src.substring(s, at), "_", "");
+            long v;
+            try {
+                v = Long.parseLong(digits, kind == 'x' ? 16 : kind == 'b' ? 2 : 8);
+            } catch (NumberFormatException e) {
+                throw error("bad number " + src.substring(start, at)); //NOPMD PreserveStackTrace - script error replaces it
+            }
+            add(NUM, src.substring(start, at), py ? (Object) Long.valueOf(v)
+                    : Double.valueOf(v));
+            return;
+        }
+        boolean real = false;
+        while (at < src.length()) {
+            char ch = src.charAt(at);
+            if (isDigit(ch) || ch == '_') {
+                at++;
+            } else if (ch == '.' && !real && isDigitOrEnd(peek(1))) {
+                real = true;
+                at++;
+            } else if ((ch == 'e' || ch == 'E') && (isDigit(peek(1))
+                    || (peek(1) == '-' || peek(1) == '+') && isDigit(peek(2)))) {
+                real = true;
+                at += 2;
+            } else {
+                break;
+            }
+        }
+        String text = Builtins.replaceAll(src.substring(start, at), "_", "");
+        try {
+            if (py && !real) {
+                add(NUM, text, Long.valueOf(Long.parseLong(text)));
+            } else {
+                add(NUM, text, Double.valueOf(Double.parseDouble(text)));
+            }
+        } catch (NumberFormatException e) {
+            add(NUM, text, Double.valueOf(Double.parseDouble(text)));
+        }
+    }
+
+    private boolean isDigitOrEnd(char ch) {
+        return isDigit(ch) || !isNameStart(ch) && ch != '.';
+    }
+
+    private char escape() {
+        char e = src.charAt(at++);
+        switch (e) {
+            case 'n':
+                return '\n';
+            case 't':
+                return '\t';
+            case 'r':
+                return '\r';
+            case 'b':
+                return '\b';
+            case 'f':
+                return '\f';
+            case '0':
+                return '\0';
+            case 'x':
+                at += 2;
+                return (char) hex(at - 2, 2);
+            case 'u':
+                at += 4;
+                return (char) hex(at - 4, 4);
+            case '\n':
+                line++;
+                return 0;
+            default:
+                return e;
+        }
+    }
+
+    private int hex(int from, int n) {
+        if (from + n > src.length()) {
+            throw error("bad escape");
+        }
+        try {
+            return Integer.parseInt(src.substring(from, from + n), 16);
+        } catch (NumberFormatException ex) {
+            throw error("bad escape"); //NOPMD PreserveStackTrace - script error replaces it
+        }
+    }
+
+    private String jsString(char q) {
+        at++;
+        StringBuilder sb = new StringBuilder();
+        while (true) {
+            if (at >= src.length() || src.charAt(at) == '\n') {
+                throw error("unterminated string");
+            }
+            char ch = src.charAt(at++);
+            if (ch == q) {
+                return sb.toString();
+            }
+            if (ch == '\\') {
+                char e = escape();
+                if (e != 0 || src.charAt(at - 1) == '0') {
+                    sb.append(e);
+                }
+            } else {
+                sb.append(ch);
+            }
+        }
+    }
+
+    private void pyString(String prefix) {
+        boolean raw = prefix.indexOf('r') >= 0 || prefix.indexOf('R') >= 0;
+        boolean f = prefix.indexOf('f') >= 0 || prefix.indexOf('F') >= 0;
+        char q = src.charAt(at);
+        boolean triple = peek(1) == q && peek(2) == q;
+        at += triple ? 3 : 1;
+        int startLine = line;
+        StringBuilder sb = new StringBuilder();
+        while (true) {
+            if (at >= src.length()) {
+                throw error("unterminated string");
+            }
+            char ch = src.charAt(at);
+            if (ch == q && (!triple || peek(1) == q && peek(2) == q)) {
+                at += triple ? 3 : 1;
+                break;
+            }
+            if (ch == '\n') {
+                if (!triple) {
+                    throw error("unterminated string");
+                }
+                line++;
+            }
+            at++;
+            if (ch == '\\' && !raw && at < src.length()) {
+                char e = escape();
+                if (e != 0 || src.charAt(at - 1) == '0') {
+                    sb.append(e);
+                }
+            } else if (ch == '\\' && raw && at < src.length()) {
+                sb.append(ch).append(src.charAt(at++));
+            } else {
+                sb.append(ch);
+            }
+        }
+        if (!f) {
+            Token last = out.isEmpty() ? null : out.get(out.size() - 1);
+            if (last != null && last.type == STR && !nl) {
+                // adjacent literals concatenate
+                out.set(out.size() - 1, new Token(STR, last.text, (String) last.value
+                        + sb, last.line, last.nl, last.pos, at, last.col));
+                return;
+            }
+            out.add(token(STR, "", sb.toString(), startLine, nl));
+            nl = false;
+            return;
+        }
+        out.add(token(TEMPLATE, "", fParts(sb.toString(), startLine), startLine, nl));
+        nl = false;
+    }
+
+    /// The parts of an f-string body.
+    private Parts fParts(String body, int startLine) {
+        Parts parts = new Parts();
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < body.length(); i++) {
+            char ch = body.charAt(i);
+            if (ch == '{' && i + 1 < body.length() && body.charAt(i + 1) == '{') {
+                text.append('{');
+                i++;
+            } else if (ch == '}' && i + 1 < body.length() && body.charAt(i + 1) == '}') {
+                text.append('}');
+                i++;
+            } else if (ch == '{') {
+                int d = 0;
+                int j = i + 1;
+                int colon = -1;
+                char inQ = 0;
+                for (; j < body.length(); j++) {
+                    char c = body.charAt(j);
+                    if (inQ != 0) {
+                        if (c == inQ) {
+                            inQ = 0;
+                        }
+                    } else if (c == '\'' || c == '"') {
+                        inQ = c;
+                    } else if (c == '(' || c == '[' || c == '{') {
+                        d++;
+                    } else if (c == ')' || c == ']') {
+                        d--;
+                    } else if (c == '}') {
+                        if (d == 0) {
+                            break;
+                        }
+                        d--;
+                    } else if (c == ':' && d == 0 && colon < 0) {
+                        colon = j;
+                    } else if (c == '!' && d == 0 && colon < 0 && j + 1 < body.length()
+                            && body.charAt(j + 1) != '=') {
+                        colon = j;
+                    }
+                }
+                if (j >= body.length()) {
+                    throw error("f-string: expecting '}'");
+                }
+                parts.text.add(text.toString());
+                text.setLength(0);
+                String code = body.substring(i + 1, colon < 0 ? j : colon);
+                String spec = colon < 0 ? null : body.substring(colon + 1, j);
+                if (colon >= 0 && body.charAt(colon) == '!') {
+                    spec = "!" + spec;
+                }
+                if (code.endsWith("=") && !code.endsWith("==")) {
+                    text.append(code);
+                    parts.text.set(parts.text.size() - 1, parts.text.get(parts.text.size() - 1)
+                            + code);
+                    text.setLength(0);
+                    code = code.substring(0, code.length() - 1);
+                }
+                parts.code.add(code);
+                parts.specs.add(spec);
+                parts.lines.add(Integer.valueOf(startLine));
+                i = j;
+            } else {
+                text.append(ch);
+            }
+        }
+        parts.text.add(text.toString());
+        return parts;
+    }
+
+    private void template() {
+        at++;
+        Parts parts = new Parts();
+        StringBuilder text = new StringBuilder();
+        int startLine = line;
+        while (true) {
+            if (at >= src.length()) {
+                throw error("unterminated template literal");
+            }
+            char ch = src.charAt(at++);
+            if (ch == '`') {
+                break;
+            }
+            if (ch == '\\') {
+                char e = escape();
+                if (e != 0) {
+                    text.append(e);
+                }
+            } else if (ch == '$' && at < src.length() && src.charAt(at) == '{') {
+                at++;
+                int d = 0;
+                int start = at;
+                while (at < src.length() && !(src.charAt(at) == '}' && d == 0)) {
+                    char c = src.charAt(at);
+                    if (c == '{') {
+                        d++;
+                    } else if (c == '}') {
+                        d--;
+                    } else if (c == '\n') {
+                        line++;
+                    }
+                    at++;
+                }
+                if (at >= src.length()) {
+                    throw error("unterminated template literal");
+                }
+                parts.text.add(text.toString());
+                text.setLength(0);
+                parts.code.add(src.substring(start, at));
+                parts.specs.add(null);
+                parts.lines.add(Integer.valueOf(line));
+                at++;
+            } else {
+                if (ch == '\n') {
+                    line++;
+                }
+                text.append(ch);
+            }
+        }
+        parts.text.add(text.toString());
+        out.add(token(TEMPLATE, "", parts, startLine, nl));
+        nl = false;
+    }
+
+    private void operator() {
+        String[] ops = py ? PY_OPS : JS_OPS;
+        for (String op : ops) {
+            if (src.startsWith(op, at)) {
+                if ("?.".equals(op) && isDigit(peek(2))) {
+                    continue;
+                }
+                at += op.length();
+                add(OP, op, null);
+                return;
+            }
+        }
+        char ch = src.charAt(at++);
+        if ("([{".indexOf(ch) >= 0) {
+            depth++;
+        } else if (")]}".indexOf(ch) >= 0) {
+            depth = Math.max(0, depth - 1);
+        } else if ("+-*/%=<>!&|^~?:;,.@".indexOf(ch) < 0) {
+            at--;
+            throw error("unexpected character '" + ch + "'");
+        }
+        add(OP, String.valueOf(ch), null);
+    }
+}
