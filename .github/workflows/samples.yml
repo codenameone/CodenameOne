@@ -7,7 +7,8 @@
 #                     `paths` filter (PATHS below); every sample on the nightly
 #                     and on a manual run, and when this file itself changes.
 #   one job per kind  template sync, the server tests (JVM and compiled, and on
-#                     each database), the client end to end run, the browser,
+#                     each database), the client end to end run (two jobs, the
+#                     samples dealt between them by `select`), the browser,
 #                     Android and iOS. The framework is installed once per job,
 #                     then each selected sample runs as steps named
 #                     "<sample>: ...". A failed sample does not stop the next:
@@ -69,6 +70,7 @@ jobs:
       chain: ${{ steps.select.outputs.chain }}
       backend-database: ${{ steps.select.outputs.backend-database }}
       client-e2e: ${{ steps.select.outputs.client-e2e }}
+      client-e2e-shards: ${{ steps.select.outputs.client-e2e-shards }}
       web: ${{ steps.select.outputs.web }}
       android: ${{ steps.select.outputs.android }}
       ios: ${{ steps.select.outputs.ios }}
@@ -118,6 +120,14 @@ jobs:
             out.write("samples= " + " ".join(chosen) + " \n")
             for k, members in kinds.items():
                 out.write(k + "=" + ("true" if set(members) & set(chosen) else "false") + "\n")
+            # The client run of every sample is six and a half hours in one job,
+            # past GitHub's limit of six, and the samples after the cut were
+            # never tested. Deal the chosen ones over two jobs (one, when there
+            # is one sample); every other name in order keeps the halves even.
+            client = [s for s in sorted(kinds["client-e2e"]) if s in chosen]
+            out.write("client-e2e-shards=" + json.dumps(
+                [{"shard": n, "samples": " " + " ".join(part) + " "}
+                 for n, part in (("a", client[0::2]), ("b", client[1::2])) if part]) + "\n")
         EOF
   template-sync:
     name: Initializr template matches the sample
@@ -264,13 +274,15 @@ jobs:
         if-no-files-found: warn
         retention-days: 14
     - name: 'bastion: Run the Python server tests under CPython'
+      timeout-minutes: 60
       working-directory: scripts/bastion
       run: |
         mvn -B -q -Dcodename1.platform=backend -pl shared install -DskipTests \
           -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
         python3 -m venv "$RUNNER_TEMP/bastion-py"
         "$RUNNER_TEMP/bastion-py/bin/pip" install -q flask sqlalchemy pytest JPype1
-        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/bastion-py/bin/python" -m pytest -q python-backend/tests
+        PYTHONPATH="$GITHUB_WORKSPACE/scripts/python-backend" \
+          M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/bastion-py/bin/python" -m pytest -p hang_dump -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' bastion ') }}
@@ -366,13 +378,15 @@ jobs:
         if-no-files-found: warn
         retention-days: 14
     - name: 'dash: Run the Python server tests under CPython'
+      timeout-minutes: 60
       working-directory: scripts/dash
       run: |
         mvn -B -q -Dcodename1.platform=backend -pl shared install -DskipTests \
           -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
         python3 -m venv "$RUNNER_TEMP/dash-py"
         "$RUNNER_TEMP/dash-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1
-        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/dash-py/bin/python" -m pytest -q python-backend/tests
+        PYTHONPATH="$GITHUB_WORKSPACE/scripts/python-backend" \
+          M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/dash-py/bin/python" -m pytest -p hang_dump -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' dash ') }}
@@ -387,13 +401,15 @@ jobs:
         JDK_8_HOME: ${{ env.JDK_8_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' fieldline ') }}
     - name: 'fieldline: Run the Python server tests under CPython'
+      timeout-minutes: 60
       working-directory: scripts/fieldline
       run: |
         mvn -B -q -Dcodename1.platform=backend -pl shared install -DskipTests \
           -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
         python3 -m venv "$RUNNER_TEMP/fieldline-py"
         "$RUNNER_TEMP/fieldline-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1
-        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/fieldline-py/bin/python" -m pytest -q python-backend/tests
+        PYTHONPATH="$GITHUB_WORKSPACE/scripts/python-backend" \
+          M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/fieldline-py/bin/python" -m pytest -p hang_dump -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' fieldline ') }}
@@ -408,11 +424,13 @@ jobs:
         JDK_8_HOME: ${{ env.JDK_8_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' lingo ') }}
     - name: 'lingo: Run the Python server tests under CPython'
+      timeout-minutes: 60
       working-directory: scripts/lingo
       run: |
         python3 -m venv "$RUNNER_TEMP/lingo-py"
         "$RUNNER_TEMP/lingo-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1
-        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/lingo-py/bin/python" -m pytest -q python-backend/tests
+        PYTHONPATH="$GITHUB_WORKSPACE/scripts/python-backend" \
+          M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/lingo-py/bin/python" -m pytest -p hang_dump -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' lingo ') }}
@@ -465,13 +483,15 @@ jobs:
         JDK_8_HOME: ${{ env.JDK_8_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' papercut ') }}
     - name: 'papercut: Run the Python server tests under CPython'
+      timeout-minutes: 60
       working-directory: scripts/papercut
       run: |
         mvn -B -q -Dcodename1.platform=backend -pl shared install -DskipTests \
           -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
         python3 -m venv "$RUNNER_TEMP/papercut-py"
         "$RUNNER_TEMP/papercut-py/bin/pip" install -q flask sqlalchemy pytest JPype1
-        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/papercut-py/bin/python" -m pytest -q python-backend/tests
+        PYTHONPATH="$GITHUB_WORKSPACE/scripts/python-backend" \
+          M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/papercut-py/bin/python" -m pytest -p hang_dump -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' papercut ') }}
@@ -505,13 +525,15 @@ jobs:
         JDK_8_HOME: ${{ env.JDK_8_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' tells ') }}
     - name: 'tells: Run the Python server tests under CPython'
+      timeout-minutes: 60
       working-directory: scripts/tells
       run: |
         mvn -B -q -Dcodename1.platform=backend -pl shared install -DskipTests \
           -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
         python3 -m venv "$RUNNER_TEMP/tells-py"
         "$RUNNER_TEMP/tells-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1
-        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/tells-py/bin/python" -m pytest -q python-backend/tests
+        PYTHONPATH="$GITHUB_WORKSPACE/scripts/python-backend" \
+          M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/tells-py/bin/python" -m pytest -p hang_dump -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' tells ') }}
@@ -545,13 +567,15 @@ jobs:
         JDK_8_HOME: ${{ env.JDK_8_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' ledge ') }}
     - name: 'ledge: Run the Python server tests under CPython'
+      timeout-minutes: 60
       working-directory: scripts/ledge
       run: |
         mvn -B -q -Dcodename1.platform=backend -pl shared install -DskipTests \
           -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
         python3 -m venv "$RUNNER_TEMP/ledge-py"
         "$RUNNER_TEMP/ledge-py/bin/pip" install -q flask sqlalchemy pytest JPype1
-        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/ledge-py/bin/python" -m pytest -q python-backend/tests
+        PYTHONPATH="$GITHUB_WORKSPACE/scripts/python-backend" \
+          M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/ledge-py/bin/python" -m pytest -p hang_dump -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' ledge ') }}
@@ -585,11 +609,13 @@ jobs:
         JDK_8_HOME: ${{ env.JDK_8_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' parley ') }}
     - name: 'parley: Run the Python server tests under CPython'
+      timeout-minutes: 60
       working-directory: scripts/parley
       run: |
         python3 -m venv "$RUNNER_TEMP/parley-py"
         "$RUNNER_TEMP/parley-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1
-        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/parley-py/bin/python" -m pytest -q python-backend/tests
+        PYTHONPATH="$GITHUB_WORKSPACE/scripts/python-backend" \
+          M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/parley-py/bin/python" -m pytest -p hang_dump -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' parley ') }}
@@ -721,13 +747,15 @@ jobs:
         fi
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' skirmish ') }}
     - name: 'skirmish: Run the Python server tests under CPython'
+      timeout-minutes: 60
       working-directory: scripts/skirmish
       run: |
         mvn -B -q -Dcodename1.platform=backend -pl shared install -DskipTests \
           -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
         python3 -m venv "$RUNNER_TEMP/skirmish-py"
         "$RUNNER_TEMP/skirmish-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1
-        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/skirmish-py/bin/python" -m pytest -q python-backend/tests
+        PYTHONPATH="$GITHUB_WORKSPACE/scripts/python-backend" \
+          M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/skirmish-py/bin/python" -m pytest -p hang_dump -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' skirmish ') }}
@@ -769,11 +797,13 @@ jobs:
         if-no-files-found: warn
         retention-days: 14
     - name: 'slate: Run the Python server tests under CPython'
+      timeout-minutes: 60
       working-directory: scripts/slate
       run: |
         python3 -m venv "$RUNNER_TEMP/slate-py"
         "$RUNNER_TEMP/slate-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1
-        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/slate-py/bin/python" -m pytest -q python-backend/tests
+        PYTHONPATH="$GITHUB_WORKSPACE/scripts/python-backend" \
+          M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/slate-py/bin/python" -m pytest -p hang_dump -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' slate ') }}
@@ -865,11 +895,13 @@ jobs:
         if-no-files-found: warn
         retention-days: 14
     - name: 'plaza: Run the Python server tests under CPython'
+      timeout-minutes: 60
       working-directory: scripts/plaza
       run: |
         python3 -m venv "$RUNNER_TEMP/plaza-py"
         "$RUNNER_TEMP/plaza-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1
-        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/plaza-py/bin/python" -m pytest -q python-backend/tests
+        PYTHONPATH="$GITHUB_WORKSPACE/scripts/python-backend" \
+          M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/plaza-py/bin/python" -m pytest -p hang_dump -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') }}
@@ -1020,6 +1052,7 @@ jobs:
         if-no-files-found: warn
         retention-days: 14
     - name: 'bastion: Run the Python server tests on ${{ matrix.database }}'
+      timeout-minutes: 60
       working-directory: scripts/bastion
       run: |
         if [ "${{ matrix.database }}" = mysql ]; then
@@ -1032,7 +1065,8 @@ jobs:
         python3 -m venv "$RUNNER_TEMP/bastion-py"
         "$RUNNER_TEMP/bastion-py/bin/pip" install -q flask sqlalchemy pytest JPype1 psycopg2-binary PyMySQL
         "$RUNNER_TEMP/bastion-py/bin/python" "$GITHUB_WORKSPACE/scripts/ci/reset-test-database.py" "$CN1_TEST_DATABASE_URL"
-        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/bastion-py/bin/python" -m pytest -q python-backend/tests
+        PYTHONPATH="$GITHUB_WORKSPACE/scripts/python-backend" \
+          M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/bastion-py/bin/python" -m pytest -p hang_dump -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' bastion ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') }}
@@ -1089,6 +1123,7 @@ jobs:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' dash ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') }}
     - name: 'dash: Run the Python server tests on ${{ matrix.database }}'
+      timeout-minutes: 60
       working-directory: scripts/dash
       run: |
         if [ "${{ matrix.database }}" = mysql ]; then
@@ -1102,7 +1137,8 @@ jobs:
         "$RUNNER_TEMP/dash-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1 \
           psycopg2-binary PyMySQL cryptography
         "$RUNNER_TEMP/dash-py/bin/python" "$GITHUB_WORKSPACE/scripts/ci/reset-test-database.py" "$CN1_TEST_DATABASE_URL"
-        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/dash-py/bin/python" -m pytest -q python-backend/tests
+        PYTHONPATH="$GITHUB_WORKSPACE/scripts/python-backend" \
+          M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/dash-py/bin/python" -m pytest -p hang_dump -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' dash ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') }}
@@ -1127,6 +1163,7 @@ jobs:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' fieldline ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') }}
     - name: 'fieldline: Run the Python server tests on ${{ matrix.database }}'
+      timeout-minutes: 60
       working-directory: scripts/fieldline
       run: |
         if [ "${{ matrix.database }}" = mysql ]; then
@@ -1140,7 +1177,8 @@ jobs:
         "$RUNNER_TEMP/fieldline-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1 \
           psycopg2-binary PyMySQL cryptography
         "$RUNNER_TEMP/fieldline-py/bin/python" "$GITHUB_WORKSPACE/scripts/ci/reset-test-database.py" "$CN1_TEST_DATABASE_URL"
-        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/fieldline-py/bin/python" -m pytest -q python-backend/tests
+        PYTHONPATH="$GITHUB_WORKSPACE/scripts/python-backend" \
+          M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/fieldline-py/bin/python" -m pytest -p hang_dump -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' fieldline ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') }}
@@ -1157,6 +1195,7 @@ jobs:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' lingo ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') }}
     - name: 'lingo: Run the Python server tests on ${{ matrix.database }}'
+      timeout-minutes: 60
       working-directory: scripts/lingo
       run: |
         if [ "${{ matrix.database }}" = mysql ]; then
@@ -1168,7 +1207,8 @@ jobs:
         "$RUNNER_TEMP/lingo-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1 \
           psycopg2-binary PyMySQL cryptography
         "$RUNNER_TEMP/lingo-py/bin/python" "$GITHUB_WORKSPACE/scripts/ci/reset-test-database.py" "$CN1_TEST_DATABASE_URL"
-        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/lingo-py/bin/python" -m pytest -q python-backend/tests
+        PYTHONPATH="$GITHUB_WORKSPACE/scripts/python-backend" \
+          M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/lingo-py/bin/python" -m pytest -p hang_dump -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' lingo ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') }}
@@ -1261,6 +1301,7 @@ jobs:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' parley ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') }}
     - name: 'parley: Run the Python server tests on ${{ matrix.database }}'
+      timeout-minutes: 60
       working-directory: scripts/parley
       run: |
         if [ "${{ matrix.database }}" = mysql ]; then
@@ -1272,7 +1313,8 @@ jobs:
         "$RUNNER_TEMP/parley-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1 \
           psycopg2-binary PyMySQL cryptography
         "$RUNNER_TEMP/parley-py/bin/python" "$GITHUB_WORKSPACE/scripts/ci/reset-test-database.py" "$CN1_TEST_DATABASE_URL"
-        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/parley-py/bin/python" -m pytest -q python-backend/tests
+        PYTHONPATH="$GITHUB_WORKSPACE/scripts/python-backend" \
+          M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/parley-py/bin/python" -m pytest -p hang_dump -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' parley ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') }}
@@ -1359,6 +1401,7 @@ jobs:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' skirmish ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') }}
     - name: 'skirmish: Run the Python server tests on ${{ matrix.database }}'
+      timeout-minutes: 60
       working-directory: scripts/skirmish
       run: |
         if [ "${{ matrix.database }}" = mysql ]; then
@@ -1372,7 +1415,8 @@ jobs:
         "$RUNNER_TEMP/skirmish-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1 \
           psycopg2-binary PyMySQL cryptography
         "$RUNNER_TEMP/skirmish-py/bin/python" "$GITHUB_WORKSPACE/scripts/ci/reset-test-database.py" "$CN1_TEST_DATABASE_URL"
-        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/skirmish-py/bin/python" -m pytest -q python-backend/tests
+        PYTHONPATH="$GITHUB_WORKSPACE/scripts/python-backend" \
+          M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/skirmish-py/bin/python" -m pytest -p hang_dump -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' skirmish ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') }}
@@ -1397,6 +1441,7 @@ jobs:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' slate ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') }}
     - name: 'slate: Run the Python server tests on ${{ matrix.database }}'
+      timeout-minutes: 60
       working-directory: scripts/slate
       run: |
         if [ "${{ matrix.database }}" = mysql ]; then
@@ -1408,7 +1453,8 @@ jobs:
         "$RUNNER_TEMP/slate-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1 \
           psycopg2-binary PyMySQL cryptography
         "$RUNNER_TEMP/slate-py/bin/python" "$GITHUB_WORKSPACE/scripts/ci/reset-test-database.py" "$CN1_TEST_DATABASE_URL"
-        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/slate-py/bin/python" -m pytest -q python-backend/tests
+        PYTHONPATH="$GITHUB_WORKSPACE/scripts/python-backend" \
+          M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/slate-py/bin/python" -m pytest -p hang_dump -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' slate ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') }}
@@ -1477,6 +1523,7 @@ jobs:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') }}
     - name: 'plaza: Run the Python server tests on ${{ matrix.database }}'
+      timeout-minutes: 60
       working-directory: scripts/plaza
       run: |
         if [ "${{ matrix.database }}" = mysql ]; then
@@ -1488,7 +1535,8 @@ jobs:
         "$RUNNER_TEMP/plaza-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1 \
           psycopg2-binary PyMySQL cryptography
         "$RUNNER_TEMP/plaza-py/bin/python" "$GITHUB_WORKSPACE/scripts/ci/reset-test-database.py" "$CN1_TEST_DATABASE_URL"
-        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/plaza-py/bin/python" -m pytest -q python-backend/tests
+        PYTHONPATH="$GITHUB_WORKSPACE/scripts/python-backend" \
+          M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/plaza-py/bin/python" -m pytest -p hang_dump -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') }}
@@ -1501,12 +1549,16 @@ jobs:
         if-no-files-found: warn
         retention-days: 14
   client-e2e:
-    name: The app's tests, and the server driven over HTTP (JVM and compiled)
+    name: The app's tests, and the server driven over HTTP (JVM and compiled) (${{ matrix.shard }})
     runs-on: ubuntu-24.04
     needs:
     - select
     if: ${{ github.event.pull_request.draft != true && (!cancelled() && needs.select.outputs.client-e2e == 'true') }}
     timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.select.outputs.client-e2e-shards) }}
     steps:
     - uses: actions/checkout@v6
     - name: Use Google's copy of Maven Central first
@@ -1579,19 +1631,19 @@ jobs:
       env:
         JDK_8_HOME: ${{ env.JDK_8_HOME }}
         JAVA_HOME: ${{ env.JDK_17_HOME }}
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' bastion ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' bastion ') }}
     - name: 'bastion: Build the app and run its tests'
       working-directory: scripts/bastion
       run: mvn -B -Dcodename1.platform=javase -Djava.awt.headless=true package
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' bastion ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' bastion ') }}
     - name: 'bastion: Drive the JVM server over HTTP'
       run: scripts/bastion/run-e2e.sh
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
         JDK_8_HOME: ${{ env.JDK_8_HOME }}
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' bastion ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' bastion ') }}
     - name: 'bastion: Drive the compiled server over HTTP'
       run: |
         BASTION_SERVER_LOG="$GITHUB_WORKSPACE/scripts/bastion/target/e2e-server-native.log" \
@@ -1599,9 +1651,9 @@ jobs:
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
         JDK_8_HOME: ${{ env.JDK_8_HOME }}
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' bastion ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' bastion ') }}
     - name: 'bastion: Upload the server logs'
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' bastion ') && (!cancelled()) }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' bastion ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
       with:
         name: bastion-e2e
@@ -1614,16 +1666,16 @@ jobs:
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/bazaar/check-template.sh "$RUNNER_TEMP/bazaar-template"
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' bazaar ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' bazaar ') }}
     - name: 'bazaar: Run the application against the server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/bazaar/run-e2e.sh
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' bazaar ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' bazaar ') }}
     - name: 'bazaar: Upload the captures and the server log'
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' bazaar ') && (!cancelled()) }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' bazaar ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
       with:
         name: bazaar-e2e
@@ -1638,16 +1690,16 @@ jobs:
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/dash/check-template.sh "$RUNNER_TEMP/dash-template"
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' dash ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' dash ') }}
     - name: 'dash: Run the application against the server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/dash/run-e2e.sh
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' dash ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' dash ') }}
     - name: 'dash: Upload the captures and the server log'
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' dash ') && (!cancelled()) }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' dash ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
       with:
         name: dash-e2e
@@ -1668,23 +1720,23 @@ jobs:
         # translator from the Maven repository.
         bash ../scripts/ci/retry.sh mvn -B -f ../vm/pom.xml -pl JavaAPI,ByteCodeTranslator -am install \
             -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' dash ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' dash ') }}
     - name: 'dash: Run the Python edition against the server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/dash/run-python-e2e.sh --prebuilt
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' dash ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' dash ') }}
     - name: 'dash: Run the Python edition against the Python server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/dash/run-python-e2e.sh --python-server
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' dash ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' dash ') }}
     - name: 'dash: Upload the Python edition captures'
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' dash ') && (!cancelled()) }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' dash ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
       with:
         name: dash-python-e2e
@@ -1703,30 +1755,30 @@ jobs:
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/fieldline/check-template.sh "$RUNNER_TEMP/fieldline-template"
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' fieldline ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' fieldline ') }}
     - name: 'lingo: Build a project generated from the Initializr template'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/lingo/check-template.sh "$RUNNER_TEMP/lingo-template"
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' lingo ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' lingo ') }}
     - name: 'fieldline: Run the application against the server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/fieldline/run-e2e.sh
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' fieldline ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' fieldline ') }}
     - name: 'lingo: Run the application against the server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/lingo/run-e2e.sh
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' lingo ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' lingo ') }}
     - name: 'fieldline: Upload the captures and the server log'
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' fieldline ') && (!cancelled()) }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' fieldline ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
       with:
         name: fieldline-e2e
@@ -1747,23 +1799,23 @@ jobs:
         # translator from the Maven repository.
         bash ../scripts/ci/retry.sh mvn -B -f ../vm/pom.xml -pl JavaAPI,ByteCodeTranslator -am install \
             -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' fieldline ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' fieldline ') }}
     - name: 'fieldline: Run the Python edition against the server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/fieldline/run-python-e2e.sh --prebuilt
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' fieldline ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' fieldline ') }}
     - name: 'fieldline: Run the Python edition against the Python server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/fieldline/run-python-e2e.sh --python-server
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' fieldline ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' fieldline ') }}
     - name: 'fieldline: Upload the Python edition captures'
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' fieldline ') && (!cancelled()) }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' fieldline ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
       with:
         name: fieldline-python-e2e
@@ -1785,23 +1837,23 @@ jobs:
         # translator from the Maven repository.
         bash ../scripts/ci/retry.sh mvn -B -f ../vm/pom.xml -pl JavaAPI,ByteCodeTranslator -am install \
             -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' bastion ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' bastion ') }}
     - name: 'bastion: Run the Python edition against the server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/bastion/run-python-e2e.sh --prebuilt
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' bastion ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' bastion ') }}
     - name: 'bastion: Run the Python edition against the Python server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/bastion/run-python-e2e.sh --python-server
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' bastion ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' bastion ') }}
     - name: 'bastion: Upload the Python edition captures'
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' bastion ') && (!cancelled()) }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' bastion ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
       with:
         name: bastion-python-e2e
@@ -1812,7 +1864,7 @@ jobs:
         if-no-files-found: warn
         retention-days: 14
     - name: 'lingo: Upload the captures and the server log'
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' lingo ') && (!cancelled()) }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' lingo ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
       with:
         name: lingo-e2e
@@ -1833,23 +1885,23 @@ jobs:
         # translator from the Maven repository.
         bash ../scripts/ci/retry.sh mvn -B -f ../vm/pom.xml -pl JavaAPI,ByteCodeTranslator -am install \
             -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' lingo ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' lingo ') }}
     - name: 'lingo: Run the Python edition against the server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/lingo/run-python-e2e.sh --prebuilt
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' lingo ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' lingo ') }}
     - name: 'lingo: Run the Python edition against the Python server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/lingo/run-python-e2e.sh --python-server
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' lingo ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' lingo ') }}
     - name: 'lingo: Upload the Python edition captures'
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' lingo ') && (!cancelled()) }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' lingo ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
       with:
         name: lingo-python-e2e
@@ -1866,22 +1918,22 @@ jobs:
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/papercut/check-template.sh "$RUNNER_TEMP/papercut-template"
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' papercut ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' papercut ') }}
     - name: 'papercut: Arena tests'
       run: |
         export JAVA_HOME="${JAVA_HOME_17}"
         cd scripts/papercut
         mvn -B -pl shared,common -am test -Dtest=ArenaTest -Dsurefire.failIfNoSpecifiedTests=false
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' papercut ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' papercut ') }}
     - name: 'papercut: Run the application against the server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/papercut/run-e2e.sh
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' papercut ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' papercut ') }}
     - name: 'papercut: Upload the captures and the server log'
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' papercut ') && (!cancelled()) }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' papercut ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
       with:
         name: papercut-e2e
@@ -1902,23 +1954,23 @@ jobs:
         # translator from the Maven repository.
         bash ../scripts/ci/retry.sh mvn -B -f ../vm/pom.xml -pl JavaAPI,ByteCodeTranslator -am install \
             -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' papercut ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' papercut ') }}
     - name: 'papercut: Run the Python edition against the server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/papercut/run-python-e2e.sh --prebuilt
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' papercut ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' papercut ') }}
     - name: 'papercut: Run the Python edition against the Python server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/papercut/run-python-e2e.sh --python-server
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' papercut ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' papercut ') }}
     - name: 'papercut: Upload the Python edition captures'
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' papercut ') && (!cancelled()) }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' papercut ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
       with:
         name: papercut-python-e2e
@@ -1935,22 +1987,22 @@ jobs:
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/tells/check-template.sh "$RUNNER_TEMP/tells-template"
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' tells ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' tells ') }}
     - name: 'tells: Table and poker face trainer tests'
       run: |
         export JAVA_HOME="${JAVA_HOME_17}"
         cd scripts/tells
         mvn -B -pl shared,common -am test -Dtest='TableTest,FaceTellAnalyzerTest' -Dsurefire.failIfNoSpecifiedTests=false
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' tells ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' tells ') }}
     - name: 'tells: Run the application against the server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/tells/run-e2e.sh
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' tells ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' tells ') }}
     - name: 'tells: Upload the captures and the server log'
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' tells ') && (!cancelled()) }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' tells ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
       with:
         name: tells-e2e
@@ -1971,23 +2023,23 @@ jobs:
         # translator from the Maven repository.
         bash ../scripts/ci/retry.sh mvn -B -f ../vm/pom.xml -pl JavaAPI,ByteCodeTranslator -am install \
             -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' tells ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' tells ') }}
     - name: 'tells: Run the Python edition against the server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/tells/run-python-e2e.sh --prebuilt
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' tells ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' tells ') }}
     - name: 'tells: Run the Python edition against the Python server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/tells/run-python-e2e.sh --python-server
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' tells ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' tells ') }}
     - name: 'tells: Upload the Python edition captures'
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' tells ') && (!cancelled()) }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' tells ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
       with:
         name: tells-python-e2e
@@ -2004,16 +2056,16 @@ jobs:
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/ledge/check-template.sh "$RUNNER_TEMP/ledge-template"
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' ledge ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' ledge ') }}
     - name: 'ledge: Run the application against the server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/ledge/run-e2e.sh
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' ledge ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' ledge ') }}
     - name: 'ledge: Upload the captures and the server log'
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' ledge ') && (!cancelled()) }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' ledge ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
       with:
         name: ledge-e2e
@@ -2034,23 +2086,23 @@ jobs:
         # translator from the Maven repository.
         bash ../scripts/ci/retry.sh mvn -B -f ../vm/pom.xml -pl JavaAPI,ByteCodeTranslator -am install \
             -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' ledge ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' ledge ') }}
     - name: 'ledge: Run the Python edition against the server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/ledge/run-python-e2e.sh --prebuilt
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' ledge ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' ledge ') }}
     - name: 'ledge: Run the Python edition against the Python server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/ledge/run-python-e2e.sh --python-server
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' ledge ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' ledge ') }}
     - name: 'ledge: Upload the Python edition captures'
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' ledge ') && (!cancelled()) }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' ledge ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
       with:
         name: ledge-python-e2e
@@ -2067,16 +2119,16 @@ jobs:
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/parley/check-template.sh "$RUNNER_TEMP/parley-template"
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' parley ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' parley ') }}
     - name: 'parley: Run the application against the server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/parley/run-e2e.sh
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' parley ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' parley ') }}
     - name: 'parley: Upload the captures and the server log'
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' parley ') && (!cancelled()) }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' parley ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
       with:
         name: parley-e2e
@@ -2097,23 +2149,23 @@ jobs:
         # translator from the Maven repository.
         bash ../scripts/ci/retry.sh mvn -B -f ../vm/pom.xml -pl JavaAPI,ByteCodeTranslator -am install \
             -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' parley ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' parley ') }}
     - name: 'parley: Run the Python edition against the server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/parley/run-python-e2e.sh --prebuilt
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' parley ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' parley ') }}
     - name: 'parley: Run the Python edition against the Python server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/parley/run-python-e2e.sh --python-server
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' parley ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' parley ') }}
     - name: 'parley: Upload the Python edition captures'
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' parley ') && (!cancelled()) }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' parley ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
       with:
         name: parley-python-e2e
@@ -2130,16 +2182,16 @@ jobs:
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/pulse/check-template.sh "$RUNNER_TEMP/pulse-template"
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' pulse ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' pulse ') }}
     - name: 'pulse: Run the application against the server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/pulse/run-e2e.sh
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' pulse ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' pulse ') }}
     - name: 'pulse: Upload the captures and the server log'
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' pulse ') && (!cancelled()) }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' pulse ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
       with:
         name: pulse-e2e
@@ -2154,16 +2206,16 @@ jobs:
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/reel/check-template.sh "$RUNNER_TEMP/reel-template"
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' reel ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' reel ') }}
     - name: 'reel: Run the application against the server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/reel/run-e2e.sh
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' reel ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' reel ') }}
     - name: 'reel: Upload the captures and the server log'
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' reel ') && (!cancelled()) }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' reel ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
       with:
         name: reel-e2e
@@ -2178,16 +2230,16 @@ jobs:
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/savor/check-template.sh "$RUNNER_TEMP/savor-template"
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' savor ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' savor ') }}
     - name: 'savor: Run the application against the server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/savor/run-e2e.sh
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' savor ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' savor ') }}
     - name: 'savor: Upload the captures and the server log'
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' savor ') && (!cancelled()) }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' savor ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
       with:
         name: savor-e2e
@@ -2202,16 +2254,16 @@ jobs:
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/skirmish/check-template.sh "$RUNNER_TEMP/skirmish-template"
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' skirmish ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' skirmish ') }}
     - name: 'skirmish: Run the application against the server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/skirmish/run-e2e.sh
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' skirmish ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' skirmish ') }}
     - name: 'skirmish: Upload the captures and the server log'
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' skirmish ') && (!cancelled()) }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' skirmish ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
       with:
         name: skirmish-e2e
@@ -2232,23 +2284,23 @@ jobs:
         # translator from the Maven repository.
         bash ../scripts/ci/retry.sh mvn -B -f ../vm/pom.xml -pl JavaAPI,ByteCodeTranslator -am install \
             -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' skirmish ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' skirmish ') }}
     - name: 'skirmish: Run the Python edition against the server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/skirmish/run-python-e2e.sh --prebuilt
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' skirmish ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' skirmish ') }}
     - name: 'skirmish: Run the Python edition against the Python server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/skirmish/run-python-e2e.sh --python-server
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' skirmish ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' skirmish ') }}
     - name: 'skirmish: Upload the Python edition captures'
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' skirmish ') && (!cancelled()) }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' skirmish ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
       with:
         name: skirmish-python-e2e
@@ -2267,16 +2319,16 @@ jobs:
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/slate/check-template.sh "$RUNNER_TEMP/slate-template"
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' slate ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' slate ') }}
     - name: 'slate: Run the application against the server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/slate/run-e2e.sh
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' slate ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' slate ') }}
     - name: 'slate: Upload the captures and the server log'
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' slate ') && (!cancelled()) }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' slate ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
       with:
         name: slate-e2e
@@ -2297,23 +2349,23 @@ jobs:
         # translator from the Maven repository.
         bash ../scripts/ci/retry.sh mvn -B -f ../vm/pom.xml -pl JavaAPI,ByteCodeTranslator -am install \
             -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' slate ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' slate ') }}
     - name: 'slate: Run the Python edition against the server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/slate/run-python-e2e.sh --prebuilt
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' slate ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' slate ') }}
     - name: 'slate: Run the Python edition against the Python server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/slate/run-python-e2e.sh --python-server
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' slate ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' slate ') }}
     - name: 'slate: Upload the Python edition captures'
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' slate ') && (!cancelled()) }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' slate ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
       with:
         name: slate-python-e2e
@@ -2332,16 +2384,16 @@ jobs:
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/splat/check-template.sh "$RUNNER_TEMP/splat-template"
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' splat ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' splat ') }}
     - name: 'splat: Run the application against the server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/splat/run-e2e.sh
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' splat ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' splat ') }}
     - name: 'splat: Upload the captures and the server log'
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' splat ') && (!cancelled()) }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' splat ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
       with:
         name: splat-e2e
@@ -2359,23 +2411,23 @@ jobs:
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/wayline/check-template.sh "$RUNNER_TEMP/wayline-template"
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' wayline ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' wayline ') }}
     - name: 'wayline: Run the Initializr''s tests'
       working-directory: scripts/initializr
       run: |
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         xvfb-run -a mvn -B -Dcn1.localWorkspace=true -Dcodename1.platform=javase -Ptest verify
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' wayline ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' wayline ') }}
     - name: 'wayline: Run the application against the server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/wayline/run-e2e.sh
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' wayline ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' wayline ') }}
     - name: 'wayline: Upload the captures and the server log'
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' wayline ') && (!cancelled()) }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' wayline ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
       with:
         name: wayline-e2e
@@ -2390,23 +2442,23 @@ jobs:
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/plaza/check-template.sh "$RUNNER_TEMP/plaza-template"
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' plaza ') }}
     - name: 'plaza: Run the Initializr''s tests'
       working-directory: scripts/initializr
       run: |
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         xvfb-run -a mvn -B -Dcn1.localWorkspace=true -Dcodename1.platform=javase -Ptest verify
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' plaza ') }}
     - name: 'plaza: Run the application against the server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/plaza/run-e2e.sh
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' plaza ') }}
     - name: 'plaza: Upload the captures and the server log'
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') && (!cancelled()) }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' plaza ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
       with:
         name: plaza-e2e
@@ -2427,23 +2479,23 @@ jobs:
         # translator from the Maven repository.
         bash ../scripts/ci/retry.sh mvn -B -f ../vm/pom.xml -pl JavaAPI,ByteCodeTranslator -am install \
             -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' plaza ') }}
     - name: 'plaza: Run the Python edition against the server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/plaza/run-python-e2e.sh --prebuilt
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' plaza ') }}
     - name: 'plaza: Run the Python edition against the Python server'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/plaza/run-python-e2e.sh --python-server
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' plaza ') }}
     - name: 'plaza: Upload the Python edition captures'
-      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') && (!cancelled()) }}
+      if: ${{ !cancelled() && contains(matrix.samples, ' plaza ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
       with:
         name: plaza-python-e2e
