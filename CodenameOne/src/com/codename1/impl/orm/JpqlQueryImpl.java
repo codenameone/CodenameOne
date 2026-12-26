@@ -1354,7 +1354,7 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
         /// Whether the text comes with the query: a parameter, or a function of one or of a literal.
         private boolean given(Expr e) {
             Expr from = bare(e);
-            return from.parameter != null || from.literal && !e.literal;
+            return from.parameter != null || from.literal && !e.literal && from.literalValue != null;
         }
         /// The column a text is made from, if its entity's key may be named here.
         private Expr rowColumn(Expr e) {
@@ -1366,8 +1366,9 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
             Expr column = rowColumn(e);
             return column == null ? null : column.query.absentKey(column.field);
         }
+        /// Whether the literal is stored as '', which a converter of the attribute may change.
         private boolean emptyText(Expr e) {
-            return e.literal && "".equals(e.literalValue);
+            return e.literal && e.literalValue instanceof String && "".equals(e.literalBinding.convert(0));
         }
         private Expr add() {
             Expr left = multiply();

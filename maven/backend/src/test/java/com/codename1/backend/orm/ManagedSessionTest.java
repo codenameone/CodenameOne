@@ -707,6 +707,8 @@ class ManagedSessionTest {
                     assertEquals(rest,names(s,"select r.id"+from+"where "+none+" order by r.id",given,all),none);
                 }
             }
+            for(String none:new String[]{"r.name <> lower(null)","r.name not in ('bob', lower(null))","r.name = trim(null)"})
+                assertEquals("",names(s,"select r.id"+from+"where "+none,null,all),none);
             // Where nothing was joined there is no name, so null is not equal to it either.
             assertEquals(java.util.Collections.emptyList(),s.createQuery("select r.id"+from+"where e.name = :n and r.counter < 0",Long.class).setParameter("n",null).list());
             assertEquals(3L,((Number)s.createQuery("select sum(case when r.name <> :n then 1 else 0 end)"+from,Long.class).setParameter("n","bob").first()).longValue());
@@ -724,6 +726,30 @@ class ManagedSessionTest {
         StringBuilder names=new StringBuilder();
         for(Long id:q.list()) for(Record r:all) if(r.id==id) names.append(names.length()==0?"":",").append(r.name.length()==0?"[]":r.name);
         return names.toString();
+    }
+
+    /// A converter that stores '' as something else is asked before '' is taken for Oracle's NULL.
+    @Test void aConvertedEmptyNameIsNoNullOnOracle() throws Exception {
+        java.util.List<String> statements=new java.util.ArrayList<String>();java.util.List<Object> bound=new java.util.ArrayList<Object>();
+        com.codename1.impl.orm.BackendSqlAccess adapter=new com.codename1.impl.orm.BackendSqlAccess(null,null,com.codename1.db.sql.Dialect.ORACLE);
+        com.codename1.impl.orm.SqlAccess access=(com.codename1.impl.orm.SqlAccess)java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),new Class[]{com.codename1.impl.orm.SqlAccess.class},(proxy,method,args)-> {
+            if(method.getName().equals("query")) { statements.add((String)args[0]);bound.addAll(java.util.Arrays.asList((Object[])args[1]));return java.util.Collections.emptyList(); }
+            return method.invoke(adapter,args);
+        });
+        for(boolean converted:new boolean[]{true,false}) {
+            java.util.Map<String,EntityModel<?>> models=new java.util.LinkedHashMap<String,EntityModel<?>>();models.put(Record.class.getName(),new Model() {
+                public Object parameter(int i,Object value) { return converted && i==3 && value!=null ? "x:"+value : super.parameter(i,value); }
+            });
+            Session s=new com.codename1.impl.orm.SessionImpl(access,models);
+            try {
+                for(String condition:new String[]{"r.name = ''","r.name in ('')","case r.name when '' then 1 else 0 end = 1"}) {
+                    statements.clear();bound.clear();
+                    s.createQuery("select r.id from ManagedSessionTest$Record r where "+condition,Object.class).list();
+                    assertEquals(!converted,statements.get(0).contains("\"NAME\" IS NULL"),statements.get(0));
+                    assertEquals(converted,bound.contains("x:"),condition);
+                }
+            } finally { s.close(); }
+        }
     }
 
     /// Oracle keeps the '' of a required name as NULL, and `<>` still finds it: also in an
