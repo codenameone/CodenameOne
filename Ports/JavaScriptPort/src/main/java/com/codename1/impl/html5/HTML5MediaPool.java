@@ -27,7 +27,6 @@ import static com.codename1.impl.html5.HTML5Implementation._log;
 import com.codename1.impl.html5.JSOImplementations.HTMLAudioElement;
 import com.codename1.impl.html5.JSOImplementations.HTMLMediaElement;
 import java.util.ArrayList;
-import com.codename1.html5.js.JSBody;
 import com.codename1.html5.js.browser.Window;
 import com.codename1.html5.js.dom.HTMLElement;
 
@@ -64,29 +63,12 @@ public class HTML5MediaPool {
         }
     }
     
-    @JSBody(params={}, script="if (window._unlockedAudioPool){ "
-            + "var el = window._unlockedAudioPool.pop(); "
-            + "if (el) return el; "
-            + "else return null;"
-            + "} else { return null;}")
-    private static native JSOImplementations.HTMLAudioElement getAudioElementFromNativePool();
-    
     public JSOImplementations.HTMLAudioElement createAudioElement() {
         _log("HTML5MediaPool#createAudioElement");
         if (audioPool.isEmpty()) {
-            _log("Pool is empty. Checking native pool");
-            JSOImplementations.HTMLAudioElement out = getAudioElementFromNativePool();
-           
-            if (out != null) {
-                if (out.getAttribute("cn1-audio-id") == null) {
-                    out.setAttribute("cn1-audio-id", ""+(nextIndex++));
-                }
-                _log("Returning audio element from native pool with audio ID "+out.getAttribute("cn1-audio-id"));
-                return out;
-            }
-            out =  (JSOImplementations.HTMLAudioElement)window.getDocument().createElement("audio");
+            JSOImplementations.HTMLAudioElement out = (JSOImplementations.HTMLAudioElement)window.getDocument().createElement("audio");
             out.setAttribute("cn1-audio-id", ""+(nextIndex++));
-            _log("No audio element found in native pool.  Audio Element created with ID: "+out.getAttribute("cn1-audio-id"));
+            _log("Pool is empty.  Audio element created with ID: "+out.getAttribute("cn1-audio-id"));
             return out;
         } else {
             
@@ -141,21 +123,22 @@ public class HTML5MediaPool {
         }
     }
     
-    @JSBody(params={"el"}, script="return el.tagName")
-    private native static String getTagName(HTMLElement el);
-    
+    private static boolean isTag(HTMLElement el, String tag) {
+        return tag.equalsIgnoreCase(el.getTagName());
+    }
+
     public void returnMediaElement(JSOImplementations.HTMLMediaElement el) {
-        if (getTagName(el).toLowerCase().equals("video")) {
+        if (isTag(el, "video")) {
             returnVideoElement((JSOImplementations.HTMLVideoElement)el);
-        } else if (getTagName(el).toLowerCase().equals("audio")) {
+        } else if (isTag(el, "audio")) {
             returnAudioElement((JSOImplementations.HTMLAudioElement)el);
         } else {
-            _log("Failed to return media element to pool because tag name unsupported: "+getTagName(el));
+            _log("Failed to return media element to pool because tag name unsupported: "+el.getTagName());
         }
     }
     
     public static String getMediaID(HTMLMediaElement el) {
-        if (getTagName(el).toLowerCase().equals("video")) {
+        if (isTag(el, "video")) {
             return "";
         } else {
             String out = el.getAttribute("cn1-audio-id");

@@ -23,6 +23,9 @@
 package com.codename1.jsfixture;
 
 import com.codename1.components.SpanLabel;
+import com.codename1.media.AsyncMedia;
+import com.codename1.media.Media;
+import com.codename1.media.MediaManager;
 import com.codename1.system.Lifecycle;
 import com.codename1.ui.Button;
 import com.codename1.ui.ComboBox;
@@ -34,6 +37,7 @@ import com.codename1.ui.Form;
 import com.codename1.ui.Label;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.spinner.Picker;
+import java.io.ByteArrayInputStream;
 
 /// The application scripts/test-javascript-composited-rendering.mjs drives: the Initializr's
 /// Hello World screen plus one long SpanLabel, which is exactly the app issues #5910 and #5912
@@ -51,6 +55,10 @@ public class CompositedApp extends Lifecycle {
         }
         if (query.indexOf("screen=combo") >= 0) {
             showCombo();
+            return;
+        }
+        if (query.indexOf("screen=media") >= 0) {
+            showMedia(query.indexOf("autoplay") >= 0);
             return;
         }
         Form hi = new Form("Hi World", BoxLayout.y());
@@ -122,6 +130,105 @@ public class CompositedApp extends Lifecycle {
         form.add(combo);
         form.add(chose);
         form.show();
+    }
+
+    /// Sound through the plain Media API, which was silent in every browser (issue #6509): the
+    /// port called play() and load() on the worker's stand-in for the audio element. Each label
+    /// changes only on what the API reports back, so none of them can pass on a swallowed error.
+    private void showMedia(boolean autoplay) {
+        Form form = new Form("Media", BoxLayout.y());
+        Label clip = new Label("Clip idle");
+        Label tone = new Label("Tone idle");
+        Label broken = new Label("Broken idle");
+        Button playClip = new Button("Play clip");
+        playClip.addActionListener(e -> playClip(clip));
+        Media[] held = new Media[1];
+        Button hold = new Button("Hold tone");
+        hold.addActionListener(e -> {
+            try {
+                held[0] = MediaManager.createMedia(new ByteArrayInputStream(wav(20000)), "audio/wav");
+                ((AsyncMedia) held[0]).playAsync().ready(m -> say(tone, "Tone " + held[0].isPlaying()))
+                        .except(err -> say(tone, "Tone failed " + err));
+            } catch (Exception err) {
+                say(tone, "Tone failed " + err);
+            }
+        });
+        Button release = new Button("Release tone");
+        release.addActionListener(e -> ((AsyncMedia) held[0]).pauseAsync()
+                .ready(m -> say(tone, "Tone paused " + !held[0].isPlaying()))
+                .except(err -> say(tone, "Tone failed " + err)));
+        Button bad = new Button("Bad clip");
+        bad.addActionListener(e -> {
+            try {
+                MediaManager.createMedia(new ByteArrayInputStream(new byte[2000]), "audio/wav");
+                say(broken, "Broken accepted");
+            } catch (Exception err) {
+                say(broken, "Broken refused");
+            }
+        });
+        form.addAll(playClip, clip, hold, release, tone, bad, broken);
+        form.show();
+        if (autoplay) {
+            playClip(clip);
+        }
+    }
+
+    private void playClip(Label status) {
+        try {
+            Media[] media = new Media[1];
+            media[0] = MediaManager.createMedia(new ByteArrayInputStream(wav(400)), "audio/wav",
+                    () -> Display.getInstance().callSerially(() -> {
+                        media[0].cleanup();
+                        say(status, "Clip completed");
+                    }));
+            media[0].play();
+        } catch (Exception err) {
+            say(status, "Clip failed " + err);
+        }
+    }
+
+    /// Printed as well: a changed label may be painted on the canvas, where the test cannot
+    /// read it, and the console reaches it in every browser.
+    private static void say(Label label, String text) {
+        System.out.println("MEDIA: " + text);
+        Display.getInstance().callSerially(() -> {
+            label.setText(text);
+            label.getComponentForm().revalidate();
+        });
+    }
+
+    /// A 440 Hz mono tone, 16 bit at 8 kHz.
+    private static byte[] wav(int millis) {
+        int data = millis * 16;
+        byte[] out = new byte[44 + data];
+        ascii(out, 0, "RIFF");
+        little(out, 4, 36 + data, 4);
+        ascii(out, 8, "WAVEfmt ");
+        little(out, 16, 16, 4);
+        little(out, 20, 1, 2);
+        little(out, 22, 1, 2);
+        little(out, 24, 8000, 4);
+        little(out, 28, 16000, 4);
+        little(out, 32, 2, 2);
+        little(out, 34, 16, 2);
+        ascii(out, 36, "data");
+        little(out, 40, data, 4);
+        for (int i = 0; i < data / 2; i++) {
+            little(out, 44 + i * 2, (int) (Math.sin(i * 440 * 2 * Math.PI / 8000) * 8000), 2);
+        }
+        return out;
+    }
+
+    private static void ascii(byte[] out, int at, String text) {
+        for (int i = 0; i < text.length(); i++) {
+            out[at + i] = (byte) text.charAt(i);
+        }
+    }
+
+    private static void little(byte[] out, int at, int value, int bytes) {
+        for (int i = 0; i < bytes; i++) {
+            out[at + i] = (byte) (value >> (8 * i));
+        }
     }
 
     private void hello() {

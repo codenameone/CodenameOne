@@ -15856,12 +15856,15 @@ public class HTML5Implementation extends CodenameOneImplementation {
       + "  } catch (e) {}"
       + "}";
 
+    // worker-safe: navigator.share is tested for first, and without it the helper posts to the page
     @JSBody(params={"url"}, script=SHARE_POST_HELPER + " __cn1Share('', url);")
     private native static void shareURL_(String url);
 
+    // worker-safe: navigator.share is tested for first, and without it the helper posts to the page
     @JSBody(params={"text"}, script=SHARE_POST_HELPER + " __cn1Share(text, '');")
     private native static void shareText_(String text);
 
+    // worker-safe: navigator.share is tested for first, and without it the helper posts to the page
     @JSBody(params={"text", "link"}, script=SHARE_POST_HELPER + " __cn1Share(text, link);")
     private native static void shareTextAndLink_(String text, String link);
     

@@ -1,0 +1,118 @@
+# @JSBody scripts that reach for something a worker does not have, from before
+# scripts/check-js-worker-natives.py. A ratchet: rows are deleted, never added. See the script.
+com.codename1.impl.html5.FileChooser.createFileInput(String[]) | global jQuery
+com.codename1.impl.html5.HTML5AudioOutput.ahead(JSObject) | member ctx.__cn1End (JSObject); member ctx.currentTime (JSObject)
+com.codename1.impl.html5.HTML5AudioOutput.close(JSObject) | member ctx.__cn1Run (JSObject); member ctx.close (JSObject)
+com.codename1.impl.html5.HTML5AudioOutput.latency(JSObject) | member ctx.baseLatency (JSObject); member ctx.outputLatency (JSObject)
+com.codename1.impl.html5.HTML5AudioOutput.newContext(int) | global AudioContext; global addEventListener; global webkitAudioContext
+com.codename1.impl.html5.HTML5AudioOutput.push(JSObject,float[],int,int,int) | member ctx.__cn1End (JSObject); member ctx.createBuffer (JSObject); member ctx.createBufferSource (JSObject); member ctx.currentTime (JSObject); member ctx.destination (JSObject); member ctx.sampleRate (JSObject)
+com.codename1.impl.html5.HTML5AudioOutput.rate(JSObject) | member ctx.sampleRate (JSObject)
+com.codename1.impl.html5.HTML5AudioOutput.resume(JSObject) | member ctx.__cn1Run (JSObject); member ctx.resume (JSObject)
+com.codename1.impl.html5.HTML5AudioOutput.suspend(JSObject) | member ctx.__cn1Run (JSObject); member ctx.suspend (JSObject)
+com.codename1.impl.html5.HTML5BrowserComponent.copyTouchEvent(Event,HTMLIFrameElement,int,int) | global copyTouchEvent
+com.codename1.impl.html5.HTML5BrowserComponent.copyWheelEvent(Event,HTMLIFrameElement,int,int) | global copyWheelEvent
+com.codename1.impl.html5.HTML5BrowserComponent.documentWrite(HTMLDocument,String) | member doc.write (HTMLDocument)
+com.codename1.impl.html5.HTML5BrowserComponent.evalStr(Window,String) | member win.eval (Window)
+com.codename1.impl.html5.HTML5BrowserComponent.getIframeUrl(HTMLIFrameElement) | member iframe.contentWindow (HTMLIFrameElement); member iframe.src (HTMLIFrameElement)
+com.codename1.impl.html5.HTML5BrowserComponent.installLoadPageCallback(HTMLIFrameElement,LoadPageCallback) | global jQuery
+com.codename1.impl.html5.HTML5BrowserComponent.isFirefox() | global InstallTrigger
+com.codename1.impl.html5.HTML5BrowserComponent.newCustomEvent(String,boolean,boolean) | global CustomEvent
+com.codename1.impl.html5.HTML5BrowserComponent.proxifyContent(String,String,JSObject) | global cn1
+com.codename1.impl.html5.HTML5BrowserComponent.supportsSrcdocAttribute() | global document
+com.codename1.impl.html5.HTML5BrowserWindow.isClosed(Window) | member win.closed (Window)
+com.codename1.impl.html5.HTML5Implementation._debug(String) | global cn1Debug
+com.codename1.impl.html5.HTML5Implementation._debugObj(JSObject) | global cn1Debug
+com.codename1.impl.html5.HTML5Implementation._logBounds(HTMLInputElement) | member el.getBoundingClientRect (HTMLInputElement)
+com.codename1.impl.html5.HTML5Implementation.copyEventsToNativePeers(Event) | global cn1CopyEventToNativePeers
+com.codename1.impl.html5.HTML5Implementation.createBlankIFrame() | global jQuery
+com.codename1.impl.html5.HTML5Implementation.execCommand(String) | global document
+com.codename1.impl.html5.HTML5Implementation.getScrollY_() | global jQuery
+com.codename1.impl.html5.HTML5Implementation.hideSplash() | global jQuery
+com.codename1.impl.html5.HTML5Implementation.isPreview_() | global cn1IsPreview
+com.codename1.impl.html5.HTML5Implementation.jQuery_is_(JSObject,String) | global jQuery
+com.codename1.impl.html5.HTML5Implementation.loadServiceWorker() | global loadServiceWorker
+com.codename1.impl.html5.HTML5Implementation.lockOrientation_(String) | global screen
+com.codename1.impl.html5.HTML5Implementation.measureAscent(String) | global measureTextAscent
+com.codename1.impl.html5.HTML5Implementation.measureDescent(String) | global measureTextDescent
+com.codename1.impl.html5.HTML5Implementation.normalizeWheelEvent(WheelEvent) | global cn1NormalizeWheel
+com.codename1.impl.html5.HTML5Implementation.queryCommandEnabled(String) | global document
+com.codename1.impl.html5.HTML5Implementation.scrollToY(int) | global jQuery
+com.codename1.impl.html5.HTML5Implementation.scroll_() | global jQuery
+com.codename1.impl.html5.HTML5Implementation.selectTextAreaIOS(HTMLTextAreaElement,String) | global document; global getSelection; member textArea.setSelectionRange (HTMLTextAreaElement)
+com.codename1.impl.html5.HTML5Implementation.supportsScreenOrientation_() | global screen
+com.codename1.impl.html5.HTML5Implementation.triggerFocusIOS(JSObject) | global jQuery
+com.codename1.impl.html5.HTML5Implementation.useBaselineTextRendering() | global cn1_use_baseline_text_rendering
+com.codename1.impl.html5.HTML5Implementation.wheelMultiplier() | global cn1WheelMultiplier
+com.codename1.impl.html5.HTML5Keyboard.initVirtualKeyboardDetector_(VirtualKeyboardVisibleHandler,VirtualKeyboardHiddenHandler) | global virtualKeyboardDetector
+com.codename1.impl.html5.HTML5MediaRecorder.createAudioRecorder(String,StringCallback,StringCallback,OnRecord) | global CN1AudioRecorder
+com.codename1.impl.html5.HTML5MediaRecorder.createAudioUnit(int,int,int,CN1AudioProcessor,StringCallback,StringCallback,OnRecord) | global CN1AudioUnit
+com.codename1.impl.html5.HTML5MediaRecorder.fireRecordRequestComplete() | global recordRequestComplete
+com.codename1.impl.html5.HTML5MediaRecorder.getPauseDelay() | global cn1HTML5MediaRecorderPauseDelay
+com.codename1.impl.html5.HTML5Peer.outerHeight(HTMLElement) | global jQuery
+com.codename1.impl.html5.HTML5Peer.outerWidth(HTMLElement) | global jQuery
+com.codename1.impl.html5.HTML5Peer.tagName(HTMLElement) | member el.tagName (HTMLElement)
+com.codename1.impl.html5.HTML5Push.getBoolean(JSObject,String) | member o.[] (JSObject)
+com.codename1.impl.html5.HTML5Push.getInt(JSObject,String) | member o.[] (JSObject)
+com.codename1.impl.html5.HTML5Push.getString(JSObject,String) | member o.[] (JSObject)
+com.codename1.impl.html5.HTML5Push.registerPushNative(PushRegisterSuccessCallback,PushRegisterFailCallback,OnPushCallback,JSArray,boolean) | global cn1_registerPush
+com.codename1.impl.html5.HTML5WebRtc.install(Sink) | global MediaStream; global RTCPeerConnection; global document; global navigator.mediaDevices
+com.codename1.impl.html5.HTML5WebRtc.nativeRtcAvailable() | global RTCPeerConnection; global navigator.mediaDevices
+com.codename1.impl.html5.HTML5WebSocketImpl.eventCode(JSObject) | member e.code (JSObject)
+com.codename1.impl.html5.HTML5WebSocketImpl.eventDataAsBuffer(JSObject) | member e.data (JSObject)
+com.codename1.impl.html5.HTML5WebSocketImpl.eventDataAsString(JSObject) | member e.data (JSObject)
+com.codename1.impl.html5.HTML5WebSocketImpl.eventDataIsString(JSObject) | member e.data (JSObject)
+com.codename1.impl.html5.HTML5WebSocketImpl.eventReason(JSObject) | member e.reason (JSObject)
+com.codename1.impl.html5.JSOImplementations.createFileSaver(JSObject) | global FileSaver
+com.codename1.impl.html5.JSOImplementations.createFileWriter(JSObject) | global FileWriter
+com.codename1.impl.html5.ParparVMBootstrap.setStarted() | global parentPort
+com.codename1.impl.html5.WebAudioSoundPool.closeContext(JSObject) | member ctx.close (JSObject)
+com.codename1.impl.html5.WebAudioSoundPool.decodeAudioData(JSObject,ArrayBuffer,AudioBufferReceiver,EndedHandler) | member ctx.decodeAudioData (JSObject)
+com.codename1.impl.html5.WebAudioSoundPool.newAudioContext() | global AudioContext; global webkitAudioContext
+com.codename1.impl.html5.WebAudioSoundPool.resumeContext(JSObject) | member ctx.resume (JSObject); member ctx.state (JSObject)
+com.codename1.impl.html5.WebAudioSoundPool.setVoicePan(JSObject,double) | member v.pan (JSObject)
+com.codename1.impl.html5.WebAudioSoundPool.setVoiceRate(JSObject,double) | member v.src (JSObject)
+com.codename1.impl.html5.WebAudioSoundPool.setVoiceVolume(JSObject,double) | member v.gain (JSObject)
+com.codename1.impl.html5.WebAudioSoundPool.startVoice(JSObject,JSObject,double,double,double,boolean,EndedHandler) | member ctx.createBufferSource (JSObject); member ctx.createGain (JSObject); member ctx.createStereoPanner (JSObject); member ctx.destination (JSObject)
+com.codename1.impl.html5.WebAudioSoundPool.stopVoiceNative(JSObject) | member v.src (JSObject)
+com.codename1.impl.html5.WebAudioSoundPool.suspendContext(JSObject) | member ctx.suspend (JSObject)
+com.codename1.impl.html5.graphics.SetTransform.printCurrentTransform(CanvasRenderingContext2D) | member context.currentTransform (CanvasRenderingContext2D)
+com.codename1.impl.html5.tools.GAPILoader.load(String,NoArgCallback) | global gapi
+com.codename1.impl.html5.tools.ImageTool.getOrientation_(Blob,ImageOrientationCallback) | global cn1GetImageOrientation
+com.codename1.impl.html5.tools.ImageTool.resetImageOrientation_(Blob,int,ResetImageOrientationCallback) | global cn1ResetImageOrientation
+com.codename1.impl.html5.tools.ScriptTool.onError(HTMLScriptElement,EventListener) | member script.onerror (HTMLScriptElement)
+com.codename1.impl.html5.tools.ScriptTool.onLoad(HTMLScriptElement,EventListener) | member script.onload (HTMLScriptElement)
+com.codename1.impl.html5.videojs.MediaTool.query_(int,int,MediaQueryCallback) | global navigator.mediaDevices
+com.codename1.impl.html5.videojs.VideoJS.destroy_(Player) | member player.record (Player)
+com.codename1.impl.html5.videojs.VideoJS.fitVideo(HTMLVideoElement) | global innerHeight; global innerWidth; member video.height (HTMLVideoElement); member video.width (HTMLVideoElement)
+com.codename1.impl.html5.videojs.VideoJS.getDevice_(Player) | member player.record (Player)
+com.codename1.impl.html5.videojs.VideoJS.newPlayer(String,Options) | global videojs
+com.codename1.impl.html5.videojs.VideoJS.on(Player,String,EventListener) | member player.on (Player)
+com.codename1.impl.html5.videojs.VideoJS.setDeviceButtonEnabled(Options,boolean) | member opts.controlBar (Options)
+com.codename1.teavm.ext.bootstrap.Popover.popover(HTMLElement,JSObject) | global jQuery
+com.codename1.teavm.ext.bootstrap.Popover.popover(HTMLElement,String) | global jQuery
+com.codename1.teavm.ext.jquery.JQuery.__(JSObject) | global jQuery
+com.codename1.teavm.ext.jquery.JQuery.__(String) | global jQuery
+com.codename1.teavm.ext.jquery.JQuery.__(String,JSObject) | global jQuery
+com.codename1.teavm.ext.jquery.JQuery.setValue(JSObject,String,JSObject) | member o.[] (JSObject)
+com.codename1.teavm.ext.jquery.JQuery.setValue(JSObject,String,String) | member o.[] (JSObject)
+com.codename1.teavm.ext.jquery.JQuery.setValue(JSObject,String,double) | member o.[] (JSObject)
+com.codename1.teavm.ext.jquery.JQuery.setValue(JSObject,String,int) | member o.[] (JSObject)
+com.codename1.teavm.ext.localforage.LocalForage.bytesAsBase64(JSObject) | member o.[] (JSObject); member o.buffer (JSObject); member o.byteLength (JSObject); member o.byteOffset (JSObject); member o.length (JSObject)
+com.codename1.teavm.ext.usermedia.PhotoCapture.errorMessage(JSObject) | member err.name (JSObject)
+com.codename1.teavm.ext.usermedia.PhotoCapture.getUserMedia_(UserMediaCallback,ErrorCallback) | global navigator.getUserMedia
+com.codename1.teavm.ext.usermedia.PhotoCapture.stopStream(MediaStream) | member stream.getTracks (MediaStream); member stream.stop (MediaStream)
+com.codename1.teavm.ext.usermedia.PhotoCapture.supportsUserMedia_() | global navigator.getUserMedia
+com.codename1.teavm.io.BlobUtil.base64ToBlob_(String) | global Base64ToBlob
+com.codename1.teavm.io.BlobUtil.blobToBase64Native(Blob,DataURLCallback) | global BlobToBase64
+com.codename1.teavm.io.BlobUtil.createObjectURLNative(Blob) | global webkitURL
+com.codename1.teavm.jso.util.EventUtil._addEventListener(JSObject,String,JSFunction) | member target.addEventListener (JSObject)
+com.codename1.teavm.jso.util.EventUtil._addEventListener(JSObject,String,JSFunction,boolean) | member target.addEventListener (JSObject)
+com.codename1.teavm.jso.util.EventUtil._removeEventListener(JSObject,String,JSFunction) | member target.removeEventListener (JSObject)
+com.codename1.teavm.jso.util.EventUtil._removeEventListener(JSObject,String,JSFunction,boolean) | member target.removeEventListener (JSObject)
+com.codename1.teavm.jso.util.JS.isArray(JSObject) | member o.constructor (JSObject)
+com.codename1.teavm.jso.util.JS.isTypedArray(JSObject) | global TypedArray
+com.codename1.teavm.jso.util.JSDateFormat._toLocaleDateString(JSObject) | member d.toLocaleDateString (JSObject)
+com.codename1.teavm.jso.util.JSDateFormat._toLocaleString(JSObject) | member d.toLocaleString (JSObject)
+com.codename1.teavm.jso.util.JSDateFormat._toLocaleTimeString(JSObject) | member d.toLocaleTimeString (JSObject)
+com.codename1.teavm.jso.util.JSDateFormat.setOpt(JSObject,String,String) | member o.[] (JSObject)
+com.codename1.teavm.jso.util.JSNumberFormat.setOpt(JSObject,String,String) | member o.[] (JSObject)

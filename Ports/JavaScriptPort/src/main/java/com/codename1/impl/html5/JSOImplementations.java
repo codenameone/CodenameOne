@@ -469,9 +469,22 @@ public class JSOImplementations {
     
     /// Video and Audio stuff
     
+    public interface MediaError extends JSObject {
+        @JSProperty
+        public int getCode();
+
+        @JSProperty
+        public String getMessage();
+    }
+
     public interface HTMLMediaElement extends HTMLElement {
         public void play();
         public void pause();
+        public void load();
+
+        @JSProperty
+        public MediaError getError();
+
         @JSProperty
         public double getCurrentTime();
         

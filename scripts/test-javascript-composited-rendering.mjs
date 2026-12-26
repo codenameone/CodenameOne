@@ -45,6 +45,8 @@
  *       not defined"; also run on the phone);
  *     - the arrow keys move a ComboBox popup's selection and Escape closes it (Bootstrap
  *       cancelled those keys on the accessibility tree's listbox element);
+ *     - sound plays, completes, pauses and refuses a broken clip through the Media API, and
+ *       a clip the browser blocks before any gesture plays from the port's prompt (#6509);
  *   phone (Chromium with touch emulation):
  *     - a swipe scrolls the content (#5912: it did nothing at all);
  *     - a swipe, a wheel and a mouse drag read no pixels back from the display: this app
@@ -61,6 +63,8 @@
  * Environment:
  *   CN1_COMPOSITED_BROWSERS  desktop browsers, comma separated (default "chromium,firefox")
  *   CN1_COMPOSITED_TIMEOUT   boot timeout in seconds (default 180)
+ *   CN1_COMPOSITED_ONLY      groups to run, comma separated: desktop, media, phone, ios
+ *                            (default all, which is what CI runs)
  */
 import fs from 'fs';
 import http from 'http';
@@ -80,6 +84,15 @@ fs.mkdirSync(outDir, { recursive: true });
 const bootTimeout = Number(process.env.CN1_COMPOSITED_TIMEOUT || '180') * 1000;
 const desktopBrowsers = (process.env.CN1_COMPOSITED_BROWSERS || 'chromium,firefox')
   .split(',').map((s) => s.trim()).filter(Boolean);
+
+const GROUPS = ['desktop', 'media', 'phone', 'ios'];
+const only = (process.env.CN1_COMPOSITED_ONLY || GROUPS.join(','))
+  .split(',').map((s) => s.trim()).filter(Boolean);
+if (!only.length || only.some((g) => !GROUPS.includes(g))) {
+  console.error(`CN1_COMPOSITED_ONLY takes ${GROUPS.join(', ')}`);
+  process.exit(2);
+}
+const wanted = (group) => only.includes(group);
 
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
@@ -483,6 +496,74 @@ async function comboKeys(name, page) {
   fs.writeFileSync(path.join(outDir, `${name}-combo-console.txt`), logs.join('\n'));
 }
 
+async function within(ms, test) {
+  for (const end = Date.now() + ms; Date.now() < end;) {
+    if (await test()) return true;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return false;
+}
+
+// Sound through com.codename1.media (#6509). The page's own media elements are watched as well:
+// the app's word that a clip completed has to match an element that really played and ended.
+// `blocked` starts a clip before any gesture and has play() refuse it, so the port has to hear
+// the refusal and offer its prompt. The refusal is made here: a browser's own policy cannot be
+// relied on, because every page.evaluate() counts as a gesture to it.
+async function media(name, browserType, blocked) {
+  const browser = await browserType.launch();
+  const logs = [];
+  try {
+    const page = await browser.newPage({ viewport: { width: 700, height: 600 } });
+    await page.addInitScript((refuse) => {
+      window.__cn1Media = { ended: 0, refused: 0 };
+      let pressed = !refuse;
+      window.addEventListener('pointerdown', (e) => { pressed = pressed || e.isTrusted; }, true);
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function() {
+        if (!pressed) {
+          window.__cn1Media.refused++;
+          return Promise.reject(new DOMException('no gesture yet', 'NotAllowedError'));
+        }
+        if (this.src && !this.__cn1Watched) {
+          this.__cn1Watched = true;
+          this.addEventListener('ended', () => { window.__cn1Media.ended++; });
+        }
+        return play.call(this);
+      };
+    }, blocked);
+    const label = `${name}${blocked ? ' (blocked autoplay)' : ''}`;
+    const press = async (text) => {
+      const at = await span(page, text);
+      check(!!at, `${label}: "${text}" is on the screen`);
+      if (at) await page.mouse.click(Math.round(at.x), Math.round(at.y));
+    };
+    const says = (text) => within(15000, () => logs.some((l) => l.endsWith(`MEDIA: ${text}`)));
+    await boot(page, logs, blocked ? '?screen=media&autoplay' : '?screen=media', 'play clip');
+    if (blocked) {
+      check(await within(15000, () => span(page, 'Play Now')), `${label}: a refused clip brings up the prompt`);
+      check((await page.evaluate(() => window.__cn1Media.refused)) === 1, `${label}: the clip was refused once`);
+      await press('Play Now');
+      check(await says('Clip completed'), `${label}: the clip plays from the prompt`);
+    } else {
+      await press('Play clip');
+      check(await says('Clip completed'), `${label}: a clip plays and completes`);
+      check((await page.evaluate(() => window.__cn1Media.ended)) === 1, `${label}: an element on the page played it`);
+      await press('Hold tone');
+      check(await says('Tone true'), `${label}: playAsync() reports that it plays`);
+      await press('Release tone');
+      check(await says('Tone paused true'), `${label}: pauseAsync() reports that it stopped`);
+      await press('Bad clip');
+      check(await says('Broken refused'), `${label}: a broken clip is an IOException`);
+    }
+    const errors = logs.filter((l) => /is not a function|is not defined|Exception/.test(l));
+    check(errors.length === 0, `${label}: no script error while playing`, errors.length ? errors[0].slice(0, 200) : '');
+    await page.screenshot({ path: path.join(outDir, `${name}-media${blocked ? '-blocked' : ''}.png`) });
+  } finally {
+    fs.writeFileSync(path.join(outDir, `${name}-media${blocked ? '-blocked' : ''}.log`), logs.join('\n'));
+    await browser.close();
+  }
+}
+
 async function desktop(name, browserType) {
   const browser = await browserType.launch();
   try {
@@ -745,10 +826,13 @@ try {
   const types = { chromium, firefox, webkit };
   for (const name of desktopBrowsers) {
     if (!types[name]) { check(false, `unknown browser ${name}`); continue; }
-    await desktop(name, types[name]);
+    if (wanted('desktop')) await desktop(name, types[name]);
+    if (wanted('media')) {
+      await Promise.all([media(name, types[name], false), media(name, types[name], true)]);
+    }
   }
-  await phone();
-  await iosUserAgent();
+  if (wanted('phone')) await phone();
+  if (wanted('ios')) await iosUserAgent();
 } catch (err) {
   check(false, 'the run completed', err && err.stack ? err.stack : String(err));
 } finally {
