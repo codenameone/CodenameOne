@@ -2708,6 +2708,31 @@ SearchResultTitle.pressed {
     background-color: #e8ebf0;
 }
 
+/* the passage of a hit, its matches highlighted */
+SearchResultSnippet {
+    background-color: transparent;
+    padding: 0 2mm 1.5mm 2mm;
+    margin: 0;
+}
+
+SearchResultText {
+    color: #5c6370;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 7.0pt;
+    padding: 0;
+    margin: 0;
+}
+
+SearchResultMatch {
+    color: #1a1d23;
+    background-color: #fde68a;
+    font-family: "native:MainBold";
+    font-size: 7.0pt;
+    padding: 0;
+    margin: 0;
+}
+
 @media (prefers-color-scheme: dark) {
     FindBar {
         background-color: #1c1f25;
@@ -2735,6 +2760,13 @@ SearchResultTitle.pressed {
     }
     SearchResultTitle.pressed {
         background-color: #2a2f38;
+    }
+    SearchResultText {
+        color: #a0a7b4;
+    }
+    SearchResultMatch {
+        color: #1a1d23;
+        background-color: #e0b84a;
     }
 
     SettingsTabBar {
