@@ -822,6 +822,19 @@ class JavaScriptRuntimeFacadeTest {
         assertTrue(grid.contains("KEY_CODE_F2 = -0xF2;"), "the adapter's grid F2 is DataGrid's");
     }
 
+    // A picked file reached the app as cn1capture-0-Budget.csv, the name an app shows as the
+    // document's title and writes back to. It is stored under its own name, in a folder of its
+    // own named for the pick, since the counter starts again with the page.
+    @Test
+    void aPickedFileKeepsItsName() throws Exception {
+        String chooser = new String(Files.readAllBytes(Paths.get("..", "..", "Ports", "JavaScriptPort", "src", "main",
+                "java", "com", "codename1", "teavm", "ext", "usermedia", "FileChooser.java")), StandardCharsets.UTF_8);
+        assertTrue(chooser.contains("String path = capturePath(home, name);"), "the store goes through one place");
+        assertTrue(chooser.contains("return dir + \"/\" + name;"), "the file has its own name");
+        assertTrue(chooser.contains("System.currentTimeMillis()"), "in a folder no earlier page used");
+        assertFalse(chooser.contains("+ \"-\" + name"), "never behind a prefix");
+    }
+
     // A field being edited told its listeners nothing until the edit ended: a list filtered as
     // you type filtered on Enter. The editor's input listener went through a JSBody that handed
     // the browser the Java listener as a plain object, which the worker-callback bridge never
