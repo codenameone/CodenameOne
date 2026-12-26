@@ -761,10 +761,14 @@ ri_sample_kernel() {
 }
 (
   sampled=0
+  busy=0
   while kill -0 "$$" 2>/dev/null; do
     line="$(ri_host_load)" || true
     ri_log "$line"
-    if [ "$sampled" -eq 0 ] && [[ "$line" =~ system\ (9[0-9]|100)% ]]; then
+    # Two readings running: a spike while the simulator starts must not use up
+    # the one sample.
+    if [[ "$line" =~ system\ (9[0-9]|100)% ]]; then busy=$(( busy + 1 )); else busy=0; fi
+    if [ "$sampled" -eq 0 ] && [ "$busy" -ge 2 ]; then
       sampled=1
       ri_kernel_stacks
     fi
@@ -1047,6 +1051,8 @@ APP_PROCESS_NAME="${WRAPPER_NAME%.app}"
     BOOT_START=$(date +%s)
     xcrun simctl boot "$SIM_DEVICE_ID" >/dev/null 2>&1 || true
     xcrun simctl bootstatus "$SIM_DEVICE_ID" -b
+    # Looked up now: on a starved host pgrep can take minutes (ri_end_simulator).
+    SIM_ROOT_PID="$(pgrep -f "^launchd_sim .*/Devices/${SIM_DEVICE_ID}/" | head -n 1)" || true
     BOOT_END=$(date +%s)
     echo "Simulator Boot (Run) : $(( (BOOT_END - BOOT_START) * 1000 )) ms" >> "$ARTIFACTS_DIR/ios-test-stats.txt"
     ri_settle_simulator
@@ -1055,6 +1061,7 @@ APP_PROCESS_NAME="${WRAPPER_NAME%.app}"
     xcrun simctl bootstatus booted -b || true
   fi
 
+  SIM_ROOT_PID="${SIM_ROOT_PID:-}"
   LOG_STREAM_PID=0
   APP_CONSOLE_PID=0
   cleanup() {
@@ -1264,14 +1271,19 @@ ri_bounded() {
 # well two seconds later. The processes go together with their launchd_sim: with
 # that one alone gone the device reads "Shutdown" and some 230 of them run on.
 ri_end_simulator() {
-  local root children
-  [ -n "$SIM_DEVICE_ID" ] || return 0
-  root="$(pgrep -f "^launchd_sim .*/Devices/${SIM_DEVICE_ID}/" | head -n 1)" || true
+  local root="$SIM_ROOT_PID"
+  SIM_ROOT_PID=""
   [ -n "$root" ] || return 0
-  children="$(ps -Axo pid=,ppid= | awk -v root="$root" '$2 == root { print $1 }')" || true
-  ri_log "Ending the simulator (pid $root and $(printf '%s\n' "$children" | grep -c .) processes)"
-  # shellcheck disable=SC2086 # a list of process ids
-  kill -9 "$root" $children 2>/dev/null || true
+  # The process id may have been reused since the boot.
+  case "$(ps -o command= -p "$root" 2>/dev/null)" in
+    launchd_sim*"/Devices/${SIM_DEVICE_ID}/"*) ;;
+    *) return 0 ;;
+  esac
+  ri_log "Ending the simulator (launchd_sim $root and its processes)"
+  # Stopped first, or it starts its processes again as they go.
+  kill -STOP "$root" 2>/dev/null || true
+  RI_DIAG_DEADLINE='' ri_bounded 120 "ending the simulator" /dev/null pkill -9 -P "$root" || true
+  kill -9 "$root" 2>/dev/null || true
 }
 
 capture_hang_diagnostics() {
@@ -1477,7 +1489,8 @@ fi
 # the app too, with a bound that `simctl terminate` did not have.
 if [ -n "$SIM_DEVICE_ID" ]; then
   # Not on the post-hang budget: after a hang is when the runner needs it most.
-  RI_DIAG_DEADLINE='' ri_bounded 180 "simctl shutdown" /dev/null "$SIMCTL" shutdown "$SIM_DEVICE_ID" || true
+  RI_DIAG_DEADLINE='' ri_bounded 180 "simctl shutdown" /dev/null "$SIMCTL" shutdown "$SIM_DEVICE_ID" \
+    || ri_end_simulator
 fi
 
 # The app has exited; stop the WS server and adopt whatever it received. One
