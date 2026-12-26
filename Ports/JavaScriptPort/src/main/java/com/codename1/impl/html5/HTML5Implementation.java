@@ -12312,6 +12312,68 @@ public class HTML5Implementation extends CodenameOneImplementation {
         return createFallbackTrueTypeFont(family, null);
     }
 
+    // Whether a font family is installed, by name: the browser keeps no list of them to ask.
+    private final Map<String, Boolean> installedFamilies = new HashMap<String, Boolean>();
+
+    /**
+     * A font installed on the machine running the browser, by family name. Every family a
+     * document named used to come out in the native sans-serif face here, Times New Roman
+     * included, because this port answered null for all of them.
+     */
+    @Override
+    public Object loadInstalledFont(String family, int style) {
+        if (!isPlainFamilyName(family)) {
+            return null;
+        }
+        Boolean known = installedFamilies.get(family);
+        if (known == null) {
+            if (graphics == null) {
+                return null;
+            }
+            known = Boolean.valueOf(isFamilyInstalled(family));
+            installedFamilies.put(family, known);
+        }
+        if (!known.booleanValue()) {
+            return null;
+        }
+        NativeFont out = createFallbackTrueTypeFont(family, null);
+        out.style = style & (Font.STYLE_BOLD | Font.STYLE_ITALIC);
+        return out;
+    }
+
+    // A family the browser does not have falls back to the generic family after it, so a text
+    // set in "family, monospace" measures as in monospace alone, and in "family, sans-serif" as
+    // in sans-serif: a difference from either means the family is there. Both, for a family
+    // that is itself monospaced or sans-serif.
+    private boolean isFamilyInstalled(String family) {
+        String probe = "mmmmmmmmmmlli1WQ@#";
+        int[] faces = {Font.FACE_MONOSPACE, Font.FACE_SYSTEM};
+        for (int face : faces) {
+            NativeFont generic = (NativeFont) deriveTrueTypeFont(createFont(face, Font.STYLE_PLAIN, Font.SIZE_MEDIUM), 48, 0);
+            NativeFont named = (NativeFont) deriveTrueTypeFont(createFont(face, Font.STYLE_PLAIN, Font.SIZE_MEDIUM), 48, 0);
+            named.fontName = family;
+            if (graphics.stringWidth(named, probe) != graphics.stringWidth(generic, probe)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // A name that goes into a CSS font list between quotes as it is
+    private static boolean isPlainFamilyName(String family) {
+        if (family == null || family.length() == 0 || family.length() > 100 || family.startsWith("native")) {
+            return false;
+        }
+        for (int i = 0; i < family.length(); i++) {
+            char c = family.charAt(i);
+            if (!(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
+                    || c == ' ' || c == '-' || c == '_' || c == '.')) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static boolean isSfntHeader(byte[] data) {
         if (data == null || data.length < 12) {
             return false;

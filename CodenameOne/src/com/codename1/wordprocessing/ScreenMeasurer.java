@@ -108,6 +108,17 @@ public class ScreenMeasurer implements Measurer {
     private static final String[] GENERIC = {"Serif", "SansSerif", "Sans-Serif", "Sans",
         "Monospaced", "Monospace", "Dialog", "DialogInput", "System"};
 
+    /// Serif families found on the common hosts: Windows' and Apple's, then Linux's and Android's.
+    private static final String[] SERIF_FAMILIES = {"Times New Roman", "Times", "Georgia",
+        "Liberation Serif", "DejaVu Serif", "Noto Serif"};
+
+    /// Serif families a document commonly names. Missing, each is drawn in one of
+    /// `SERIF_FAMILIES` rather than in the sans-serif native face.
+    private static final String[] KNOWN_SERIF = {"Times New Roman", "Times", "Georgia", "Cambria",
+        "Garamond", "EB Garamond", "Palatino", "Palatino Linotype", "Book Antiqua", "Baskerville",
+        "Baskerville Old Face", "Didot", "Constantia", "Century Schoolbook", "Bookman Old Style",
+        "Charter", "Hoefler Text", "Iowan Old Style", "Liberation Serif", "DejaVu Serif", "Noto Serif"};
+
     /// Office and iWork families commonly missing on a host, each with the nearest family
     /// that usually is installed. Tried only after the document's own family. Calibri is
     /// deliberately absent: it is the default family of every docx and theme, so mapping it
@@ -168,6 +179,11 @@ public class ScreenMeasurer implements Measurer {
         if (family == null || family.length() == 0) {
             return null;
         }
+        if ("Serif".equalsIgnoreCase(family)) {
+            // a serif face of the platform's, never whatever it aliases "Serif" to; the native
+            // fallback is sans-serif, the opposite of what was asked for
+            return installedSerif(s, px);
+        }
         for (String g : GENERIC) {
             if (g.equalsIgnoreCase(family)) {
                 return null;
@@ -179,7 +195,15 @@ public class ScreenMeasurer implements Measurer {
         }
         for (String[] sub : SUBSTITUTES) {
             if (sub[0].equalsIgnoreCase(family)) {
-                return Font.createInstalledFont(sub[1], s, px);
+                f = Font.createInstalledFont(sub[1], s, px);
+                if (f != null) {
+                    return f;
+                }
+            }
+        }
+        for (String serif : KNOWN_SERIF) {
+            if (serif.equalsIgnoreCase(family)) {
+                return installedSerif(s, px);
             }
         }
         // a PostScript name (HelveticaNeue-Light) on a host that knows the face by its full
@@ -188,6 +212,17 @@ public class ScreenMeasurer implements Measurer {
         if (dash > 0 && dash < family.length() - 1) {
             String full = spaced(family.substring(0, dash)) + " " + family.substring(dash + 1);
             return Font.createInstalledFont(full, s, px);
+        }
+        return null;
+    }
+
+    // the first of SERIF_FAMILIES the platform has, or null
+    private static Font installedSerif(int s, int px) {
+        for (String serif : SERIF_FAMILIES) {
+            Font f = Font.createInstalledFont(serif, s, px);
+            if (f != null) {
+                return f;
+            }
         }
         return null;
     }

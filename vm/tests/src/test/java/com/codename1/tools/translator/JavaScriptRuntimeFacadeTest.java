@@ -822,6 +822,19 @@ class JavaScriptRuntimeFacadeTest {
         assertTrue(grid.contains("KEY_CODE_F2 = -0xF2;"), "the adapter's grid F2 is DataGrid's");
     }
 
+    // Every font family a document named came out in the native sans-serif face in a browser,
+    // Times New Roman included: the port answered null to every installed-font lookup. It looks
+    // the family up by measuring it against the generic families it would fall back to.
+    @Test
+    void anInstalledFontFamilyIsFoundByName() throws Exception {
+        String html5 = new String(Files.readAllBytes(HTML5_SOURCE), StandardCharsets.UTF_8);
+        int at = html5.indexOf("public Object loadInstalledFont(String family, int style)");
+        assertTrue(at > 0, "the port looks installed families up");
+        assertTrue(html5.contains("graphics.stringWidth(named, probe) != graphics.stringWidth(generic, probe)"),
+                "by the width a text takes in the family and in its fallback");
+        assertTrue(html5.contains("if (!isPlainFamilyName(family))"), "a name goes into the CSS only as plain text");
+    }
+
     // A picked file reached the app as cn1capture-0-Budget.csv, the name an app shows as the
     // document's title and writes back to. It is stored under its own name, in a folder of its
     // own named for the pick, since the counter starts again with the page.

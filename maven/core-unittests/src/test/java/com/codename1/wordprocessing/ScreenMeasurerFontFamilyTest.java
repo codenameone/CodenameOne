@@ -75,6 +75,39 @@ class ScreenMeasurerFontFamilyTest extends UITestBase {
         assertNull(TestCodenameOneImplementation.getInstalledFontName(f.getNativeFont()));
     }
 
+    // "Serif" came out in the native sans-serif face: a document that asked for a serif face
+    // got the opposite. It is drawn in the first serif family the platform has.
+    @FormTest
+    void genericSerifIsDrawnInAnInstalledSerifFamily() {
+        implementation.addInstalledFontFamily("Georgia");
+        implementation.addInstalledFontFamily("Times");
+        Font f = new ScreenMeasurer().font(style("Serif", false, false), 48);
+        assertEquals("Times", TestCodenameOneImplementation.getInstalledFontName(f.getNativeFont()));
+        assertEquals("Times", TestCodenameOneImplementation.getInstalledFontName(
+                new ScreenMeasurer().font(style("serif", true, false), 48).getNativeFont()), "named in any case");
+    }
+
+    // Georgia on a host without it came out sans-serif; a serif family that is missing is drawn
+    // in one that is there, after its own substitute
+    @FormTest
+    void aMissingSerifFamilyIsDrawnInAnotherSerifFamily() {
+        implementation.addInstalledFontFamily("Liberation Serif");
+        assertEquals("Liberation Serif", TestCodenameOneImplementation.getInstalledFontName(
+                new ScreenMeasurer().font(style("Georgia", false, false), 48).getNativeFont()));
+        assertEquals("Liberation Serif", TestCodenameOneImplementation.getInstalledFontName(
+                new ScreenMeasurer().font(style("Cambria", false, false), 48).getNativeFont()),
+                "Cambria's substitute is Georgia, which is missing too");
+        assertNull(TestCodenameOneImplementation.getInstalledFontName(
+                new ScreenMeasurer().font(style("Produkt", false, false), 48).getNativeFont()),
+                "a family of no known kind keeps the native font");
+    }
+
+    @FormTest
+    void genericSerifWithNoSerifFamilyKeepsTheNativeFont() {
+        Font f = new ScreenMeasurer().font(style("Serif", false, false), 48);
+        assertNull(TestCodenameOneImplementation.getInstalledFontName(f.getNativeFont()));
+    }
+
     @FormTest
     void missingOfficeFamilyUsesItsSubstitute() {
         implementation.addInstalledFontFamily("Georgia");
