@@ -205,11 +205,46 @@ public final class StdModules {
         return false;
     }
 
-    /// The `atexit` handlers, each its function followed by its arguments
-    /// (the trailing ones named by the matching entry of `EXIT_KW`).
     private static boolean gcEnabled = true;
-    private static final java.util.List<Object[]> EXIT_CALLS = new java.util.ArrayList<Object[]>();
-    private static final java.util.List<String[]> EXIT_KW = new java.util.ArrayList<String[]>();
+
+    /// The `atexit` handlers, the latest first. A chain that is only ever
+    /// replaced whole: `PyModule.resetAll` runs without the interpreter lock,
+    /// since a thread the previous program left behind may be looping with it,
+    /// and that thread may register a handler at the same moment.
+    private static final java.util.concurrent.atomic.AtomicReference<ExitCall> EXIT_CALLS =
+            new java.util.concurrent.atomic.AtomicReference<ExitCall>();
+
+    /// One `atexit` handler: its function followed by its arguments, the
+    /// trailing ones named by `kwNames`.
+    private static final class ExitCall {
+        final Object[] call;
+        final String[] kwNames;
+        final ExitCall next;
+
+        ExitCall(Object[] call, String[] kwNames, ExitCall next) {
+            this.call = call;
+            this.kwNames = kwNames;
+            this.next = next;
+        }
+
+        /// This chain without `gone`, itself when `gone` is not in it.
+        static ExitCall without(ExitCall chain, Object[] gone) {
+            java.util.List<ExitCall> later = new java.util.ArrayList<ExitCall>();
+            ExitCall c = chain;
+            while (c != null && c.call != gone) { //NOPMD CompareObjectsWithEquals - identity is meant
+                later.add(c);
+                c = c.next;
+            }
+            if (c == null) {
+                return chain;
+            }
+            ExitCall left = c.next;
+            for (int i = later.size() - 1; i >= 0; i--) {
+                left = new ExitCall(later.get(i).call, later.get(i).kwNames, left);
+            }
+            return left;
+        }
+    }
 
     /// Runs the `atexit` handlers, last registered first, once each. The
     /// generated `runMain()` calls this when the main module finishes,
@@ -386,10 +421,12 @@ public final class StdModules {
     }
 
     public static void runExitHandlers() {
-        while (!EXIT_CALLS.isEmpty()) {
-            int last = EXIT_CALLS.size() - 1;
-            Object[] c = EXIT_CALLS.remove(last);
-            String[] kw = EXIT_KW.remove(last);
+        for (ExitCall top = EXIT_CALLS.get(); top != null; top = EXIT_CALLS.get()) {
+            if (!EXIT_CALLS.compareAndSet(top, top.next)) {
+                continue;
+            }
+            Object[] c = top.call;
+            String[] kw = top.kwNames;
             Object[] args = new Object[c.length - 1];
             System.arraycopy(c, 1, args, 0, args.length);
             try {
@@ -463,15 +500,19 @@ public final class StdModules {
             }
             Object[] call = new Object[args.length];
             System.arraycopy(args, 0, call, 0, args.length);
-            EXIT_CALLS.add(call);
-            EXIT_KW.add(kwNames);
+            ExitCall top;
+            do {
+                top = EXIT_CALLS.get();
+            } while (!EXIT_CALLS.compareAndSet(top, new ExitCall(call, kwNames, top)));
             return args[0];
         }));
         m.setAttr("unregister", PyBuiltin.fixed1("unregister", a0 -> {
-            for (int i = EXIT_CALLS.size() - 1; i >= 0; i--) {
-                if (Py.isTrue(Py.eq(EXIT_CALLS.get(i)[0], a0))) {
-                    EXIT_CALLS.remove(i);
-                    EXIT_KW.remove(i);
+            for (ExitCall c = EXIT_CALLS.get(); c != null; c = c.next) {
+                if (Py.isTrue(Py.eq(c.call[0], a0))) {
+                    ExitCall top;
+                    do {
+                        top = EXIT_CALLS.get();
+                    } while (!EXIT_CALLS.compareAndSet(top, ExitCall.without(top, c.call)));
                 }
             }
             return Py.NONE;
@@ -481,11 +522,16 @@ public final class StdModules {
             return Py.NONE;
         }));
         m.setAttr("_clear", PyBuiltin.positional("_clear", a -> {
-            EXIT_CALLS.clear();
-            EXIT_KW.clear();
+            EXIT_CALLS.set(null);
             return Py.NONE;
         }));
-        m.setAttr("_ncallbacks", PyBuiltin.positional("_ncallbacks", a -> PyInt.of(EXIT_CALLS.size())));
+        m.setAttr("_ncallbacks", PyBuiltin.positional("_ncallbacks", a -> {
+            int count = 0;
+            for (ExitCall c = EXIT_CALLS.get(); c != null; c = c.next) {
+                count++;
+            }
+            return PyInt.of(count);
+        }));
         return m;
     }
 
@@ -2046,8 +2092,7 @@ public final class StdModules {
         sysModule = null;
         originalStdout = null;
         // Those of a program that was cut short are not the next one's.
-        EXIT_CALLS.clear();
-        EXIT_KW.clear();
+        EXIT_CALLS.set(null);
     }
 
     /// `sys.stdout` when the program replaced it, else null (print writes
