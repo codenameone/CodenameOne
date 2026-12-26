@@ -40,6 +40,28 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ComponentTest extends UITestBase {
 
+    /// 255 means opaque: the picture is used as painted. The value is a byte, so compared
+    /// without a mask it was -1, the alpha pass always ran, and it erased the pixels of
+    /// the color it treats as the background.
+    @Test
+    void testOpaqueDragImageIsUsedAsPainted() {
+        Component component = new Component() {
+            @Override
+            public void paint(Graphics g) {
+                g.setColor(0xff7777);
+                g.fillRect(getX(), getY(), getWidth(), getHeight());
+            }
+        };
+        component.setWidth(10);
+        component.setHeight(10);
+
+        component.setDragTransparency((byte) 255);
+        assertEquals(0xffff7777, component.getDragImage().getRGB()[55]);
+        // Any lower value still takes the alpha pass, those above 127 included.
+        component.setDragTransparency((byte) 200);
+        assertEquals(0, component.getDragImage().getRGB()[55]);
+    }
+
     @Test
     void testNativeSelectionAccountsForTopLevelPointerListeners() {
         Form form = new Form();

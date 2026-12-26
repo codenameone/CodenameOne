@@ -9,6 +9,10 @@ on:
   push:
     branches:
       - master
+    # Bookkeeping that nothing here reads; see the same list in ci.yml.
+    paths-ignore:
+      - 'scripts/website/syndication-state.json'
+      - 'scripts/website/syndication-queue.json'
 
 # Never let two master pushes publish at the same time.
 concurrency:

@@ -22,6 +22,13 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [master, main]
+    # The blog syndication records one commit a day from outside Actions, so it
+    # does start workflows, and starting this one cancels the run in progress.
+    # Nothing built here reads these two files. GitHub skips a push only when
+    # EVERY file in it is listed.
+    paths-ignore:
+      - 'scripts/website/syndication-state.json'
+      - 'scripts/website/syndication-queue.json'
   workflow_dispatch:
 
 concurrency:

@@ -5543,7 +5543,7 @@ public class Component implements Animation, StyleListener, Editable {
         }
         g.translate(getX(), getY());
 
-        if (dragTransparency < 255) {
+        if ((dragTransparency & 0xff) < 255) {
             // remove all occurrences of the rare color
             draggedImage = draggedImage.modifyAlpha(dragTransparency, 0xff7777);
         }
