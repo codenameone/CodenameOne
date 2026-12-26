@@ -497,9 +497,8 @@ public final class CollabDocument {
         boolean progress = true;
         while (progress && pendingCount > 0) {
             progress = false;
-            List<String> replicas = new ArrayList<String>(pending.keySet());
-            for (int i = 0; i < replicas.size(); i++) {
-                String r = replicas.get(i);
+            // a copy: a replica's map is removed once it is empty
+            for (String r : new ArrayList<String>(pending.keySet())) {
                 Map<Long, Op> waiting = pending.get(r);
                 Op op = waiting.get(Long.valueOf(seqOf(r) + 1));
                 while (op != null && !seen.contains(op.getId()) && ready(op)) {
@@ -537,8 +536,8 @@ public final class CollabDocument {
                 covered.add(seq);
             }
         }
-        for (int i = 0; i < covered.size(); i++) {
-            waiting.remove(covered.get(i));
+        for (Long seq : covered) {
+            waiting.remove(seq);
             pendingCount--;
         }
         if (waiting.isEmpty()) {
