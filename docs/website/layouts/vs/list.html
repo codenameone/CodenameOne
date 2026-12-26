@@ -24,6 +24,9 @@
     {{- $members := slice }}{{ range $s, $c := hugo.Data.compare.competitors }}{{ if eq $c.category $cat }}{{ $members = $members | append (merge $c (dict "slug" $s)) }}{{ end }}{{ end }}
     {{- with $members }}
   <section class="cn1-compare-detail" id="{{ if eq $cat "lowcode" }}app-builders{{ else }}{{ $cat }}{{ end }}">
+    {{- if eq $cat "lowcode" }}
+    {{- /* The section was called this first, and links to it are out there. */ -}}
+    <span id="lowcode"></span>{{ end }}
     <h2>{{ $label }}</h2>
     {{- if eq $cat "lowcode" }}<p>Ours is <a href="/vibe/">Codename One Vibe</a>, coming soon. It works with the AI you already have, sells no credits, and every app it makes is a Codename One project you can download and continue in code.</p>{{ end }}
     <dl class="cn1-vs-list">
