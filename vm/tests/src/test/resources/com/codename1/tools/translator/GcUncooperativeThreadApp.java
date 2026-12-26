@@ -138,12 +138,23 @@ public class GcUncooperativeThreadApp {
     // force-stopped every time, and the gate can assert the mechanism (no forced stop
     // when parked, forced stops when not) instead of inferring it from a stall. The
     // target is uncontended; the allocator running beside it only makes calls longer.
-    private static final long TARGET_HASH_CALL_MS = 450;
+    // 400ms past the bound, for the cycle already running as a call starts to end in (see
+    // HASH_LIVE_CHUNKS). A machine that hashes MAX_HASH_BYTES sooner makes shorter calls,
+    // and marks faster too.
+    private static final long TARGET_HASH_CALL_MS = 650;
     private static final int MIN_HASH_BYTES = 4 * 1024 * 1024;
     private static final int MAX_HASH_BYTES = 512 * 1024 * 1024;
     // Enough calls that the gate can take a median of per-call worst stalls: one
     // OS-descheduled chunk must not decide the comparison either way.
     private static final int HASH_CALLS = 12;
+    // Chunks the allocator keeps alive during this phase. Few, because marking them is
+    // most of a cycle here and a cycle has to be short: the hasher is force-stopped only
+    // by a cycle that starts early enough in a call to wait 250ms before it ends, and the
+    // cycle that was running when the call began has to finish first. With 64 of them
+    // (1.3 million nodes) a slow CI runner took over 300ms to mark, most calls ended
+    // before the next cycle had waited long enough, and the unparked arm counted 2 stops
+    // for twelve calls. Adding 300ms to every sweep reproduces that.
+    private static final int HASH_LIVE_CHUNKS = 4;
     private static volatile long hashCallMillis;
     private static volatile long hashCallMinMillis;
     // Windows (hash calls, or the baseline's sleeps) finished so far in this phase.
@@ -268,7 +279,7 @@ public class GcUncooperativeThreadApp {
             for (int i = 0; i < CHUNK_OBJECTS; i++) {
                 head = new Node(head, churn * 31L + i);
             }
-            live[churn & 63] = head;
+            live[churn % live.length] = head;
             churn++;
             long dt = System.currentTimeMillis() - t0;
             // Charge the stall to every window it overlapped: a chunk the collector held
@@ -395,7 +406,7 @@ public class GcUncooperativeThreadApp {
         // After the fill, not before it: the fill is a loop on this thread, and a forced
         // stop landing in it must not count as the hash phase's in either arm.
         System.out.println("HASHPHASE");
-        Node[] hashLive = new Node[64];
+        Node[] hashLive = new Node[HASH_LIVE_CHUNKS];
         windowsDone = 0;
         Thread hasher = new Thread(new Hasher(png));
         hasher.start();
