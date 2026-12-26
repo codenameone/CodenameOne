@@ -91,7 +91,7 @@ try {
     }
     // Initialization can succeed before a worker animation/listener callback fails.
     await page.waitForTimeout(1000);
-    check(lang + ' sample ' + slug, outcome && outcome.includes('preview updated') && errors.length === 0,
+    check(lang + ' sample ' + slug, outcome && outcome.includes('preview updated (' + lang + ',') && errors.length === 0,
         (outcome || 'no outcome') + (errors.length ? ' pageerrors=' + errors.slice(0, 2).join(' | ') : ''));
     await shot(page, 'sample-' + slug + (lang === 'java' ? '' : '-' + lang));
     await page.close();

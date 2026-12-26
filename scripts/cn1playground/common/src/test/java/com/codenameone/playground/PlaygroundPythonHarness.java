@@ -306,6 +306,10 @@ public final class PlaygroundPythonHarness {
                 + "    def replace():\n        nonlocal f\n        f = Form('B')\n    replace()\n    return f\n", "B");
         checkDownload("start() whose global another function sets", imports + "f = None\ndef replace():\n    global f\n"
                 + "    f = Form('B')\ndef start():\n    global f\n    f = Form('A')\n    f.show()\n    replace()\n    return f\n", "B");
+        checkDownload("start() that calls itself", imports + "def start(n=2):\n    if n > 0:\n        return start(n - 1)\n"
+                + "    return Form('Level ' + str(n))\n", "Level 0");
+        checkDownload("start() that calls itself by name", imports + "def start(*, title='A'):\n    if title == 'A':\n"
+                + "        f = start(title='B')\n        assert f.getTitle() == 'B'\n        return f\n    return Form(title)\n", "B");
         checkDownload("a globals of its own", imports + "globals = 1\nf = Form('Wanted')\n", "Wanted");
         checkDownload("a globals of its own and start", imports + "globals = 1\nstart = lambda: Form('Kept')\n", "Kept");
         checkDownload("start set by a function", imports + "def setup():\n    global start\n    start = lambda: Form('Set')\n"

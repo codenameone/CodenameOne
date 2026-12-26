@@ -247,7 +247,10 @@ final class PlaygroundProjectExporter {
         if (start != null || startAssigned) {
             out.append(start != null ? startProgram + " = start\n\n\n"
                     : startProgram + " = " + globals + ".get(\"start\")\n\n\n");
+            // The application's call only: the program's own calls are for its own start().
             out.append("def start():\n"
+                    + "    global start\n"
+                    + "    start = " + startProgram + "\n"
                     + "    " + showFirst + "(" + startProgram + "()"
                     + (start != null ? "" : " if " + builtins + "callable(" + startProgram + ") else None") + ")\n");
         } else {

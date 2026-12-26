@@ -181,7 +181,7 @@ final class PlaygroundRunner {
             Diagnostic d = r.getDiagnostics().isEmpty() ? null : r.getDiagnostics().get(0);
             line.append("failed: ").append(d == null ? "?" : d.line + ":" + d.column + " " + d.message);
         }
-        line.append(" (compile ").append(lastCompileMillis).append("ms, load ").append(lastLoadMillis)
+        line.append(" (").append(language.id).append(", compile ").append(lastCompileMillis).append("ms, load ").append(lastLoadMillis)
                 .append("ms, run ").append(lastRunMillis).append("ms)");
         System.out.println(line.toString());
         return r;

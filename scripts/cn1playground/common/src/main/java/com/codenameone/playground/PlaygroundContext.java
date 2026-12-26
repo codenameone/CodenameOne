@@ -232,6 +232,11 @@ public class PlaygroundContext {
         firstCreatedComponent = null;
     }
 
+    /**
+     * Empties {@link #getPreviewRoot()}, and nothing else: a form the program shows is
+     * its own to change, and the device around the preview is the Playground's. A
+     * downloaded project's does the same.
+     */
     public void clearPreview() {
         previewRoot.removeAll();
         previewRoot.revalidate();
