@@ -523,8 +523,20 @@ public class HTML5Media extends AbstractMedia {
         new Thread(new Runnable() {
             @Override
             public void run() {
+                // The page may hold back the first play of an element until it is unlocked.
+                boolean heldBack = !HTML5MediaPool.isUnlocked(playing);
                 String error = playAndWait(playing);
-                if (error == null && !playing.isPaused()) {
+                if (error == null && heldBack && el != playing) {
+                    // Cleaned up while it was held back. It was not unlocked then, so the pool
+                    // did not take it and nothing else plays it.
+                    playing.pause();
+                } else if (error == null && !playing.isPaused()) {
+                    if (!currentState.canPlay) {
+                        // The canplay event can come before its listener.
+                        StateInternal ready = new StateInternal(currentState);
+                        ready.canPlay = true;
+                        setState(ready);
+                    }
                     // The answer can overtake the element's own play event.
                     updatePlaying(true);
                 }
@@ -858,6 +870,10 @@ public class HTML5Media extends AbstractMedia {
             HTMLMediaElement tmp = el;
             el = null;
             HTML5Implementation.getInstance().mediaPool().returnMediaElement(tmp);
+            if (currentState.playing) {
+                // The pause event may find its listener gone, and a pause request waits for it.
+                updatePlaying(false);
+            }
         }
     }
 

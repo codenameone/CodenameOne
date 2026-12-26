@@ -76,7 +76,9 @@ public class HTML5Peer extends PeerComponent {
         if (cssClass == null){
             cssClass = "";
         }
-        cssClass += "cn1-native-peer";
+        if ((" " + cssClass + " ").indexOf(" cn1-native-peer ") < 0) {
+            cssClass = (cssClass + " cn1-native-peer").trim();
+        }
         if (HTML5Implementation.getInstance().paintNativePeersBehind()) {
             el.getStyle().setProperty("z-index", "-1000");
         }

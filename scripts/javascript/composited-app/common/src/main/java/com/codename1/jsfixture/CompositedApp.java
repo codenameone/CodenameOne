@@ -184,6 +184,20 @@ public class CompositedApp extends Lifecycle {
                 say(tone, "Toggle failed " + err);
             }
         });
+        Button drop = new Button("Drop tone");
+        drop.addActionListener(e -> {
+            try {
+                AsyncMedia media = (AsyncMedia) MediaManager.createMedia(
+                        new ByteArrayInputStream(wav(20000)), "audio/wav");
+                media.playAsync().ready(m -> {
+                    media.pauseAsync().ready(n -> say(tone, "Drop settled"))
+                            .except(err -> say(tone, "Drop settled"));
+                    media.cleanup();
+                }).except(err -> say(tone, "Drop failed " + err));
+            } catch (Exception err) {
+                say(tone, "Drop failed " + err);
+            }
+        });
         Button bad = new Button("Bad clip");
         bad.addActionListener(e -> {
             try {
@@ -193,7 +207,7 @@ public class CompositedApp extends Lifecycle {
                 say(broken, "Broken refused");
             }
         });
-        form.addAll(playClip, clip, hold, release, resume, toggle, tone, bad, broken);
+        form.addAll(playClip, clip, hold, release, resume, toggle, drop, tone, bad, broken);
         form.show();
         if (autoplay) {
             playClip(clip);

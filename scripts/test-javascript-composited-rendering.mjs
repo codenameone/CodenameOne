@@ -556,7 +556,8 @@ async function media(name, browserType, blocked) {
       }
       if (at) await page.mouse.click(Math.round(at.x), Math.round(at.y));
     };
-    const says = (text) => within(15000, () => logs.some((l) => l.endsWith(`MEDIA: ${text}`)));
+    let from = 0;
+    const says = (text) => within(15000, () => logs.slice(from).some((l) => l.endsWith(`MEDIA: ${text}`)));
     await boot(page, logs, blocked ? `?screen=media&${blocked}` : '?screen=media',
       blocked ? 'play now' : 'play clip');
     if (blocked) {
@@ -587,6 +588,11 @@ async function media(name, browserType, blocked) {
       await press('Toggle tone');
       check(await says('Toggle true'), `${label}: play, pause, play ends up playing`);
       check(await says('Toggle paused true'), `${label}: and can still be paused`);
+      await press('Drop tone');
+      check(await says('Drop settled'), `${label}: a pause cut short by cleanup() still settles`);
+      from = logs.length;
+      await press('Play clip');
+      check(await says('Clip completed'), `${label}: a clip plays on the element cleanup() gave back`);
       await press('Bad clip');
       check(await says('Broken refused'), `${label}: a broken clip is an IOException`);
     }

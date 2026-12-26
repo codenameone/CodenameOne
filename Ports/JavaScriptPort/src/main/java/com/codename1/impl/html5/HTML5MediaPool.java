@@ -34,7 +34,6 @@ public class HTML5MediaPool {
     private static int nextIndex=1;
     private final Window window = Window.current();
     private int maxSize=3;
-    private final ArrayList<JSOImplementations.HTMLVideoElement> videoPool = new ArrayList<>();
     private final ArrayList<JSOImplementations.HTMLAudioElement> audioPool = new ArrayList<>();
     private final ArrayList<CleanupListener> cleanupListeners = new ArrayList<>();
     public static abstract class CleanupListener {
@@ -56,11 +55,9 @@ public class HTML5MediaPool {
    
     
     public JSOImplementations.HTMLVideoElement createVideoElement() {
-        if (videoPool.isEmpty()) {
-            return (JSOImplementations.HTMLVideoElement)window.getDocument().createElement("video");
-        } else {
-            return videoPool.remove(0);
-        }
+        // Never reused: the component of a video that was cleaned up may still be on the screen,
+        // and would take the element out of the page under the next video.
+        return (JSOImplementations.HTMLVideoElement)window.getDocument().createElement("video");
     }
     
     public JSOImplementations.HTMLAudioElement createAudioElement() {
@@ -118,9 +115,6 @@ public class HTML5MediaPool {
     
     private void returnVideoElement(JSOImplementations.HTMLVideoElement el) {
         cleanup(el);
-        if (videoPool.size() < maxSize && isUnlocked(el)) {
-            videoPool.add(el);
-        }
     }
     
     private static boolean isTag(HTMLElement el, String tag) {
