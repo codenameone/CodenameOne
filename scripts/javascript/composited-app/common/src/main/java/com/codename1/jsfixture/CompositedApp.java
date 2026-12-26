@@ -58,7 +58,8 @@ public class CompositedApp extends Lifecycle {
             return;
         }
         if (query.indexOf("screen=media") >= 0) {
-            showMedia(query.indexOf("autoplay") >= 0, query.indexOf("pauseprompt") >= 0,
+            showMedia(query.indexOf("autoplay") >= 0, query.indexOf("pauseprompt") < 0 ? -1
+                    : query.indexOf("pausepromptnow") >= 0 ? 0 : 3000,
                     query.indexOf("toggleprompt") >= 0);
             return;
         }
@@ -136,7 +137,7 @@ public class CompositedApp extends Lifecycle {
     /// Sound through the plain Media API, which was silent in every browser (issue #6509): the
     /// port called play() and load() on the worker's stand-in for the audio element. Each label
     /// changes only on what the API reports back, so none of them can pass on a swallowed error.
-    private void showMedia(boolean autoplay, boolean pausePrompt, boolean togglePrompt) {
+    private void showMedia(boolean autoplay, int pausePrompt, boolean togglePrompt) {
         Form form = new Form("Media", BoxLayout.y());
         Label clip = new Label("Clip idle");
         Label tone = new Label("Tone idle");
@@ -162,11 +163,17 @@ public class CompositedApp extends Lifecycle {
         resume.addActionListener(e -> ((AsyncMedia) held[0]).playAsync()
                 .ready(m -> say(tone, "Tone resumed " + held[0].isPlaying()))
                 .except(err -> say(tone, "Tone failed " + err)));
-        if (pausePrompt) {
-            // The port announces its prompt with message 426; pausing then once left the play
-            // and the pause waiting for each other.
-            Display.getInstance().addMessageListener(e -> Display.getInstance().callSerially(() ->
-                    ((AsyncMedia) held[0]).pauseAsync().ready(m -> say(tone, "Prompt paused"))));
+        if (pausePrompt >= 0) {
+            // The port announces its prompt with message 426. Pausing calls the question off,
+            // while its sheet is still coming in as well as when it has been up for a while.
+            Runnable pause = () -> ((AsyncMedia) held[0]).pauseAsync().ready(m -> say(tone, "Prompt paused"));
+            Display.getInstance().addMessageListener(e -> {
+                if (pausePrompt == 0) {
+                    Display.getInstance().callSerially(pause);
+                } else {
+                    Display.getInstance().setTimeout(pausePrompt, pause);
+                }
+            });
         }
         Button toggle = new Button("Toggle tone");
         toggle.addActionListener(e -> {
@@ -212,7 +219,7 @@ public class CompositedApp extends Lifecycle {
         if (autoplay) {
             playClip(clip);
         }
-        if (pausePrompt) {
+        if (pausePrompt >= 0) {
             hold.pressed();
             hold.released();
         }

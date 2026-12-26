@@ -69,6 +69,9 @@ public class HTML5Media extends AbstractMedia {
 
     /** The newest play or pause request; each one waits for the one before it. */
     private Request lastRequest;
+
+    /** The play request the user is being asked about, if any. */
+    private PlayRequestInternal prompting;
     
     public HTML5Media(HTMLMediaElement el, boolean isVideo){
         this.el = el;
@@ -372,6 +375,10 @@ public class HTML5Media extends AbstractMedia {
                 });
                 return;
             }
+            if (this instanceof PauseRequestInternal) {
+                // Nobody has to answer for media that is no longer wanted.
+                cancelPrompt();
+            }
             Request previous = lastRequest;
             if (previous == null || previous.isDone()) {
                 lastRequest = this;
@@ -486,9 +493,13 @@ public class HTML5Media extends AbstractMedia {
                 // So we'll prompt the user to play the media, which should generate a backside
                 // hook that we can use.
                 _log("HTML5Media#startPlaying:Prompting user to play media because it has been disallowed once, and there are no back-side hooks available. id="+getMediaID(el)+", unlocked="+isUnlocked(el)+", disallowed=true");
+                prompting = out;
                 promptUserToPlayMedia(new ActionListener() {
                     @Override
                     public void actionPerformed(ActionEvent t) {
+                        if (prompting == out) {
+                            prompting = null;
+                        }
                         _log("HTML5Media#startPlaying:User confirmed playing media in prompt. id="+getMediaID(el)+", unlocked="+isUnlocked(el)+", disallowed=true");
                         if (out.isDone()) {
                             return;
@@ -500,6 +511,9 @@ public class HTML5Media extends AbstractMedia {
                 }, new ActionListener() {
                     @Override
                     public void actionPerformed(ActionEvent t) {
+                        if (prompting == out) {
+                            prompting = null;
+                        }
                         _log("HTML5Media#startPlaying:Cancelled playing media at prompt. id="+getMediaID(el)+", unlocked="+isUnlocked(el)+", disallowed=true");
                         if (out.isDone()) {
                             return;
@@ -567,6 +581,20 @@ public class HTML5Media extends AbstractMedia {
     
     private MessageEvent currPrompt;
     
+    /** Calls off the play the user is being asked about, and takes the question away. */
+    private void cancelPrompt() {
+        PlayRequestInternal out = prompting;
+        if (out == null) {
+            return;
+        }
+        prompting = null;
+        Sheet sheet = playMediaSheet;
+        out.error(new MediaException(MediaErrorType.Aborted, "Paused before it could play"));
+        if (sheet != null) {
+            sheet.back();
+        }
+    }
+
     private void promptUserToPlayMedia(final ActionListener onPlay, final ActionListener onCancel) {
         if (!CN.isEdt()) {
             System.out.println("not on EDT in promptUserToPlayMedia:  Redispatching on EDT");
@@ -621,6 +649,12 @@ public class HTML5Media extends AbstractMedia {
             // If the app consumed this message event, that means it is handling the prompt
             // we can just return
             System.out.println("Prompt event was consumed.");
+            return;
+        }
+        if (prompting == null) {
+            // The app answered the message by pausing or cleaning up.
+            currPrompt = null;
+            Window.current().dispatchEvent(createPromptResponseEvent(false));
             return;
         }
         System.out.println("Prompt event was not consumed.  Showing popup prompt");
@@ -877,6 +911,7 @@ public class HTML5Media extends AbstractMedia {
             HTMLMediaElement tmp = el;
             el = null;
             HTML5Implementation.getInstance().mediaPool().returnMediaElement(tmp);
+            cancelPrompt();
             if (currentState.playing) {
                 // The pause event may find its listener gone, and a pause request waits for it.
                 updatePlaying(false);

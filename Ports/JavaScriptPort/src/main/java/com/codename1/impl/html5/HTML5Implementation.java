@@ -2583,9 +2583,11 @@ public class HTML5Implementation extends CodenameOneImplementation {
         Window.current().dispatchEvent(evt);
     }
     
+    // worker-safe: an event that reaches the worker carries clipboardDataByType, which is read first.
     @JSBody(params={"evt", "mimeType"}, script="try {var types=['text/plain','text/html','text/rtf','text/markdown','text/asciidoc']; var type=types[mimeType]; if (evt.clipboardDataByType) return evt.clipboardDataByType[type] || ''; return evt.clipboardData.getData(type)}catch(e){return ''}")
     private native static String getPasteEventData(Event evt, int mimeType);
     
+    // worker-safe: an event that reaches the worker carries clipboardFiles, which is read first.
     @JSBody(params={"evt"}, script="try {if (evt.clipboardFiles) return evt.clipboardFiles; return evt.clipboardData.files;} catch(e){return null}")
     private native static FileList getPasteEventFileList(Event evt);
 

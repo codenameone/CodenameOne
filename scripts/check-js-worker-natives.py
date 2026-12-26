@@ -372,16 +372,21 @@ def is_bound(bound, owner, method, params):
     return any(pattern.match(b) for b in bound)
 
 
-def assigned_globals(js):
-    """What a script puts on the global object: assignments, and top-level functions."""
+def assigned_globals(js, script=False):
+    """What a file puts on the global object: assignments, and top-level functions. A @JSBody
+    script runs inside a function of its own, so the functions it declares stay there."""
     return (set(re.findall(r'\b(?:window|self|globalThis|global|root)\.([\w$]+)\s*=(?!=)', js))
-            | set(re.findall(r'^function\*?\s+([\w$]+)', js, re.M)))
+            | (set() if script else set(re.findall(r'^function\*?\s+([\w$]+)', js, re.M))))
 
 
 def event_fields_of(bridge):
     start = bridge.index('function serializeEventForWorker(')
     end = bridge.index('\n  }\n', start)
-    return set(re.findall(r'[A-Za-z_]\w*', bridge[start:end]))
+    body = re.sub(r'//[^\n]*', '', bridge[start:end])
+    literal = body[body.index('var out = {'):body.index('};', body.index('var out = {'))]
+    return (set(re.findall(r'\bout\.(\w+)\s*=(?!=)', body)) | set(re.findall(r'^\s*(\w+):', literal, re.M))
+            # Put back by the runtime when the event arrives.
+            | {'preventDefault', 'stopPropagation', 'stopImmediatePropagation'})
 
 
 def baseline_key(owner, method, params, hits):
@@ -409,7 +414,7 @@ def scan(write=False):
     # both threads, so only the scripts and files that run in the worker count.
     defined = assigned_globals(worker) | assigned_globals(runtime) | assigned_globals(port) | {'jvm'}
     for f in unbound:
-        defined |= assigned_globals(f[5])
+        defined |= assigned_globals(f[5], script=True)
     # A parser that quietly stops matching must not read as a clean port.
     if total < 300 or len(bound) < 200 or len(fields) < 20:
         sys.exit('check-js-worker-natives: parsed %d natives, %d bindings, %d event fields; '
@@ -495,6 +500,21 @@ def self_test():
         if is_bound(bound, 'a_A', method, params) != expect:
             failed += 1
             print('FAIL is_bound %s %s' % (method, params))
+    bridge = """function serializeEventForWorker(evt) {
+    var out = {
+      type: evt.type || ''
+    };
+    // the origin of a paste
+    if (evt.clipboardData) out.clipboardFiles = evt.clipboardData.files;
+  }
+"""
+    if event_fields_of(bridge) != {'type', 'clipboardFiles', 'preventDefault', 'stopPropagation',
+                                   'stopImmediatePropagation'}:
+        failed += 1
+        print('FAIL event_fields_of %s' % sorted(event_fields_of(bridge)))
+    if assigned_globals('function a(){}\nself.b = 1;', script=True) != {'b'}:
+        failed += 1
+        print('FAIL assigned_globals')
     print('self-test: %s' % ('%d failure(s)' % failed if failed else 'ok'))
     return failed
 
