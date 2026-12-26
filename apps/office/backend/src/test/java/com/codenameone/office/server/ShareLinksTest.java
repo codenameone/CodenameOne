@@ -126,7 +126,7 @@ class ShareLinksTest {
         String token = (String) link(alice, id, "{\"role\":\"editor\",\"expiresInSeconds\":0}").get("token");
         assertEquals(200, status(mvc, get("/link/" + token)));
         assertEquals(200, status(mvc, as(json(put("/api/documents/" + id + "/mode"),
-                "{\"title\":\"c2VhbGVk\",\"data\":\"c2VhbGVk\",\"endToEnd\":true}"), alice)));
+                "{\"title\":\"c2VhbGVk\",\"data\":\"RTEJc2VhbGVk\",\"endToEnd\":true}"), alice)));
         // the old editor link neither reads the sealed bytes nor writes over them
         assertEquals(401, status(mvc, get("/link/" + token)));
         assertEquals(401, status(mvc, json(put("/link/" + token), "{\"title\":\"x\",\"data\":\"AQID\"}")));

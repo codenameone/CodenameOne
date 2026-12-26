@@ -185,7 +185,7 @@ class StorageLedgerTest {
     @Test
     void anOverQuotaUserStillEditsLiveWithinTheGrace() throws Exception {
         String owner = "grace@x.test";
-        String id = documents.create(owner, "Full", bytes(900), true).id();
+        String id = documents.create(owner, "Full", "RTEJ" + bytes(896), true).id();
         // the administrator lowers the free tier under what the owner keeps
         plans.setFreeQuota("test", 800);
         // a save that grows is refused, as before

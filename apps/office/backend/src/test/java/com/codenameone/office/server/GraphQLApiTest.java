@@ -173,7 +173,7 @@ class GraphQLApiTest {
     void endToEndContentIsRefusedButMetadataAnswers() throws Exception {
         String carol = Http.account(accounts, "carol-gql");
         Map made = Json.parseObject(Http.body(mvc, as(json(post("/api/documents"),
-                "{\"title\":\"Secret\",\"data\":\"AAEC\",\"endToEnd\":true}"), carol)));
+                "{\"title\":\"Secret\",\"data\":\"RTEJAAEC\",\"endToEnd\":true}"), carol)));
         String id = (String) made.get("id");
         Map result = asUser(carol, "{ document(id: \"" + id + "\") { title endToEnd content } }",
                 null);

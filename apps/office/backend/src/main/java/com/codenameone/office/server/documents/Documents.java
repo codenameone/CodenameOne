@@ -965,6 +965,7 @@ public class Documents {
         document.setOwner(owner);
         document.setTitle(endToEnd ? sealedTitle(title, ENCRYPTED_TITLE) : title(title, "Untitled"));
         String content = data(data);
+        requireSealed(endToEnd, content);
         plans.check(owner, content.length(), owner);
         storeData(document, content);
         document.setUpdatedAt(Instant.now());
@@ -982,6 +983,20 @@ public class Documents {
         OfficeDocument document = documents.findById(id);
         foldAndSave(document);
         return new ContentDto(document.getTitle(), loadData(document));
+    }
+
+    // "E1\t", the start of every sealed line, in Base64: content arrives encoded
+    private static final String SEALED_BASE64 = "RTEJ";
+
+    /// Refuses `data` (Base64) for an end-to-end encrypted document unless it is empty or a
+    /// sealed line. The server cannot check the encryption, only the envelope -- but a client
+    /// that had not yet learned the document was sealed (content kept on the device while the
+    /// account was full, sent after a restart) uploaded it in the clear, and it was stored.
+    private static void requireSealed(boolean endToEnd, String data) {
+        if (endToEnd && data != null && !data.isEmpty() && !data.startsWith(SEALED_BASE64)) {
+            throw new ResponseStatusException(400, "This document is end-to-end encrypted: its content must be "
+                    + "sealed on the device");
+        }
     }
 
     @Transactional(rollbackFor = IOException.class)
@@ -1002,6 +1017,9 @@ public class Documents {
             OfficeDocument read = documents.findById(id);
             if (read == null) {
                 throw notFound();
+            }
+            if (data != null) {
+                requireSealed(read.isEndToEnd(), data);
             }
             String readData = read.getData();
             long readVersion = read.getContentVersion();
@@ -1108,6 +1126,7 @@ public class Documents {
         }
         String replaced = document.getData();
         String next = data(mode.data());
+        requireSealed(mode.endToEnd(), next);
         // the log and the snapshot go with the old form
         plans.check(document.getOwner(), next.length() - storedSize(document), username);
         storeData(document, next);

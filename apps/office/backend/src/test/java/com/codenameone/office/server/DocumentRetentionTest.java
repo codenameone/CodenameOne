@@ -144,7 +144,8 @@ class DocumentRetentionTest {
         assertFalse(contains(documents.list(dave), empty.id()), "nor in the list");
 
         DocumentDto written = documents.create(dave, "", "");
-        documents.save(dave, written.id(), new ContentDto("", "aGVsbG8="));
+        // the policy seals new documents, so what is saved is a sealed line
+        documents.save(dave, written.id(), new ContentDto("", "RTEJaGVsbG8="));
         documents.delete(dave, written.id());
         assertTrue(contains(documents.trash(dave), written.id()), "content goes to the trash, to restore");
 

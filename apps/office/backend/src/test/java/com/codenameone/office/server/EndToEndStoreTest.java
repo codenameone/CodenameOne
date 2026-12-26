@@ -22,8 +22,10 @@
  */
 package com.codenameone.office.server;
 
+import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Autowired;
 import com.codename1.backend.test.BackendTest;
+import com.codenameone.office.api.ContentDto;
 import com.codenameone.office.server.account.Accounts;
 import com.codenameone.office.server.documents.Documents;
 import com.codenameone.office.server.documents.OfficeDocument;
@@ -72,5 +74,31 @@ class EndToEndStoreTest {
         // server keeps it from one test class to the next
         String legacy = documents.create(alice, "Legacy", "", false).id();
         assertFalse(documents.requireProcessable(alice, legacy).isEndToEnd());
+    }
+
+    // A client that had not yet learned a document was end-to-end encrypted -- content kept on
+    // the device while the account was full, sent after a restart -- uploaded it in the clear,
+    // and the server stored it. Content for such a document must be a sealed line.
+    @Test
+    void plainContentIsRefusedForAnEncryptedDocument() throws Exception {
+        String bo = Http.account(accounts, "bo-e2ee");
+        String id = documents.create(bo, "Untitled", "", true).id();
+        String plain = java.util.Base64.getEncoder().encodeToString(("PK" + MARKER).getBytes("UTF-8"));
+        try {
+            documents.save(bo, id, new ContentDto("", plain));
+            fail("plain content was stored for an end-to-end encrypted document");
+        } catch (ResponseStatusException expected) {
+            assertEquals(400, expected.getStatus());
+        }
+        assertFalse(String.valueOf(documents.content(bo, id).data()).indexOf(plain) >= 0);
+        try {
+            documents.create(bo, "Untitled", plain, true);
+            fail("an encrypted document was created with plain content");
+        } catch (ResponseStatusException expected) {
+            assertEquals(400, expected.getStatus());
+        }
+        String sealed = java.util.Base64.getEncoder().encodeToString("E1\t1@r1\tAAAA".getBytes("UTF-8"));
+        documents.save(bo, id, new ContentDto("", sealed));
+        assertEquals(sealed, documents.content(bo, id).data());
     }
 }

@@ -167,7 +167,7 @@ class LtiDeepLinkingTest {
                 + ".1.99.00")));
 
         // an end-to-end encrypted document is refused, and the earlier link still serves
-        String sealed = documents.create(user, "Secret", "e30=", true).id();
+        String sealed = documents.create(user, "Secret", "RTEJe30=", true).id();
         assertEquals(409, Http.status(mvc, as(json(post("/api/submit"), submit(sealed, "AAAA")), user)));
         assertEquals(200, Http.status(mvc, get(path)));
     }
