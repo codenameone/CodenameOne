@@ -73,7 +73,6 @@ import com.codename1.teavm.io.BlobUtil;
 import com.codename1.teavm.jso.io.Blob;
 import com.codename1.teavm.jso.io.FileList;
 import com.codename1.html5.js.browser.MediaQueryList;
-import com.codename1.teavm.jso.util.EventUtil;
 import com.codename1.teavm.jso.util.JSDateFormat;
 import com.codename1.teavm.jso.util.JSNumberFormat;
 import com.codename1.ui.Accessor;
@@ -8958,6 +8957,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
 
                 @Override
                 public void dataChanged(int i, int i1) {
+                    if (applyingBrowserInput) {
+                        return;
+                    }
                     String val = ta.getText();
                     if (val != null && !val.equals(typedText(el, el.getValue()))) {
                         //lastCN1InputTime = System.currentTimeMillis();
@@ -9033,11 +9035,16 @@ public class HTML5Implementation extends CodenameOneImplementation {
             // A handler for the input into the text field to fire data change listeners etc..
             EditingInputHandler inputHandler = new EditingInputHandler(ta, inputEl, layoutForm);
             
-            final JSFunction inputHandle = EventUtil.addEventListener(inputEl, "input", inputHandler);
+            // Registered as a DOM listener, as every other one here. Through a JSBody that
+            // passed the Java listener along as a plain object the handler never ran, so a
+            // field's listeners heard nothing until the edit ended (a list filtered as you
+            // type filtered on Enter)
+            final EditingInputHandler inputHandle = inputHandler;
+            inputEl.addEventListener("input", inputHandler);
             
             // We need to listen for resize events because some platforms (e.g. MS Surface)
             // will resize the window to show the VKB.
-            final JSFunction resizeHandle = EventUtil.addEventListener(window, "resize", new EventListener() {
+            final EventListener resizeHandle = new EventListener() {
 
                 @Override
                 public void handleEvent(Event evt) {
@@ -9049,7 +9056,8 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     });
                 }
                 
-            });
+            };
+            window.addEventListener("resize", resizeHandle);
             
             // On some platforms (Android and iOS) it can be very hard to 
             // track down the final scroll position of the page as a result
@@ -9110,11 +9118,8 @@ public class HTML5Implementation extends CodenameOneImplementation {
                         // Remove all of the event listeners that we added to the input field
                         // and text field before blocking.
                         
-                        EventUtil.removeEventListener(finalInputEl, "input", inputHandle);
-                        //EventUtil.removeEventListener(finalInputEl, "blur", blurHandle);
-                        //EventUtil.removeEventListener(finalInputEl, "focus", focusHandle);
-                        //EventUtil.removeEventListener(finalInputEl, "click", clickHandle);
-                        EventUtil.removeEventListener(window, "resize", resizeHandle);
+                        finalInputEl.removeEventListener("input", inputHandle);
+                        window.removeEventListener("resize", resizeHandle);
                         if (!intervalCleared[0]) {
                             intervalCleared[0] = true;
                             Window.clearInterval(intervalHandle);
@@ -9250,6 +9255,10 @@ public class HTML5Implementation extends CodenameOneImplementation {
     
     
     
+    // true while the legacy editor's input handler copies the browser's text into the
+    // component, so the session's change listener does not copy it back
+    private boolean applyingBrowserInput;
+
     private static class EditingInputHandler implements EventListener {
         
         private final TextArea ta;
@@ -9276,7 +9285,14 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     }
                     String val = typedText(el, el.getValue());
                     if (val != null && !val.equals(ta.getText())) {
-                        ta.setText(val);
+                        // the browser already shows this text: the session must not write
+                        // it back, nor end the edit, when the field has moved on meanwhile
+                        instance.applyingBrowserInput = true;
+                        try {
+                            ta.setText(val);
+                        } finally {
+                            instance.applyingBrowserInput = false;
+                        }
                     }
                 }
             });

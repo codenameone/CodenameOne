@@ -822,6 +822,38 @@ class JavaScriptRuntimeFacadeTest {
         assertTrue(grid.contains("KEY_CODE_F2 = -0xF2;"), "the adapter's grid F2 is DataGrid's");
     }
 
+    // A field being edited told its listeners nothing until the edit ended: a list filtered as
+    // you type filtered on Enter. The editor's input listener went through a JSBody that handed
+    // the browser the Java listener as a plain object, which the worker-callback bridge never
+    // sees, so it was added and never called -- the same defect as the drag moves of #5912.
+    // Every DOM listener is registered through the element, and nothing hands one over raw.
+    @Test
+    void aFieldBeingEditedTellsItsListenersAsItIsTyped() throws Exception {
+        String html5 = new String(Files.readAllBytes(HTML5_SOURCE), StandardCharsets.UTF_8);
+        assertTrue(html5.contains("inputEl.addEventListener(\"input\", inputHandler);"),
+                "the editor hears what is typed");
+        assertTrue(html5.contains("finalInputEl.removeEventListener(\"input\", inputHandle);"),
+                "and stops when the edit ends");
+        int handler = html5.indexOf("private static class EditingInputHandler");
+        assertTrue(handler > 0);
+        assertTrue(html5.substring(handler, html5.indexOf("\n    }\n", handler)).contains("instance.applyingBrowserInput = true;"),
+                "the text it copies into the field is not copied back, which would end the edit");
+        Path port = Paths.get("..", "..", "Ports", "JavaScriptPort", "src", "main", "java");
+        final java.util.List<String> raw = new java.util.ArrayList<String>();
+        try (java.util.stream.Stream<Path> files = Files.walk(port)) {
+            files.filter(f -> f.toString().endsWith(".java")).forEach(f -> {
+                try {
+                    if (new String(Files.readAllBytes(f), StandardCharsets.UTF_8).contains("script=\"return functor\"")) {
+                        raw.add(f.toString());
+                    }
+                } catch (java.io.IOException e) {
+                    throw new java.io.UncheckedIOException(e);
+                }
+            });
+        }
+        assertTrue(raw.isEmpty(), "a listener handed to the browser as a plain object is never called: " + raw);
+    }
+
     // Clicking back into a field lost the first key typed: it went down on the page before the
     // field's input had the focus, and the framework drops a release for a field being edited.
     // The press tells such a key from the ones typed in the input, which come up the same way,
