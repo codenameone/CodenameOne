@@ -60,6 +60,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /// The documents an Office server stores for the signed-in account, its own and those
 /// shared with it. Content travels Base64 in the contract's `data` field.
@@ -99,8 +100,8 @@ public final class ServerStorageProvider implements StorageProvider {
     // set on the EDT when the device identity arrives from secure storage; null until then
     // and when the device has none
     private E2eeClient e2ee;
-    // true while the identity is read off the EDT; EDT only
-    private boolean e2eeLoading;
+    // true while the identity is read off the EDT; read by saves on other threads, so atomic
+    private final AtomicBoolean e2eeLoading = new AtomicBoolean();
     // the keys were read or made and none came: no secure storage, or making them failed
     private boolean keysMissing;
     // the signed-in account the identity is read for, or null; it owns the outbox entries
@@ -114,6 +115,9 @@ public final class ServerStorageProvider implements StorageProvider {
     // single slot let the second silently drop the first
     private final List<Runnable> keysReady = new ArrayList<Runnable>();
     private final Set<String> sealed = new HashSet<String>();
+    // the documents whose form this session learned from the server -- listed, saved, or
+    // opened from it; for any other, `sealed` says nothing and the server is asked first
+    private final Set<String> learned = new HashSet<String>();
     /// The documents the signed-in user owns, as the server's list and saves said.
     private final Set<String> owned = new HashSet<String>();
     private final Map<String, DocumentCrypto> cryptos = new HashMap<String, DocumentCrypto>();
@@ -192,15 +196,17 @@ public final class ServerStorageProvider implements StorageProvider {
             return;
         }
         account = user;
-        e2eeLoading = true;
+        e2eeLoading.set(true);
         DeviceIdentity.loadOrCreateLater(user, id -> {
-            e2eeLoading = false;
             keysMissing = id == null;
             if (id != null) {
                 KeyPins pins = KeyPins.parse(Preferences.get(PINS_KEY + user, ""));
                 e2ee = new E2eeClient(id, new KeyApiExchange(keys, user), pins);
                 strictLegacyReaders(e2ee);
             }
+            // cleared after the client is in place: a save waiting in e2ee() on another
+            // thread reads the client the moment it sees this, and found null before
+            e2eeLoading.set(false);
             drainOutbox();
         });
     }
@@ -226,7 +232,7 @@ public final class ServerStorageProvider implements StorageProvider {
 
     /// Whether this device's end-to-end keys are still being read or made. Never waits.
     public boolean keysPending() {
-        return e2eeLoading;
+        return e2eeLoading.get();
     }
 
     /// Whether this device tried to read or make its end-to-end keys and has none: it has no
@@ -249,7 +255,7 @@ public final class ServerStorageProvider implements StorageProvider {
 
     /// Runs `r` once the keys arrived and the outbox was sent, or now when nothing waits.
     public void whenKeysReady(Runnable r) {
-        if (!e2eeLoading) {
+        if (!e2eeLoading.get()) {
             r.run();
             return;
         }
@@ -390,7 +396,7 @@ public final class ServerStorageProvider implements StorageProvider {
     // guide asks about: both together, or a retry of one storage was judged by another's
     private void waitForRoom() {
         listenForSpace(() -> {
-            if (!e2eeLoading) {
+            if (!e2eeLoading.get()) {
                 drainOutbox();
             }
         });
@@ -556,7 +562,7 @@ public final class ServerStorageProvider implements StorageProvider {
     // with the EDT still serving events, so a new document is never created unsealed just
     // because the keychain was slow to answer
     private E2eeClient e2ee() {
-        while (e2eeLoading) {
+        while (e2eeLoading.get()) {
             CN.invokeAndBlock(() -> Util.sleep(20));
         }
         return e2ee;
@@ -703,7 +709,7 @@ public final class ServerStorageProvider implements StorageProvider {
                 // a rotation since the key state was fetched: fetch it again
                 // listing never waits for the keys: until they come it shows what it knows,
                 // and the list is shown again when they do (whenKeysReady)
-                c = e2eeLoading || e2ee == null ? null : e2ee.open(id);
+                c = e2eeLoading.get() || e2ee == null ? null : e2ee.open(id);
                 plain = c == null ? null : c.open(line, TITLE);
                 if (c != null) {
                     titleCryptos.put(id, c);
@@ -744,6 +750,7 @@ public final class ServerStorageProvider implements StorageProvider {
         } else {
             owned.remove(doc.id());
         }
+        learned.add(doc.id());
         if (doc.endToEnd()) {
             sealed.add(doc.id());
         } else {
@@ -1059,7 +1066,7 @@ public final class ServerStorageProvider implements StorageProvider {
             if (sentAs != null) {
                 return save(sentAs, title, data);
             }
-            if (e2eeLoading || uploading.contains(id)) {
+            if (e2eeLoading.get() || uploading.contains(id)) {
                 keep(id, title, data);
                 return id;
             }
@@ -1067,7 +1074,7 @@ public final class ServerStorageProvider implements StorageProvider {
             sent(id, nid, data);
             return nid;
         }
-        if (id == null && e2eeLoading) {
+        if (id == null && e2eeLoading.get()) {
             String entry = newOutboxEntry();
             keep(entry, title, data);
             return entry;
@@ -1084,6 +1091,7 @@ public final class ServerStorageProvider implements StorageProvider {
             }
             final String nid = created.id();
             sealed.add(nid);
+            learned.add(nid);
             try {
                 cryptos.put(nid, e2ee().create(nid));
                 final String body = sealContent(nid, data);
@@ -1099,7 +1107,7 @@ public final class ServerStorageProvider implements StorageProvider {
             }
             return nid;
         }
-        final boolean e2e = id != null && sealed.contains(id);
+        final boolean e2e = id != null && sealedOnServer(id);
         final String b64 = e2e ? sealContent(id, data) : Base64.encodeNoNewline(data);
         final String sentTitle = e2e ? sealTitle(id, title) : title;
         fits(b64);
@@ -1159,6 +1167,7 @@ public final class ServerStorageProvider implements StorageProvider {
         // the server drops every old wrap, so the first key of the new form is epoch 1
         DocumentDto doc = await((a, d) -> a.convert(id, new NewDocumentDto("", "", true), d));
         sealed.add(id);
+        learned.add(id);
         cryptos.put(id, e2ee().create(id));
         final String body = sealContent(id, data);
         final String sealedTitle = sealTitle(id, title);
@@ -1346,6 +1355,14 @@ public final class ServerStorageProvider implements StorageProvider {
     /// - `IOException`: when the server cannot be asked, or no longer lists it
     public boolean refreshEncryption(String id) throws IOException {
         return endToEndOnServer(id);
+    }
+
+    /// Whether `id` is end-to-end encrypted, from what this session learned, or from the
+    /// server when it learned nothing yet. `sealed` alone said no for a document never listed
+    /// -- one opened from a copy kept on the device while the account was full, after a
+    /// restart -- and its content went up in the clear.
+    private boolean sealedOnServer(String id) throws IOException {
+        return learned.contains(id) ? sealed.contains(id) : endToEndOnServer(id);
     }
 
     private boolean endToEndOnServer(String id) throws IOException {
@@ -1545,9 +1562,12 @@ public final class ServerStorageProvider implements StorageProvider {
         // read the content under the current key first: once the key rotates, the
         // stored snapshot would still be sealed under the old one, and every member
         // (the owner included) would fail to open it until the next save
-        final byte[] content = sealed.contains(id) ? load(id) : null;
+        // asked of the server: a document this session never listed would otherwise keep
+        // its key, and the removed member could go on reading what is saved next
+        final boolean e2e = endToEndOnServer(id);
+        final byte[] content = e2e ? load(id) : null;
         this.<List<ShareDto>>await((a, d) -> a.unshare(id, new ShareDto(user, null), d));
-        if (sealed.contains(id)) {
+        if (e2e) {
             e2ee().unshare(cryptoFor(id), id, user);
             // the title and the content both move to the new key
             String plain = plainTitles.get(id);
