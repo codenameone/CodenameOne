@@ -36,6 +36,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Files written to break whoever opens them, and the rest of what a hostile review of this
 /// package found. A file an application was handed is not a file it wrote: the only thing
@@ -88,6 +89,98 @@ class SpreadsheetHostileFileTest extends UITestBase {
     private int random(int bound) {
         seed = seed * 6364136223846793005L + 1442695040888963407L;
         return (int) ((seed >>> 33) % bound);
+    }
+
+    /// A height stated without customHeight is Excel's last fit: a row with no cells keeps it
+    /// (nothing could fit it again), a row with cells is fitted to them.
+    @Test
+    void aCellLessRowKeepsTheHeightExcelFittedIt() throws Exception {
+        byte[] src = xlsx("<row r=\"1\" ht=\"12.75\" customHeight=\"0\"/><row r=\"2\" ht=\"85.5\"/>"
+                + "<row r=\"3\" ht=\"40\"><c r=\"A3\"><v>1</v></c></row><row r=\"4\" ht=\"30\" customHeight=\"1\"/>", null);
+        Sheet s = Workbook.read(new ByteArrayInputStream(src), Workbook.Format.XLSX).getSheet(0);
+        assertEquals(12.75, s.getRowHeight(0), 0.001);
+        assertEquals(85.5, s.getRowHeight(1), 0.001);
+        assertTrue(s.getRowHeight(2) <= 0);
+        assertEquals(30, s.getRowHeight(3), 0.001);
+    }
+
+    /// An inline string's runs format it in the table of strings the writer moves it into.
+    @Test
+    void anInlineStringKeepsItsRuns() throws Exception {
+        byte[] src = xlsx("<row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><r><rPr><b val=\"1\"></b></rPr><t>Bold</t></r>"
+                + "<r><t xml:space=\"preserve\"> plain</t></r></is></c><c r=\"B1\" t=\"inlineStr\"><is><t>x</t></is></c></row>", null);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        Workbook wb = Workbook.read(new ByteArrayInputStream(src), Workbook.Format.XLSX);
+        assertEquals("Bold plain", wb.getSheet(0).getValueAt(0, 0));
+        wb.write(out, Workbook.Format.XLSX);
+        String strings = new String(unzip(out.toByteArray(), "xl/sharedStrings.xml"), "UTF-8");
+        assertTrue(strings.contains("<si><r><rPr><b val=\"1\"/></rPr><t>Bold</t></r>"), strings);
+        assertTrue(strings.contains("<si><t>x</t></si>"), strings);
+        // an edited value drops the runs: they formatted the old text
+        wb.getSheet(0).setValueAt(0, 0, "New");
+        out.reset();
+        wb.write(out, Workbook.Format.XLSX);
+        strings = new String(unzip(out.toByteArray(), "xl/sharedStrings.xml"), "UTF-8");
+        assertTrue(!strings.contains("Bold") && strings.contains("<t>New</t>"), strings);
+    }
+
+    /// `_xHHHH_` escapes decode on read and are written back with Excel's upper case digits;
+    /// text that only looks like an escape is escaped itself, and a raw CR LF is one line feed.
+    @Test
+    void excelEscapesRoundTrip() throws Exception {
+        byte[] src = xlsx("<row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>a_x000d_\r\nb</t></is></c>"
+                + "<c r=\"B1\" t=\"inlineStr\"><is><t>_x005F_x0041_</t></is></c></row>", null);
+        Workbook wb = Workbook.read(new ByteArrayInputStream(src), Workbook.Format.XLSX);
+        assertEquals("a\r\nb", wb.getSheet(0).getValueAt(0, 0));
+        assertEquals("_x0041_", wb.getSheet(0).getValueAt(0, 1));
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        wb.write(out, Workbook.Format.XLSX);
+        String strings = new String(unzip(out.toByteArray(), "xl/sharedStrings.xml"), "UTF-8");
+        assertTrue(strings.contains(">a_x000D_&#10;b</t>"), strings);
+        assertTrue(strings.contains(">_x005F_x0041_</t>"), strings);
+    }
+
+    /// A link's tooltip and display text are kept, also on a link with no target, and go
+    /// when the link is changed.
+    @Test
+    void aLinkKeepsItsTooltip() throws Exception {
+        String sheet = "<row r=\"1\"><c r=\"A1\"><v>1</v></c><c r=\"B1\"><v>2</v></c></row></sheetData><hyperlinks>"
+                + "<hyperlink ref=\"A1\" tooltip=\"Open it\" display=\"View\"/>"
+                + "<hyperlink ref=\"B1\" location=\"S!A1\" tooltip=\"Back\"/></hyperlinks><sheetData>";
+        Workbook wb = Workbook.read(new ByteArrayInputStream(xlsx(sheet, null)), Workbook.Format.XLSX);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        wb.write(out, Workbook.Format.XLSX);
+        String xml = new String(unzip(out.toByteArray(), "xl/worksheets/sheet1.xml"), "UTF-8");
+        assertTrue(xml.contains("<hyperlink ref=\"A1\" tooltip=\"Open it\" display=\"View\"/>"), xml);
+        assertTrue(xml.contains("<hyperlink ref=\"B1\" location=\"S!A1\" tooltip=\"Back\"/>"), xml);
+        wb.getSheet(0).setCellLink(0, 1, "#S!C3");
+        out.reset();
+        wb.write(out, Workbook.Format.XLSX);
+        xml = new String(unzip(out.toByteArray(), "xl/worksheets/sheet1.xml"), "UTF-8");
+        assertTrue(xml.contains("<hyperlink ref=\"B1\" location=\"S!C3\"/>"), xml);
+    }
+
+    /// A part declared Latin-1 is read as Latin-1, not as broken UTF-8.
+    @Test
+    void aLatin1PartReadsAsDeclared() throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ZipOutputStream zip = new ZipOutputStream(bytes);
+        String[] parts = {"[Content_Types].xml", "<Types/>",
+            "xl/workbook.xml", "<workbook xmlns=\"" + MAIN + "\" xmlns:r=\"" + REL + "\">"
+                + "<sheets><sheet name=\"S\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>",
+            "xl/_rels/workbook.xml.rels", "<Relationships><Relationship Id=\"rId1\" Type=\"" + REL
+                + "/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>",
+            "xl/worksheets/sheet1.xml", "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><worksheet xmlns=\""
+                + MAIN + "\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t><![CDATA[S\u00e9rie]]>"
+                + "</t></is></c></row></sheetData></worksheet>"};
+        for (int i = 0; i < parts.length; i += 2) {
+            zip.putNextEntry(new ZipEntry(parts[i]));
+            zip.write(parts[i + 1].getBytes("ISO-8859-1"));
+            zip.closeEntry();
+        }
+        zip.close();
+        Workbook wb = Workbook.read(new ByteArrayInputStream(bytes.toByteArray()), Workbook.Format.XLSX);
+        assertEquals("S\u00e9rie", wb.getSheet(0).getValueAt(0, 0));
     }
 
     private static byte[] zip(String... namesAndParts) throws IOException {
@@ -197,6 +290,161 @@ class SpreadsheetHostileFileTest extends UITestBase {
         if (survive(what, file, format) != null) {
             wrong.append('\n').append(what).append(" was read");
         }
+    }
+
+    /// Formatting runs and phonetic guides of shared strings, a comment's runs and author,
+    /// and the source's external links and XML maps survive a save; an edited comment is
+    /// written plain.
+    @Test
+    void richTextExternalLinksAndXmlMapsSurviveASave() throws IOException {
+        String rich = "<si><r><rPr><b/><sz val=\"11\"/></rPr><t>Bold</t></r><r><t xml:space=\"preserve\"> tail</t></r>"
+                + "<phoneticPr fontId=\"1\"/></si>";
+        String note = "<text><r><rPr><b/><color indexed=\"81\"/><rFont val=\"Tahoma\"/></rPr><t>Ann:</t></r>"
+                + "<r><t xml:space=\"preserve\"> check</t></r></text>";
+        byte[] src = zip("[Content_Types].xml", "<Types/>",
+                "_rels/.rels", "<Relationships><Relationship Id=\"rId1\" Type=\"" + REL
+                + "/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>",
+                "xl/workbook.xml", "<workbook xmlns=\"" + MAIN + "\" xmlns:r=\"" + REL + "\">"
+                        + "<sheets><sheet name=\"S\" sheetId=\"1\" r:id=\"rId1\"/></sheets>"
+                        + "<externalReferences><externalReference r:id=\"rId3\"/></externalReferences></workbook>",
+                "xl/_rels/workbook.xml.rels", "<Relationships>"
+                        + "<Relationship Id=\"rId1\" Type=\"" + REL + "/worksheet\" Target=\"worksheets/sheet1.xml\"/>"
+                        + "<Relationship Id=\"rId2\" Type=\"" + REL + "/sharedStrings\" Target=\"sharedStrings.xml\"/>"
+                        + "<Relationship Id=\"rId3\" Type=\"" + REL + "/externalLink\" Target=\"externalLinks/externalLink1.xml\"/>"
+                        + "<Relationship Id=\"rId4\" Type=\"" + REL + "/xmlMaps\" Target=\"xmlMaps.xml\"/></Relationships>",
+                "xl/externalLinks/externalLink1.xml", "<externalLink xmlns=\"" + MAIN + "\"><externalBook/></externalLink>",
+                "xl/xmlMaps.xml", "<MapInfo xmlns=\"" + MAIN + "\" SelectionNamespaces=\"\"/>",
+                "xl/sharedStrings.xml", "<sst xmlns=\"" + MAIN + "\">" + rich + "</sst>",
+                "xl/worksheets/sheet1.xml", "<worksheet xmlns=\"" + MAIN + "\"><sheetData>"
+                        + "<row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\"><v>2</v></c></row></sheetData></worksheet>",
+                "xl/worksheets/_rels/sheet1.xml.rels", "<Relationships>"
+                        + "<Relationship Id=\"rId1\" Type=\"" + REL + "/comments\" Target=\"../comments1.xml\"/></Relationships>",
+                "xl/comments1.xml", "<comments xmlns=\"" + MAIN + "\"><authors><author>Ann</author></authors><commentList>"
+                        + "<comment ref=\"A1\" authorId=\"0\">" + note + "</comment>"
+                        + "<comment ref=\"B1\" authorId=\"0\"><text><r><rPr><i/></rPr><t>old</t></r></text></comment>"
+                        + "</commentList></comments>");
+        Workbook book = Workbook.read(new ByteArrayInputStream(src), Workbook.Format.XLSX);
+        assertEquals("Bold tail", book.getSheet(0).getCellText(0, 0));
+        assertEquals("Ann: check", book.getSheet(0).getCellComment(0, 0));
+        book.getSheet(0).setCellComment(0, 1, "new");
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        book.write(out, Workbook.Format.XLSX);
+        String strings = new String(unzip(out.toByteArray(), "xl/sharedStrings.xml"), "UTF-8");
+        assertTrue(strings.contains(rich), strings);
+        String comments = new String(unzip(out.toByteArray(), "xl/comments1.xml"), "UTF-8");
+        assertTrue(comments.contains("<author>Ann</author>"), comments);
+        assertTrue(comments.contains(note), comments);
+        assertTrue(comments.contains("<t xml:space=\"preserve\">new</t>"), comments);
+        assertTrue(!comments.contains("<i/>"), comments);
+
+        byte[] carried = com.codename1.impl.office.PackagePassthrough.carry(src, out.toByteArray());
+        String wb = new String(unzip(carried, "xl/workbook.xml"), "UTF-8");
+        assertTrue(wb.contains("<externalReference r:id=\"rIdCn1X1\"/>"), wb);
+        String rels = new String(unzip(carried, "xl/_rels/workbook.xml.rels"), "UTF-8");
+        assertTrue(rels.contains("/externalLink\" Target=\"/xl/externalLinks/externalLink1.xml\""), rels);
+        assertTrue(rels.contains("/xmlMaps\" Target=\"/xl/xmlMaps.xml\""), rels);
+        assertTrue(new String(unzip(carried, "xl/externalLinks/externalLink1.xml"), "UTF-8").contains("externalBook"));
+        assertTrue(new String(unzip(carried, "xl/xmlMaps.xml"), "UTF-8").contains("MapInfo"));
+    }
+
+    /// Rich markup belongs to the cell that was read with it: another cell given the same
+    /// text is written plain, and so is the source cell once its value is stored again.
+    @Test
+    void richTextStaysWithTheCellItWasReadWith() throws IOException {
+        String rich = "<si><r><rPr><b/></rPr><t>Same</t></r></si>";
+        byte[] src = zip("[Content_Types].xml", "<Types/>",
+                "_rels/.rels", "<Relationships><Relationship Id=\"rId1\" Type=\"" + REL
+                + "/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>",
+                "xl/workbook.xml", "<workbook xmlns=\"" + MAIN + "\" xmlns:r=\"" + REL + "\">"
+                        + "<sheets><sheet name=\"S\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>",
+                "xl/_rels/workbook.xml.rels", "<Relationships>"
+                        + "<Relationship Id=\"rId1\" Type=\"" + REL + "/worksheet\" Target=\"worksheets/sheet1.xml\"/>"
+                        + "<Relationship Id=\"rId2\" Type=\"" + REL + "/sharedStrings\" Target=\"sharedStrings.xml\"/>"
+                        + "</Relationships>",
+                "xl/sharedStrings.xml", "<sst xmlns=\"" + MAIN + "\">" + rich + "</sst>",
+                "xl/worksheets/sheet1.xml", "<worksheet xmlns=\"" + MAIN + "\"><sheetData>"
+                        + "<row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c></row></sheetData></worksheet>");
+        Workbook book = Workbook.read(new ByteArrayInputStream(src), Workbook.Format.XLSX);
+        book.getSheet(0).setCellValue(1, 0, "Same");
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        book.write(out, Workbook.Format.XLSX);
+        String strings = new String(unzip(out.toByteArray(), "xl/sharedStrings.xml"), "UTF-8");
+        assertTrue(strings.contains(rich), strings);
+        assertTrue(strings.contains("<si><t>Same</t></si>"), strings);
+        Workbook back = Workbook.read(new ByteArrayInputStream(out.toByteArray()), Workbook.Format.XLSX);
+        assertEquals("Same", back.getSheet(0).getCellText(1, 0));
+
+        book.getSheet(0).setCellValue(0, 0, "Same");
+        out = new ByteArrayOutputStream();
+        book.write(out, Workbook.Format.XLSX);
+        strings = new String(unzip(out.toByteArray(), "xl/sharedStrings.xml"), "UTF-8");
+        assertTrue(!strings.contains("<b/>"), strings);
+        assertTrue(strings.contains("<si><t>Same</t></si>"), strings);
+    }
+
+    /// A custom id declared with a built-in code, an empty number format list, a font no cell
+    /// uses and named styles carrying revision ids all survive a save as declared.
+    @Test
+    void declaredFormatsUnusedFontsAndRevisionIdsSurviveASave() throws IOException {
+        String styles = "<styleSheet xmlns=\"" + MAIN + "\" xmlns:xr=\""
+                + "http://schemas.microsoft.com/office/spreadsheetml/2014/revision\">"
+                + "<numFmts count=\"1\"><numFmt numFmtId=\"164\" formatCode=\"General\"/></numFmts>"
+                + "<fonts count=\"2\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font>"
+                + "<font><i/><sz val=\"8\"/><name val=\"DejaVu Sans\"/></font></fonts>"
+                + "<fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill>"
+                + "<fill><patternFill patternType=\"gray125\"/></fill></fills>"
+                + "<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>"
+                + "<cellStyleXfs count=\"2\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/>"
+                + "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>"
+                + "<cellXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/></cellXfs>"
+                + "<cellStyles count=\"2\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/>"
+                + "<cellStyle name=\"Pivot\" xfId=\"1\" xr:uid=\"{00000000-0005}\"/></cellStyles></styleSheet>";
+        byte[] src = xlsx("<row r=\"1\"><c r=\"A1\"><v>1</v></c></row>", styles);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        Workbook.read(new ByteArrayInputStream(src), Workbook.Format.XLSX).write(out, Workbook.Format.XLSX);
+        String written = new String(unzip(out.toByteArray(), "xl/styles.xml"), "UTF-8");
+        assertTrue(written.contains("<numFmt numFmtId=\"164\" formatCode=\"General\"/>"), written);
+        assertTrue(written.contains("<i/><sz val=\"8\"/><name val=\"DejaVu Sans\"/>"), written);
+        assertTrue(written.contains("xr:uid=\"{00000000-0005}\""), written);
+        assertTrue(written.contains("xmlns:xr="), written);
+
+        String empty = styles.substring(0, styles.indexOf("<numFmts")) + "<numFmts count=\"0\"/>"
+                + styles.substring(styles.indexOf("</numFmts>") + 10);
+        out.reset();
+        Workbook.read(new ByteArrayInputStream(xlsx("<row r=\"1\"><c r=\"A1\"><v>1</v></c></row>", empty)),
+                Workbook.Format.XLSX).write(out, Workbook.Format.XLSX);
+        written = new String(unzip(out.toByteArray(), "xl/styles.xml"), "UTF-8");
+        assertTrue(written.contains("<numFmts count=\"0\">"), written);
+    }
+
+    /// Named cell styles, their alignment and protection, and number formats no cell uses
+    /// survive a save, with the ids they name renumbered into the written tables.
+    @Test
+    void namedStylesAndUnusedFormatsSurviveASave() throws IOException {
+        String styles = "<styleSheet xmlns=\"" + MAIN + "\"><numFmts count=\"1\">"
+                + "<numFmt numFmtId=\"170\" formatCode=\"0.000%\"/></numFmts>"
+                + "<fonts count=\"2\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font>"
+                + "<font><b/><sz val=\"15\"/><name val=\"Cambria\"/></font></fonts>"
+                + "<fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill>"
+                + "<fill><patternFill patternType=\"gray125\"/></fill></fills>"
+                + "<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>"
+                + "<cellStyleXfs count=\"2\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/>"
+                + "<xf numFmtId=\"170\" fontId=\"1\" fillId=\"0\" borderId=\"0\" applyAlignment=\"1\">"
+                + "<alignment horizontal=\"center\"/><protection locked=\"0\"/></xf></cellStyleXfs>"
+                + "<cellXfs count=\"2\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/>"
+                + "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"1\"/></cellXfs>"
+                + "<cellStyles count=\"2\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/>"
+                + "<cellStyle name=\"Heading\" xfId=\"1\"/></cellStyles></styleSheet>";
+        byte[] src = xlsx("<row r=\"1\"><c r=\"A1\" s=\"1\"><v>1</v></c></row>", styles);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        Workbook.read(new ByteArrayInputStream(src), Workbook.Format.XLSX).write(out, Workbook.Format.XLSX);
+        String written = new String(unzip(out.toByteArray(), "xl/styles.xml"), "UTF-8");
+        assertTrue(written.contains("formatCode=\"0.000%\""), written);
+        assertTrue(written.contains("<cellStyle name=\"Heading\" xfId=\"1\"/>"), written);
+        assertTrue(written.contains("<alignment horizontal=\"center\"/><protection locked=\"0\"/>"), written);
+        assertTrue(written.contains("<b/><sz val=\"15\"/><name val=\"Cambria\"/>"), written);
+        assertTrue(written.contains("<cellStyleXfs count=\"2\">"), written);
+        assertTrue(written.contains("xfId=\"1\""), written);
     }
 
     @Test
@@ -1425,7 +1673,7 @@ class SpreadsheetHostileFileTest extends UITestBase {
 
     @Test
     void roundTwentyLosses() throws IOException {
-        // a name only a sheet defines is kept; one the workbook also defines takes the workbook's
+        // a name only a sheet defines is kept; on its own sheet it hides the workbook's, as in Excel
         Workbook w = Workbook.read(new ByteArrayInputStream(zip("[Content_Types].xml", "<Types/>",
                 "xl/workbook.xml", "<workbook xmlns=\"" + MAIN + "\" xmlns:r=\"" + REL + "\"><sheets><sheet name=\"S\""
                         + " sheetId=\"1\" r:id=\"rId1\"/></sheets><definedNames>"
@@ -1438,7 +1686,7 @@ class SpreadsheetHostileFileTest extends UITestBase {
                         + "<c r=\"B1\"><v>5</v></c></row></sheetData></worksheet>")), Workbook.Format.XLSX);
         Sheet s = w.getSheet(0);
         s.setCellFormula("C1", "=Loc+Both");
-        same(Double.valueOf(10), s.getCellValue("C1"), "a sheet's own name, and the workbook's over a sheet's");
+        same(Double.valueOf(6), s.getCellValue("C1"), "a sheet's own name hides the workbook's on that sheet");
         // NaN and infinity are #NUM! the moment they are stored, as every file writes them
         s.setCellValue("D1", Double.valueOf(Double.NaN));
         same(CellError.NUM, s.getCellValue("D1"), "NaN");
@@ -1894,6 +2142,42 @@ class SpreadsheetHostileFileTest extends UITestBase {
             same(Double.valueOf(5), Double.valueOf(Math.round(back.getColumnWidth(300) * 100) / 100.0),
                     "the width of an empty column through " + f);
         }
+    }
+
+    @Test
+    void wholeColumnFormulasAreBoundedAndBudgeted() {
+        Workbook w = new Workbook();
+        Sheet sh = w.addSheet("S");
+        int rows = 6000;
+        for (int r = 0; r < rows; r++) {
+            sh.setValueAt(r, 1, Double.valueOf(r % 97));
+        }
+        // the empty rows of a whole column still count, as in Excel, but cost one call
+        sh.setValueAt(0, 3, "=SUMPRODUCT(--(ISNUMBER(MATCH(B:B,B1:B200,0))))");
+        // an empty cell matches the 0 in the list, as in Excel
+        assertEquals(Double.valueOf(1048576), sh.getValueAt(0, 3));
+        sh.setValueAt(3, 3, "=SUMPRODUCT(--(B:B>=0))");
+        assertEquals(Double.valueOf(1048576), sh.getValueAt(3, 3));
+        sh.setValueAt(1, 3, "=MATCH(5,B:B,0)");
+        assertEquals(Double.valueOf(6), sh.getValueAt(1, 3));
+        // quadratic in the rows: 36 million reads, past the budget, so it stops with #NUM!
+        long t = System.currentTimeMillis();
+        sh.setValueAt(0, 0, "=SUMPRODUCT(--(MATCH(B:B,B:B,0)>0))");
+        sh.setValueAt(1, 0, "=SUMPRODUCT(--(MATCH(B:B,B:B,0)>0))");
+        w.recalculate();
+        assertEquals(CellError.NUM, sh.getValueAt(0, 0));
+        assertTrue(System.currentTimeMillis() - t < 20000, "the budget did not stop the calculation");
+        // a sheet full of cheap whole-column formulas shares the empty rows and stays quick
+        Sheet many = w.addSheet("M");
+        for (int r = 0; r < 2000; r++) {
+            many.setValueAt(r, 0, "=SUMPRODUCT(--(S!B:B=0))");
+        }
+        t = System.currentTimeMillis();
+        w.recalculate();
+        assertTrue(System.currentTimeMillis() - t < 20000, "2000 whole-column formulas took too long");
+        // the budget is per calculation: an edit afterwards calculates normally
+        sh.setValueAt(2, 3, "=SUM(B1:B3)");
+        assertEquals(Double.valueOf(3), sh.getValueAt(2, 3));
     }
 
     private static String repeat(String s, int times) {

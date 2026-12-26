@@ -26,7 +26,6 @@ import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.Form;
 import com.codename1.ui.layouts.BorderLayout;
-import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -74,7 +73,7 @@ class SlideShowTest extends UITestBase {
         assertEquals(0, show.getComponentCount());
     }
 
-    @Test
+    @FormTest
     void liveChartTextScalesWithTheSlideLikeThePaintedChart() {
         com.codename1.ui.chart.Chart c = new com.codename1.ui.chart.Chart();
         com.codename1.ui.plaf.Style all = c.getAllStyles();
@@ -94,7 +93,7 @@ class SlideShowTest extends UITestBase {
         assertEquals(20, c.getStyle().getPaddingTop(), "the real size restores the theme's");
     }
 
-    @Test
+    @FormTest
     void liveChartKeepsAStyleTheAppChangesAfterAFit() {
         com.codename1.ui.chart.Chart c = new com.codename1.ui.chart.Chart();
         com.codename1.ui.plaf.Style all = c.getAllStyles();
@@ -111,7 +110,7 @@ class SlideShowTest extends UITestBase {
                 "the app's later padding is the new base, not the stale theme one");
     }
 
-    @Test
+    @FormTest
     void liveChartScalesEachStateFromItsOwnStyle() {
         com.codename1.ui.chart.Chart c = new com.codename1.ui.chart.Chart();
         com.codename1.ui.plaf.Style all = c.getAllStyles();
@@ -134,6 +133,9 @@ class SlideShowTest extends UITestBase {
         f.show();
         show.goTo(1);
         f.revalidate();
+        // lay out again at the size the show has now: a form transition left by an earlier test
+        // can resize the show after revalidate, so the ratio fitted then is for another size
+        show.layoutContainer();
         com.codename1.ui.Component chart = show.getComponentAt(0);
         Object ratio = chart.getClientProperty("cn1$textRatio");
         assertTrue(ratio instanceof Float, "the layout fitted the chart");

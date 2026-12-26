@@ -32,10 +32,21 @@ public final class Revision {
     /// Text that was deleted.
     public static final String DELETE = "delete";
 
+    /// Text moved away from here: it reads as deleted, and accepting the move removes it.
+    public static final String MOVE_FROM = "moveFrom";
+
+    /// Text moved to here: it reads as inserted, and rejecting the move removes it.
+    public static final String MOVE_TO = "moveTo";
+
+    /// Properties changed: a table's, row's or cell's tracked property change (Word's
+    /// `w:tblPrChange`, `w:trPrChange`, `w:tcPrChange`). Rejecting it puts the earlier
+    /// properties back; accepting it keeps the current ones.
+    public static final String PROPERTY_CHANGE = "propertyChange";
+
     /// The revision's id.
     public final String id;
 
-    /// `INSERT` or `DELETE`.
+    /// `INSERT`, `DELETE`, `MOVE_FROM` or `MOVE_TO`.
     public final String kind;
 
     /// Who made the change.
@@ -43,6 +54,14 @@ public final class Revision {
 
     /// When, as an ISO 8601 date and time, or empty.
     public final String date;
+
+    /// For a move, the name that pairs where the text went from with where it went to, or
+    /// empty.
+    public final String name;
+
+    /// The move this insertion or deletion was made inside (text inserted into or deleted from
+    /// moved text), or null.
+    public final Revision move;
 
     /// Creates a revision.
     ///
@@ -56,19 +75,70 @@ public final class Revision {
     ///
     /// - `date`: the date, or null
     public Revision(String id, String kind, String author, String date) {
+        this(id, kind, author, date, null);
+    }
+
+    /// Creates a revision that may be one end of a move.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id, or null
+    ///
+    /// - `kind`: `INSERT`, `DELETE`, `MOVE_FROM` or `MOVE_TO`; anything else means `INSERT`
+    ///
+    /// - `author`: the author, or null
+    ///
+    /// - `date`: the date, or null
+    ///
+    /// - `name`: for a move, the name pairing its two ends, or null
+    public Revision(String id, String kind, String author, String date, String name) {
+        this(id, kind, author, date, name, null);
+    }
+
+    /// Creates a revision made inside a move: an insertion into, or a deletion from, moved text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id, or null
+    ///
+    /// - `kind`: `INSERT`, `DELETE`, `MOVE_FROM` or `MOVE_TO`; anything else means `INSERT`
+    ///
+    /// - `author`: the author, or null
+    ///
+    /// - `date`: the date, or null
+    ///
+    /// - `name`: for a move, the name pairing its two ends, or null
+    ///
+    /// - `move`: the move enclosing this change, or the insertion enclosing this deletion;
+    ///   ignored otherwise
+    public Revision(String id, String kind, String author, String date, String name, Revision move) {
         this.id = id == null ? "" : id;
-        this.kind = DELETE.equals(kind) ? DELETE : INSERT;
+        this.kind = DELETE.equals(kind) ? DELETE : MOVE_FROM.equals(kind) ? MOVE_FROM
+                : MOVE_TO.equals(kind) ? MOVE_TO : PROPERTY_CHANGE.equals(kind) ? PROPERTY_CHANGE : INSERT;
         this.author = author == null ? "" : author;
         this.date = date == null ? "" : date;
+        this.name = name == null || !isMove() ? "" : name;
+        // a move around a change, or an insertion around its own deletion (a deleted insertion)
+        this.move = move != null && !isMove() && (move.isMove()
+                || INSERT.equals(move.kind) && DELETE.equals(this.kind)) ? move : null;
+    }
+
+    /// Whether this is one end of a move.
+    ///
+    /// #### Returns
+    ///
+    /// true for `MOVE_FROM` and `MOVE_TO`
+    public boolean isMove() {
+        return MOVE_FROM.equals(kind) || MOVE_TO.equals(kind);
     }
 
     /// Whether this is a deletion.
     ///
     /// #### Returns
     ///
-    /// true for `DELETE`
+    /// true for `DELETE` and `MOVE_FROM`
     public boolean isDeletion() {
-        return DELETE.equals(kind);
+        return DELETE.equals(kind) || MOVE_FROM.equals(kind);
     }
 
     @Override
@@ -77,7 +147,9 @@ public final class Revision {
             return false;
         }
         Revision r = (Revision) o;
-        return id.equals(r.id) && kind.equals(r.kind) && author.equals(r.author) && date.equals(r.date);
+        return id.equals(r.id) && kind.equals(r.kind) && author.equals(r.author) && date.equals(r.date)
+                && name.equals(r.name)
+                && (move == null ? r.move == null : move.equals(r.move));
     }
 
     @Override

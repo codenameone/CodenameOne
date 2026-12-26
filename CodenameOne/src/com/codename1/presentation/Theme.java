@@ -71,6 +71,10 @@ public final class Theme {
     /// The font of body text.
     public final String minorFont;
 
+    private String source;
+
+    private Theme original;
+
     /// A theme.
     ///
     /// #### Parameters
@@ -157,7 +161,7 @@ public final class Theme {
         if (index >= 0 && index < 12) {
             c[index] = value;
         }
-        return new Theme(name, c, majorFont, minorFont);
+        return carry(new Theme(name, c, majorFont, minorFont));
     }
 
     /// This theme with other fonts.
@@ -172,7 +176,33 @@ public final class Theme {
     ///
     /// the theme
     public Theme withFonts(String major, String minor) {
-        return new Theme(name, colors, major, minor);
+        return carry(new Theme(name, colors, major, minor));
+    }
+
+    /// A copy of this theme that remembers the theme part it was read from, so a save that
+    /// leaves it alone writes that part back with every effect, gradient and font script the
+    /// model does not represent.
+    Theme withSource(String xml) {
+        Theme t = new Theme(name, colors, majorFont, minorFont);
+        t.source = xml;
+        t.original = this;
+        return t;
+    }
+
+    /// The theme part this theme was read from, or null.
+    String source() {
+        return source;
+    }
+
+    /// The theme as [#source()] gave it, or null.
+    Theme original() {
+        return original;
+    }
+
+    private Theme carry(Theme t) {
+        t.source = source;
+        t.original = original;
+        return t;
     }
 
     @Override

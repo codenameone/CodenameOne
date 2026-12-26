@@ -85,11 +85,21 @@ public abstract class PdfFont {
     }
 
     /// Loads a TrueType (`.ttf`) font, or the TrueType outlines of an
-    /// OpenType font. Fonts whose outlines are CFF (`.otf` with a `CFF `
-    /// table) and collections (`.ttc`) are rejected with an
-    /// [IOException], as is a font whose license bits forbid embedding.
+    /// OpenType font. A collection (`.ttc`) loads its first face. A font whose
+    /// outlines are CFF (`.otf` with a `CFF ` table, such as Noto CJK) is
+    /// embedded as an OpenType font program holding the used glyphs alone. A
+    /// font whose license bits forbid embedding is rejected with an
+    /// [IOException].
     public static PdfFont loadTrueType(byte[] data) throws IOException {
         return new TrueTypeFont(data);
+    }
+
+    /// Loads a font as [#loadTrueType(byte[])] does, taking the face of a
+    /// collection (`.ttc`) whose style name matches `bold` and `italic` best
+    /// ("Bold" over "Condensed Bold", "Oblique" counting as italic) rather
+    /// than its first. A single font ignores both flags.
+    public static PdfFont loadTrueType(byte[] data, boolean bold, boolean italic) throws IOException {
+        return new TrueTypeFont(data, bold, italic);
     }
 
     /// The PostScript name of the font.

@@ -22,6 +22,7 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.spellcheck.GrammarChecker;
 import com.codename1.spellcheck.HunspellDictionary;
@@ -30,7 +31,6 @@ import com.codename1.spellcheck.Proofreader;
 import com.codename1.spellcheck.SpellChecker;
 import com.codename1.ui.Form;
 import com.codename1.ui.Image;
-import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -47,7 +47,7 @@ class ProofingViewTest extends UITestBase {
                 ("3\nhello/S\nworld/S\nsee\n").getBytes("UTF-8"));
     }
 
-    @Test
+    @FormTest
     void viewUnderlinesAndFixes() throws Exception {
         Paragraph p = DocumentLayoutTest.para("a", "Helo world");
         DocumentModel m = new DocumentModel(new Document(

@@ -46,6 +46,10 @@ public final class PictureElement extends SlideElement {
     /// The outline.
     public final LineStyle line;
 
+    /// The video or sound the picture is the poster of, played when the slide is presented, or
+    /// null for a still picture. It is a `Picture` only as a holder of bytes and a MIME type.
+    public final Picture media;
+
     /// A picture filling a box.
     ///
     /// #### Parameters
@@ -102,6 +106,13 @@ public final class PictureElement extends SlideElement {
     public PictureElement(String id, String name, Picture picture, float x, float y,
             float width, float height, float rotation, boolean flipH, boolean flipV,
             float cropLeft, float cropTop, float cropRight, float cropBottom, LineStyle line) {
+        this(id, name, picture, x, y, width, height, rotation, flipH, flipV, cropLeft, cropTop, cropRight,
+                cropBottom, line, null);
+    }
+
+    private PictureElement(String id, String name, Picture picture, float x, float y,
+            float width, float height, float rotation, boolean flipH, boolean flipV,
+            float cropLeft, float cropTop, float cropRight, float cropBottom, LineStyle line, Picture media) {
         super(id, name, x, y, width, height, rotation, flipH, flipV);
         if (picture == null) {
             throw new IllegalArgumentException("A picture element needs a picture");
@@ -112,6 +123,7 @@ public final class PictureElement extends SlideElement {
         this.cropRight = crop(cropRight);
         this.cropBottom = crop(cropBottom);
         this.line = line == null ? LineStyle.NONE : line;
+        this.media = media;
     }
 
     private static float crop(float f) {
@@ -130,14 +142,14 @@ public final class PictureElement extends SlideElement {
     @Override
     public SlideElement withTransform(float nx, float ny, float nw, float nh, float rot,
             boolean fh, boolean fv) {
-        return new PictureElement(id, name, picture, nx, ny, nw, nh, rot, fh, fv, cropLeft,
-                cropTop, cropRight, cropBottom, line);
+        return keepLink(new PictureElement(id, name, picture, nx, ny, nw, nh, rot, fh, fv, cropLeft,
+                cropTop, cropRight, cropBottom, line, media).keepObject(object).keepClipSource(clipSource).keepPlayback(playback));
     }
 
     @Override
     public SlideElement withId(String value) {
-        return new PictureElement(value, name, picture, x, y, width, height, rotation, flipH,
-                flipV, cropLeft, cropTop, cropRight, cropBottom, line);
+        return keepLink(new PictureElement(value, name, picture, x, y, width, height, rotation, flipH,
+                flipV, cropLeft, cropTop, cropRight, cropBottom, line, media).keepObject(object).keepClipSource(clipSource).keepPlayback(playback));
     }
 
     /// This picture cropped.
@@ -156,8 +168,185 @@ public final class PictureElement extends SlideElement {
     ///
     /// the picture element
     public PictureElement withCrop(float l, float t, float r, float b) {
-        return new PictureElement(id, name, picture, x, y, width, height, rotation, flipH, flipV,
-                l, t, r, b, line);
+        return keepLink(new PictureElement(id, name, picture, x, y, width, height, rotation, flipH, flipV,
+                l, t, r, b, line, media).keepObject(object).keepClipSource(clipSource).keepPlayback(playback));
+    }
+
+    /// A copy that plays a clip, the picture being its poster.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the clip's bytes and MIME type (`video/mp4`...), or null for a still picture
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public PictureElement withMedia(Picture value) {
+        return keepLink(new PictureElement(id, name, picture, x, y, width, height, rotation, flipH, flipV,
+                cropLeft, cropTop, cropRight, cropBottom, line, value));
+    }
+
+    /// A copy whose clip plays only part of itself, or plays over and over. Ignored by a
+    /// picture that plays nothing.
+    ///
+    /// #### Parameters
+    ///
+    /// - `start`: where playing starts, in seconds from the clip's beginning
+    ///
+    /// - `end`: where playing stops, in seconds from the clip's beginning, or 0 for its end
+    ///
+    /// - `loop`: true to start again from `start` whenever playing reaches `end`
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public PictureElement withPlayback(float start, float end, boolean loop) {
+        float s = Float.isNaN(start) || start < 0 ? 0 : start;
+        float e = Float.isNaN(end) || end <= s ? 0 : end;
+        Playback pb = s == 0 && e == 0 && !loop ? null : new Playback(s, e, loop);
+        return keepLink(new PictureElement(id, name, picture, x, y, width, height, rotation, flipH, flipV,
+                cropLeft, cropTop, cropRight, cropBottom, line, media)).keepObject(object)
+                .keepClipSource(clipSource).keepPlayback(pb);
+    }
+
+    /// Where the clip starts playing, in seconds from its beginning.
+    ///
+    /// #### Returns
+    ///
+    /// 0 unless `withPlayback` trimmed the clip's start
+    public float getMediaStart() {
+        return playback == null ? 0 : playback.start;
+    }
+
+    /// Where the clip stops playing, in seconds from its beginning.
+    ///
+    /// #### Returns
+    ///
+    /// 0 when it plays to its end
+    public float getMediaEnd() {
+        return playback == null ? 0 : playback.end;
+    }
+
+    /// Whether the clip starts again whenever it reaches its end.
+    ///
+    /// #### Returns
+    ///
+    /// true when it loops
+    public boolean isMediaLoop() {
+        return playback != null && playback.loop;
+    }
+
+    // a trim or a loop, set only on a fresh copy before anyone else holds it
+    private Playback playback;
+
+    private PictureElement keepPlayback(Playback value) {
+        playback = value;
+        return this;
+    }
+
+    private static final class Playback {
+        final float start;
+        final float end;
+        final boolean loop;
+
+        Playback(float start, float end, boolean loop) {
+            this.start = start;
+            this.end = end;
+            this.loop = loop;
+        }
+    }
+
+    // set only on a fresh copy, by withOdfObject and keepObject, before anyone else holds it
+    private OdfObject object;
+
+    private PictureElement keepObject(OdfObject value) {
+        object = value;
+        return this;
+    }
+
+    /// The parts of an OpenDocument embedded object (a formula, a drawing, a spreadsheet) this
+    /// picture is the replacement image of, carried as read so the object comes back while the
+    /// picture is not replaced. Package paths, their bytes (null for a directory entry) and
+    /// their manifest media types; `dir` is the object's directory, without a trailing slash.
+    static final class OdfObject {
+        final String dir;
+        final String[] paths;
+        final byte[][] data;
+        final String[] types;
+
+        OdfObject(String dir, String[] paths, byte[][] data, String[] types) {
+            this.dir = dir;
+            this.paths = paths;
+            this.data = data;
+            this.types = types;
+        }
+    }
+
+    PictureElement withOdfObject(OdfObject value) {
+        return keepLink(new PictureElement(id, name, picture, x, y, width, height, rotation, flipH, flipV,
+                cropLeft, cropTop, cropRight, cropBottom, line, media)).keepObject(value).keepClipSource(clipSource)
+                .keepPlayback(playback);
+    }
+
+    /// Where an OpenDocument clip came from, carried as read so it is written back under its own
+    /// name: `path` is the clip's package path, `names`/`values` its `draw:param`s, and the
+    /// parts beside it that it may reference relatively (a glTF model's buffers and textures)
+    /// with their bytes and manifest types. `clip` is the media picture it describes and
+    /// `placeholder` the picture drawn for a frame that had no poster image; both are compared
+    /// by identity, so a replaced clip or poster falls back to the model.
+    static final class ClipSource {
+        final Picture clip;
+        final String path;
+        final String[] names;
+        final String[] values;
+        final String[] paths;
+        final byte[][] data;
+        final String[] types;
+        final Picture placeholder;
+
+        ClipSource(Picture clip, String path, String[] names, String[] values, String[] paths,
+                byte[][] data, String[] types, Picture placeholder) {
+            this.clip = clip;
+            this.path = path;
+            this.names = names;
+            this.values = values;
+            this.paths = paths;
+            this.data = data;
+            this.types = types;
+            this.placeholder = placeholder;
+        }
+    }
+
+    // set only on a fresh copy, before anyone else holds it
+    private ClipSource clipSource;
+
+    PictureElement keepClipSource(ClipSource value) {
+        clipSource = value;
+        return this;
+    }
+
+    /// The clip's source when it still describes this element's clip, else null.
+    ClipSource getClipSource() {
+        return clipSource != null && clipSource.clip == media ? clipSource : null; //NOPMD CompareObjectsWithEquals - identity says the clip was not replaced
+    }
+
+    /// Whether the picture is only the placeholder drawn for a clip read without a poster.
+    boolean isPlaceholderPoster() {
+        ClipSource c = getClipSource();
+        return c != null && c.placeholder != null && c.placeholder == picture; //NOPMD CompareObjectsWithEquals - identity says the poster was not replaced
+    }
+
+    OdfObject getOdfObject() {
+        return object;
+    }
+
+    /// Whether the picture is the poster of a clip.
+    ///
+    /// #### Returns
+    ///
+    /// true when it plays media
+    public boolean isMedia() {
+        return media != null;
     }
 
     @Override
@@ -173,7 +362,10 @@ public final class PictureElement extends SlideElement {
         PictureElement p = (PictureElement) o;
         return sameFrame(p) && picture.equals(p.picture) && Float.floatToIntBits(cropLeft) == Float.floatToIntBits(p.cropLeft)
                 && Float.floatToIntBits(cropTop) == Float.floatToIntBits(p.cropTop) && Float.floatToIntBits(cropRight) == Float.floatToIntBits(p.cropRight) && Float.floatToIntBits(cropBottom) == Float.floatToIntBits(p.cropBottom)
-                && line.equals(p.line);
+                && line.equals(p.line) && (media == null ? p.media == null : media.equals(p.media))
+                && Float.floatToIntBits(getMediaStart()) == Float.floatToIntBits(p.getMediaStart())
+                && Float.floatToIntBits(getMediaEnd()) == Float.floatToIntBits(p.getMediaEnd())
+                && isMediaLoop() == p.isMediaLoop();
     }
 
     @Override

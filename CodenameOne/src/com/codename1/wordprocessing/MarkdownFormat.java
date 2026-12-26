@@ -34,6 +34,7 @@ import java.util.List;
 /// The rich text editor has its own Markdown importer, but it fills the editor's flat buffer,
 /// which has no tables or pictures; this one builds blocks.
 final class MarkdownFormat {
+    static final String RAW = "RawMarkdown";
     private MarkdownFormat() {
     }
 
@@ -154,7 +155,9 @@ final class MarkdownFormat {
             i++;
         }
         flush(out, ids, para);
-        return new Document(out, null, null, ids.peek());
+        Document d = new Document(out, null, null, ids.peek());
+        d.language = md != null && md.startsWith("---") ? Document.headerLanguage(md, "lang:") : null;
+        return d;
     }
 
     private static String[] splitLines(String s) {
@@ -523,7 +526,7 @@ final class MarkdownFormat {
     }
 
     /// An image: embedded when the URL is a base64 `data:` URL, linked otherwise.
-    private static Picture image(String src, String alt, Ids ids) {
+    static Picture image(String src, String alt, Ids ids) {
         if (src.startsWith("data:")) {
             int comma = src.indexOf(',');
             int semi = src.indexOf(";base64");
@@ -680,7 +683,8 @@ final class MarkdownFormat {
                 b.append("[^").append(notes.size()).append(']');
                 continue;
             }
-            String t = object instanceof Field ? ((Field) object).result : text.runText(i);
+            String t = object instanceof Field ? ((Field) object).result
+                    : object instanceof TextBreak ? "\n" : text.runText(i);
             if ("Monospace".equals(s.font) && !"Monospace".equals(base.font)
                     && t.indexOf('`') < 0) {
                 b.append('`').append(t).append('`');

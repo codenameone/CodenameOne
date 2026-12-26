@@ -22,6 +22,7 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.Component;
 import com.codename1.ui.Form;
@@ -31,7 +32,6 @@ import com.codename1.ui.Slider;
 import com.codename1.ui.layouts.BorderLayout;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -85,7 +85,7 @@ class EmbeddedComponentsTest extends UITestBase {
         return null;
     }
 
-    @Test
+    @FormTest
     void sourceRoundTripsTypeSizeAndState() {
         EmbeddedComponent c = new EmbeddedComponent("slider", "a;b \u00e9", 120.5f, 24, null);
         String src = EmbeddedComponents.toSource(c);
@@ -96,7 +96,7 @@ class EmbeddedComponentsTest extends UITestBase {
         assertNull(EmbeddedComponents.fromSource("cn1-component:broken"));
     }
 
-    @Test
+    @FormTest
     void rendersThroughTheFactoryAndTheRichTextHook() {
         EmbeddedComponent c = new EmbeddedComponent("slider", "40", 120, 24, null);
         Image img = EmbeddedComponents.render(c, 60, 12);
@@ -109,7 +109,7 @@ class EmbeddedComponentsTest extends UITestBase {
         assertNull(RichTextArea.loadRegisteredImage("nothing:here"));
     }
 
-    @Test
+    @FormTest
     void htmlKeepsComponents() throws Exception {
         Document d = withSlider("70");
         String html = d.toString(Document.Format.HTML);
@@ -124,7 +124,7 @@ class EmbeddedComponentsTest extends UITestBase {
         assertEquals(first(d), first(RichTextDocuments.fromHtml(stripped)));
     }
 
-    @Test
+    @FormTest
     void editorHostsLiveComponentsAndCommitsState() {
         DocumentModel m = new DocumentModel(withSlider("30"));
         DocumentEditor editor = new DocumentEditor(m);

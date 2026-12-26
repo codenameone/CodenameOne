@@ -40,19 +40,32 @@ final class PptxNode {
     /// The most elements one part may have.
     static final int MAX_NODES = 400000;
 
-    private static final String[] ATTRS = {"id", "name", "descr", "type", "idx", "x", "y", "cx", "cy",
+    private static final String[] ATTRS = {"noMove", "dist", "blurRad", "id", "name", "descr", "type", "idx", "x", "y", "cx", "cy",
         "rot", "flipH", "flipV", "prst", "fmla", "val", "sz", "b", "i", "u", "strike", "algn",
         "lvl", "marL", "indent", "typeface", "r:id", "r:embed", "r:link", "l", "t", "r",
-        "lIns", "tIns", "rIns", "bIns", "anchor", "wrap", "w", "h", "gridSpan", "rowSpan",
+        "lIns", "tIns", "rIns", "bIns", "numCol", "spcCol", "anchor", "wrap", "w", "h", "gridSpan", "rowSpan",
         "hMerge", "vMerge", "showMasterSp", "show", "spd", "dur", "advTm", "advClick", "dir",
         "presetClass", "presetID", "presetSubtype", "nodeType", "spid", "Id", "Type", "Target",
         "TargetMode", "lastClr", "ang", "pos", "startAt", "char", "baseline", "firstRow",
-        "delay", "uri", "Requires", "len"};
+        "delay", "uri", "Requires", "len", "r:dm", "relId", "amt", "bg1", "tx1", "bg2", "tx2",
+        "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink", "sx", "sy", "tx", "ty", "flip", "path", "scaled", "lim", "by", "to",
+        "fill", "stroke", "wR", "hR", "stAng", "swAng", "formatCode", "sourceLinked",
+        // a recorded narration: its sound nodes and the writer's timeline table
+        "isNarration", "showWhenStopped", "cmd", "duration", "at", "slide", "build", "target", "ms", "was",
+        // comments
+        "authorId", "created", "dt", "status", "complete", "date", "element", "parent"};
 
     final String name;
     private final String[] values = new String[ATTRS.length];
     final List<PptxNode> children = new ArrayList<PptxNode>();
     private StringBuilder text; //NOPMD AvoidStringBufferField - one buffer per element while it is parsed
+
+    /// A shape of a slide's tree as the source wrote it, with the namespaces of the part
+    /// declared on it, so an unedited shape is saved with what the model does not hold.
+    String raw;
+
+    // the namespace declarations of a root element, as attribute text
+    private String ns;
 
     private PptxNode(String name) {
         this.name = name;
@@ -88,6 +101,20 @@ final class PptxNode {
                     continue;
                 }
                 count++;
+                if (stack.size() == 3 && "spTree".equals(stack.get(2).name)
+                        && ("sp".equals(x.name) || "cxnSp".equals(x.name)
+                        || "AlternateContent".equals(x.name) || "grpSp".equals(x.name)
+                        || "pic".equals(x.name) || "graphicFrame".equals(x.name))
+                        || stack.size() == 1 && ("AlternateContent".equals(x.name)
+                        || "transition".equals(x.name))) {
+                    String r = withNamespaces(x.rawElement(), stack.get(0).ns);
+                    PptxNode n = parse(r.getBytes("UTF-8"), budget, warnings);
+                    if (n != null) {
+                        n.raw = r;
+                        stack.get(stack.size() - 1).children.add(n);
+                    }
+                    continue;
+                }
                 PptxNode n = new PptxNode(x.name);
                 for (int i = 0; i < ATTRS.length; i++) {
                     n.values[i] = x.attr(ATTRS[i]);
@@ -97,6 +124,7 @@ final class PptxNode {
                         break;
                     }
                     root = n;
+                    n.ns = namespaces(x);
                 } else {
                     stack.get(stack.size() - 1).children.add(n);
                 }
@@ -119,6 +147,56 @@ final class PptxNode {
     }
 
     /// An attribute, null when absent or not one of the names kept.
+    private static String namespaces(XmlScanner x) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < x.attrCount(); i++) {
+            String a = x.attrName(i);
+            if (a != null && a.startsWith("xmlns")) {
+                b.append(' ').append(a).append("=\"");
+                String v = x.attrValue(i);
+                for (int k = 0; k < v.length(); k++) {
+                    char ch = v.charAt(k);
+                    if (ch == '"') {
+                        b.append("&quot;");
+                    } else if (ch == '&') {
+                        b.append("&amp;");
+                    } else if (ch == '<') {
+                        b.append("&lt;");
+                    } else {
+                        b.append(ch);
+                    }
+                }
+                b.append('"');
+            }
+        }
+        return b.toString();
+    }
+
+    // the root's declarations put on the fragment's own start tag, but for those it makes itself
+    private static String withNamespaces(String fragment, String rootNs) {
+        int end = fragment.indexOf('>');
+        if (rootNs == null || rootNs.length() == 0 || end < 0) {
+            return fragment;
+        }
+        int at = fragment.indexOf(' ');
+        if (at < 0 || at > end) {
+            at = fragment.charAt(end - 1) == '/' ? end - 1 : end;
+        }
+        String head = fragment.substring(0, end);
+        StringBuilder add = new StringBuilder();
+        int i = 0;
+        while (i < rootNs.length()) {
+            int next = rootNs.indexOf(" xmlns", i + 1);
+            String decl = rootNs.substring(i, next < 0 ? rootNs.length() : next);
+            int eq = decl.indexOf('=');
+            if (eq > 0 && head.indexOf(decl.substring(0, eq + 1)) < 0) {
+                add.append(decl);
+            }
+            i = next < 0 ? rootNs.length() : next;
+        }
+        return fragment.substring(0, at) + add + fragment.substring(at);
+    }
+
     String attr(String n) {
         for (int i = 0; i < ATTRS.length; i++) {
             if (ATTRS[i].equals(n)) {

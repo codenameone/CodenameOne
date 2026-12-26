@@ -38,6 +38,17 @@ import java.util.List;
 /// ![Horizontal bars](https://www.codenameone.com/developer-guide/img/generated/chart-horizontal-bars.png)
 public class BarSeries extends XYSeries {
     private float barFraction = 0.75f;
+
+    /// Value labels inside stacked bars and past the end of other bars, the default.
+    public static final int LABELS_AUTO = 0;
+    /// Value labels centered inside each bar that is large enough to hold one.
+    public static final int LABELS_INSIDE = 1;
+    /// Value labels past the end of each bar.
+    public static final int LABELS_OUTSIDE = 2;
+
+    private int labelPosition = LABELS_AUTO;
+
+    private int gradientColor = -1;
     private float cornerMm = 0.6f;
 
     /// Creates an empty bar series.
@@ -65,6 +76,48 @@ public class BarSeries extends XYSeries {
         barFraction = Math.max(0.1f, Math.min(1, f));
         repaintChart();
         return this;
+    }
+
+    /// Where value labels go when `setShowValues` is on.
+    ///
+    /// #### Parameters
+    ///
+    /// - `position`: `LABELS_AUTO`, `LABELS_INSIDE` or `LABELS_OUTSIDE`
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public BarSeries setLabelPosition(int position) {
+        labelPosition = position == LABELS_INSIDE || position == LABELS_OUTSIDE ? position
+                : LABELS_AUTO;
+        repaintChart();
+        return this;
+    }
+
+    /// Fills each square bar with a linear gradient from its own color to `rgb`: top to
+    /// bottom for columns, left to right for horizontal bars.
+    ///
+    /// #### Parameters
+    ///
+    /// - `rgb`: the gradient's end color as 0xRRGGBB, or -1 for a flat fill
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public BarSeries setGradientColor(int rgb) {
+        gradientColor = rgb < 0 ? -1 : rgb & 0xffffff;
+        repaintChart();
+        return this;
+    }
+
+    /// The gradient's end color as 0xRRGGBB, or -1 for a flat fill.
+    public int getGradientColor() {
+        return gradientColor;
+    }
+
+    /// Where value labels go: `LABELS_AUTO`, `LABELS_INSIDE` or `LABELS_OUTSIDE`.
+    public int getLabelPosition() {
+        return labelPosition;
     }
 
     /// The radius of the bar's outer corners in millimetres; 0 for square bars.
@@ -284,6 +337,9 @@ public class BarSeries extends XYSeries {
                     boolean neg = v < 0;
                     g.fillRect(x, neg ? y : y + h - rr, w, rr);
                 }
+            } else if (gradientColor >= 0 && w > 1 && h > 1) {
+                g.fillLinearGradient(colorAt(ctx, i), gradientColor, x, y, w, h,
+                        ctx.isRotated());
             } else {
                 g.fillRect(x, y, w, Math.max(h, 1));
             }
@@ -321,17 +377,19 @@ public class BarSeries extends XYSeries {
                 continue;
             }
             float[] b = barRect(ctx, i, animatedBase(ctx, i), animatedY(ctx, i), slot, bandPx);
-            String s = formatValue(ctx, v);
+            String s = formatLabel(ctx, i, v);
             int w = ctx.getFont().stringWidth(s);
             int x;
             int y;
             boolean inside;
             if (ctx.isRotated()) {
-                inside = getStackGroup() != null;
+                inside = labelPosition == LABELS_INSIDE
+                        || labelPosition == LABELS_AUTO && getStackGroup() != null;
                 x = inside ? (int) (b[0] + (b[2] - w) / 2) : (v < 0 ? (int) b[0] - pad - w : (int) (b[0] + b[2]) + pad);
                 y = (int) (b[1] + (b[3] - fh) / 2);
             } else {
-                inside = getStackGroup() != null;
+                inside = labelPosition == LABELS_INSIDE
+                        || labelPosition == LABELS_AUTO && getStackGroup() != null;
                 x = (int) (b[0] + (b[2] - w) / 2);
                 y = inside ? (int) (b[1] + (b[3] - fh) / 2) : (v < 0 ? (int) (b[1] + b[3]) + pad : (int) b[1] - pad - fh);
             }
@@ -343,6 +401,23 @@ public class BarSeries extends XYSeries {
                 g.drawString(s, x, y);
             }
         }
+    }
+
+    /// The value label drawn on bar `i`; its formatted value unless a subclass adds to it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ctx`: the paint context
+    ///
+    /// - `i`: the bar index
+    ///
+    /// - `value`: the bar's value
+    ///
+    /// #### Returns
+    ///
+    /// the label text
+    protected String formatLabel(ChartContext ctx, int i, double value) {
+        return formatValue(ctx, value);
     }
 
     /// The fill colour of bar `i`; the series colour unless a subclass colours bars by value.

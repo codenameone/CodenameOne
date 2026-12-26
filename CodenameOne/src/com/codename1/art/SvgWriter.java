@@ -86,6 +86,22 @@ public final class SvgWriter {
         if (doc.getTitle() != null) {
             sb.append("<title>").append(esc(doc.getTitle())).append("</title>\n");
         }
+        if (!doc.getComments().isEmpty()) {
+            sb.append("<metadata><cn1:comments xmlns:cn1=\"https://www.codenameone.com/ns/art\">\n");
+            for (ArtComment c : doc.getComments()) {
+                sb.append("<cn1:comment id=\"").append(esc(c.id)).append('"');
+                if (c.parentId != null) {
+                    sb.append(" parentId=\"").append(esc(c.parentId)).append('"');
+                }
+                sb.append(" author=\"").append(esc(c.author)).append("\" date=\"").append(esc(c.date)).append('"');
+                if (c.nodeId != null) {
+                    sb.append(" nodeId=\"").append(esc(c.nodeId)).append('"');
+                }
+                sb.append(" x=\"").append(c.x).append("\" y=\"").append(c.y).append("\" resolved=\"")
+                        .append(c.resolved).append("\">").append(esc(c.text)).append("</cn1:comment>\n");
+            }
+            sb.append("</cn1:comments></metadata>\n");
+        }
         if (defs.length() > 0) {
             sb.append("<defs>\n").append(defs).append("</defs>\n");
         }

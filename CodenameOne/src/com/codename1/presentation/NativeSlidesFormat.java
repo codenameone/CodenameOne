@@ -22,11 +22,11 @@
  */
 package com.codename1.presentation;
 
+import com.codename1.ui.chart.View3D;
 import com.codename1.impl.xml.XmlOut;
 import com.codename1.impl.xml.XmlScanner;
 import com.codename1.io.zip.ZipArchiveOutputStream;
 import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 import com.codename1.wordprocessing.Block;
 import com.codename1.wordprocessing.BlockXml;
 import com.codename1.wordprocessing.Picture;
@@ -61,9 +61,22 @@ final class NativeSlidesFormat {
         x.attr("width", fmt(p.width)).attr("height", fmt(p.height)).attr("title", p.title)
                 .attr("next", String.valueOf(p.nextId)).raw(">");
         theme(x, p.theme);
+        // the layouts first, written as slides under another tag; a reader that predates
+        // them skips the tag and gets the slides, which hold copies of what they take
+        if (p.getMaster() != null) {
+            x.raw("<master>");
+            slide(x, p.getMaster());
+            x.raw("</master>");
+        }
+        for (Slide l : p.getLayouts()) {
+            x.raw("<layout>");
+            slide(x, l);
+            x.raw("</layout>");
+        }
         for (Slide s : p.slides) {
             slide(x, s);
         }
+        recording(x, p.getRecording());
         x.raw("</presentation>");
         x.flush();
         zip.closeEntry();
@@ -123,6 +136,21 @@ final class NativeSlidesFormat {
             BlockXml.write(x, s.notes);
             x.raw("</notes>");
         }
+        // review comments, threads by parent, the same fields PPTX keeps
+        for (SlideComment c : s.getComments()) {
+            x.raw("<comment").attr("id", c.id).attr("author", c.author).attr("date", c.date)
+                    .attr("text", c.text).attr("x", String.valueOf(c.x)).attr("y", String.valueOf(c.y));
+            if (c.parentId != null) {
+                x.attr("parent", c.parentId);
+            }
+            if (c.elementId != null) {
+                x.attr("element", c.elementId);
+            }
+            if (c.resolved) {
+                x.attr("resolved", "true");
+            }
+            x.raw("/>");
+        }
         x.raw("</slide>");
     }
 
@@ -135,6 +163,22 @@ final class NativeSlidesFormat {
                 .attr("color", hex(f.color));
         if (f.kind == Fill.GRADIENT) {
             x.attr("color2", hex(f.color2)).attr("angle", fmt(f.angle));
+            if (f.hasStops()) {
+                // "position:color" pairs, space separated
+                float[] pos = f.getStopPositions();
+                int[] cols = f.getStopColors();
+                StringBuilder b = new StringBuilder();
+                for (int i = 0; i < pos.length; i++) {
+                    if (i > 0) {
+                        b.append(' ');
+                    }
+                    b.append(fmt(pos[i])).append(':').append(hex(cols[i]));
+                }
+                x.attr("stops", b.toString());
+                if (f.isRadial()) {
+                    x.attr("radial", "true");
+                }
+            }
         }
         if (f.alpha < 1) {
             x.attr("alpha", fmt(f.alpha));
@@ -146,6 +190,54 @@ final class NativeSlidesFormat {
         } else {
             x.raw("/>");
         }
+    }
+
+    // a recorded narration: its steps by slide id, and each audio segment as a picture block
+    private static void recording(XmlOut x, Recording r) throws IOException {
+        if (r == null) {
+            return;
+        }
+        x.raw("<recording").attr("duration", String.valueOf(r.duration)).raw(">");
+        for (int i = 0; i < r.steps(); i++) {
+            x.raw("<step").attr("at", String.valueOf(r.stepAt(i))).attr("slide", r.stepSlide(i))
+                    .attr("build", r.stepBuild(i)).raw("/>");
+        }
+        for (int i = 0; i < r.audioSegments(); i++) {
+            if (r.audio(i) != null) {
+                x.raw("<audio").attr("at", String.valueOf(r.audioAt(i))).raw(">");
+                picture(x, r.audio(i));
+                x.raw("</audio>");
+            }
+        }
+        x.raw("</recording>");
+    }
+
+    private static Recording readRecording(XmlScanner x) throws IOException {
+        Recording r = new Recording((long) x.doubleAttr("duration", 0));
+        Set<String> blockIds = new HashSet<String>();
+        for (int ev = x.next(); ev != XmlScanner.END; ev = x.next()) {
+            if (ev == XmlScanner.EOF) {
+                throw truncated();
+            }
+            if (ev != XmlScanner.START) {
+                continue;
+            }
+            if ("step".equals(x.name) && x.attr("slide") != null) {
+                r.addStep((long) x.doubleAttr("at", 0), x.attr("slide"), (int) x.doubleAttr("build", 0));
+                x.skipElement();
+            } else if ("audio".equals(x.name)) {
+                long at = (long) x.doubleAttr("at", 0);
+                List<Block> b = new ArrayList<Block>();
+                readBlocks(x, b, blockIds);
+                Picture p = firstPicture(b);
+                if (p != null) {
+                    r.addAudio(at, p);
+                }
+            } else {
+                x.skipElement();
+            }
+        }
+        return r.steps() == 0 && r.audioSegments() == 0 ? null : r;
     }
 
     private static void picture(XmlOut x, Picture p) throws IOException {
@@ -175,9 +267,26 @@ final class NativeSlidesFormat {
         if (e.flipV) {
             x.attr("flipV", "true");
         }
+        if (e.isLocked()) {
+            x.attr("locked", "true");
+        }
+        if (e.getOpacity() < 1) {
+            x.attr("opacity", fmt(e.getOpacity()));
+        }
+        if (e instanceof ShapeElement && ((ShapeElement) e).isShadow()) {
+            Shadow sh = ((ShapeElement) e).getShadow();
+            x.attr("shadow", "true");
+            x.attr("shadowDistance", fmt(sh.distance));
+            x.attr("shadowAngle", fmt(sh.angle));
+            x.attr("shadowBlur", fmt(sh.blur));
+            x.attr("shadowColor", hex(sh.color));
+            x.attr("shadowOpacity", fmt(sh.opacity));
+        }
     }
 
-    private static void element(XmlOut x, SlideElement e) throws IOException {
+    private static void element(XmlOut x, SlideElement in) throws IOException {
+        // ODF markup this format cannot hold is written as the line or box it stands for
+        SlideElement e = in instanceof KeptMarkupElement ? ((KeptMarkupElement) in).getFallback() : in;
         if (e instanceof ShapeElement) {
             ShapeElement s = (ShapeElement) e;
             x.raw("<shape");
@@ -201,7 +310,11 @@ final class NativeSlidesFormat {
                 x.raw("<text").attr("l", fmt(t.left)).attr("t", fmt(t.top))
                         .attr("r", fmt(t.right)).attr("b", fmt(t.bottom))
                         .attr("anchor", t.anchor).attr("autofit", t.autofit)
-                        .attr("wrap", String.valueOf(t.wrap)).raw(">");
+                        .attr("wrap", String.valueOf(t.wrap));
+                if (t.columns > 1) {
+                    x.attr("cols", String.valueOf(t.columns)).attr("colGap", fmt(t.columnGap));
+                }
+                x.raw(">");
                 BlockXml.write(x, t.blocks);
                 x.raw("</text>");
             }
@@ -214,6 +327,10 @@ final class NativeSlidesFormat {
                     .attr("cropR", fmt(p.cropRight)).attr("cropB", fmt(p.cropBottom)).raw(">");
             line(x, p.line);
             picture(x, p.picture);
+            if (p.media != null) {
+                // the clip follows its poster; a reader that knows no clips keeps the poster
+                picture(x, p.media);
+            }
             x.raw("</image>");
         } else if (e instanceof TableElement) {
             x.raw("<table");
@@ -255,7 +372,16 @@ final class NativeSlidesFormat {
         frame(x, c);
         x.attr("kind", c.kind).attr("title", c.title)
                 .attr("stacked", String.valueOf(c.stacked))
-                .attr("legend", String.valueOf(c.legend)).raw(">");
+                .attr("percent", c.percent ? "true" : null)
+                .attr("legend", String.valueOf(c.legend));
+        View3D d3 = c.view3D;
+        if (d3 != null) {
+            x.attr("rotX", d3.rotX).attr("rotY", d3.rotY).attr("depthPercent", d3.depthPercent)
+                    .attr("rAngAx", String.valueOf(d3.rightAngleAxes))
+                    .attr("perspective", d3.perspective).attr("gapDepth", d3.gapDepth)
+                    .attr("shape", d3.shape);
+        }
+        x.raw(">");
         for (int i = 0; i < c.categoryCount(); i++) {
             x.raw("<category").attr("name", c.category(i)).raw("/>");
         }
@@ -281,8 +407,9 @@ final class NativeSlidesFormat {
     // ------------------------------------------------------------------ reading
 
     static Presentation read(InputStream in) throws IOException {
-        ZipInputStream zip = new ZipInputStream(in);
-        for (ZipEntry e = zip.getNextEntry(); e != null; e = zip.getNextEntry()) {
+        com.codename1.impl.office.ZipParts.Guard zip = new com.codename1.impl.office.ZipParts.Guard(
+                in, ".cn1slides file");
+        for (ZipEntry e = zip.next(); e != null; e = zip.next()) {
             if (ENTRY.equals(e.getName())) {
                 return parse(new XmlScanner(zip));
             }
@@ -312,6 +439,9 @@ final class NativeSlidesFormat {
         Theme theme = Theme.DEFAULT;
         List<Slide> slides = new ArrayList<Slide>();
         Set<String> ids = new HashSet<String>();
+        Recording recording = null;
+        List<Slide> layouts = new ArrayList<Slide>();
+        List<Slide> masters = new ArrayList<Slide>();
         for (int ev = x.next(); ev != XmlScanner.END; ev = x.next()) {
             if (ev == XmlScanner.EOF) {
                 throw truncated();
@@ -324,11 +454,45 @@ final class NativeSlidesFormat {
                 x.skipElement();
             } else if ("slide".equals(x.name)) {
                 slides.add(readSlide(x, ids));
+            } else if ("recording".equals(x.name)) {
+                recording = readRecording(x);
+            } else if ("layout".equals(x.name)) {
+                readLayout(x, ids, layouts);
+            } else if ("master".equals(x.name) && masters.isEmpty()) {
+                readLayout(x, ids, masters);
             } else {
                 x.skipElement();
             }
         }
-        return new Presentation(w, h, slides, theme, title, next, null);
+        Presentation out = new Presentation(w, h, slides, theme, title, next, null);
+        if (!layouts.isEmpty()) {
+            out = out.withLayouts(layouts);
+        }
+        if (!masters.isEmpty()) {
+            out = out.withMaster(masters.get(0));
+        }
+        return recording == null ? out : out.withRecording(recording);
+    }
+
+    // a <layout> holds one <slide>, whose layout attribute is the layout's name
+    private static void readLayout(XmlScanner x, Set<String> ids, List<Slide> out)
+            throws IOException {
+        for (int ev = x.next(); ev != XmlScanner.END; ev = x.next()) {
+            if (ev == XmlScanner.EOF) {
+                throw truncated();
+            }
+            if (ev != XmlScanner.START) {
+                continue;
+            }
+            if ("slide".equals(x.name) && out.size() < 10000) {
+                Slide l = readSlide(x, ids);
+                if (l.layout != null && SlideLayouts.byName(out, l.layout) == null) {
+                    out.add(l);
+                }
+            } else {
+                x.skipElement();
+            }
+        }
     }
 
     private static Theme readTheme(XmlScanner x) {
@@ -375,6 +539,7 @@ final class NativeSlidesFormat {
         List<SlideElement> elements = new ArrayList<SlideElement>();
         List<Build> builds = new ArrayList<Build>();
         List<Block> notes = new ArrayList<Block>();
+        List<SlideComment> comments = new ArrayList<SlideComment>();
         Set<String> blockIds = new HashSet<String>();
         for (int ev = x.next(); ev != XmlScanner.END; ev = x.next()) {
             if (ev == XmlScanner.EOF) {
@@ -400,6 +565,11 @@ final class NativeSlidesFormat {
                 x.skipElement();
             } else if ("notes".equals(n)) {
                 readBlocks(x, notes, blockIds);
+            } else if ("comment".equals(n)) {
+                comments.add(new SlideComment(x.attr("id"), x.attr("parent"), x.attr("author"), x.attr("date"),
+                        x.attr("text"), x.attr("element"), number(x.attr("x")), number(x.attr("y")),
+                        x.boolAttr("resolved")));
+                x.skipElement();
             } else {
                 SlideElement e = readElement(x, ids, blockIds, 0);
                 if (e != null) {
@@ -407,7 +577,23 @@ final class NativeSlidesFormat {
                 }
             }
         }
-        return new Slide(id, layout, bg, elements, notes, tr, builds, hidden);
+        Slide slide = new Slide(id, layout, bg, elements, notes, tr, builds, hidden);
+        if (!comments.isEmpty()) {
+            slide.setComments(comments);
+        }
+        return slide;
+    }
+
+    // a number attribute, 0 when absent or unreadable
+    private static double number(String v) {
+        if (v == null || v.length() == 0) {
+            return 0;
+        }
+        try {
+            return Double.parseDouble(v);
+        } catch (NumberFormatException ex) {
+            return 0;
+        }
     }
 
     private static void readBlocks(XmlScanner x, List<Block> out, Set<String> blockIds)
@@ -431,6 +617,49 @@ final class NativeSlidesFormat {
         return null;
     }
 
+    /// A gradient from its "position:color" pairs, or null when they do not make one.
+    private static Fill stops(String v, float angle, boolean radial) {
+        if (v == null) {
+            return null;
+        }
+        List<Float> pos = new ArrayList<Float>();
+        List<Integer> cols = new ArrayList<Integer>();
+        int i = 0;
+        int n = v.length();
+        while (i < n) {
+            while (i < n && v.charAt(i) == ' ') {
+                i++;
+            }
+            int end = v.indexOf(' ', i);
+            if (end < 0) {
+                end = n;
+            }
+            if (end > i) {
+                String item = v.substring(i, end);
+                int colon = item.indexOf(':');
+                if (colon > 0) {
+                    try {
+                        pos.add(Float.valueOf(Float.parseFloat(item.substring(0, colon))));
+                        cols.add(Integer.valueOf(color(item.substring(colon + 1), 0)));
+                    } catch (NumberFormatException e) {
+                        return null;
+                    }
+                }
+            }
+            i = end + 1;
+        }
+        if (pos.size() < 2 || pos.size() > 256) {
+            return null;
+        }
+        float[] p = new float[pos.size()];
+        int[] c = new int[p.length];
+        for (int k = 0; k < p.length; k++) {
+            p[k] = pos.get(k).floatValue();
+            c[k] = cols.get(k).intValue();
+        }
+        return Fill.gradient(p, c, angle, radial);
+    }
+
     private static Fill readFill(XmlScanner x, Set<String> blockIds) throws IOException {
         String kind = x.attr("kind");
         int c = color(x.attr("color"), 0xffffff);
@@ -442,6 +671,10 @@ final class NativeSlidesFormat {
         if ("gradient".equals(kind)) {
             float angle = (float) x.doubleAttr("angle", 90);
             f = Fill.gradient(c, color(x.attr("color2"), c), Float.isNaN(angle) ? 90 : angle);
+            Fill stops = stops(x.attr("stops"), f.angle, x.boolAttr("radial"));
+            if (stops != null) {
+                f = stops;
+            }
             x.skipElement();
         } else if ("picture".equals(kind)) {
             List<Block> b = new ArrayList<Block>();
@@ -471,6 +704,26 @@ final class NativeSlidesFormat {
     }
 
     private static SlideElement readElement(XmlScanner x, Set<String> ids, Set<String> blockIds,
+            int depth) throws IOException {
+        boolean locked = x.boolAttr("locked");
+        boolean shadow = x.boolAttr("shadow");
+        float opacity = f(x, "opacity", 1);
+        Shadow d = Shadow.DEFAULT;
+        // read before the element's content moves the scanner past these attributes
+        Shadow sh = shadow ? new Shadow(f(x, "shadowDistance", d.distance),
+                f(x, "shadowAngle", d.angle), f(x, "shadowBlur", d.blur),
+                color(x.attr("shadowColor"), d.color), f(x, "shadowOpacity", d.opacity)) : null;
+        SlideElement e = readUnlocked(x, ids, blockIds, depth);
+        if (e != null && opacity < 1) {
+            e = e.withOpacity(opacity);
+        }
+        if (shadow && e instanceof ShapeElement) {
+            e = ((ShapeElement) e).withShadow(sh);
+        }
+        return e != null && locked ? e.withLocked(true) : e;
+    }
+
+    private static SlideElement readUnlocked(XmlScanner x, Set<String> ids, Set<String> blockIds,
             int depth) throws IOException {
         String n = x.name;
         if (depth > MAX_DEPTH) {
@@ -518,9 +771,12 @@ final class NativeSlidesFormat {
                         String anchor = x.attr("anchor");
                         String autofit = x.attr("autofit");
                         boolean wrap = !"false".equals(x.attr("wrap"));
+                        int cols = (int) f(x, "cols", 1);
+                        float colGap = f(x, "colGap", 0);
                         List<Block> blocks = new ArrayList<Block>();
                         readBlocks(x, blocks, blockIds);
-                        text = new TextFrame(blocks, l, t, r, b, anchor, autofit, wrap);
+                        text = new TextFrame(blocks, l, t, r, b, anchor, autofit, wrap, cols,
+                                colGap);
                     } else {
                         x.skipElement();
                     }
@@ -549,8 +805,21 @@ final class NativeSlidesFormat {
                     }
                 }
                 Picture p = firstPicture(b);
-                return p == null ? null : new PictureElement(id, name, p, ex, ey, ew, eh, rot,
+                if (p == null) {
+                    return null;
+                }
+                PictureElement pe = new PictureElement(id, name, p, ex, ey, ew, eh, rot,
                         flipH, flipV, cl, ct, cr, cb, line);
+                boolean poster = true;
+                for (Block blk : b) {
+                    if (blk instanceof Picture) {
+                        if (!poster) {
+                            pe = pe.withMedia((Picture) blk);
+                        }
+                        poster = false;
+                    }
+                }
+                return pe;
             }
             if ("table".equals(n)) {
                 List<Block> b = new ArrayList<Block>();
@@ -649,7 +918,14 @@ final class NativeSlidesFormat {
         String kind = x.attr("kind");
         String title = x.attr("title");
         boolean stacked = x.boolAttr("stacked");
+        boolean percent = x.boolAttr("percent");
         boolean legend = !"false".equals(x.attr("legend"));
+        View3D view = null;
+        if (x.attr("rotX") != null) {
+            view = new View3D(x.intAttr("rotX", 15), x.intAttr("rotY", 20),
+                    x.intAttr("depthPercent", 100), !"false".equals(x.attr("rAngAx")),
+                    x.intAttr("perspective", 30), x.intAttr("gapDepth", 150), x.attr("shape"));
+        }
         List<String> cats = new ArrayList<String>();
         List<String> names = new ArrayList<String>();
         List<double[]> values = new ArrayList<double[]>();
@@ -679,7 +955,7 @@ final class NativeSlidesFormat {
         }
         return new ChartElement(id, name, kind, ex, ey, ew, eh, rot, title, stacked, legend,
                 cats.toArray(new String[cats.size()]), names.toArray(new String[names.size()]),
-                values.toArray(new double[values.size()][]), c);
+                values.toArray(new double[values.size()][]), c, view, percent);
     }
 
     private static double[] numbers(String s, int max) throws IOException {

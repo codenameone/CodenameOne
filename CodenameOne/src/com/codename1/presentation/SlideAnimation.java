@@ -162,7 +162,7 @@ public final class SlideAnimation {
                 }
                 t = b.duration <= 0 ? 1 : Math.min(1, into / (float) b.duration);
             }
-            apply(m.get(b.elementId), b, ease(t));
+            apply(m.get(b.elementId), b, ease(t), t);
         }
         return m;
     }
@@ -173,20 +173,38 @@ public final class SlideAnimation {
         return c * c * (3 - 2 * c);
     }
 
-    private static void apply(SlideRenderer.ElementState s, Build b, float t) {
+    private static void apply(SlideRenderer.ElementState s, Build b, float t, float raw) {
+        if (Build.EMPHASIS.equals(b.kind)) {
+            // an action builds on what earlier ones left: a move, a turn, a scale and an
+            // opacity stay where they ended
+            act(s, b, t);
+            return;
+        }
         boolean exit = Build.EXIT.equals(b.kind);
         float shown = exit ? 1 - t : t;
+        s.textReveal = 1;
+        s.textDelivery = b.delivery;
+        s.textEffect = b.effect;
+        s.textDirection = b.direction == null ? Transition.FROM_BOTTOM : b.direction;
+        if (b.isTextDelivery()) {
+            // the shape stands in place while its text arrives (or leaves, last unit first);
+            // a typewriter keeps an even pace where the other deliveries ease
+            float pace = Build.TYPEWRITER.equals(b.delivery) ? raw : t;
+            s.hidden = exit && pace >= 1;
+            s.alpha = 1;
+            s.dx = 0;
+            s.dy = 0;
+            s.scale = 1;
+            s.reveal = 1;
+            s.textReveal = exit ? 1 - pace : pace;
+            return;
+        }
         s.hidden = false;
         s.alpha = 1;
         s.dx = 0;
         s.dy = 0;
         s.scale = 1;
         s.reveal = 1;
-        if (Build.EMPHASIS.equals(b.kind)) {
-            // a pulse: up and back
-            s.scale = 1 + 0.12f * (float) Math.sin(Math.PI * t);
-            return;
-        }
         if (Build.APPEAR.equals(b.effect)) {
             s.hidden = exit && t >= 1;
         } else if (Build.FADE.equals(b.effect)) {
@@ -209,9 +227,40 @@ public final class SlideAnimation {
             s.alpha = shown;
         } else if (Build.WIPE.equals(b.effect)) {
             s.reveal = shown;
+        } else if (Build.DISSOLVE.equals(b.effect)) {
+            // stepped, the way a scatter of specks fills in
+            s.alpha = Math.round(shown * 8) / 8f;
+        } else if (Build.MOVE_IN.equals(b.effect)) {
+            s.dy = (1 - shown) * 40;
+            s.alpha = shown;
+        } else if (Build.SCALE.equals(b.effect)) {
+            s.scale = shown;
+            s.hidden = shown <= 0;
+        } else if (Build.POP.equals(b.effect)) {
+            s.scale = shown < 0.7f ? shown / 0.7f * 1.15f : 1.15f - 0.15f * (shown - 0.7f) / 0.3f;
+            s.hidden = shown <= 0;
         }
         if (s.alpha <= 0 && exit) {
             s.hidden = true;
+        }
+    }
+
+    private static void act(SlideRenderer.ElementState s, Build b, float t) {
+        if (Build.MOVE.equals(b.effect)) {
+            // along an arc that bows a fifth of the distance to the side
+            float bow = 0.2f * 4 * t * (1 - t);
+            s.dx += b.toX * t - b.toY * bow;
+            s.dy += b.toY * t + b.toX * bow;
+        } else if (Build.ROTATE.equals(b.effect)) {
+            s.rotation += b.amount * t;
+        } else if (Build.SCALE.equals(b.effect)) {
+            s.scale *= 1 + ((b.amount <= 0 ? 1 : b.amount) - 1) * t;
+        } else if (Build.OPACITY.equals(b.effect)) {
+            s.alpha += (Math.max(0, Math.min(1, b.amount)) - s.alpha) * t;
+        } else if (Build.JIGGLE.equals(b.effect)) {
+            s.rotation += 8 * (float) Math.sin(t * Math.PI * 6) * (1 - t);
+        } else {
+            s.scale *= 1 + 0.12f * (float) Math.sin(Math.PI * t);
         }
     }
 
@@ -246,6 +295,16 @@ public final class SlideAnimation {
             Slide from, Map<String, SlideRenderer.ElementState> fromStates, Slide to,
             Map<String, SlideRenderer.ElementState> toStates, int x, int y, float scale,
             float progress) {
+        paintTransition(g, renderer, p, from, fromStates, to, toStates, x, y, scale, progress,
+                null);
+    }
+
+    /// Paints a transition, with the Magic Move plan already made for these two slides (null
+    /// to make one for this frame alone).
+    static void paintTransition(Graphics g, SlideRenderer renderer, Presentation p,
+            Slide from, Map<String, SlideRenderer.ElementState> fromStates, Slide to,
+            Map<String, SlideRenderer.ElementState> toStates, int x, int y, float scale,
+            float progress, MagicMove plan) {
         float t = ease(progress);
         Transition tr = to.transition;
         int w = Math.round(p.width * scale);
@@ -276,7 +335,19 @@ public final class SlideAnimation {
         g.clipRect(x, y, w, h);
         try {
             String type = tr.type;
-            if (Transition.FADE.equals(type)) {
+            if (Transition.MAGIC_MOVE.equals(type)) {
+                MagicMove m = plan != null && plan.isFor(from, to) ? plan
+                        : MagicMove.plan(from, to);
+                // the backgrounds dissolve; every element is drawn once, where it is now
+                renderer.paint(g, p, from.withElements(null), x, y, scale, null);
+                if (!from.background.equals(to.background)) {
+                    g.setAlpha(Math.round(alpha * t));
+                    renderer.paint(g, p, to.withElements(null), x, y, scale, null);
+                    g.setAlpha(alpha);
+                }
+                renderer.paint(g, p, m.frame(progress), x, y, scale,
+                        m.states(fromStates, toStates));
+            } else if (Transition.FADE.equals(type)) {
                 renderer.paint(g, p, from, x, y, scale, fromStates);
                 g.setAlpha(Math.round(255 * t));
                 renderer.paint(g, p, to, x, y, scale, toStates);
@@ -309,6 +380,9 @@ public final class SlideAnimation {
                 }
                 renderer.paint(g, p, to, x, y, scale, toStates);
                 g.popClip();
+            } else if (SlideTransitions.paint(g, renderer, p, from, fromStates, to, toStates, x, y,
+                    scale, w, h, type, t, progress, dx, dy)) {
+                return;
             } else {
                 // zoom: the new slide grows out of the centre over the old one
                 renderer.paint(g, p, from, x, y, scale, fromStates);
@@ -322,6 +396,33 @@ public final class SlideAnimation {
             g.setAlpha(alpha);
             g.popClip();
         }
+    }
+
+    /// True when moving into `to` plays a transition: one is set and it takes time.
+    static boolean hasTransition(Slide to) {
+        return !Transition.NONE.equals(to.transition.type) && to.transition.duration > 0;
+    }
+
+    /// How the slide a transition leaves looks: every build of it done.
+    static Map<String, SlideRenderer.ElementState> leavingStates(Slide from) {
+        return states(from, clickSteps(from), Long.MAX_VALUE / 4);
+    }
+
+    /// The Magic Move plan for a transition from `from` to `to`, or null for any other
+    /// transition; made once for the whole transition.
+    static MagicMove planFor(Slide from, Slide to) {
+        return Transition.MAGIC_MOVE.equals(to.transition.type) ? MagicMove.plan(from, to) : null;
+    }
+
+    /// Paints the transition into `to` when `elapsed` milliseconds of it have played. The
+    /// live show passes its motion's time and a movie its frame's, so both paint the same
+    /// frame for the same moment.
+    static void paintTransitionAt(Graphics g, SlideRenderer renderer, Presentation p,
+            Slide from, Map<String, SlideRenderer.ElementState> fromStates, Slide to,
+            Map<String, SlideRenderer.ElementState> toStates, int x, int y, float scale,
+            long elapsed, MagicMove plan) {
+        float progress = Math.max(0, Math.min(1, elapsed / (float) Math.max(1, to.transition.duration)));
+        paintTransition(g, renderer, p, from, fromStates, to, toStates, x, y, scale, progress, plan);
     }
 
     /// The ids of the elements a slide's builds animate, in order.

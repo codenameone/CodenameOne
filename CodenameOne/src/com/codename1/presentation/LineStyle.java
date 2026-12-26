@@ -119,7 +119,7 @@ public final class LineStyle {
     ///
     /// the style
     public LineStyle withArrows(String start, String end) {
-        return new LineStyle(color, width, dash, alpha, start, end);
+        return new LineStyle(color, width, dash, alpha, start, end).keep(colorSource).extras(this);
     }
 
     /// This style with a dash pattern.
@@ -132,7 +132,7 @@ public final class LineStyle {
     ///
     /// the style
     public LineStyle withDash(String value) {
-        return new LineStyle(color, width, value, alpha, head, tail);
+        return new LineStyle(color, width, value, alpha, head, tail).keep(colorSource).extras(this);
     }
 
     /// True when the line draws something.
@@ -151,12 +151,208 @@ public final class LineStyle {
         }
         LineStyle l = (LineStyle) o;
         return color == l.color && Float.floatToIntBits(width) == Float.floatToIntBits(l.width) && dash.equals(l.dash) && Float.floatToIntBits(alpha) == Float.floatToIntBits(l.alpha)
-                && head.equals(l.head) && tail.equals(l.tail);
+                && head.equals(l.head) && tail.equals(l.tail) && same(join, l.join)
+                && Float.floatToIntBits(miterLimit) == Float.floatToIntBits(l.miterLimit)
+                && ends == l.ends && same(headWidth, l.headWidth) && same(headLength, l.headLength)
+                && same(tailWidth, l.tailWidth) && same(tailLength, l.tailLength);
+    }
+
+    private static boolean same(String a, String b) {
+        return a == null ? b == null : a.equals(b);
     }
 
     @Override
     public int hashCode() {
         return (color * 31 + Float.floatToIntBits(width)) * 31 + dash.hashCode()
                 + head.hashCode() * 7 + tail.hashCode();
+    }
+
+    // the source's spelling of the color (a theme color with its modifiers), or null; set
+    // only on a fresh copy, before anyone else holds it
+    private String colorSource;
+
+    private LineStyle keep(String src) {
+        colorSource = src;
+        return this;
+    }
+
+    /// This line remembering how its file spelled the color: a theme color and its
+    /// modifiers, as a DrawingML color element. A line made from this one with another
+    /// color or opacity forgets it, so it is never stale; a save writes it in place of the
+    /// resolved color.
+    ///
+    /// #### Parameters
+    ///
+    /// - `xml`: the color element, such as `<a:schemeClr val="accent1"/>`
+    ///
+    /// #### Returns
+    ///
+    /// the line
+    public LineStyle withColorSource(String xml) {
+        return new LineStyle(color, width, dash, alpha, head, tail).keep(xml).extras(this);
+    }
+
+    /// The color element the file spelled this line's color with, or null; see
+    /// [#withColorSource(String)].
+    ///
+    /// #### Returns
+    ///
+    /// the DrawingML color element, or null
+    public String getColorSource() {
+        return colorSource;
+    }
+
+    /// A mitered corner, cut off past the miter limit.
+    public static final String JOIN_MITER = "miter";
+
+    /// A rounded corner.
+    public static final String JOIN_ROUND = "round";
+
+    /// A beveled corner.
+    public static final String JOIN_BEVEL = "bevel";
+
+    /// A small arrowhead width or length.
+    public static final String SIZE_SMALL = "sm";
+
+    /// A medium arrowhead width or length, the default.
+    public static final String SIZE_MEDIUM = "med";
+
+    /// A large arrowhead width or length.
+    public static final String SIZE_LARGE = "lg";
+
+    // the corner join (null when the source names none), its miter limit as a multiple of
+    // the width (0 when unnamed), whether the line ends are stated, and their sizes (null
+    // when a size is unstated); set only on a fresh copy, before anyone else holds it
+    private String join;
+    private float miterLimit;
+    private boolean ends;
+    private String headWidth;
+    private String headLength;
+    private String tailWidth;
+    private String tailLength;
+
+    private LineStyle extras(LineStyle from) {
+        join = from.join;
+        miterLimit = from.miterLimit;
+        ends = from.ends;
+        headWidth = from.headWidth;
+        headLength = from.headLength;
+        tailWidth = from.tailWidth;
+        tailLength = from.tailLength;
+        return this;
+    }
+
+    private static String size(String s) {
+        return SIZE_SMALL.equals(s) || SIZE_MEDIUM.equals(s) || SIZE_LARGE.equals(s) ? s : null;
+    }
+
+    /// This style with a corner join.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: `JOIN_MITER`, `JOIN_ROUND`, `JOIN_BEVEL`, or null for the default
+    ///
+    /// - `limit`: for a miter, how far past the width a corner may reach before it is cut
+    ///   off, as a multiple of the width; 0 for the default
+    ///
+    /// #### Returns
+    ///
+    /// the style
+    public LineStyle withJoin(String value, float limit) {
+        LineStyle l = new LineStyle(color, width, dash, alpha, head, tail).keep(colorSource)
+                .extras(this);
+        l.join = JOIN_MITER.equals(value) || JOIN_ROUND.equals(value) || JOIN_BEVEL.equals(value)
+                ? value : null;
+        l.miterLimit = JOIN_MITER.equals(l.join) && limit > 0 ? limit : 0;
+        return l;
+    }
+
+    /// This style with its line ends stated, with arrowhead sizes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `headW`: the start arrowhead width, `SIZE_SMALL`, `SIZE_MEDIUM`, `SIZE_LARGE` or null
+    ///
+    /// - `headL`: the start arrowhead length
+    ///
+    /// - `tailW`: the end arrowhead width
+    ///
+    /// - `tailL`: the end arrowhead length
+    ///
+    /// #### Returns
+    ///
+    /// the style
+    public LineStyle withEnds(String headW, String headL, String tailW, String tailL) {
+        LineStyle l = new LineStyle(color, width, dash, alpha, head, tail).keep(colorSource)
+                .extras(this);
+        l.ends = true;
+        l.headWidth = size(headW);
+        l.headLength = size(headL);
+        l.tailWidth = size(tailW);
+        l.tailLength = size(tailL);
+        return l;
+    }
+
+    /// The corner join.
+    ///
+    /// #### Returns
+    ///
+    /// `JOIN_MITER`, `JOIN_ROUND`, `JOIN_BEVEL`, or null when none is stated
+    public String getJoin() {
+        return join;
+    }
+
+    /// The miter limit.
+    ///
+    /// #### Returns
+    ///
+    /// a multiple of the width, or 0 when none is stated
+    public float getMiterLimit() {
+        return miterLimit;
+    }
+
+    /// Whether the line ends are stated, even as no arrowhead.
+    ///
+    /// #### Returns
+    ///
+    /// true when stated
+    public boolean hasEnds() {
+        return ends;
+    }
+
+    /// The start arrowhead width.
+    ///
+    /// #### Returns
+    ///
+    /// `SIZE_SMALL`, `SIZE_MEDIUM`, `SIZE_LARGE`, or null when unstated
+    public String getHeadWidth() {
+        return headWidth;
+    }
+
+    /// The start arrowhead length.
+    ///
+    /// #### Returns
+    ///
+    /// a size, or null when unstated
+    public String getHeadLength() {
+        return headLength;
+    }
+
+    /// The end arrowhead width.
+    ///
+    /// #### Returns
+    ///
+    /// a size, or null when unstated
+    public String getTailWidth() {
+        return tailWidth;
+    }
+
+    /// The end arrowhead length.
+    ///
+    /// #### Returns
+    ///
+    /// a size, or null when unstated
+    public String getTailLength() {
+        return tailLength;
     }
 }

@@ -33,17 +33,21 @@ import java.util.Map;
 
 /// A TrueType font embedded as a subset: Type0 with Identity-H encoding over
 /// a CIDFontType2 whose CIDs are the original glyph ids, plus a ToUnicode
-/// map so text can be searched and copied.
+/// map so text can be searched and copied. An OpenType font with CFF outlines
+/// is embedded as a CIDFontType0 over a FontFile3 /OpenType
+/// program, its CIDs those of the CFF charset.
 ///
 /// The subset keeps every glyph id where it was and empties the outlines of
 /// the glyphs nobody used, which keeps `cmap`-free embedding valid without
 /// renumbering composite references.
 @com.codename1.impl.SharedWithBackend
 public final class TrueTypeFont extends PdfFont {
-    private static final String[] KEPT_TABLES = {"cvt ", "fpgm", "glyf", "head", "hhea", "hmtx", "loca",
+    private static final String[] KEPT_TABLES = {"CFF ", "cvt ", "fpgm", "glyf", "head", "hhea", "hmtx", "loca",
         "maxp", "prep"};
 
     private final byte[] data;
+    // the outlines of an OpenType font with CFF outlines (.otf, Noto CJK), null for glyf ones
+    private CffFont cff;
     private final Map<String, int[]> tables = new HashMap<String, int[]>();
     private String name = "Font";
     private int unitsPerEm = 1000;
@@ -61,27 +65,39 @@ public final class TrueTypeFont extends PdfFont {
 
     /// Parses `data`; see [PdfFont#loadTrueType(byte[])].
     public TrueTypeFont(byte[] data) throws IOException {
-        this.data = data;
-        parse();
+        this(data, false, false);
     }
 
-    private void parse() throws IOException {
+    /// Parses `data`, choosing the bold and/or italic face of a collection; see
+    /// [PdfFont#loadTrueType(byte[], boolean, boolean)].
+    public TrueTypeFont(byte[] data, boolean bold, boolean italic) throws IOException {
+        this.data = data;
+        parse(bold, italic);
+    }
+
+    private void parse(boolean bold, boolean italic) throws IOException {
         if (data.length < 12) {
             throw new IOException("Not a TrueType font");
         }
+        int dir = 0;
         int version = u32(0);
         if (version == 0x74746366) {
-            throw new IOException("Font collections (.ttc) are not supported");
+            // a collection (.ttc): the face whose style name matches best (the first of equals),
+            // its table offsets already counting from the start of the file
+            check(16);
+            dir = chooseFace(bold, italic);
+            if (dir < 0 || dir > data.length - 12) {
+                throw new IOException("Bad font collection");
+            }
+            version = u32(dir);
         }
-        if (version == 0x4f54544f) {
-            throw new IOException("CFF-based OpenType fonts are not supported; use a TrueType font");
-        }
-        if (version != 0x00010000 && version != 0x74727565) {
+        boolean otf = version == 0x4f54544f;
+        if (!otf && version != 0x00010000 && version != 0x74727565) {
             throw new IOException("Not a TrueType font");
         }
-        int count = u16(4);
+        int count = u16(dir + 4);
         for (int i = 0; i < count; i++) {
-            int rec = 12 + i * 16;
+            int rec = dir + 12 + i * 16;
             check(rec + 16);
             String tag = tag(rec);
             int off = u32(rec + 8);
@@ -92,10 +108,18 @@ public final class TrueTypeFont extends PdfFont {
             tables.put(tag, new int[] {off, len});
         }
         for (int i = 0; i < 7; i++) {
-            String t = new String[] {"head", "hhea", "maxp", "hmtx", "loca", "glyf", "cmap"}[i];
+            String t = new String[] {"head", "hhea", "maxp", "hmtx", "cmap", otf ? "CFF " : "loca", otf ? "CFF " : "glyf"}[i];
             if (!tables.containsKey(t)) {
                 throw new IOException("TrueType font has no " + t + " table");
             }
+        }
+        if (otf) {
+            // CFF outlines are embedded as a subset too (FontFile3 /OpenType): CffFont.subset
+            // keeps the used charstrings and the subroutines they call, every id in place
+            int[] r = tables.get("CFF ");
+            byte[] table = new byte[r[1]];
+            System.arraycopy(data, r[0], table, 0, r[1]);
+            cff = new CffFont(table);
         }
         int head = table("head");
         unitsPerEm = u16(head + 18);
@@ -139,6 +163,96 @@ public final class TrueTypeFont extends PdfFont {
         }
         readName();
         selectCmap();
+    }
+
+    // the directory offset of the collection face whose subfamily name best matches the
+    // requested style; macOS ships Helvetica and Helvetica Neue's bold and oblique cuts this way
+    private int chooseFace(boolean bold, boolean italic) throws IOException {
+        int faces = u32(8);
+        int best = -1;
+        int bestScore = Integer.MAX_VALUE;
+        for (int i = 0; i < faces && 16 + i * 4 <= data.length; i++) {
+            int dir = u32(12 + i * 4);
+            if (dir < 0 || dir > data.length - 12) {
+                continue;
+            }
+            String sub = null;
+            int count = u16(dir + 4);
+            for (int t = 0; t < count && dir + 12 + t * 16 + 16 <= data.length; t++) {
+                int rec = dir + 12 + t * 16;
+                if ("name".equals(tag(rec))) {
+                    int base = u32(rec + 8);
+                    if (base >= 0 && base < data.length - 6) {
+                        sub = nameString(base, 17);
+                        if (sub == null) {
+                            sub = nameString(base, 2);
+                        }
+                    }
+                }
+            }
+            int score = faceScore(sub == null ? "" : sub, bold, italic);
+            if (score < bestScore) {
+                bestScore = score;
+                best = dir;
+            }
+        }
+        if (best < 0) {
+            throw new IOException("Bad font collection");
+        }
+        return best;
+    }
+
+    /// How far subfamily name `sub` is from the requested style, lower is better: a wrong
+    /// weight or slant outweighs everything, then each width or weight qualifier ("Light",
+    /// "Condensed"), then the length, so "Bold" beats "Condensed Bold" and "Regular" beats
+    /// "Light".
+    static int faceScore(String sub, boolean bold, boolean italic) {
+        boolean b = sub.indexOf("Bold") >= 0;
+        boolean it = sub.indexOf("Italic") >= 0 || sub.indexOf("Oblique") >= 0;
+        int score = (b == bold ? 0 : 1000) + (it == italic ? 0 : 1000);
+        String[] qualifiers = {"Light", "Thin", "Ultra", "Medium", "Black", "Heavy", "Condensed", "Narrow",
+            "Compressed", "Semi", "Demi", "Extra", "Wide", "Expanded"};
+        for (int i = 0; i < qualifiers.length; i++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding decoder loops
+            if (sub.indexOf(qualifiers[i]) >= 0) {
+                score += 50;
+            }
+        }
+        return score + sub.length();
+    }
+
+    // name `id` from the name table at `base`, or null
+    private String nameString(int base, int id) {
+        int count = u16(base + 2);
+        int strings = base + u16(base + 4);
+        for (int i = 0; i < count; i++) {
+            int rec = base + 6 + i * 12;
+            if (rec + 12 > data.length) {
+                return null;
+            }
+            if (u16(rec + 6) != id) {
+                continue;
+            }
+            int platform = u16(rec);
+            int len = u16(rec + 8);
+            int off = strings + u16(rec + 10);
+            if (off + len > data.length) {
+                continue;
+            }
+            StringBuilder sb = new StringBuilder();
+            if (platform == 3 || platform == 0) {
+                for (int j = 0; j + 1 < len; j += 2) {
+                    sb.append((char) u16(off + j));
+                }
+            } else {
+                for (int j = 0; j < len; j++) {
+                    sb.append((char) (data[off + j] & 0xff));
+                }
+            }
+            if (sb.length() > 0) {
+                return sb.toString();
+            }
+        }
+        return null;
     }
 
     private void readName() {
@@ -474,7 +588,7 @@ public final class TrueTypeFont extends PdfFont {
     /// The bytes of the glyph's `glyf` entry, offset and length, or null
     /// for an empty glyph.
     public int[] glyphRange(int g) {
-        if (g < 0 || g >= numGlyphs) {
+        if (cff != null || g < 0 || g >= numGlyphs) {
             return null;
         }
         int loca = table("loca");
@@ -523,7 +637,7 @@ public final class TrueTypeFont extends PdfFont {
                 if (!unicode.containsKey(key)) {
                     unicode.put(key, sh.text[i]);
                 }
-                hex4(hex, g);
+                hex4(hex, code(g));
             }
             hex.append('>');
             content.append(hex);
@@ -544,14 +658,15 @@ public final class TrueTypeFont extends PdfFont {
             writer.object(objectNumber, sb.toString());
 
             sb.setLength(0);
-            sb.append("<</Type /Font /Subtype /CIDFontType2 /BaseFont ");
+            sb.append("<</Type /Font /Subtype ").append(cff == null ? "/CIDFontType2" : "/CIDFontType0")
+                    .append(" /BaseFont ");
             PdfFormat.name(sb, tagName);
             sb.append(" /CIDSystemInfo <</Registry (Adobe) /Ordering (Identity) /Supplement 0>> /FontDescriptor ")
-                    .append(desc).append(" 0 R /CIDToGIDMap /Identity /DW ").append(scale(advance(0)))
-                    .append(" /W [");
+                    .append(desc).append(cff == null ? " 0 R /CIDToGIDMap /Identity /DW " : " 0 R /DW ")
+                    .append(scale(advance(0))).append(" /W [");
             int[] used = usedGlyphs();
             for (int i = 0; i < used.length; i++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding decoder loops
-                sb.append(used[i]).append(" [").append(scale(advance(used[i]))).append("] ");
+                sb.append(code(used[i])).append(" [").append(scale(advance(used[i]))).append("] ");
             }
             sb.append("]>>");
             writer.object(cid, sb.toString());
@@ -564,11 +679,12 @@ public final class TrueTypeFont extends PdfFont {
                     .append(scale(bbox[1])).append(' ').append(scale(bbox[2])).append(' ').append(scale(bbox[3]))
                     .append("] /ItalicAngle ").append(italicAngle).append(" /Ascent ").append(scale(ascender))
                     .append(" /Descent ").append(scale(descender)).append(" /CapHeight ").append(scale(capHeight))
-                    .append(" /StemV 80 /FontFile2 ").append(file).append(" 0 R>>");
+                    .append(cff == null ? " /StemV 80 /FontFile2 " : " /StemV 80 /FontFile3 ").append(file)
+                    .append(" 0 R>>");
             writer.object(desc, sb.toString());
 
             byte[] subset = subset(used);
-            writer.stream(file, "/Length1 " + subset.length, subset, true);
+            writer.stream(file, cff == null ? "/Length1 " + subset.length : "/Subtype /OpenType", subset, true);
             writer.stream(toUnicode, "", toUnicodeCMap(used), true);
         }
 
@@ -627,7 +743,7 @@ public final class TrueTypeFont extends PdfFont {
                 sb.append(n).append(" beginbfchar\n");
                 for (int i = start; i < start + n; i++) {
                     sb.append('<');
-                    hex4(sb, used[i]);
+                    hex4(sb, code(used[i]));
                     sb.append("> <");
                     // UTF-16, the letters the glyph stands for in reading
                     // order (a ligature maps to all of its letters).
@@ -645,6 +761,12 @@ public final class TrueTypeFont extends PdfFont {
             sb.append("endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n");
             return PdfFormat.ascii(sb.toString());
         }
+    }
+
+    // the code content streams name glyph `g` by: its id for glyf outlines (CIDToGIDMap
+    // Identity), its CID for a CID-keyed CFF, whose charset maps CIDs to glyphs
+    private int code(int g) {
+        return cff == null ? g : cff.cidForGlyph(g);
     }
 
     private int scale(int units) {
@@ -738,6 +860,8 @@ public final class TrueTypeFont extends PdfFont {
             }
             if ("glyf".equals(t)) {
                 bodies[i] = glyf.toByteArray();
+            } else if ("CFF ".equals(t) && cff != null) {
+                bodies[i] = cff.subset(used);
             } else if ("loca".equals(t)) {
                 bodies[i] = locaBytes;
             } else {
@@ -759,7 +883,7 @@ public final class TrueTypeFont extends PdfFont {
         int offset = 12 + count * 16;
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] dir = new byte[offset];
-        put32(dir, 0, 0x00010000);
+        put32(dir, 0, cff == null ? 0x00010000 : 0x4f54544f);
         put16(dir, 4, count);
         put16(dir, 6, searchRange);
         put16(dir, 8, entrySelector);

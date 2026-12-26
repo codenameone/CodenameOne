@@ -311,6 +311,138 @@ class DocxFormatTest extends UITestBase {
                 + "<w:p/></w:tc></w:tr></w:tbl></w:body></w:document>";
         Document d = read(zip(new String[] {"word/document.xml"}, new String[] {body}));
         Table t = (Table) d.get(0);
-        assertTrue(t.columns() <= 64);
+        // the reader's column cap is 1024 (real documents carry 94-column tables);
+        // a 99999 span must be clamped to it, never honoured
+        assertTrue(t.columns() >= 1 && t.columns() <= 1024, "columns " + t.columns());
+    }
+
+    @Test
+    void customStylesAndBookmarksKeepTheirSourceIdsOnSave() throws IOException {
+        String w = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"";
+        String styles = "<w:styles " + w + "><w:style w:type=\"paragraph\" w:customStyle=\"1\" "
+                + "w:styleId=\"FootnoteText\"><w:name w:val=\"footnote text\"/></w:style>"
+                + "<w:style w:type=\"character\" w:customStyle=\"1\" w:styleId=\"KeyTerm\">"
+                + "<w:name w:val=\"Key Term\"/><w:rPr><w:b/></w:rPr></w:style></w:styles>";
+        String body = "<w:document " + w + "><w:body><w:p><w:pPr><w:pStyle w:val=\"FootnoteText\"/>"
+                + "</w:pPr><w:bookmarkStart w:id=\"7\" w:name=\"_Ref1\"/><w:r><w:rPr><w:rStyle "
+                + "w:val=\"KeyTerm\"/></w:rPr><w:t>Note</w:t></w:r><w:bookmarkEnd w:id=\"7\"/>"
+                + "</w:p></w:body></w:document>";
+        String rels = "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                + "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/"
+                + "relationships/styles\" Target=\"styles.xml\"/></Relationships>";
+        Document d = read(zip(new String[] {"word/document.xml", "word/styles.xml",
+            "word/_rels/document.xml.rels"}, new String[] {body, styles, rels}));
+        java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(
+                new ByteArrayInputStream(docx(d)));
+        StringBuilder all = new StringBuilder();
+        byte[] buf = new byte[4096];
+        for (java.util.zip.ZipEntry e = z.getNextEntry(); e != null; e = z.getNextEntry()) {
+            if ("word/document.xml".equals(e.getName()) || "word/styles.xml".equals(e.getName())) {
+                for (int n = z.read(buf); n > 0; n = z.read(buf)) {
+                    all.append(new String(buf, 0, n, "UTF-8"));
+                }
+            }
+        }
+        String xml = all.toString();
+        assertTrue(xml.indexOf("<w:pStyle w:val=\"FootnoteText\"/>") >= 0, xml);
+        assertTrue(xml.indexOf("<w:rStyle w:val=\"KeyTerm\"/>") >= 0, xml);
+        assertTrue(xml.indexOf("w:styleId=\"FootnoteText\"") >= 0, xml);
+        assertTrue(xml.indexOf("w:styleId=\"S") < 0, xml);
+        assertTrue(xml.indexOf("<w:bookmarkStart w:id=\"7\" w:name=\"_Ref1\"/>") >= 0, xml);
+        assertTrue(xml.indexOf("<w:bookmarkEnd w:id=\"7\"/>") >= 0, xml);
+    }
+
+    @Test
+    void runPropertiesTheModelDoesNotHoldAreWrittenBackInOrder() throws IOException {
+        String body = "<w:document xmlns:w=\"x\"><w:body><w:p><w:bookmarkStart w:id=\"0\" "
+                + "w:name=\"_GoBack\"/><w:r><w:rPr><w:lang w:val=\"de-DE\"/><w:b/>"
+                + "<w:szCs w:val=\"30\"/></w:rPr><w:t>Hallo</w:t></w:r><w:bookmarkEnd "
+                + "w:id=\"0\"/></w:p></w:body></w:document>";
+        Document d = read(zip(new String[] {"word/document.xml"}, new String[] {body}));
+        Paragraph p = (Paragraph) d.get(0);
+        assertTrue(p.text.styles().get(0).bold);
+        assertTrue(p.bookmarks.contains("_GoBack"));
+        java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(
+                new ByteArrayInputStream(docx(d)));
+        String xml = null;
+        for (java.util.zip.ZipEntry e = z.getNextEntry(); e != null; e = z.getNextEntry()) {
+            if ("word/document.xml".equals(e.getName())) {
+                ByteArrayOutputStream o = new ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                for (int n = z.read(buf); n > 0; n = z.read(buf)) {
+                    o.write(buf, 0, n);
+                }
+                xml = new String(o.toByteArray(), "UTF-8");
+            }
+        }
+        int b = xml.indexOf("<w:b/>");
+        int cs = xml.indexOf("<w:szCs w:val=\"30\"/>");
+        int lang = xml.indexOf("<w:lang w:val=\"de-DE\"/>");
+        assertTrue(b >= 0 && cs > b && lang > cs, xml);
+        assertTrue(xml.indexOf("w:name=\"_GoBack\"") > 0);
+    }
+
+    @Test
+    void sourceListsAndUnmodeledParagraphAndTablePropertiesSurviveASave() throws IOException {
+        String body = "<w:document xmlns:w=\"x\"><w:body><w:p><w:pPr><w:numPr><w:ilvl w:val=\"0\"/>"
+                + "<w:numId w:val=\"5\"/></w:numPr><w:contextualSpacing/><w:jc w:val=\"center\"/>"
+                + "</w:pPr><w:r><w:t>One</w:t></w:r></w:p><w:tbl><w:tblPr><w:tblInd w:w=\"99\" "
+                + "w:type=\"dxa\"/></w:tblPr><w:tblGrid><w:gridCol w:w=\"500\"/></w:tblGrid><w:tr>"
+                + "<w:tc><w:p/></w:tc></w:tr></w:tbl></w:body></w:document>";
+        String numbering = "<w:numbering xmlns:w=\"x\"><w:abstractNum w:abstractNumId=\"7\">"
+                + "<w:nsid w:val=\"1234ABCD\"/><w:lvl w:ilvl=\"0\"><w:start w:val=\"1\"/>"
+                + "<w:numFmt w:val=\"decimal\"/><w:lvlText w:val=\"%1)\"/></w:lvl></w:abstractNum>"
+                + "<w:num w:numId=\"5\"><w:abstractNumId w:val=\"7\"/></w:num></w:numbering>";
+        Document d = read(zip(new String[] {"word/document.xml", "word/numbering.xml"},
+                new String[] {body, numbering}));
+        java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(
+                new ByteArrayInputStream(docx(d)));
+        String xml = "";
+        String num = "";
+        for (java.util.zip.ZipEntry e = z.getNextEntry(); e != null; e = z.getNextEntry()) {
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            for (int n = z.read(buf); n > 0; n = z.read(buf)) {
+                o.write(buf, 0, n);
+            }
+            if ("word/document.xml".equals(e.getName())) {
+                xml = new String(o.toByteArray(), "UTF-8");
+            } else if ("word/numbering.xml".equals(e.getName())) {
+                num = new String(o.toByteArray(), "UTF-8");
+            }
+        }
+        assertTrue(xml.indexOf("<w:numId w:val=\"5\"/>") > 0, xml);
+        int cs = xml.indexOf("<w:contextualSpacing/>");
+        assertTrue(cs > 0 && xml.indexOf("<w:jc w:val=\"center\"/>") > cs, xml);
+        assertTrue(xml.indexOf("<w:tblInd w:w=\"99\"") > 0, xml);
+        assertTrue(num.indexOf("1234ABCD") > 0, num);
+        assertTrue(num.lastIndexOf("<w:abstractNum ") < num.indexOf("<w:num "), num);
+    }
+
+    @Test
+    void blockContentControlsAndExplicitParagraphPropertiesSurviveASave() throws IOException {
+        String body = "<w:document xmlns:w=\"x\"><w:body><w:sdt><w:sdtPr><w:id w:val=\"-42\"/>"
+                + "<w:docPartObj><w:docPartGallery w:val=\"Table of Contents\"/><w:docPartUnique/>"
+                + "</w:docPartObj></w:sdtPr><w:sdtEndPr/><w:sdtContent><w:p><w:r><w:t>Contents"
+                + "</w:t></w:r></w:p><w:p><w:r><w:t>Intro</w:t></w:r></w:p></w:sdtContent></w:sdt>"
+                + "<w:p><w:pPr><w:pStyle w:val=\"Normal\"/><w:jc w:val=\"left\"/></w:pPr><w:r>"
+                + "<w:t>Body</w:t></w:r></w:p></w:body></w:document>";
+        Document d = read(zip(new String[] {"word/document.xml"}, new String[] {body}));
+        assertEquals("Contents", ((Paragraph) d.get(0)).text.plainText());
+        String xml = DocxSmartArtTest.part(docx(d), "word/document.xml");
+        int open = xml.indexOf("<w:sdt");
+        assertTrue(open >= 0 && xml.indexOf("<w:id w:val=\"-42\"/>") > open, xml);
+        assertTrue(xml.indexOf("<w:docPartUnique/>") > 0 && xml.indexOf("<w:sdtEndPr/>") > 0, xml);
+        // the wrapper closes after the last block it held, before the body paragraph
+        int close = xml.indexOf("</w:sdtContent></w:sdt>");
+        assertTrue(close > xml.indexOf("Intro") && close < xml.indexOf("Body"), xml);
+        assertTrue(xml.indexOf("<w:pStyle w:val=\"Normal\"/>") > close, xml);
+        assertTrue(xml.indexOf("<w:jc w:val=\"left\"/>") > close, xml);
+        // realigned after reading, the carried left alignment gives way to the new one
+        Paragraph p = (Paragraph) d.get(2);
+        Document e = d.withBlock(2, p.withAlign(Paragraph.CENTER));
+        String edited = DocxSmartArtTest.part(docx(e), "word/document.xml");
+        assertTrue(edited.indexOf("<w:jc w:val=\"left\"/>") < 0, edited);
+        assertTrue(edited.indexOf("<w:jc w:val=\"center\"/>") > 0, edited);
     }
 }

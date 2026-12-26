@@ -30,15 +30,18 @@ import com.codename1.wordprocessing.Block;
 import com.codename1.wordprocessing.Paragraph;
 import com.codename1.wordprocessing.Picture;
 import com.codename1.wordprocessing.RichText;
+import com.codename1.wordprocessing.TabStop;
 import com.codename1.wordprocessing.Table;
 import com.codename1.wordprocessing.TextStyle;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -50,6 +53,18 @@ import java.util.zip.ZipEntry;
 /// application resolves the master page. Charts are embedded chart objects with their data
 /// in a local table, diagrams are written as the group of shapes they render to, and builds
 /// become a main animation sequence in the `anim:` vocabulary.
+///
+/// A recorded narration (Keynote's "Record Slideshow") is written twice. For other players,
+/// in OpenDocument's own vocabulary: each slide advances automatically after its first
+/// visit's length (`presentation:transition-type="automatic"` with `presentation:duration`),
+/// and each audio segment is an `anim:audio` in the timing root of the slide whose first
+/// visit it starts in, begun at its offset into that visit (`smil:begin`). That much is
+/// approximate: `anim:audio` has no offset into its file, so a segment is never resumed on
+/// a later slide, a segment that starts during a revisit has no native place, and the
+/// moments builds were taken at are not said. The exact timeline -- every step with its
+/// build, revisits included, and each segment's start -- goes in a part of its own
+/// ([#NARRATION_PART]), which OdpReader prefers and other programs ignore. Each segment is
+/// stored once, under `Media/`, and both name it.
 final class OdpWriter {
     private static final String MIME = "application/vnd.oasis.opendocument.presentation";
     private static final String CHART_MIME = "application/vnd.oasis.opendocument.chart";
@@ -61,9 +76,11 @@ final class OdpWriter {
             + " xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\""
             + " xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\""
             + " xmlns:xlink=\"http://www.w3.org/1999/xlink\""
+            + " xmlns:form=\"urn:oasis:names:tc:opendocument:xmlns:form:1.0\""
             + " xmlns:dc=\"http://purl.org/dc/elements/1.1/\""
             + " xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\""
             + " xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\""
+            + " xmlns:dr3d=\"urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0\""
             + " xmlns:chart=\"urn:oasis:names:tc:opendocument:xmlns:chart:1.0\""
             + " xmlns:presentation=\"urn:oasis:names:tc:opendocument:xmlns:presentation:1.0\""
             + " xmlns:smil=\"urn:oasis:names:tc:opendocument:xmlns:smil-compatible:1.0\""
@@ -112,22 +129,86 @@ final class OdpWriter {
 
     private final Presentation pres;
     private final ZipArchiveOutputStream zip;
+    // encrypts entry by entry instead of `zip` when the package is written with a password
+    private com.codename1.impl.office.OdfCrypto.PackageWriter encrypted;
     private final Map<String, String> autoStyles = new LinkedHashMap<String, String>();
     private final Map<String, String> gradients = new LinkedHashMap<String, String>();
     private final Map<Picture, String> fillImages = new LinkedHashMap<Picture, String>();
     private final Map<Picture, String> media = new HashMap<Picture, String>();
+    private final Map<Picture, String> pictureListNames = new HashMap<Picture, String>();
+    private final StringBuilder pictureLists = new StringBuilder(); //NOPMD AvoidStringBufferField - one writer per save
     private final List<String[]> manifest = new ArrayList<String[]>();
     private final Map<String, String> xmlIds = new HashMap<String, String>();
     private final Set<String> xmlIdsUsed = new HashSet<String>();
     private int objects;
+    // directories of embedded objects carried with their pictures, which charts must not take
+    private final Set<String> keptObjects = new HashSet<String>();
+    private final Set<String> writtenObjects = new HashSet<String>();
+    // what fingerprint folds the bytes of every part put into, null while writing a file
+    private CRC32 parts;
+
+    /// The package part holding a recorded narration's exact timeline.
+    static final String NARRATION_PART = "Cn1/narration.xml";
+
+    // each slide's advance in the recording (its first visit's length), or -1
+    private int[] narrationAdvance;
+    // the segments each slide's first visit starts: {segment, offset into the visit}
+    private List<List<long[]>> narrationPlan;
 
     private OdpWriter(Presentation p, OutputStream out) {
         pres = p;
-        zip = new ZipArchiveOutputStream(out);
+        zip = out == null ? null : new ZipArchiveOutputStream(out);
     }
 
     static void write(Presentation p, OutputStream out) throws IOException {
         new OdpWriter(p, out).run();
+    }
+
+    // an OpenDocument package encrypted entry by entry, its clips streamed into it
+    static void write(Presentation p, OutputStream out, String password) throws IOException {
+        OdpWriter w = new OdpWriter(p, null);
+        w.encrypted = new com.codename1.impl.office.OdfCrypto.PackageWriter(out, password);
+        w.run();
+    }
+
+    /// A hash of how `s` is written in `p`: its page, the automatic styles, gradients and
+    /// fill images the page names and the bytes of every picture it holds. The place of the
+    /// slide in the deck is not part of it.
+    static long fingerprint(Presentation p, Slide s) throws IOException {
+        OdpWriter w = new OdpWriter(p, new OutputStream() {
+            @Override
+            public void write(int b) {
+                // the pictures are hashed as they are put, not kept
+            }
+
+            @Override
+            public void write(byte[] b, int off, int len) {
+                // as above
+            }
+        });
+        w.parts = new CRC32();
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        XmlOut x = new XmlOut(body);
+        w.page(x, s, 1);
+        x.flush();
+        StringBuilder b = new StringBuilder();
+        for (Map.Entry<String, String> e : w.autoStyles.entrySet()) {
+            b.append(e.getValue()).append('=').append(e.getKey()).append('\n');
+        }
+        for (Map.Entry<String, String> e : w.gradients.entrySet()) {
+            b.append(e.getValue()).append('=').append(e.getKey()).append('\n');
+        }
+        byte[] page = body.toByteArray();
+        byte[] rest = StringUtil.getBytes(b.toString());
+        int fnv = 0x811c9dc5;
+        int poly = 0;
+        for (int i = 0; i < page.length + rest.length; i++) {
+            int v = (i < page.length ? page[i] : rest[i - page.length]) & 0xff;
+            fnv = (fnv ^ v) * 0x01000193;
+            poly = 31 * poly + v;
+        }
+        return ((long) fnv << 32) ^ (poly & 0xffffffffL) ^ (w.parts.getValue() << 20)
+                ^ ((long) (page.length + rest.length) << 48);
     }
 
     // ------------------------------------------------------------------ helpers
@@ -166,7 +247,54 @@ final class OdpWriter {
         return b.append('"').toString();
     }
 
+    private void put(String name, Picture p) throws IOException {
+        if (!p.isStreamed()) {
+            put(name, p.data());
+            return;
+        }
+        if (encrypted != null) {
+            encrypted.put(name, new ClipStream(p));
+            return;
+        }
+        // a clip left in its package goes straight from there into the zip, never whole in memory
+        InputStream in = p.openStream();
+        try {
+            zip.putNextEntry(new ZipEntry(name));
+            byte[] b = new byte[65536];
+            for (int n = in.read(b); n > 0; n = in.read(b)) {
+                if (parts != null) {
+                    parts.update(b, 0, n);
+                }
+                zip.write(b, 0, n);
+            }
+            zip.closeEntry();
+        } finally {
+            in.close();
+        }
+    }
+
+    // a streamed clip, opened again for each pass of the encrypting writer
+    private static final class ClipStream implements com.codename1.impl.office.OdfCrypto.PackageWriter.Source {
+        private final Picture clip;
+
+        ClipStream(Picture clip) {
+            this.clip = clip;
+        }
+
+        @Override
+        public InputStream open() throws IOException {
+            return clip.openStream();
+        }
+    }
+
     private void put(String name, byte[] data) throws IOException {
+        if (parts != null) {
+            parts.update(data, 0, data.length);
+        }
+        if (encrypted != null) {
+            encrypted.put(name, data);
+            return;
+        }
         zip.putNextEntry(new ZipEntry(name));
         zip.write(data, 0, data.length);
         zip.closeEntry();
@@ -207,6 +335,66 @@ final class OdpWriter {
     }
 
     /// The package path (or external URL) of a picture, writing its bytes once.
+    // the package path of a clip, writing its bytes once
+    private String clip(Picture p, PictureElement.ClipSource src) throws IOException {
+        String path = media.get(p);
+        if (path == null && src != null && src.path != null && !media.containsValue(src.path)
+                && !src.path.startsWith("META-INF") && !src.path.startsWith("Pictures/image")
+                && !src.path.startsWith("Media/media") && writtenObjects.add(src.path)) {
+            // the clip under its own name, so the parts it references relatively still resolve
+            path = src.path;
+            media.put(p, path);
+            put(path, p);
+            String m = p.mimeType == null ? "" : p.mimeType;
+            manifest.add(new String[] {path, m.length() == 0 ? "application/octet-stream" : m});
+            for (int i = 0; i < src.paths.length; i++) {
+                String k = src.paths[i];
+                if (src.data[i] == null || !writtenObjects.add(k)) {
+                    continue;
+                }
+                put(k, src.data[i]);
+                manifest.add(new String[] {k, src.types[i] == null || src.types[i].length() == 0
+                        ? "application/octet-stream" : src.types[i]});
+            }
+            return path;
+        }
+        if (path == null) {
+            String m = p.mimeType == null ? "" : p.mimeType;
+            String ext = "video/quicktime".equals(m) ? "mov" : "audio/mpeg".equals(m) ? "mp3"
+                    : "audio/mp4".equals(m) ? "m4a" : "audio/wav".equals(m) ? "wav" : "mp4";
+            String own = src == null || src.path == null ? null : extensionOfPath(src.path);
+            if (own != null) {
+                // a renamed clip keeps its own extension, which players go by
+                ext = own;
+            }
+            path = "Media/media" + (media.size() + 1) + "." + ext;
+            media.put(p, path);
+            put(path, p);
+            manifest.add(new String[] {path, m.length() == 0 ? "application/octet-stream" : m});
+        }
+        return path;
+    }
+
+    // the extension of a package path when it is short and plain ASCII letters or digits, else null
+    static String extensionOfPath(String path) {
+        int dot = path.lastIndexOf('.');
+        if (dot < 0 || dot < path.lastIndexOf('/') || path.length() - dot - 1 < 1 || path.length() - dot - 1 > 5) {
+            return null;
+        }
+        StringBuilder b = new StringBuilder();
+        for (int i = dot + 1; i < path.length(); i++) {
+            char c = path.charAt(i);
+            if (c >= 'A' && c <= 'Z') {
+                b.append((char) (c + 32));
+            } else if (c >= 'a' && c <= 'z' || c >= '0' && c <= '9') {
+                b.append(c);
+            } else {
+                return null;
+            }
+        }
+        return b.toString();
+    }
+
     private String picture(Picture p) throws IOException {
         if (p.isLinked()) {
             return p.source;
@@ -215,7 +403,7 @@ final class OdpWriter {
         if (path == null) {
             path = "Pictures/image" + (media.size() + 1) + "." + extensionOf(p.mimeType);
             media.put(p, path);
-            put(path, p.data());
+            put(path, p);
             manifest.add(new String[] {path, p.mimeType == null ? "application/octet-stream"
                     : p.mimeType});
         }
@@ -226,6 +414,36 @@ final class OdpWriter {
 
     private void run() throws IOException {
         byte[] mime = StringUtil.getBytes(MIME);
+        if (encrypted != null) {
+            encrypted.putPlain("mimetype", mime);
+        } else {
+            mimetype(mime);
+        }
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        XmlOut x = new XmlOut(body);
+        for (int i = 0; i < pres.slides.size(); i++) {
+            reserveObjects(pres.slides.get(i).elements);
+        }
+        planNarration();
+        for (int i = 0; i < pres.slides.size(); i++) {
+            page(x, pres.slides.get(i), i + 1);
+        }
+        x.flush();
+        content(body.toByteArray());
+        narrationPart();
+        put("styles.xml", StringUtil.getBytes(styles()));
+        put("meta.xml", StringUtil.getBytes(meta()));
+        byte[] manifestBytes = StringUtil.getBytes(manifestXml());
+        if (encrypted != null) {
+            // the manifest stays readable and names each entry's encryption
+            encrypted.finish(manifestBytes);
+            return;
+        }
+        put("META-INF/manifest.xml", manifestBytes);
+        zip.finish();
+    }
+
+    private void mimetype(byte[] mime) throws IOException {
         ZipEntry first = new ZipEntry("mimetype");
         first.setMethod(ZipArchiveOutputStream.STORED);
         first.setSize(mime.length);
@@ -236,18 +454,6 @@ final class OdpWriter {
         zip.putNextEntry(first);
         zip.write(mime, 0, mime.length);
         zip.closeEntry();
-
-        ByteArrayOutputStream body = new ByteArrayOutputStream();
-        XmlOut x = new XmlOut(body);
-        for (int i = 0; i < pres.slides.size(); i++) {
-            page(x, pres.slides.get(i), i + 1);
-        }
-        x.flush();
-        content(body.toByteArray());
-        put("styles.xml", StringUtil.getBytes(styles()));
-        put("meta.xml", StringUtil.getBytes(meta()));
-        put("META-INF/manifest.xml", StringUtil.getBytes(manifestXml()));
-        zip.finish();
     }
 
     private void content(byte[] body) throws IOException {
@@ -260,6 +466,10 @@ final class OdpWriter {
                     .append(attr("style:family", key.substring(0, nl))).append('>')
                     .append(key.substring(nl + 1)).append("</style:style>");
         }
+        for (String k : keptMarkupStyles) {
+            b.append(k);
+        }
+        b.append(pictureLists);
         listStyle(b, "L1", true);
         listStyle(b, "L2", false);
         b.append("</office:automatic-styles><office:body><office:presentation>");
@@ -271,6 +481,31 @@ final class OdpWriter {
                 + "</office:document-content>");
         all.write(tail, 0, tail.length);
         put("content.xml", all.toByteArray());
+    }
+
+    // A list style whose every level shows the picture: a paragraph opens its own list, so
+    // only the level it sits at is ever drawn from it.
+    private String pictureList(Picture pic) throws IOException {
+        String name = pictureListNames.get(pic);
+        if (name != null) {
+            return name;
+        }
+        name = "LP" + (pictureListNames.size() + 1);
+        pictureListNames.put(pic, name);
+        String href = picture(pic);
+        StringBuilder b = pictureLists;
+        b.append("<text:list-style style:name=\"").append(name).append("\">");
+        for (int level = 1; level <= 9; level++) {
+            b.append("<text:list-level-style-image text:level=\"").append(level).append('"')
+                    .append(attr("xlink:href", href))
+                    .append(" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\">")
+                    .append("<style:list-level-properties text:space-before=\"")
+                    .append(pt(18 * (level - 1))).append("\" text:min-label-width=\"18pt\"")
+                    .append(attr("fo:width", pt(pic.width))).append(attr("fo:height", pt(pic.height)))
+                    .append("/></text:list-level-style-image>");
+        }
+        b.append("</text:list-style>");
+        return name;
     }
 
     private static void listStyle(StringBuilder b, String name, boolean bullet) {
@@ -305,8 +540,15 @@ final class OdpWriter {
                 .append("<draw:stroke-dash draw:name=\"Dot\" draw:style=\"rect\" draw:dots1=\"1\""
                         + " draw:dots1-length=\"100%\" draw:distance=\"100%\"/>");
         for (Map.Entry<String, String> g : gradients.entrySet()) {
-            b.append("<draw:gradient").append(attr("draw:name", g.getValue())).append(g.getKey())
-                    .append("/>");
+            // LibreOffice 7.6+ writes the colors again as loext:gradient-stop children and reads
+            // them in preference to the start and end colors; writing the same two colors keeps
+            // a reader of either spelling on the model's values.
+            String key = g.getKey();
+            b.append("<draw:gradient").append(attr("draw:name", g.getValue())).append(key)
+                    .append(" xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\">")
+                    .append(gradientStop("0", attrValue(key, "draw:start-color")))
+                    .append(gradientStop("1", attrValue(key, "draw:end-color")))
+                    .append("</draw:gradient>");
         }
         for (Map.Entry<Picture, String> f : fillImages.entrySet()) {
             String href = media.get(f.getKey());
@@ -356,6 +598,100 @@ final class OdpWriter {
         return b.append("</office:meta></office:document-meta>").toString();
     }
 
+    // The recording's visits -- runs of steps on one slide -- give each slide its first
+    // visit's length, and each segment the slide whose first visit it starts in. The last
+    // visit runs to the end of the recording, so the show stays there.
+    private void planNarration() {
+        Recording r = pres.getRecording();
+        if (r == null || pres.slides.isEmpty()) {
+            return;
+        }
+        int count = pres.slides.size();
+        narrationAdvance = new int[count];
+        narrationPlan = new ArrayList<List<long[]>>();
+        for (int i = 0; i < count; i++) {
+            narrationAdvance[i] = -1;
+            narrationPlan.add(new ArrayList<long[]>());
+        }
+        List<long[]> visits = new ArrayList<long[]>();
+        for (int i = 0; i < r.steps(); i++) {
+            int index = pres.indexOf(r.stepSlide(i));
+            long[] last = visits.isEmpty() ? null : visits.get(visits.size() - 1);
+            if (index < 0 || last != null && last[0] == index) {
+                continue;
+            }
+            if (last != null) {
+                last[2] = r.stepAt(i);
+            }
+            visits.add(new long[] {index, r.stepAt(i), Math.max(r.duration, r.stepAt(i))});
+        }
+        boolean[] seen = new boolean[count];
+        List<long[]> first = new ArrayList<long[]>();
+        for (int i = 0; i < visits.size(); i++) {
+            long[] v = visits.get(i);
+            if (!seen[(int) v[0]]) {
+                seen[(int) v[0]] = true;
+                first.add(v);
+                narrationAdvance[(int) v[0]] = i == visits.size() - 1 ? -1
+                        : (int) Math.min(Integer.MAX_VALUE, v[2] - v[1]);
+            }
+        }
+        for (int a = 0; a < r.audioSegments(); a++) {
+            if (r.audio(a) == null) {
+                continue;
+            }
+            long start = r.audioAt(a);
+            for (int i = 0; i < first.size(); i++) {
+                long[] v = first.get(i);
+                if (start >= v[1] && start < v[2] || i == 0 && start < v[1]) {
+                    narrationPlan.get((int) v[0]).add(new long[] {a, Math.max(0, start - v[1])});
+                    break;
+                }
+            }
+        }
+    }
+
+    // the exact timeline, in a part of its own
+    private void narrationPart() throws IOException {
+        Recording r = pres.getRecording();
+        if (r == null || narrationPlan == null) {
+            return;
+        }
+        StringBuilder b = new StringBuilder(XML);
+        b.append("<recording xmlns=\"http://www.codenameone.com/office/narration\"")
+                .append(attr("duration", String.valueOf(r.duration))).append('>');
+        for (int i = 0; i < r.steps(); i++) {
+            int index = pres.indexOf(r.stepSlide(i));
+            if (index >= 0) {
+                b.append("<step").append(attr("at", String.valueOf(r.stepAt(i))))
+                        .append(attr("slide", String.valueOf(index + 1)))
+                        .append(attr("build", String.valueOf(r.stepBuild(i)))).append("/>");
+            }
+        }
+        for (int i = 0; i < narrationAdvance.length; i++) {
+            if (narrationAdvance[i] >= 0) {
+                Transition t = pres.slides.get(i).transition;
+                b.append("<advance").append(attr("slide", String.valueOf(i + 1)))
+                        .append(attr("ms", String.valueOf(narrationAdvance[i])))
+                        .append(attr("was", String.valueOf(t == null ? -1 : t.advanceAfter)))
+                        .append(attr("click", t == null || t.advanceOnClick ? "1" : "0"))
+                        .append(t == null || Transition.DEFAULT.equals(t) ? " none=\"1\"" : "").append("/>");
+            }
+        }
+        for (int a = 0; a < r.audioSegments(); a++) {
+            Picture clip = r.audio(a);
+            if (clip != null) {
+                b.append("<audio").append(attr("at", String.valueOf(r.audioAt(a))))
+                        .append(attr("href", clip(clip, null)))
+                        .append(attr("type", clip.mimeType == null ? "audio/mp4" : clip.mimeType))
+                        .append("/>");
+            }
+        }
+        b.append("</recording>");
+        put(NARRATION_PART, StringUtil.getBytes(b.toString()));
+        manifest.add(new String[] {NARRATION_PART, "text/xml"});
+    }
+
     private String manifestXml() {
         StringBuilder b = new StringBuilder(XML);
         b.append("<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:")
@@ -375,6 +711,21 @@ final class OdpWriter {
     }
 
     // ------------------------------------------------------------------ fills and lines
+
+    private static String gradientStop(String offset, String color) {
+        return "<loext:gradient-stop svg:offset=\"" + offset
+                + "\" loext:color-type=\"rgb\" loext:color-value=\"" + color + "\"/>";
+    }
+
+    /// The value of `name="..."` in an attribute list this writer built itself.
+    private static String attrValue(String attrs, String name) {
+        int at = attrs.indexOf(" " + name + "=\"");
+        if (at < 0) {
+            return "";
+        }
+        int start = at + name.length() + 3;
+        return attrs.substring(start, attrs.indexOf('"', start));
+    }
 
     private String gradient(Fill f) {
         float a = (90 - f.angle) % 360;
@@ -471,6 +822,13 @@ final class OdpWriter {
         if (TextFrame.FIT_SHRINK.equals(t.autofit)) {
             g.append(" style:shrink-to-fit=\"true\"");
         }
+        if (t.columns > 1) {
+            // graphicStyle closes the properties element with "/>"; this ends the attributes
+            // and puts the columns inside it, leaving that "/>" to a trailing empty element
+            g.append("><style:columns").append(attr("fo:column-count", String.valueOf(t.columns)))
+                    .append(attr("fo:column-gap", pt(t.columnGap))).append("/></style:graphic-properties")
+                    .append("><style:paragraph-properties");
+        }
     }
 
     private String graphicStyle(String properties) {
@@ -486,7 +844,21 @@ final class OdpWriter {
             p.append(" presentation:background-visible=\"true\"");
         }
         p.append(" presentation:background-objects-visible=\"true\"");
-        transition(p, s.transition);
+        Transition t = s.transition;
+        boolean narrated = narrationAdvance != null && narrationAdvance[n - 1] >= 0;
+        if (narrated) {
+            // the recorded timing replaces the transition's own advance, which the
+            // narration part keeps for OdpReader
+            t = (t == null ? Transition.DEFAULT : t).withAdvanceAfter(narrationAdvance[n - 1]);
+        }
+        int typeAt = p.length();
+        transition(p, t);
+        String semi = "presentation:transition-type=\"semi-automatic\"";
+        int at = narrated ? p.indexOf(semi, typeAt) : -1;
+        if (at >= 0) {
+            // a recorded show advances on its own, not also on a click
+            p.replace(at, at + semi.length(), "presentation:transition-type=\"automatic\"");
+        }
         if (s.hidden) {
             p.append(" presentation:visibility=\"hidden\"");
         }
@@ -495,13 +867,35 @@ final class OdpWriter {
         String name = s.id != null && s.id.length() > 0 ? s.id : "Slide " + n;
         x.raw("<draw:page").attr("draw:name", name).attr("draw:style-name", pageStyle)
                 .attr("draw:master-page-name", "Default").raw(">");
+        pageIds.clear();
+        collectIds(s.elements);
+        pageControls.clear();
+        if (s.formParts != null && s.formIds != null && s.formParts.size() == s.formIds.size()) {
+            Set<String> present = new HashSet<String>();
+            collectControls(s.elements, present);
+            StringBuilder f = new StringBuilder();
+            for (int i = 0; i < s.formParts.size(); i++) {
+                String cid = s.formIds.get(i);
+                if (cid == null || present.contains(cid)) {
+                    f.append(s.formParts.get(i));
+                    if (cid != null) {
+                        pageControls.add(cid);
+                    }
+                }
+            }
+            x.raw(f.toString());
+        }
         for (SlideElement e : s.elements) {
             element(x, e);
         }
-        timing(x, s.builds);
+        timing(x, s.builds, narrationPlan == null ? null : narrationPlan.get(n - 1));
         if (s.notes != null && !s.notes.isEmpty()) {
             float ratio = pres.width > 0 ? pres.height / pres.width : 0.5625f;
-            x.raw("<presentation:notes><draw:page-thumbnail")
+            x.raw("<presentation:notes>");
+            if (s.notesForms != null && s.isNotesUneditedSinceRead()) {
+                x.raw(s.notesForms);
+            }
+            x.raw("<draw:page-thumbnail")
                     .attr("draw:style-name", graphicStyle(" draw:fill=\"none\""))
                     .attr("draw:page-number", n).attr("presentation:class", "page")
                     .attr("svg:x", "60pt").attr("svg:y", "60pt").attr("svg:width", "475pt")
@@ -597,6 +991,9 @@ final class OdpWriter {
         if (e.name != null && e.name.length() > 0) {
             x.attr("draw:name", e.name);
         }
+        if (e.isLocked()) {
+            x.attr("draw:protect", "position size");
+        }
     }
 
     /// Position and size, as a transform when the element is rotated about its centre.
@@ -619,11 +1016,80 @@ final class OdpWriter {
         }
     }
 
+    /// The ids a connector on the page being written can be glued to.
+    private final Set<String> pageIds = new HashSet<String>();
+    /// The automatic styles kept elements name, written once each into content.xml.
+    private final Set<String> keptMarkupStyles = new LinkedHashSet<String>();
+
+    // the form controls the page's office:forms block was written with; a draw:control
+    // naming any other falls back on its plain shape
+    private final Set<String> pageControls = new HashSet<String>();
+
+    private static void collectControls(List<SlideElement> elements, Set<String> into) {
+        for (SlideElement e : elements) {
+            if (e instanceof KeptMarkupElement) {
+                String c = controlOf(((KeptMarkupElement) e).getMarkup());
+                if (c != null) {
+                    into.add(c);
+                }
+            } else if (e instanceof GroupElement) {
+                collectControls(((GroupElement) e).children, into);
+            }
+        }
+    }
+
+    /// The `draw:control` a kept `draw:control` element names, or null for any other markup.
+    static String controlOf(String markup) {
+        if (!markup.startsWith("<draw:control ")) {
+            return null;
+        }
+        int end = markup.indexOf('>');
+        String key = " draw:control=\"";
+        int s = markup.indexOf(key);
+        if (s < 0 || end < 0 || s > end) {
+            return null;
+        }
+        int v = s + key.length();
+        int q = markup.indexOf('"', v);
+        return q < 0 ? null : markup.substring(v, q);
+    }
+
+    private void collectIds(List<SlideElement> elements) {
+        for (SlideElement e : elements) {
+            pageIds.add(e.id);
+            if (e instanceof GroupElement) {
+                collectIds(((GroupElement) e).children);
+            }
+        }
+    }
+
     private void element(XmlOut x, SlideElement e) throws IOException {
-        if (e instanceof ShapeElement) {
+        if (e instanceof KeptMarkupElement) {
+            KeptMarkupElement k = (KeptMarkupElement) e;
+            // a connector keeps its glue only while both shapes it is glued to are still here
+            if (k.getStartShape() != null && !pageIds.contains(k.getStartShape())
+                    || k.getEndShape() != null && !pageIds.contains(k.getEndShape())) {
+                element(x, k.getFallback());
+                return;
+            }
+            String control = controlOf(k.getMarkup());
+            if (control != null && !pageControls.contains(control)) {
+                element(x, k.getFallback());
+                return;
+            }
+            x.raw(k.getMarkup());
+            for (int i = 0; i < k.getStyleCount(); i++) {
+                keptMarkupStyles.add(k.getStyle(i));
+            }
+        } else if (e instanceof ShapeElement) {
             shape(x, (ShapeElement) e);
         } else if (e instanceof PictureElement) {
             pictureElement(x, (PictureElement) e);
+        } else if (e instanceof EmbeddedPartElement) {
+            PictureElement pe = ((EmbeddedPartElement) e).toPictureElement();
+            if (pe != null) {
+                pictureElement(x, pe);
+            }
         } else if (e instanceof TableElement) {
             table(x, (TableElement) e);
         } else if (e instanceof ChartElement) {
@@ -646,12 +1112,33 @@ final class OdpWriter {
         x.raw("</draw:g>");
     }
 
+    /// `rect` or `ellipse` when the shape was read from that plain element and still draws
+    /// what it drew, unmirrored and with no carried geometry; otherwise null, and the shape
+    /// is written as a custom shape.
+    static String plainElement(ShapeElement s) {
+        String src = s.getSourceElement();
+        if (s.flipH || s.flipV || s.getGeometrySource() != null || s.getCustomGeometry() != null) {
+            return null;
+        }
+        if ("rect".equals(src) && "rect".equals(s.geometry)) {
+            return "rect";
+        }
+        if ("ellipse".equals(src) && "ellipse".equals(s.geometry)) {
+            return "ellipse";
+        }
+        return null;
+    }
+
     private static boolean isTextBox(ShapeElement s) {
-        if (s.text == null) {
+        if (s.text == null || s.getCustomGeometry() != null) {
             return false;
         }
         if (s.placeholder != null && s.placeholder.length() > 0) {
             return true;
+        }
+        if (s.getSourceElement() != null) {
+            // drawn as a shape in its file: a frame would lose its geometry and hit area
+            return false;
         }
         boolean rect = s.geometry == null || s.geometry.length() == 0 || "rect".equals(s.geometry);
         return rect && (s.fill == null || !s.fill.isVisible())
@@ -682,6 +1169,14 @@ final class OdpWriter {
         }
         StringBuilder g = new StringBuilder();
         fill(g, s.fill);
+        if (s.isShadow()) {
+            Shadow sh = s.getShadow();
+            g.append(" draw:shadow=\"visible\" draw:shadow-offset-x=\"").append(pt(sh.dx()))
+                    .append("\" draw:shadow-offset-y=\"").append(pt(sh.dy()))
+                    .append("\" draw:shadow-color=\"").append(hex(sh.color))
+                    .append("\" draw:shadow-opacity=\"").append(percent(sh.opacity))
+                    .append("\" loext:shadow-blur=\"").append(pt(sh.blur)).append('"');
+        }
         stroke(g, s.line);
         if (s.text != null) {
             textFrame(g, s.text);
@@ -701,6 +1196,19 @@ final class OdpWriter {
             x.raw("</draw:text-box></draw:frame>");
             return;
         }
+        String plain = plainElement(s);
+        if (plain != null) {
+            x.raw("<draw:" + plain).attr("draw:style-name", st);
+            name(x, s);
+            ids(x, s);
+            geometry(x, s);
+            x.raw(">");
+            if (s.text != null) {
+                paragraphs(x, s.text.blocks);
+            }
+            x.raw("</draw:" + plain + ">");
+            return;
+        }
         x.raw("<draw:custom-shape").attr("draw:style-name", st);
         name(x, s);
         ids(x, s);
@@ -708,6 +1216,21 @@ final class OdpWriter {
         x.raw(">");
         if (s.text != null) {
             paragraphs(x, s.text.blocks);
+        }
+        String carried = s.getGeometrySource();
+        if (carried != null) {
+            x.raw(carried).raw("</draw:custom-shape>");
+            return;
+        }
+        CustomGeometry custom = s.getCustomGeometry();
+        if (custom != null) {
+            x.raw("<draw:enhanced-geometry svg:viewBox=\"0 0 21600 21600\"")
+                    .attr("draw:type", "non-primitive")
+                    .attr("draw:mirror-horizontal", s.flipH ? "true" : null)
+                    .attr("draw:mirror-vertical", s.flipV ? "true" : null)
+                    .attr("draw:enhanced-path", custom.toEnhancedPath())
+                    .raw("/></draw:custom-shape>");
+            return;
         }
         String type = odfGeometry(s.geometry);
         x.raw("<draw:enhanced-geometry svg:viewBox=\"0 0 21600 21600\"").attr("draw:type", type)
@@ -763,6 +1286,9 @@ final class OdpWriter {
     private void pictureElement(XmlOut x, PictureElement p) throws IOException {
         StringBuilder g = new StringBuilder(" draw:fill=\"none\"");
         stroke(g, p.line);
+        if (p.getOpacity() < 1) {
+            g.append(attr("draw:image-opacity", percent(p.getOpacity())));
+        }
         Picture pic = p.picture;
         // fo:clip is measured against the image's intrinsic size, which LibreOffice and
         // OdpReader take from the image header; the declared size is only the fallback.
@@ -780,8 +1306,26 @@ final class OdpWriter {
         ids(x, p);
         geometry(x, p);
         x.raw(">");
-        if (pic != null) {
-            x.raw("<draw:image").attr("xlink:href", picture(pic))
+        if (p.media != null) {
+            // the clip first, the frame's content; the poster image after it is its replacement
+            PictureElement.ClipSource src = p.getClipSource();
+            x.raw("<draw:plugin").attr("xlink:href", clip(p.media, src))
+                    .attr("draw:mime-type", p.media.mimeType)
+                    .raw(" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"");
+            if (src == null || src.names.length == 0) {
+                x.raw("/>");
+            } else {
+                x.raw(">");
+                for (int i = 0; i < src.names.length; i++) {
+                    x.raw("<draw:param").attr("draw:name", src.names[i]).attr("draw:value", src.values[i])
+                            .raw("/>");
+                }
+                x.raw("</draw:plugin>");
+            }
+        }
+        String replacement = pic == null ? null : keptObject(x, p.getOdfObject());
+        if (pic != null && !p.isPlaceholderPoster()) {
+            x.raw("<draw:image").attr("xlink:href", replacement != null ? replacement : picture(pic))
                     .raw(" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>");
             // the alt text; ODF puts svg:desc after the frame's content
             if (pic.description != null && pic.description.length() > 0) {
@@ -789,6 +1333,68 @@ final class OdpWriter {
             }
         }
         x.raw("</draw:frame>");
+    }
+
+    private void reserveObjects(List<SlideElement> elements) {
+        for (SlideElement e : elements) {
+            if (e instanceof GroupElement) {
+                reserveObjects(((GroupElement) e).children);
+            } else if (e instanceof PictureElement && ((PictureElement) e).getOdfObject() != null) {
+                keptObjects.add(((PictureElement) e).getOdfObject().dir);
+            } else if (e instanceof ChartElement && ((ChartElement) e).getOdfObject() != null) {
+                keptObjects.add(((ChartElement) e).getOdfObject().dir);
+            }
+        }
+    }
+
+    /// Writes the `draw:object` of an embedded object carried with its picture, and its parts
+    /// the first time; returns the replacement image's own path when the object carried it,
+    /// otherwise null. An object another frame already wrote is referenced again.
+    private String keptObject(XmlOut x, PictureElement.OdfObject o) throws IOException {
+        if (o == null) {
+            return null;
+        }
+        x.raw("<draw:object").attr("xlink:href", "./" + o.dir)
+                .raw(" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>");
+        boolean first = writtenObjects.add(o.dir);
+        String replacement = null;
+        for (int i = 0; i < o.paths.length; i++) {
+            String path = o.paths[i];
+            if (path.startsWith("ObjectReplacements/")) {
+                replacement = path;
+                if (!writtenObjects.add(path)) {
+                    continue;
+                }
+            } else if (!first) {
+                continue;
+            }
+            if (o.data[i] != null) {
+                put(path, o.data[i]);
+            }
+            manifest.add(new String[] {path, o.types[i] == null || o.types[i].length() == 0
+                    ? "application/octet-stream" : o.types[i]});
+        }
+        return replacement;
+    }
+
+    /// The parts of an unchanged chart's source object the writer does not make itself: its
+    /// styles, metadata and other files. The content and the directory entry are the
+    /// writer's; the replacement image would show the chart as read, so it goes too.
+    private void keptChartParts(XmlOut x, PictureElement.OdfObject o) throws IOException {
+        for (int i = 0; i < o.paths.length; i++) {
+            String path = o.paths[i];
+            if (o.data[i] == null || path.equals(o.dir + "/content.xml")
+                    || !writtenObjects.add(path)) {
+                continue;
+            }
+            put(path, o.data[i]);
+            manifest.add(new String[] {path, o.types[i] == null || o.types[i].length() == 0
+                    ? "application/octet-stream" : o.types[i]});
+            if (path.startsWith("ObjectReplacements/")) {
+                x.raw("<draw:image").attr("xlink:href", "./" + path)
+                        .raw(" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>");
+            }
+        }
     }
 
     // ------------------------------------------------------------------ tables
@@ -846,7 +1452,12 @@ final class OdpWriter {
             }
             x.raw("</table:table-row>");
         }
-        x.raw("</table:table></draw:frame>");
+        x.raw("</table:table>");
+        if (te.getPreview() != null) {
+            x.raw("<draw:image").attr("xlink:href", te.getPreview())
+                    .raw(" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>");
+        }
+        x.raw("</draw:frame>");
     }
 
     // ------------------------------------------------------------------ charts
@@ -887,16 +1498,29 @@ final class OdpWriter {
     }
 
     private void chart(XmlOut x, ChartElement c) throws IOException {
-        objects++;
-        String dir = "Object " + objects;
+        PictureElement.OdfObject kept = c.getOdfObject();
+        String dir;
+        if (kept != null && writtenObjects.add(kept.dir)) {
+            dir = kept.dir;
+        } else {
+            kept = null;
+            objects++;
+            while (keptObjects.contains("Object " + objects)) {
+                objects++;
+            }
+            dir = "Object " + objects;
+        }
         x.raw("<draw:frame").attr("draw:style-name",
                 graphicStyle(" draw:fill=\"none\" draw:stroke=\"none\""));
         name(x, c);
         ids(x, c);
         geometry(x, c);
         x.raw("><draw:object").attr("xlink:href", "./" + dir)
-                .raw(" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>"
-                        + "</draw:frame>");
+                .raw(" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>");
+        if (kept != null) {
+            keptChartParts(x, kept);
+        }
+        x.raw("</draw:frame>");
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         XmlOut o = new XmlOut(b);
         chartContent(o, c);
@@ -913,7 +1537,15 @@ final class OdpWriter {
         o.raw(XML).raw("<office:document-content").raw(NS).raw("><office:automatic-styles>")
                 .raw("<style:style style:name=\"P\" style:family=\"chart\"><style:chart-properties")
                 .attr("chart:vertical", ChartElement.BAR.equals(c.kind) ? "true" : "false")
-                .attr("chart:stacked", c.stacked ? "true" : null).raw("/></style:style>");
+                .attr("chart:stacked", c.stacked ? "true" : null)
+                .attr("chart:percentage", c.percent ? "true" : null)
+                .attr("chart:three-dimensional", c.view3D != null ? "true" : null)
+                .attr("chart:deep", c.view3D != null && !pie ? "true" : null)
+                .raw("/></style:style>")
+                // LibreOffice shows no tick labels on an axis without a style saying so: the
+                // categories and the value scale vanished from every chart it opened.
+                .raw("<style:style style:name=\"AX\" style:family=\"chart\"><style:chart-properties")
+                .raw(" chart:display-label=\"true\"/></style:style>");
         int styles = pie ? Math.max(cats, series) : series;
         for (int i = 0; i < styles; i++) {
             String h = hex(color(c, i));
@@ -935,12 +1567,30 @@ final class OdpWriter {
         String last = String.valueOf(cats + 1);
         o.raw("<chart:plot-area chart:style-name=\"P\" chart:data-source-has-labels=\"both\"")
                 .attr("table:cell-range-address", "local-table.$A$1:.$" + column(series) + "$"
-                        + last).raw(">");
-        o.raw("<chart:axis chart:dimension=\"x\" chart:name=\"primary-x\"><chart:categories")
+                        + last);
+        if (c.view3D != null) {
+            // the view as the rotation dr3d:transform carries: about y, then about x
+            double ry = Math.toRadians(c.view3D.rotY);
+            double rx = Math.toRadians(c.view3D.rotX);
+            double cy = Math.cos(ry);
+            double sy = Math.sin(ry);
+            double cx = Math.cos(rx);
+            double sx = Math.sin(rx);
+            double[] m = {cy, 0, sy, sx * sy, cx, -sx * cy, -cx * sy, sx, cx * cy};
+            StringBuilder t = new StringBuilder("matrix(");
+            for (double v : m) {
+                t.append(Math.round(v * 1e6) / 1e6).append(' ');
+            }
+            t.append("0 0 0)");
+            o.attr("dr3d:transform", t.toString()).attr("dr3d:projection",
+                    c.view3D.rightAngleAxes ? "parallel" : "perspective");
+        }
+        o.raw(">");
+        o.raw("<chart:axis chart:style-name=\"AX\" chart:dimension=\"x\" chart:name=\"primary-x\"><chart:categories")
                 .attr("table:cell-range-address", "local-table.$A$2:.$A$" + last)
                 .raw("/></chart:axis>");
         if (!pie) {
-            o.raw("<chart:axis chart:dimension=\"y\" chart:name=\"primary-y\">"
+            o.raw("<chart:axis chart:style-name=\"AX\" chart:dimension=\"y\" chart:name=\"primary-y\">"
                     + "<chart:grid chart:class=\"major\"/></chart:axis>");
         }
         for (int i = 0; i < series; i++) {
@@ -1032,15 +1682,37 @@ final class OdpWriter {
         if (p.lineSpacing > 0) {
             props.append(attr("fo:line-height", Math.round(p.lineSpacing * 100) + "%"));
         }
-        props.append("/>");
+        if (p.tabs.isEmpty() && p.isClearedTabStops()) {
+            props.append("><style:tab-stops/></style:paragraph-properties>");
+        } else if (p.tabs.isEmpty()) {
+            props.append("/>");
+        } else {
+            props.append("><style:tab-stops>");
+            for (TabStop t : p.tabs) {
+                props.append("<style:tab-stop").append(attr("style:position", pt(t.position)))
+                        .append(attr("style:type", TabStop.DECIMAL.equals(t.alignment) ? "char"
+                        : t.alignment));
+                if (TabStop.DECIMAL.equals(t.alignment)) {
+                    props.append(attr("style:char", "."));
+                }
+                if (t.leader != 0) {
+                    props.append(attr("style:leader-style", t.leader == '.' ? "dotted" : "solid"))
+                            .append(attr("style:leader-text", String.valueOf(t.leader)));
+                }
+                props.append("/>");
+            }
+            props.append("</style:tab-stops></style:paragraph-properties>");
+        }
         String paraStyle = style("paragraph", "P", props.toString());
         for (int i = 0; i < levels; i++) {
             x.raw("<text:list");
             if (i == 0) {
-                x.attr("text:style-name", bullet ? "L1" : "L2");
+                x.attr("text:style-name", bullet && p.listPicture != null
+                        ? pictureList(p.listPicture) : bullet ? "L1" : "L2");
             }
-            x.raw("><text:list-item");
-            if (i == levels - 1 && numbered && p.listStart > 1) {
+            boolean header = i == levels - 1 && p.isListHeader();
+            x.raw(header ? "><text:list-header" : "><text:list-item");
+            if (i == levels - 1 && numbered && p.listStart > 1 && !header) {
                 x.attr("text:start-value", p.listStart);
             }
             x.raw(">");
@@ -1059,8 +1731,9 @@ final class OdpWriter {
             span(x, t.runText(i), s);
         }
         x.raw("</text:p>");
-        for (int i = 0; i < levels; i++) {
-            x.raw("</text:list-item></text:list>");
+        for (int i = levels - 1; i >= 0; i--) {
+            x.raw(i == levels - 1 && p.isListHeader() ? "</text:list-header></text:list>"
+                    : "</text:list-item></text:list>");
         }
     }
 
@@ -1108,10 +1781,32 @@ final class OdpWriter {
 
     // ------------------------------------------------------------------ builds
 
-    private void timing(XmlOut x, List<Build> builds) throws IOException {
+    private void timing(XmlOut x, List<Build> builds, List<long[]> narration) throws IOException {
+        if (narration != null && !narration.isEmpty()) {
+            // the slide's narration segments beside its builds, in one timing root
+            x.raw("<anim:par presentation:node-type=\"timing-root\">");
+            Recording r = pres.getRecording();
+            for (long[] item : narration) {
+                x.raw("<anim:par").attr("smil:begin", num(item[1] / 1000.0) + "s")
+                        .raw("><anim:audio").attr("xlink:href", clip(r.audio((int) item[0]), null))
+                        .raw("/></anim:par>");
+            }
+            if (builds != null && !builds.isEmpty()) {
+                sequence(x, builds);
+            }
+            x.raw("</anim:par>");
+            return;
+        }
         if (builds == null || builds.isEmpty()) {
             return;
         }
+        x.raw("<anim:par presentation:node-type=\"timing-root\">");
+        sequence(x, builds);
+        x.raw("</anim:par>");
+    }
+
+    // the main sequence of a slide's builds
+    private void sequence(XmlOut x, List<Build> builds) throws IOException {
         List<Group> groups = new ArrayList<Group>();
         for (Build b : builds) {
             if (b.elementId == null || !xmlIds.containsKey(b.elementId)) {
@@ -1132,8 +1827,7 @@ final class OdpWriter {
         if (groups.isEmpty()) {
             return;
         }
-        x.raw("<anim:par presentation:node-type=\"timing-root\"><anim:seq"
-                + " presentation:node-type=\"main-sequence\">");
+        x.raw("<anim:seq presentation:node-type=\"main-sequence\">");
         for (Group g : groups) {
             x.raw("<anim:par").attr("smil:begin", g.click ? "indefinite" : "0s").raw(">");
             for (Step s : g.steps) {
@@ -1145,7 +1839,7 @@ final class OdpWriter {
             }
             x.raw("</anim:par>");
         }
-        x.raw("</anim:seq></anim:par>");
+        x.raw("</anim:seq>");
     }
 
     private static String nodeType(String trigger) {

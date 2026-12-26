@@ -29,6 +29,7 @@ import com.codename1.ui.Font;
 import com.codename1.ui.Form;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.Image;
+import com.codename1.ui.VectorGraphicsTarget;
 import com.codename1.ui.animations.AnimationTime;
 import com.codename1.ui.chart.axis.Axis;
 import com.codename1.ui.chart.axis.CategoryAxis;
@@ -658,7 +659,29 @@ public class Chart extends Component {
     /// Renders the chart into an image, for sharing or export.
     public Image toImage(int width, int height) {
         Image img = Image.createImage(width, height, 0xff000000 | getStyle().getBgColor());
-        Graphics g = img.getGraphics();
+        paintSettled(img.getGraphics(), width, height);
+        return img;
+    }
+
+    /// Renders the chart as vectors into `target`, as [#toImage(int, int)] renders it into
+    /// an image of `width` by `height` pixels -- the same layout, background included -- so
+    /// an export (a PDF page) keeps text as text and lines sharp.
+    ///
+    /// #### Parameters
+    ///
+    /// - `target`: receives the shapes and the text
+    ///
+    /// - `width`: the width of the surface the chart is laid out on, in pixels
+    ///
+    /// - `height`: the height
+    public void toVector(VectorGraphicsTarget target, int width, int height) {
+        Graphics g = target.createGraphics(width, height);
+        g.setColor(getStyle().getBgColor());
+        g.fillRect(0, 0, width, height);
+        paintSettled(g, width, height);
+    }
+
+    private void paintSettled(Graphics g, int width, int height) {
         ChartContext keepContext = lastContext;
         List<int[]> keepHits = new ArrayList<int[]>(legendHits);
         int ox = getX();
@@ -708,7 +731,6 @@ public class Chart extends Component {
             restoreExactly(axes, keepViewport);
             repaint();
         }
-        return img;
     }
 
     // ------------------------------------------------------------------ transitions
@@ -1062,6 +1084,59 @@ public class Chart extends Component {
         paintChart(g, x, y, w, h);
     }
 
+    // draws the title centred at the top; returns the height it takes, gap included
+    private int paintTitle(Graphics g, Font font, int x, int y, int w, int gap) {
+        if (title == null || title.length() == 0) {
+            return 0;
+        }
+        Font tf = titleFont(font);
+        g.setFont(tf);
+        g.setColor(getTheme().getTextColor());
+        String t = LabelLayout.ellipsize(tf, title, w);
+        g.drawString(t, x + (w - tf.stringWidth(t)) / 2, y);
+        g.setFont(font);
+        return tf.getHeight() + gap;
+    }
+
+    // draws the legend at its position; returns the {x, y, w, h} left for the plot
+    private int[] paintLegendArea(Graphics g, ChartContext ctx, int x, int y, int w, int h,
+            int gap) {
+        legendHits.clear();
+        int legendPos = effectiveLegendPosition();
+        if (legendPos == LEGEND_NONE) {
+            return new int[] {x, y, w, h};
+        }
+        int[] used = paintLegend(g, ctx, x, y, w, legendPos, false, w, h);
+        if (legendPos == LEGEND_TOP) {
+            paintLegend(g, ctx, x, y, w, legendPos, true, w, h);
+            return new int[] {x, y + used[1] + gap, w, h - used[1] - gap};
+        }
+        if (legendPos == LEGEND_BOTTOM) {
+            paintLegend(g, ctx, x, y + h - used[1], w, legendPos, true, w, h);
+            return new int[] {x, y, w, h - used[1] - gap};
+        }
+        paintLegend(g, ctx, x + w - used[0], y, used[0], legendPos, true, w, h);
+        return new int[] {x, y, w - used[0] - gap, h};
+    }
+
+    /// Paints only the title and the legend, exactly as `paint` does, for a renderer that
+    /// draws the plot itself (`Chart3DPainter`); returns the `{x, y, w, h}` left for the plot.
+    int[] paintFrame(Graphics g, int x, int y, int w, int h) {
+        Font font = getStyle().getFont();
+        if (font == null) {
+            font = Font.getDefaultFont();
+        }
+        g.setFont(font);
+        int gap = Math.max(2, mm(1));
+        ChartContext ctx = new ChartContext();
+        ctx.graphics = g;
+        ctx.chart = this;
+        ctx.font = font;
+        ctx.progress = 1;
+        int tl = paintTitle(g, font, x, y, w, gap);
+        return paintLegendArea(g, ctx, x, y + tl, w, h - tl, gap);
+    }
+
     private void paintChart(Graphics g, int x, int y, int w, int h) {
         if (w <= 0 || h <= 0) {
             return;
@@ -1089,16 +1164,9 @@ public class Chart extends Component {
             s.visibility = s.visFrom + (target - s.visFrom) * p;
         }
 
-        if (title != null && title.length() > 0) {
-            Font tf = titleFont(font);
-            g.setFont(tf);
-            g.setColor(getTheme().getTextColor());
-            String t = LabelLayout.ellipsize(tf, title, w);
-            g.drawString(t, x + (w - tf.stringWidth(t)) / 2, y);
-            y += tf.getHeight() + gap;
-            h -= tf.getHeight() + gap;
-            g.setFont(font);
-        }
+        int tl = paintTitle(g, font, x, y, w, gap);
+        y += tl;
+        h -= tl;
 
         if (!hasData()) {
             String msg = loadingText != null ? loadingText : emptyText;
@@ -1110,22 +1178,11 @@ public class Chart extends Component {
         }
 
         // legend
-        legendHits.clear();
-        int legendPos = effectiveLegendPosition();
-        if (legendPos != LEGEND_NONE) {
-            int[] used = paintLegend(g, ctx, x, y, w, legendPos, false, w, h);
-            if (legendPos == LEGEND_TOP) {
-                paintLegend(g, ctx, x, y, w, legendPos, true, w, h);
-                y += used[1] + gap;
-                h -= used[1] + gap;
-            } else if (legendPos == LEGEND_BOTTOM) {
-                paintLegend(g, ctx, x, y + h - used[1], w, legendPos, true, w, h);
-                h -= used[1] + gap;
-            } else {
-                paintLegend(g, ctx, x + w - used[0], y, used[0], legendPos, true, w, h);
-                w -= used[0] + gap;
-            }
-        }
+        int[] rest = paintLegendArea(g, ctx, x, y, w, h, gap);
+        x = rest[0];
+        y = rest[1];
+        w = rest[2];
+        h = rest[3];
 
         int plotX = x;
         int plotY = y;

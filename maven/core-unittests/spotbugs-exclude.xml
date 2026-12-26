@@ -517,7 +517,6 @@
         <Method name="mainEDTLoop" />
         <Bug pattern="RV_RETURN_VALUE_IGNORED_NO_SIDE_EFFECT" />
     </Match>
-
     <!--
     ModelManager's download is a one-shot ConnectionRequest subclass; identity
     equality from the superclass is what the network queue needs.

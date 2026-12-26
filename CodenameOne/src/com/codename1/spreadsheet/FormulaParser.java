@@ -458,6 +458,10 @@ final class FormulaParser {
         if (id.indexOf('$') >= 0) {
             throw fail();
         }
+        if (id.length() > 6 && id.regionMatches(true, 0, "_xlpm.", 0, 6)) {
+            // an Excel file names the parameters of LET and LAMBDA with this prefix
+            return new Node(Node.NAME, id.substring(6));
+        }
         return new Node(Node.NAME, id);
     }
 
@@ -968,6 +972,13 @@ final class FormulaParser {
     }
 
     private static void print(StringBuilder sb, Node n, boolean ods, boolean prefixes) {
+        print(sb, n, ods, prefixes, null);
+    }
+
+    // `scope` holds the LET and LAMBDA parameter names around `n`, which an Excel file
+    // writes with the `_xlpm.` prefix
+    private static void print(StringBuilder sb, Node n, boolean ods, boolean prefixes,
+            ArrayList<String> scope) {
         switch (n.kind) {
             case Node.NUM:
                 sb.append(numberText(((Double) n.value).doubleValue()));
@@ -989,23 +1000,28 @@ final class FormulaParser {
                 printReference(sb, n, ods);
                 break;
             case Node.NAME:
+                if (prefixes && !ods && inScope(scope, n.name())) {
+                    sb.append("_xlpm.");
+                }
                 sb.append(n.name());
                 break;
-            case Node.FUNC:
+            case Node.FUNC: {
+                ArrayList<String> inner = withParams(scope, n);
                 sb.append(!prefixes ? n.name() : ods ? Functions.toOds(n.name())
                         : Functions.filePrefix(n.name(), false) + n.name()).append('(');
                 for (int i = 0; i < n.args.length; i++) {
                     if (i > 0) {
                         sb.append(ods ? ';' : ',');
                     }
-                    print(sb, n.args[i], ods, prefixes);
+                    print(sb, n.args[i], ods, prefixes, inner);
                 }
                 sb.append(')');
                 break;
+            }
             case Node.BINARY:
                 // a chain of operators is walked and not recursed into: see Node.spine
                 Node[] spine = Node.spine(n);
-                print(sb, spine[0].args[0], ods, prefixes);
+                print(sb, spine[0].args[0], ods, prefixes, scope);
                 for (Node link : spine) {
                     String op = link.name();
                     if (ods && ",".equals(op)) {
@@ -1015,31 +1031,31 @@ final class FormulaParser {
                     } else {
                         sb.append(op);
                     }
-                    print(sb, link.args[1], ods, prefixes);
+                    print(sb, link.args[1], ods, prefixes, scope);
                 }
                 break;
             case Node.UNARY:
                 if ("@".equals(n.name()) && (ods || prefixes)) {
                     if (ods) {
                         // LibreOffice intersects a range in a formula of one cell by itself
-                        print(sb, n.args[0], ods, prefixes);
+                        print(sb, n.args[0], ods, prefixes, scope);
                     } else {
                         sb.append("_xlfn.SINGLE(");
-                        print(sb, n.args[0], ods, prefixes);
+                        print(sb, n.args[0], ods, prefixes, scope);
                         sb.append(')');
                     }
                     break;
                 }
                 sb.append(n.name());
-                print(sb, n.args[0], ods, prefixes);
+                print(sb, n.args[0], ods, prefixes, scope);
                 break;
             case Node.PERCENT:
-                print(sb, n.args[0], ods, prefixes);
+                print(sb, n.args[0], ods, prefixes, scope);
                 sb.append('%');
                 break;
             case Node.PAREN:
                 sb.append('(');
-                print(sb, n.args[0], ods, prefixes);
+                print(sb, n.args[0], ods, prefixes, scope);
                 sb.append(')');
                 break;
             case Node.ARRAY:
@@ -1069,6 +1085,34 @@ final class FormulaParser {
             default:
                 break;
         }
+    }
+
+    private static boolean inScope(ArrayList<String> scope, String name) {
+        if (scope == null) {
+            return false;
+        }
+        for (String s : scope) {
+            if (s.equalsIgnoreCase(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // the scope inside a call: a LET's names and a LAMBDA's parameters added
+    private static ArrayList<String> withParams(ArrayList<String> scope, Node n) {
+        boolean let = "LET".equalsIgnoreCase(n.name());
+        if (!let && !"LAMBDA".equalsIgnoreCase(n.name())) {
+            return scope;
+        }
+        ArrayList<String> out = scope == null ? new ArrayList<String>()
+                : new ArrayList<String>(scope);
+        for (int i = 0; i + 1 < n.args.length; i += let ? 2 : 1) {
+            if (n.args[i].kind == Node.NAME) {
+                out.add(n.args[i].name());
+            }
+        }
+        return out;
     }
 
     private static void appendString(StringBuilder sb, String text) {

@@ -1,0 +1,339 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.spreadsheet;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// A rule for what may be typed into a range of cells: one of a list of choices, a whole or
+/// decimal number between two bounds, or text of a length between two bounds. An entry the
+/// rule refuses is not written, and the sheet tells its listeners why
+/// (see [Sheet#setValidationListener(Sheet.ValidationListener)]).
+///
+/// A rule is immutable; `Sheet` keeps a list of them, saved in XLSX and ODS files.
+public final class DataValidation {
+    /// One of a list of choices, from `getSource()`.
+    public static final int LIST = 0;
+    /// A whole number from `getMinimum()` to `getMaximum()`.
+    public static final int WHOLE = 1;
+    /// A number from `getMinimum()` to `getMaximum()`.
+    public static final int DECIMAL = 2;
+    /// Text whose length is from `getMinimum()` to `getMaximum()`.
+    public static final int TEXT_LENGTH = 3;
+
+    private final int type;
+    private final int firstRow;
+    private final int firstColumn;
+    private final int lastRow;
+    private final int lastColumn;
+    private final String source;
+    private final double minimum;
+    private final double maximum;
+    private final String message;
+
+    private DataValidation(int type, int firstRow, int firstColumn, int lastRow, int lastColumn, String source,
+            double minimum, double maximum, String message) {
+        if (type < LIST || type > TEXT_LENGTH) {
+            throw new IllegalArgumentException("Not a validation type: " + type);
+        }
+        if (firstRow < 0 || firstColumn < 0 || lastRow < firstRow || lastColumn < firstColumn) {
+            throw new IllegalArgumentException("Not a range of cells");
+        }
+        this.type = type;
+        this.firstRow = firstRow;
+        this.firstColumn = firstColumn;
+        this.lastRow = lastRow;
+        this.lastColumn = lastColumn;
+        this.source = source == null ? "" : source;
+        this.minimum = Math.min(minimum, maximum);
+        this.maximum = Math.max(minimum, maximum);
+        this.message = message;
+    }
+
+    /// A rule that accepts one of a list of choices.
+    ///
+    /// #### Parameters
+    ///
+    /// - `firstRow`: the range's first row
+    /// - `firstColumn`: the range's first column
+    /// - `lastRow`: the range's last row
+    /// - `lastColumn`: the range's last column
+    /// - `source`: the choices separated by commas, such as `Yes,No,Maybe`, or a range of
+    ///   this sheet holding them, such as `$F$1:$F$4`
+    ///
+    /// #### Returns
+    ///
+    /// the rule
+    public static DataValidation list(int firstRow, int firstColumn, int lastRow, int lastColumn, String source) {
+        return new DataValidation(LIST, firstRow, firstColumn, lastRow, lastColumn, source, 0, 0, null);
+    }
+
+    /// A rule that accepts a number, or text of a length, between two bounds.
+    ///
+    /// #### Parameters
+    ///
+    /// - `type`: `WHOLE`, `DECIMAL` or `TEXT_LENGTH`
+    /// - `firstRow`: the range's first row
+    /// - `firstColumn`: the range's first column
+    /// - `lastRow`: the range's last row
+    /// - `lastColumn`: the range's last column
+    /// - `minimum`: the least accepted
+    /// - `maximum`: the most accepted
+    ///
+    /// #### Returns
+    ///
+    /// the rule
+    public static DataValidation between(int type, int firstRow, int firstColumn, int lastRow, int lastColumn,
+            double minimum, double maximum) {
+        if (type == LIST) {
+            throw new IllegalArgumentException("A list rule takes its choices, not bounds");
+        }
+        return new DataValidation(type, firstRow, firstColumn, lastRow, lastColumn, null, minimum, maximum, null);
+    }
+
+    /// This rule with the message shown when it refuses an entry.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the message, or null for one made from the rule
+    ///
+    /// #### Returns
+    ///
+    /// the rule
+    public DataValidation withMessage(String value) {
+        return new DataValidation(type, firstRow, firstColumn, lastRow, lastColumn, source, minimum, maximum,
+                value == null || value.length() == 0 ? null : value);
+    }
+
+    /// The kind of rule.
+    ///
+    /// #### Returns
+    ///
+    /// `LIST`, `WHOLE`, `DECIMAL` or `TEXT_LENGTH`
+    public int getType() {
+        return type;
+    }
+
+    /// The range's first row.
+    ///
+    /// #### Returns
+    ///
+    /// the row
+    public int getFirstRow() {
+        return firstRow;
+    }
+
+    /// The range's first column.
+    ///
+    /// #### Returns
+    ///
+    /// the column
+    public int getFirstColumn() {
+        return firstColumn;
+    }
+
+    /// The range's last row.
+    ///
+    /// #### Returns
+    ///
+    /// the row
+    public int getLastRow() {
+        return lastRow;
+    }
+
+    /// The range's last column.
+    ///
+    /// #### Returns
+    ///
+    /// the column
+    public int getLastColumn() {
+        return lastColumn;
+    }
+
+    /// A list rule's choices as written: comma separated, or a range.
+    ///
+    /// #### Returns
+    ///
+    /// the source, empty for other rules
+    public String getSource() {
+        return source;
+    }
+
+    /// The least a bounded rule accepts.
+    ///
+    /// #### Returns
+    ///
+    /// the bound
+    public double getMinimum() {
+        return minimum;
+    }
+
+    /// The most a bounded rule accepts.
+    ///
+    /// #### Returns
+    ///
+    /// the bound
+    public double getMaximum() {
+        return maximum;
+    }
+
+    /// The message given when the rule refuses an entry, null when it makes its own.
+    ///
+    /// #### Returns
+    ///
+    /// the message
+    public String getMessage() {
+        return message;
+    }
+
+    /// True when the rule covers a cell.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the cell's row
+    /// - `column`: the cell's column
+    ///
+    /// #### Returns
+    ///
+    /// true when inside the range
+    public boolean covers(int row, int column) {
+        return row >= firstRow && row <= lastRow && column >= firstColumn && column <= lastColumn;
+    }
+
+    /// True when the source names a range of cells rather than listing choices.
+    ///
+    /// #### Returns
+    ///
+    /// true for a range
+    public boolean isRangeSource() {
+        return type == LIST && source.indexOf(',') < 0 && source.indexOf(':') > 0;
+    }
+
+    /// The choices of a list whose source lists them, trimmed.
+    ///
+    /// #### Returns
+    ///
+    /// the choices, empty for a range source or another rule
+    public List<String> getInlineChoices() {
+        ArrayList<String> out = new ArrayList<String>();
+        if (type != LIST || isRangeSource()) {
+            return out;
+        }
+        String s = source;
+        if (s.length() > 1 && s.charAt(0) == '"' && s.charAt(s.length() - 1) == '"') {
+            s = s.substring(1, s.length() - 1);
+        }
+        int start = 0;
+        while (start <= s.length()) {
+            int comma = s.indexOf(',', start);
+            int end = comma < 0 ? s.length() : comma;
+            String item = s.substring(start, end).trim();
+            if (item.length() > 0) {
+                out.add(item);
+            }
+            if (comma < 0) {
+                break;
+            }
+            start = comma + 1;
+        }
+        return out;
+    }
+
+    // why a typed entry is refused by a bounded rule, null when accepted; list rules are
+    // checked by the sheet, which can read a range source
+    String refuseBounded(String typed) {
+        if (type == TEXT_LENGTH) {
+            int n = typed.length();
+            return n >= minimum && n <= maximum ? null
+                    : refusal("Enter text from " + fmt(minimum) + " to " + fmt(maximum) + " characters long");
+        }
+        double v;
+        try {
+            v = Double.parseDouble(typed.trim());
+        } catch (NumberFormatException e) {
+            return refusal(type == WHOLE ? "Enter a whole number" : "Enter a number");
+        }
+        if (type == WHOLE && v != Math.floor(v)) {
+            return refusal("Enter a whole number");
+        }
+        return v >= minimum && v <= maximum ? null
+                : refusal("Enter a number from " + fmt(minimum) + " to " + fmt(maximum));
+    }
+
+    String refusal(String made) {
+        return message != null ? message : made;
+    }
+
+    static String fmt(double d) {
+        return d == Math.floor(d) && Math.abs(d) < 1e15 ? String.valueOf((long) d) : String.valueOf(d);
+    }
+
+    // the rule moved for rows or columns inserted (delta > 0) or removed at `at`; null when
+    // the removal took its whole range
+    DataValidation shifted(boolean byRows, int at, int delta) {
+        int a = byRows ? firstRow : firstColumn;
+        int b = byRows ? lastRow : lastColumn;
+        if (delta > 0) {
+            if (a >= at) {
+                a += delta;
+            }
+            if (b >= at) {
+                b += delta;
+            }
+        } else {
+            int gone = -delta;
+            int na = a >= at + gone ? a - gone : Math.min(a, at);
+            int nb = b >= at + gone ? b - gone : b >= at ? at - 1 : b;
+            if (nb < na) {
+                return null;
+            }
+            a = na;
+            b = nb;
+        }
+        return byRows ? new DataValidation(type, a, firstColumn, b, lastColumn, source, minimum, maximum, message)
+                : new DataValidation(type, firstRow, a, lastRow, b, source, minimum, maximum, message);
+    }
+
+    // the same rule over another range
+    DataValidation moved(int r1, int c1, int r2, int c2) {
+        return new DataValidation(type, r1, c1, r2, c2, source, minimum, maximum, message);
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (!(o instanceof DataValidation)) {
+            return false;
+        }
+        DataValidation d = (DataValidation) o;
+        return type == d.type && firstRow == d.firstRow && firstColumn == d.firstColumn && lastRow == d.lastRow
+                && lastColumn == d.lastColumn && source.equals(d.source)
+                && Double.doubleToLongBits(minimum) == Double.doubleToLongBits(d.minimum)
+                && Double.doubleToLongBits(maximum) == Double.doubleToLongBits(d.maximum)
+                && (message == null ? d.message == null : message.equals(d.message));
+    }
+
+    @Override
+    public int hashCode() {
+        return (((type * 31 + firstRow) * 31 + firstColumn) * 31 + lastRow) * 31 + lastColumn + source.hashCode();
+    }
+}

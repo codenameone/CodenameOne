@@ -60,6 +60,17 @@ public final class CompoundFile {
 
     /// Reads every stream of a CFB file into a map keyed by `/`-separated path.
     public static Map<String, byte[]> read(byte[] d) throws IOException {
+        return read(d, false);
+    }
+
+    /// The paths of every stream, without reading any of them: enough to recognize a file
+    /// whose streams are damaged or cut short, such as an encrypted package that must still
+    /// be reported as needing a password.
+    public static java.util.Set<String> streamNames(byte[] d) throws IOException {
+        return read(d, true).keySet();
+    }
+
+    private static Map<String, byte[]> read(byte[] d, boolean namesOnly) throws IOException {
         if (!hasSignature(d) || d.length < 512) {
             throw new IOException("Not a compound file");
         }
@@ -70,6 +81,13 @@ public final class CompoundFile {
         }
         if (mssz < 8 || mssz > 4096) {
             throw new IOException("Bad compound file mini sector size");
+        }
+        if ((d.length - ssz) % ssz != 0) {
+            // a file whose last sector is cut short, as some writers save it: read as if
+            // padded with zeros, as Office and LibreOffice read it
+            byte[] padded = new byte[d.length + ssz - (d.length - ssz) % ssz];
+            System.arraycopy(d, 0, padded, 0, d.length);
+            d = padded;
         }
         int nfat = get32(d, 44);
         int dirStart = get32(d, 48);
@@ -119,14 +137,14 @@ public final class CompoundFile {
         }
         int rootStart = get32(dir, 116);
         long rootSize = get32(dir, 120) & 0xffffffffL;
-        byte[] miniStream = rootSize == 0 ? new byte[0] : chain(d, fat, rootStart, ssz, (int) rootSize);
+        byte[] miniStream = rootSize == 0 || namesOnly ? new byte[0] : chain(d, fat, rootStart, ssz, (int) rootSize);
         Map<String, byte[]> out = new LinkedHashMap<String, byte[]>();
         boolean[] seen = new boolean[count];
         // every stream materialized counts against one budget: entries may share a chain, so a
         // per-stream size check alone lets a small file expand into gigabytes
         long[] budget = {2L * d.length + 4096};
         walk(d, dir, count, get32(dir, 76), "", fat, miniFat, miniStream, ssz, mssz, cutoff, out, seen,
-                0, budget);
+                0, budget, namesOnly);
         return out;
     }
 
@@ -134,7 +152,7 @@ public final class CompoundFile {
 
     private static void walk(byte[] d, byte[] dir, int count, int id, String prefix, int[] fat, int[] miniFat,
             byte[] miniStream, int ssz, int mssz, int cutoff, Map<String, byte[]> out, boolean[] seen,
-            int depth, long[] budget) throws IOException {
+            int depth, long[] budget, boolean namesOnly) throws IOException {
         if (id == NOSTREAM) {
             return;
         }
@@ -157,17 +175,17 @@ public final class CompoundFile {
             name.append((char) get16(dir, o + i * 2));
         }
         int type = dir[o + 66] & 0xff;
-        walk(d, dir, count, get32(dir, o + 68), prefix, fat, miniFat, miniStream, ssz, mssz, cutoff, out, seen, depth + 1, budget);
+        walk(d, dir, count, get32(dir, o + 68), prefix, fat, miniFat, miniStream, ssz, mssz, cutoff, out, seen, depth + 1, budget, namesOnly);
         String path = prefix + name;
         if (type == 2) {
             long size = get32(dir, o + 120) & 0xffffffffL;
             int start = get32(dir, o + 116);
-            if (size > d.length || size > budget[0]) {
+            if (!namesOnly && (size > d.length || size > budget[0])) {
                 throw new IOException("Bad compound file stream size");
             }
             budget[0] -= size;
             byte[] data;
-            if (size == 0) {
+            if (size == 0 || namesOnly) {
                 data = new byte[0];
             } else if (size < (cutoff & 0xffffffffL)) {
                 data = miniChain(miniStream, miniFat, start, mssz, (int) size);
@@ -176,9 +194,9 @@ public final class CompoundFile {
             }
             out.put(path, data);
         } else if (type == 1) {
-            walk(d, dir, count, get32(dir, o + 76), path + "/", fat, miniFat, miniStream, ssz, mssz, cutoff, out, seen, depth + 1, budget);
+            walk(d, dir, count, get32(dir, o + 76), path + "/", fat, miniFat, miniStream, ssz, mssz, cutoff, out, seen, depth + 1, budget, namesOnly);
         }
-        walk(d, dir, count, get32(dir, o + 72), prefix, fat, miniFat, miniStream, ssz, mssz, cutoff, out, seen, depth + 1, budget);
+        walk(d, dir, count, get32(dir, o + 72), prefix, fat, miniFat, miniStream, ssz, mssz, cutoff, out, seen, depth + 1, budget, namesOnly);
     }
 
     /// Follows a regular chain; size -1 means whole sectors.

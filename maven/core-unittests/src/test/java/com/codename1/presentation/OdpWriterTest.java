@@ -150,6 +150,14 @@ class OdpWriterTest extends UITestBase {
         assertTrue(styles.contains("fo:page-width=\"960pt\""));
         assertTrue(styles.contains("fo:page-height=\"540pt\""));
         assertTrue(styles.contains("<draw:gradient"));
+        // LibreOffice 7.6+ reads the stops before the start and end colors; both say the same
+        int g = styles.indexOf("<draw:gradient");
+        String gradient = styles.substring(g, styles.indexOf("</draw:gradient>", g));
+        String start = gradient.substring(gradient.indexOf("draw:start-color=\"") + 18);
+        start = start.substring(0, start.indexOf('"'));
+        assertTrue(gradient.contains("<loext:gradient-stop svg:offset=\"0\" loext:color-type=\"rgb\""
+                + " loext:color-value=\"" + start + "\"/>"), gradient);
+        assertTrue(gradient.contains("<loext:gradient-stop svg:offset=\"1\""), gradient);
         assertTrue(styles.contains("<draw:marker draw:name=\"Arrow\""));
         assertTrue(new String(parts.get("meta.xml"), "UTF-8").contains("Deck &amp; co"));
 
@@ -161,6 +169,10 @@ class OdpWriterTest extends UITestBase {
         String chartXml = new String(parts.get("Object 1/content.xml"), "UTF-8");
         assertTrue(chartXml.contains("Revenue"));
         assertTrue(chartXml.contains("office:value=\"22\""));
+        // LibreOffice hides the tick labels of an axis whose style does not ask for them
+        assertTrue(chartXml.contains("chart:display-label=\"true\""), chartXml);
+        assertTrue(chartXml.contains("<chart:axis chart:style-name=\"AX\" chart:dimension=\"x\""), chartXml);
+        assertTrue(chartXml.contains("<chart:axis chart:style-name=\"AX\" chart:dimension=\"y\""), chartXml);
     }
 
     @Test

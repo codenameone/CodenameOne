@@ -48,6 +48,23 @@ class SlideRenderingTest extends UITestBase {
     }
 
     @Test
+    void textBoxesNarrowerThanAnInchRender() {
+        // a PowerPoint deck's small labels threw "Invalid page geometry": text in a shape was
+        // laid out as a page, and a page must be an inch wide
+        java.util.List<SlideElement> els = new java.util.ArrayList<SlideElement>();
+        els.add(new ShapeElement("e1", "rect", 10, 10, 40, 20, Fill.NO_FILL, LineStyle.NONE,
+                TextFrame.of("t", "12", com.codename1.wordprocessing.TextStyle.DEFAULT,
+                        com.codename1.wordprocessing.Paragraph.LEFT)));
+        java.util.List<Slide> slides = new java.util.ArrayList<Slide>();
+        slides.add(new Slide("s1", null, Fill.NO_FILL, els, null, Transition.DEFAULT, null, false));
+        Presentation p = new Presentation(Presentation.WIDE_WIDTH, Presentation.WIDE_HEIGHT, slides,
+                Theme.DEFAULT, "t", 10, null);
+        assertEquals(480, new SlideRenderer().toImage(p, p.slides.get(0), 480).getWidth());
+        assertEquals(40f, TextFrame.of("t", "12", com.codename1.wordprocessing.TextStyle.DEFAULT,
+                com.codename1.wordprocessing.Paragraph.LEFT).toDocument(40, 20).page.width, 0.01f);
+    }
+
+    @Test
     void pdfHasOnePagePerVisibleSlide() throws IOException {
         Presentation p = Decks.everything();
         byte[] pdf = p.toBytes(Presentation.Format.PDF);
@@ -116,6 +133,28 @@ class SlideRenderingTest extends UITestBase {
         TextBoxLayout l = TextBoxLayout.of(f, 200, 60, new com.codename1.wordprocessing.PdfMeasurer());
         assertTrue(l.shrink < 1);
         assertTrue(l.usedHeight <= 60 * 1.05f, "used " + l.usedHeight);
+    }
+
+    // A PDF sets lines at the screen's pitch. The standard PDF fonts have no line gap, and
+    // Courier's ascent and descent are 0.79 of its size, so a code listing in a middle
+    // anchored box laid out a third tighter in the PDF than on screen, and a box drawn round
+    // one of its lines marked another.
+    @Test
+    void pdfLinesAreSetAtTheScreensPitch() {
+        com.codename1.wordprocessing.PdfMeasurer m = new com.codename1.wordprocessing.PdfMeasurer();
+        for (String font : new String[] {"Menlo", "Helvetica", "Times New Roman"}) {
+            com.codename1.wordprocessing.TextStyle st = com.codename1.wordprocessing.TextStyle.DEFAULT
+                    .withFont(font).withSize(40);
+            // one paragraph wrapped a word to a line, so paragraph spacing stays out of it
+            float box = m.width("aaaa", st) * 1.5f + 30;
+            TextBoxLayout three = TextBoxLayout.of(TextFrame.of("a", "aaaa aaaa aaaa", st, null),
+                    box, 900, m);
+            TextBoxLayout six = TextBoxLayout.of(TextFrame.of("b", "aaaa aaaa aaaa aaaa aaaa aaaa", st,
+                    null), box, 900, m);
+            float pitch = (six.usedHeight - three.usedHeight) / 3;
+            // a 1.2 line, under the paragraph's own 1.15 spacing
+            assertEquals(48 * 1.15f, pitch, 0.5f, font + " lines at 1.2 times the size, as on screen");
+        }
     }
 
     @Test

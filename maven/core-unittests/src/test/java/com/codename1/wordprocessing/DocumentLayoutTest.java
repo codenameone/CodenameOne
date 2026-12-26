@@ -22,9 +22,9 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.pdf.PdfReader;
-import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -92,7 +92,7 @@ class DocumentLayoutTest extends UITestBase {
         return b.toString();
     }
 
-    @Test
+    @FormTest
     void wrapsAtSpacesAndBreaksLongWords() {
         DocumentLayout l = layout(para("p", "aaaa bbbb cccc dddd eeeeeeeeeeeeeeeeeeee"));
         List<LayoutItem> t = texts(l.getPage(0));
@@ -105,7 +105,17 @@ class DocumentLayoutTest extends UITestBase {
         assertEquals(1, l.getPageCount());
     }
 
-    @Test
+    @FormTest
+    void aLongPathBreaksAfterASlashNotBetweenLetters() {
+        // 16 characters fit a line; "retro/rim/j2me/winphone7" breaks after "j2me/", as Keynote
+        // breaks it, never as "retro/rim/j2me/w" + "inphone7"
+        DocumentLayout l = layout(para("p", "retro/rim/j2me/winphone7"));
+        List<LayoutItem> t = texts(l.getPage(0));
+        assertEquals("retro/rim/j2me/", t.get(0).text);
+        assertEquals("winphone7", t.get(1).text);
+    }
+
+    @FormTest
     void alignmentAndJustification() {
         Paragraph centered = para("c", "ab").withAlign(Paragraph.CENTER);
         Paragraph right = para("r", "ab").withAlign(Paragraph.RIGHT);
@@ -124,7 +134,7 @@ class DocumentLayoutTest extends UITestBase {
         assertEquals(110, lastOfLine.x + 12, 0.01);
     }
 
-    @Test
+    @FormTest
     void paginatesAndHonorsPageBreaks() {
         List<Block> blocks = new ArrayList<Block>();
         for (int i = 0; i < 25; i++) {
@@ -139,7 +149,7 @@ class DocumentLayoutTest extends UITestBase {
         assertEquals("fresh", pageText(l.getPage(4)));
     }
 
-    @Test
+    @FormTest
     void keepWithNextMovesTheHeading() {
         List<Block> blocks = new ArrayList<Block>();
         for (int i = 0; i < 7; i++) {
@@ -151,7 +161,7 @@ class DocumentLayoutTest extends UITestBase {
         assertEquals("Headingbody", pageText(l.getPage(1)));
     }
 
-    @Test
+    @FormTest
     void listMarkersNumberAndRestart() {
         Paragraph a = para("a", "one").withList(Paragraph.NUMBERED, 0);
         Paragraph b = para("b", "two").withList(Paragraph.NUMBERED, 0);
@@ -181,7 +191,7 @@ class DocumentLayoutTest extends UITestBase {
         return new Table("t", cells, new ArrayList<Table.Merge>(), headers);
     }
 
-    @Test
+    @FormTest
     void tableRowsMoveWholeAndRepeatHeaders() {
         // each row is 12 + 8 padding = 20pt: five rows a page
         DocumentLayout l = layout(table(8, 2, 1));
@@ -196,7 +206,7 @@ class DocumentLayoutTest extends UITestBase {
         assertEquals(2, fills, "the repeated header row is shaded");
     }
 
-    @Test
+    @FormTest
     void verticalMergeGrowsTheRow() {
         List<List<List<Block>>> cells = new ArrayList<List<List<Block>>>();
         cells.add(list2(list(para("a", "a"), para("b", "b"), para("c", "c"), para("d", "d")),
@@ -220,7 +230,7 @@ class DocumentLayoutTest extends UITestBase {
         return new ArrayList<T>(Arrays.asList(t));
     }
 
-    @Test
+    @FormTest
     void aRowTallerThanAPageIsSplit() {
         List<Block> lines = new ArrayList<Block>();
         for (int i = 0; i < 20; i++) {
@@ -240,7 +250,7 @@ class DocumentLayoutTest extends UITestBase {
         assertTrue(all.toString().contains("L0,L1,") && all.toString().contains("L19,"));
     }
 
-    @Test
+    @FormTest
     void footnotesSitAtTheBottomOfTheirPage() {
         Note n = new Note("n1", Note.FOOTNOTE, null, list(para("q", "note")));
         RichText t = new RichText.Builder().append("text", TextStyle.DEFAULT)
@@ -261,7 +271,7 @@ class DocumentLayoutTest extends UITestBase {
         assertTrue(pageText(l.getPage(0)).contains("1 note"));
     }
 
-    @Test
+    @FormTest
     void endnotesFollowTheText() {
         Note n = new Note("n1", Note.ENDNOTE, "*", list(para("q", "end")));
         RichText t = new RichText.Builder().append("a", TextStyle.DEFAULT)
@@ -271,7 +281,7 @@ class DocumentLayoutTest extends UITestBase {
         assertTrue(s.indexOf("last") < s.indexOf("end"), s);
     }
 
-    @Test
+    @FormTest
     void pageFieldsShowRealNumbers() {
         List<Block> blocks = new ArrayList<Block>();
         for (int p = 0; p < 3; p++) {
@@ -286,7 +296,7 @@ class DocumentLayoutTest extends UITestBase {
         assertEquals("p3/3", pageText(l.getPage(2)));
     }
 
-    @Test
+    @FormTest
     void picturesAndComponentsReserveTheirBoxes() {
         Picture big = new Picture("i", DocumentInlineTest.PNG, "image/png", 400, 200, "");
         EmbeddedComponent c = new EmbeddedComponent("button", "{}", 30, 20, null);
@@ -309,7 +319,7 @@ class DocumentLayoutTest extends UITestBase {
         assertEquals(comp.baseline, comp.y + comp.height, 0.01);
     }
 
-    @Test
+    @FormTest
     void hitTestingRoundTrips() {
         DocumentLayout l = layout(para("p", "hello world"), para("q", "second"));
         TextPosition pos = l.positionAt(0, 10 + 6 * 3 + 1, 15);
@@ -324,14 +334,14 @@ class DocumentLayoutTest extends UITestBase {
         assertEquals(new TextPosition("p", 0), l.positionAt(0, 0, 0));
     }
 
-    @Test
+    @FormTest
     void emptyDocumentHasOnePage() {
         DocumentLayout l = new DocumentLayout(new Document(), FIXED);
         assertEquals(1, l.getPageCount());
         assertEquals(PageSpec.A4, l.getPageSpec());
     }
 
-    @Test
+    @FormTest
     void exportsAReadablePdf() throws IOException {
         Document d = DocumentInlineTest.rich();
         ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -345,7 +355,7 @@ class DocumentLayoutTest extends UITestBase {
                 new java.io.ByteArrayInputStream(out.toByteArray()), Document.Format.PDF));
     }
 
-    @Test
+    @FormTest
     void pdfMeasurerMapsFamilies() {
         PdfMeasurer m = new PdfMeasurer();
         TextStyle s = TextStyle.DEFAULT;
@@ -357,5 +367,74 @@ class DocumentLayoutTest extends UITestBase {
         m.register("Calibri", false, false, com.codename1.pdf.PdfFont.COURIER);
         assertEquals(com.codename1.pdf.PdfFont.COURIER, m.font(s.withFont("Calibri").withBold(true)));
         assertTrue(m.width("abc", s) > 0);
+    }
+
+    /// A phone lays every section out on the one screen-sized sheet it is given: the text
+    /// rewraps to that width, a wide landscape section narrows with it, and the document
+    /// itself keeps its own page size.
+    @FormTest
+    void aReflowedLayoutWrapsEverySectionToTheGivenWidth() {
+        PageSpec wide = new PageSpec(400, 120, 10, 10, 10, 10);
+        String text = "aaaa bbbb cccc dddd eeee ffff gggg hhhh";
+        Document doc = new Document(list(para("p1", text), new SectionBreak("s1", wide, true),
+                para("p2", text)), SMALL, null, 1000);
+        PageSpec screen = new PageSpec(80, 300, 5, 5, 5, 5);
+        DocumentLayout l = new DocumentLayout(doc, FIXED, screen);
+        assertEquals(1, l.getPageCount(), "a tall screen sheet holds both sections, no new page");
+        for (LayoutItem it : texts(l.getPage(0))) {
+            assertTrue(it.x + it.width <= 75.01f, "text past the reflowed width: " + it.text);
+        }
+        assertEquals(80f, l.getPage(0).getWidth(), 0.01f);
+        assertEquals(SMALL, doc.page, "the document keeps its page");
+        DocumentLayout printed = new DocumentLayout(doc, FIXED);
+        assertTrue(printed.getPageCount() >= 2, "printing still breaks at the section");
+    }
+
+    /// The view's reflow mode fills its width with the sheet at the natural text size, and
+    /// turning it off brings the document's own page back.
+    @FormTest
+    void aReflowedViewIsExactlyAsWideAsItself() {
+        DocumentView view = new DocumentView();
+        com.codename1.ui.Form form = new com.codename1.ui.Form("doc", new com.codename1.ui.layouts.BorderLayout());
+        form.add(com.codename1.ui.layouts.BorderLayout.CENTER, view);
+        form.show();
+        flushSerialCalls();
+        view.setReflow(true);
+        LayoutPage page = view.getLayout().getPage(0);
+        assertEquals(view.getWidth(), Math.round(page.getWidth() * view.getScale()), 2,
+                "the sheet spans the view");
+        view.setReflow(false);
+        PageSpec own = view.getModel().getDocument().page == null ? PageSpec.A4
+                : view.getModel().getDocument().page;
+        assertEquals(own.width, view.getLayout().getPage(0).getWidth(), 0.01f);
+    }
+
+    /// A reflowed view is one continuous sheet, and its sheets are cut to the height the view
+    /// had when the text was laid out. On a phone the keyboard going down leaves the view
+    /// taller than that, and the grey desk showed below the last sheet: a band across the
+    /// bottom of the screen until the text changed.
+    @FormTest
+    void aReflowedViewThatGrowsTallerIsSheetDownToItsBottom() {
+        DocumentView view = new DocumentView(DocumentEditingTest.doc(
+                DocumentEditingTest.para("p0", "the quick brown fox jumps over the lazy dog")));
+        com.codename1.ui.Form form = new com.codename1.ui.Form("doc", new com.codename1.ui.layouts.BorderLayout());
+        form.add(com.codename1.ui.layouts.BorderLayout.CENTER, view);
+        form.show();
+        view.setReflow(true);
+        com.codename1.ui.Image canvas = com.codename1.ui.Image.createImage(400, 900);
+        form.setSize(new com.codename1.ui.geom.Dimension(400, 300));
+        form.revalidate();
+        form.paintComponent(canvas.getGraphics(), true);
+        int shortHeight = view.getHeight();
+        int width = view.getWidth();
+        form.setSize(new com.codename1.ui.geom.Dimension(400, 900));
+        form.revalidate();
+        assertEquals(width, view.getWidth(), "only the height changes, as when a keyboard goes down");
+        assertTrue(view.getHeight() > shortHeight + 300, "the view grew: " + shortHeight + " -> " + view.getHeight());
+        form.paintComponent(canvas.getGraphics(), true);
+        int[] rgb = canvas.getRGB();
+        int bottom = view.getAbsoluteY() + view.getHeight() - 10;
+        assertEquals(0xffffff, rgb[bottom * 400 + 200] & 0xffffff,
+                "below the text, at the bottom of the grown view, is the sheet");
     }
 }

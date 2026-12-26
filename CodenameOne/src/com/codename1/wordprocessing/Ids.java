@@ -35,6 +35,16 @@ final class Ids {
         return next;
     }
 
+    /// Upper-cases ASCII letters only, for list markers; see `asciiLower`.
+    static String asciiUpper(String s) {
+        StringBuilder b = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            b.append(c >= 'a' && c <= 'z' ? (char) (c - ('a' - 'A')) : c);
+        }
+        return b.toString();
+    }
+
     /// Lower-cases ASCII letters only. `String.toLowerCase` follows the device locale, and on a
     /// Turkish device the `I` of a tag name would not become `i`.
     static String asciiLower(String s) {

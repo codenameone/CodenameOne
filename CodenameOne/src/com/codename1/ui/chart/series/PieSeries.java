@@ -60,6 +60,8 @@ public class PieSeries extends CategoricalSeries {
     private float innerFraction;
     private double startAngle;
     private int labelMode = LABELS_OUTSIDE;
+
+    private float[] explosion = new float[0];
     private String centerText;
     private float padAngle = 0.6f;
 
@@ -127,6 +129,49 @@ public class PieSeries extends CategoricalSeries {
         labelMode = mode;
         repaintChart();
         return this;
+    }
+
+    /// Pulls slices out of the pie, each by a share of the radius; the pie shrinks so the
+    /// farthest slice still fits.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fractions`: one share of the radius per slice, 0 for none, at most 4; slices past
+    ///   the end are not pulled out. Null pulls none.
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public PieSeries setExplosion(float... fractions) {
+        if (fractions == null) {
+            explosion = new float[0];
+        } else {
+            explosion = new float[fractions.length];
+            for (int i = 0; i < fractions.length; i++) {
+                float f = fractions[i];
+                explosion[i] = f > 0 ? Math.min(4, f) : 0;
+            }
+        }
+        repaintChart();
+        return this;
+    }
+
+    /// How far slice `i` is pulled out, as a share of the radius.
+    public float getExplosion(int i) {
+        return i >= 0 && i < explosion.length ? explosion[i] : 0;
+    }
+
+    private float maxExplosion() {
+        float m = 0;
+        for (float f : explosion) {
+            m = Math.max(m, f);
+        }
+        return m;
+    }
+
+    /// The label mode: `LABELS_OUTSIDE`, `LABELS_INSIDE` or `LABELS_NONE`.
+    public int getLabelMode() {
+        return labelMode;
     }
 
     /// Text shown in the hole of a doughnut, usually the total.
@@ -265,6 +310,8 @@ public class PieSeries extends CategoricalSeries {
             }
         }
         r = Math.max(4, r);
+        float labelR = r;
+        r = Math.max(4, r / (1 + maxExplosion()));
         double sweepScale = isEntering(ctx) ? ctx.getProgress() : 1;
         ChartPoint sel = getChart() == null ? null : getChart().getSelection();
         int selIndex = sel != null && sel.getSeries() == this ? sel.getIndex() : -1; //NOPMD CompareObjectsWithEquals - identity of the same instance is intended
@@ -291,12 +338,13 @@ public class PieSeries extends CategoricalSeries {
             lastSweep[i] = sweep;
             if (sweep > 0.05) {
                 double pad = n > 1 && sweep > padAngle * 2 ? padAngle / 2 : 0;
+                float push = getExplosion(i) * r + (i == selIndex ? ctx.mm(1.5f) : 0);
                 float ox = 0;
                 float oy = 0;
-                if (i == selIndex) {
+                if (push > 0) {
                     double mid = a + sweep / 2;
-                    ox = Shapes.px(0, ctx.mm(1.5f), mid);
-                    oy = Shapes.py(0, ctx.mm(1.5f), mid);
+                    ox = Shapes.px(0, push, mid);
+                    oy = Shapes.py(0, push, mid);
                 }
                 g.setColor(getColor(i));
                 g.fillShape(Shapes.sector(sectorPath, cx + ox, cy + oy, r, inner, a + pad, sweep - pad * 2));
@@ -311,7 +359,7 @@ public class PieSeries extends CategoricalSeries {
         }
         if (sweepScale >= 1 && labelMode != LABELS_NONE) {
             if (outside) {
-                paintOutsideLabels(ctx, cx, cy, r, maxLabel, gap);
+                paintOutsideLabels(ctx, cx, cy, labelR, maxLabel, gap);
             } else {
                 paintInsideLabels(ctx, cx, cy, r, inner);
             }
@@ -341,8 +389,9 @@ public class PieSeries extends CategoricalSeries {
             if (arc < w + ctx.mm(1) || (r - inner) < fh && inner > 0) {
                 continue;
             }
-            int x = Math.round(Shapes.px(cx, mr, mid) - w / 2f);
-            int y = Math.round(Shapes.py(cy, mr, mid) - fh / 2f);
+            float lr = mr + getExplosion(i) * r;
+            int x = Math.round(Shapes.px(cx, lr, mid) - w / 2f);
+            int y = Math.round(Shapes.py(cy, lr, mid) - fh / 2f);
             if (ctx.getLabels().placeAt(x, y, w, fh)) {
                 g.setColor(BarSeries.contrast(getColor(i)));
                 g.drawString(t, x, y);
@@ -524,14 +573,17 @@ public class PieSeries extends CategoricalSeries {
 
     @Override
     public ChartPoint hitTest(ChartContext ctx, int x, int y, int radius) {
-        float ax = x + ctx.getOriginX() - lastCx;
-        float ay = y + ctx.getOriginY() - lastCy;
-        double d = Math.sqrt(ax * ax + ay * ay);
-        if (d > lastR + radius / 2f || d < lastR * innerFraction - radius / 2f) {
-            return null;
-        }
-        double deg = Math.toDegrees(com.codename1.util.MathUtil.atan2(ax, -ay));
         for (int i = 0; i < lastCount; i++) {
+            // an exploded slice is tested about its own, displaced, center
+            float push = getExplosion(i) * lastR;
+            double mid = lastStart[i] + lastSweep[i] / 2;
+            float ax = x + ctx.getOriginX() - lastCx - (push > 0 ? Shapes.px(0, push, mid) : 0);
+            float ay = y + ctx.getOriginY() - lastCy - (push > 0 ? Shapes.py(0, push, mid) : 0);
+            double d = Math.sqrt(ax * ax + ay * ay);
+            if (d > lastR + radius / 2f || d < lastR * innerFraction - radius / 2f) {
+                continue;
+            }
+            double deg = Math.toDegrees(com.codename1.util.MathUtil.atan2(ax, -ay));
             double rel = deg - lastStart[i];
             rel = rel - 360 * Math.floor(rel / 360);
             if (lastSweep[i] > 0 && rel <= lastSweep[i]) {

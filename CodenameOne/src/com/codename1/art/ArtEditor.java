@@ -31,6 +31,7 @@ import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Display;
 import com.codename1.ui.FontImage;
+import com.codename1.ui.Image;
 import com.codename1.ui.Label;
 import com.codename1.ui.Slider;
 import com.codename1.ui.TextField;
@@ -123,6 +124,9 @@ public class ArtEditor extends Container implements ArtListener {
         this.model = model;
         view = new ArtView(model);
         toolbar.setScrollableX(true);
+        // a strip of tools swiped sideways where it does not fit: its scroll bar drew as a
+        // stray line along the strip's lower edge
+        toolbar.setScrollVisible(false);
         toolbar.setUIID("ArtEditorToolbar");
         side.setScrollableY(true);
         side.setUIID("ArtEditorPanel");
@@ -181,7 +185,13 @@ public class ArtEditor extends Container implements ArtListener {
     ///
     /// - `show`: true to show it
     public void setPanelsVisible(boolean show) {
-        side.setHidden(!show);
+        // The side column has a preferred width of its own, and Component.setHidden does not
+        // collapse a component whose size was set, so it is taken out of the layout instead.
+        if (show && side.getParent() == null) {
+            add(BorderLayout.EAST, side);
+        } else if (!show && side.getParent() != null) {
+            removeComponent(side);
+        }
         revalidate();
     }
 
@@ -204,6 +214,8 @@ public class ArtEditor extends Container implements ArtListener {
         view.setPointerHandler(t == TOOL_PAN ? null : new ToolHandler());
         for (int i = 0; i < toolButtons.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation
             toolButtons.get(i).setUIID(i == t ? "ArtEditorToolSelected" : "ArtEditorTool");
+            // the icon is drawn in the UIID's colour, so a new UIID needs it drawn again
+            toolButtons.get(i).setMaterialIcon(toolButtons.get(i).getMaterialIcon());
         }
         toolbar.repaint();
     }
@@ -291,6 +303,68 @@ public class ArtEditor extends Container implements ArtListener {
         NativeFormat.write(model.getDocument(), out);
     }
 
+    /// Inserts an encoded image (PNG, JPEG, or anything the platform decodes) as a new
+    /// bitmap layer, centered on the document and scaled down to fit it when larger. The layer
+    /// is selected, so it can be moved and resized at once, and the insertion undoes as one
+    /// change. It saves with the document and exports to SVG, PNG and PSD like any layer.
+    ///
+    /// #### Parameters
+    ///
+    /// - `data`: the encoded image
+    ///
+    /// #### Returns
+    ///
+    /// the new layer, or null when the bytes are not an image this platform can decode
+    public RasterNode insertImage(byte[] data) {
+        Raster r = ArtImages.decode(data);
+        return r == null ? null : insertRaster(r);
+    }
+
+    /// Inserts an image as a new bitmap layer, the way `insertImage(byte[])` does.
+    ///
+    /// #### Parameters
+    ///
+    /// - `img`: the image
+    ///
+    /// #### Returns
+    ///
+    /// the new layer, or null when the image is empty or too large
+    public RasterNode insertImage(Image img) {
+        if (img == null || img.getWidth() <= 0 || img.getHeight() <= 0
+                || img.getWidth() > ArtImages.MAX_DIMENSION || img.getHeight() > ArtImages.MAX_DIMENSION) {
+            return null;
+        }
+        return insertRaster(new Raster(0, 0, img.getWidth(), img.getHeight(), img.getRGB()));
+    }
+
+    /// Inserts pixels as a new bitmap layer, centered on the document and scaled down to fit
+    /// it when larger, and selects it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pixels`: the image; its own `x, y` are ignored
+    ///
+    /// #### Returns
+    ///
+    /// the new layer, or null when the image is empty
+    public RasterNode insertRaster(Raster pixels) {
+        if (pixels == null || pixels.getWidth() <= 0 || pixels.getHeight() <= 0) {
+            return null;
+        }
+        int w = pixels.getWidth();
+        int h = pixels.getHeight();
+        Raster r = pixels.getX() == 0 && pixels.getY() == 0 ? pixels : new Raster(0, 0, w, h, pixels.getPixels());
+        ArtDocument d = model.getDocument();
+        double dw = d.getWidth() > 0 ? d.getWidth() : w;
+        double dh = d.getHeight() > 0 ? d.getHeight() : h;
+        double s = Math.min(1, Math.min(dw / w, dh / h));
+        RasterNode n = new RasterNode(r);
+        n.setName("Image");
+        n.setTransform(Matrix.translate((dw - w * s) / 2, (dh - h * s) / 2).multiply(Matrix.scale(s, s)));
+        model.add(n);
+        return n;
+    }
+
     // ---- toolbar ----
 
     private void buildToolbar() {
@@ -303,7 +377,7 @@ public class ArtEditor extends Container implements ArtListener {
         for (int i = 0; i < icons.length; i++) {
             final int t = i;
             Button b = new Button("", "ArtEditorTool");
-            FontImage.setMaterialIcon(b, icons[i]);
+            b.setMaterialIcon(icons[i]);
             b.setAccessibilityText(names[i]);
             b.addActionListener(new ActionListener() {
                 @Override
@@ -315,7 +389,7 @@ public class ArtEditor extends Container implements ArtListener {
             toolbar.add(b);
         }
         Button undo = new Button("", "ArtEditorTool");
-        FontImage.setMaterialIcon(undo, FontImage.MATERIAL_UNDO);
+        undo.setMaterialIcon(FontImage.MATERIAL_UNDO);
         undo.setAccessibilityText("Undo");
         undo.addActionListener(new ActionListener() {
             @Override
@@ -325,7 +399,7 @@ public class ArtEditor extends Container implements ArtListener {
             }
         });
         Button redo = new Button("", "ArtEditorTool");
-        FontImage.setMaterialIcon(redo, FontImage.MATERIAL_REDO);
+        redo.setMaterialIcon(FontImage.MATERIAL_REDO);
         redo.setAccessibilityText("Redo");
         redo.addActionListener(new ActionListener() {
             @Override
@@ -334,7 +408,7 @@ public class ArtEditor extends Container implements ArtListener {
             }
         });
         Button fit = new Button("", "ArtEditorTool");
-        FontImage.setMaterialIcon(fit, FontImage.MATERIAL_ZOOM_OUT_MAP);
+        fit.setMaterialIcon(FontImage.MATERIAL_ZOOM_OUT_MAP);
         fit.setAccessibilityText("Fit");
         fit.addActionListener(new ActionListener() {
             @Override
@@ -343,12 +417,12 @@ public class ArtEditor extends Container implements ArtListener {
             }
         });
         Button panel = new Button("", "ArtEditorTool");
-        FontImage.setMaterialIcon(panel, FontImage.MATERIAL_LAYERS);
+        panel.setMaterialIcon(FontImage.MATERIAL_LAYERS);
         panel.setAccessibilityText("Layers");
         panel.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
-                setPanelsVisible(side.isHidden());
+                setPanelsVisible(side.getParent() == null);
             }
         });
         toolbar.add(undo);
@@ -450,8 +524,11 @@ public class ArtEditor extends Container implements ArtListener {
         row.setUIID(model.isSelected(n) ? "ArtEditorLayerSelected" : "ArtEditorLayer");
         row.getAllStyles().setPaddingLeft(depth * 3);
         Button eye = new Button("", "ArtEditorLayerButton");
-        FontImage.setMaterialIcon(eye, n.isVisible() ? FontImage.MATERIAL_VISIBILITY : FontImage.MATERIAL_VISIBILITY_OFF);
-        eye.setAccessibilityText(n.isVisible() ? "Hide" : "Show");
+        eye.setMaterialIcon(n.isVisible() ? FontImage.MATERIAL_VISIBILITY : FontImage.MATERIAL_VISIBILITY_OFF);
+        // each named with its layer: a list of layers was a run of identical "Hide", "Bring
+        // forward" and "Send backward" buttons, and nothing said which layer each one moved
+        final String layer = label(n);
+        eye.setAccessibilityText((n.isVisible() ? "Hide " : "Show ") + layer);
         eye.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
@@ -467,8 +544,8 @@ public class ArtEditor extends Container implements ArtListener {
         });
         Container moves = new Container(BoxLayout.x());
         Button up = new Button("", "ArtEditorLayerButton");
-        FontImage.setMaterialIcon(up, FontImage.MATERIAL_ARROW_UPWARD);
-        up.setAccessibilityText("Bring forward");
+        up.setMaterialIcon(FontImage.MATERIAL_ARROW_UPWARD);
+        up.setAccessibilityText("Bring " + layer + " forward");
         up.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
@@ -476,8 +553,8 @@ public class ArtEditor extends Container implements ArtListener {
             }
         });
         Button down = new Button("", "ArtEditorLayerButton");
-        FontImage.setMaterialIcon(down, FontImage.MATERIAL_ARROW_DOWNWARD);
-        down.setAccessibilityText("Send backward");
+        down.setMaterialIcon(FontImage.MATERIAL_ARROW_DOWNWARD);
+        down.setAccessibilityText("Send " + layer + " backward");
         down.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
@@ -485,8 +562,36 @@ public class ArtEditor extends Container implements ArtListener {
             }
         });
         moves.add(up).add(down);
+        int buttons = eye.getPreferredW() + moves.getPreferredW();
+        if (side.getPreferredW() - buttons < Display.getInstance().convertToPixels(15)) {
+            // A panel a third of a phone wide left the name no room between the buttons: the
+            // layer was a row of icons, and the name -- what selects it -- was gone, from the
+            // screen and from a screen reader. It goes over its buttons there.
+            Container controls = new Container(new BorderLayout());
+            controls.add(BorderLayout.WEST, eye).add(BorderLayout.EAST, moves);
+            row.add(BorderLayout.CENTER, name).add(BorderLayout.SOUTH, controls);
+            return row;
+        }
         row.add(BorderLayout.WEST, eye).add(BorderLayout.CENTER, name).add(BorderLayout.EAST, moves);
         return row;
+    }
+
+    // "COLOR_DODGE" as a person writes it, "Color dodge". Folded by hand: toLowerCase() turns
+    // the I of MULTIPLY into a dotless one on a Turkish device.
+    static String modeLabel(BlendMode mode) {
+        String name = mode.name();
+        StringBuilder out = new StringBuilder(name.length());
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (c == '_') {
+                out.append(' ');
+            } else if (i > 0 && c >= 'A' && c <= 'Z') {
+                out.append((char) (c + ('a' - 'A')));
+            } else {
+                out.append(c);
+            }
+        }
+        return out.toString();
     }
 
     private static String label(ArtNode n) {
@@ -520,7 +625,7 @@ public class ArtEditor extends Container implements ArtListener {
                     brushSize = Math.max(1, brush.getProgress());
                 }
             });
-            inspector.add(new Label("Brush size", "ArtEditorField")).add(brush);
+            inspector.add(fieldLabel("Brush size", brush)).add(brush);
             return;
         }
         final TextField name = new TextField(n.getName() == null ? "" : n.getName(), "Name");
@@ -548,11 +653,11 @@ public class ArtEditor extends Container implements ArtListener {
                 view.invalidateCache();
             }
         });
-        inspector.add(new Label("Opacity", "ArtEditorField")).add(op);
+        inspector.add(fieldLabel("Opacity", op)).add(op);
         BlendMode[] modes = BlendMode.values();
         String[] modeNames = new String[modes.length];
         for (int i = 0; i < modes.length; i++) {
-            modeNames[i] = modes[i].name();
+            modeNames[i] = modeLabel(modes[i]);
         }
         final ComboBox<Object> blend = new ComboBox<Object>((Object[]) modeNames);
         blend.setSelectedIndex(n.getBlendMode().ordinal());
@@ -565,7 +670,7 @@ public class ArtEditor extends Container implements ArtListener {
                 }
             }
         });
-        inspector.add(new Label("Blend mode", "ArtEditorField")).add(blend);
+        inspector.add(fieldLabel("Blend mode", blend)).add(blend);
         final CheckBox locked = new CheckBox("Locked");
         locked.setSelected(n.isLocked());
         locked.addActionListener(new ActionListener() {
@@ -583,7 +688,7 @@ public class ArtEditor extends Container implements ArtListener {
                     model.setText((TextNode) n, text.getText());
                 }
             });
-            inspector.add(new Label("Text", "ArtEditorField")).add(text);
+            inspector.add(fieldLabel("Text", text)).add(text);
         }
         if (n instanceof ShapeNode) {
             final ShapeNode s = (ShapeNode) n;
@@ -611,7 +716,7 @@ public class ArtEditor extends Container implements ArtListener {
                     view.invalidateCache();
                 }
             });
-            inspector.add(new Label("Outline width", "ArtEditorField")).add(sw);
+            inspector.add(fieldLabel("Outline width", sw)).add(sw);
         }
         if (n instanceof GroupNode && !((GroupNode) n).getChildren().isEmpty()) {
             Button ungroup = new Button("Ungroup", "ArtEditorAction");
@@ -634,7 +739,7 @@ public class ArtEditor extends Container implements ArtListener {
             inspector.add(group);
         }
         Button delete = new Button("Delete", "ArtEditorAction");
-        FontImage.setMaterialIcon(delete, FontImage.MATERIAL_DELETE);
+        delete.setMaterialIcon(FontImage.MATERIAL_DELETE);
         delete.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
@@ -666,7 +771,7 @@ public class ArtEditor extends Container implements ArtListener {
                 }
             });
             Button remove = new Button("", "ArtEditorLayerButton");
-            FontImage.setMaterialIcon(remove, FontImage.MATERIAL_CLEAR);
+            remove.setMaterialIcon(FontImage.MATERIAL_CLEAR);
             remove.setAccessibilityText("Remove effect");
             remove.addActionListener(new ActionListener() {
                 @Override
@@ -713,6 +818,15 @@ public class ArtEditor extends Container implements ArtListener {
             default:
                 return null;
         }
+    }
+
+    // The visible name of a field, which is also what a screen reader calls it: the sliders were
+    // read as "slider" and nothing else, and the text and the blend mode by what they held. The
+    // field's own text or choice is still read, after its name.
+    private static Label fieldLabel(String text, Component field) {
+        Label l = new Label(text, "ArtEditorField");
+        field.setLabelForComponent(l);
+        return l;
     }
 
     private static Slider slider(int min, int max, int value) {
@@ -973,8 +1087,12 @@ public class ArtEditor extends Container implements ArtListener {
                     double r = Display.getInstance().convertToPixels(2.5f);
                     double[] cx = {b[0], b[0] + b[2], b[0] + b[2], b[0]};
                     double[] cy = {b[1], b[1], b[1] + b[3], b[1] + b[3]};
+                    // Inside the box a handle reaches only a quarter of the smaller side, so a
+                    // shape smaller than two handle reaches can still be grabbed and moved.
+                    boolean inside = px > b[0] && py > b[1] && px < b[0] + b[2] && py < b[1] + b[3];
+                    double ri = inside ? Math.min(r, Math.min(b[2], b[3]) / 4) : r;
                     for (int i = 0; i < 4; i++) {
-                        if (Math.abs(px - cx[i]) <= r && Math.abs(py - cy[i]) <= r) {
+                        if (Math.abs(px - cx[i]) <= ri && Math.abs(py - cy[i]) <= ri) {
                             resizeCorner = i;
                             resizeStart = sel.getTransform();
                             Matrix toDoc = model.toDocument(sel);

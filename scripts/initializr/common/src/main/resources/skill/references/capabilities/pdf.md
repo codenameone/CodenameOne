@@ -10,6 +10,7 @@ PdfBookmark |  | com.codename1.pdf.PdfBookmark | An entry of the document outlin
 PdfCanvas |  | com.codename1.pdf.PdfCanvas | Draws the content of one PdfPage. | 
 PdfDocument | create PDF, generate PDF, iText, PDFKit, pdf report | com.codename1.pdf.PdfDocument | Builds a PDF file. | 
 PdfFont |  | com.codename1.pdf.PdfFont | A font text is drawn and measured with. | 
+PdfGraphicsTarget |  | com.codename1.pdf.ui.PdfGraphicsTarget | Writes what a com.codename1.ui.Graphics draws onto a PdfCanvas as PDF paths and text, so a chart or any painter exported to a PDF stays vector: text can be selected and searched, and lines are sharp at any zoom. | 
 PdfImage |  | com.codename1.pdf.PdfImage | An image to draw on a PDF page, built from encoded JPEG or PNG bytes or from ARGB pixels. | 
 PdfLayout |  | com.codename1.pdf.PdfLayout | Flows paragraphs, tables, images and spacing down the pages of a PdfDocument, adding pages as they fill up. | 
 PdfPage |  | com.codename1.pdf.PdfPage | One page of a PdfDocument, created by PdfDocument#addPage(PdfPageSize). | 

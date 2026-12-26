@@ -126,19 +126,27 @@ public final class ArtRenderer {
         for (int i = 0; i < fx.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation
             pad += fx.get(i).padding(s);
         }
-        int[] lc = layerClip(node, m, clip, pad);
+        // An effect reads content up to its padding outside the view, so the layer reaches
+        // that far past the clip: cut at the clip, a blur faded towards the edges of the view.
+        // A padding wider than MAX_EFFECT_PAD is rendered at a reduced size and scaled back.
+        int k = pad > MAX_EFFECT_PAD ? (pad + MAX_EFFECT_PAD - 1) / MAX_EFFECT_PAD : 1;
+        Matrix mm = k > 1 ? Matrix.scale(1.0 / k, 1.0 / k).multiply(m) : m;
+        int kp = (pad + k - 1) / k;
+        int[] reach = {floorDiv(clip[0] - pad, k), floorDiv(clip[1] - pad, k),
+            (clip[2] + 2 * pad + k - 1) / k + 1, (clip[3] + 2 * pad + k - 1) / k + 1};
+        int[] lc = layerClip(node, mm, pad > 0 ? reach : clip, kp);
         if (lc == null) {
             return;
         }
         Raster layer = new Raster(lc[0], lc[1], lc[2], lc[3]);
-        paintContent(node, m, layer, lc, depth);
+        paintContent(node, mm, layer, lc, depth);
         if (node.getClipPath() != null) {
-            Mask cm = Rasterizer.fill(Polylines.flatten(node.getClipPath(), m, tolerance), lc);
+            Mask cm = Rasterizer.fill(Polylines.flatten(node.getClipPath(), mm, tolerance), lc);
             layer.applyMask(full(cm, lc));
         }
         if (node.getMask() != null) {
             Raster mr = new Raster(lc[0], lc[1], lc[2], lc[3]);
-            renderNode(node.getMask(), m, mr, lc, depth + 1);
+            renderNode(node.getMask(), mm, mr, lc, depth + 1);
             byte[] mk = new byte[lc[2] * lc[3]];
             int[] mp = mr.getPixels();
             boolean lum = node.isLuminanceMask();
@@ -155,9 +163,12 @@ public final class ArtRenderer {
         }
         Raster out = layer;
         if (!fx.isEmpty()) {
-            EffectContext ctx = new EffectContext(s, target);
+            EffectContext ctx = new EffectContext(s / k, k > 1 ? downsample(target, k) : target);
             for (int i = 0; i < fx.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation
                 out = fx.get(i).apply(out, ctx);
+            }
+            if (k > 1) {
+                out = upsample(out, k, clip);
             }
         }
         if (node.isKnockout()) {
@@ -224,6 +235,125 @@ public final class ArtRenderer {
             return n.getOpacity() < 1 || !((GroupNode) n).isPassThrough();
         }
         return true;
+    }
+
+    /// The largest padding, in device pixels, an effect is run at full resolution with. A blur
+    /// or shadow wider than this is run on a copy reduced by a whole factor and scaled back:
+    /// it is low frequency, so the result looks the same, and at a high zoom the full
+    /// resolution copy grew by several blur widths per stage until it ran out of memory and
+    /// the drawing disappeared.
+    private static final int MAX_EFFECT_PAD = 96;
+
+    /// A copy reduced by `k`, averaging each `k` by `k` block with alpha weighting.
+    static Raster downsample(Raster r, int k) {
+        int x0 = floorDiv(r.getX(), k);
+        int y0 = floorDiv(r.getY(), k);
+        int x1 = -floorDiv(-(r.getX() + r.getWidth()), k);
+        int y1 = -floorDiv(-(r.getY() + r.getHeight()), k);
+        int w = Math.max(0, x1 - x0);
+        int h = Math.max(0, y1 - y0);
+        int[] src = r.getPixels();
+        int sw = r.getWidth();
+        int sh = r.getHeight();
+        int[] dst = new int[w * h];
+        for (int dy = 0; dy < h; dy++) {
+            for (int dx = 0; dx < w; dx++) {
+                long sa = 0;
+                long sr = 0;
+                long sg = 0;
+                long sb = 0;
+                int n = k * k;
+                int bx = (x0 + dx) * k - r.getX();
+                int by = (y0 + dy) * k - r.getY();
+                for (int j = 0; j < k; j++) {
+                    int yy = by + j;
+                    if (yy < 0 || yy >= sh) {
+                        continue;
+                    }
+                    for (int i = 0; i < k; i++) {
+                        int xx = bx + i;
+                        if (xx < 0 || xx >= sw) {
+                            continue;
+                        }
+                        int p = src[yy * sw + xx];
+                        int a = p >>> 24;
+                        sa += a;
+                        sr += a * ((p >> 16) & 0xff);
+                        sg += a * ((p >> 8) & 0xff);
+                        sb += a * (p & 0xff);
+                    }
+                }
+                if (sa > 0) {
+                    int a = (int) ((sa + n / 2) / n);
+                    dst[dy * w + dx] = (a << 24) | ((int) (sr / sa) << 16) | ((int) (sg / sa) << 8)
+                            | (int) (sb / sa);
+                }
+            }
+        }
+        return new Raster(x0, y0, w, h, dst);
+    }
+
+    /// The part of a copy enlarged by `k` that falls inside `clip`, with bilinear filtering in
+    /// premultiplied space so transparent neighbours do not darken the edges. Only the clipped
+    /// part is built: the whole enlargement of a wide blur at a high zoom is far larger than
+    /// any raster.
+    static Raster upsample(Raster r, int k, int[] clip) {
+        int sw = r.getWidth();
+        int sh = r.getHeight();
+        int x0 = Math.max(r.getX() * k, clip[0]);
+        int y0 = Math.max(r.getY() * k, clip[1]);
+        int x1 = Math.min((r.getX() + sw) * k, clip[0] + clip[2]);
+        int y1 = Math.min((r.getY() + sh) * k, clip[1] + clip[3]);
+        if (sw == 0 || sh == 0 || x1 <= x0 || y1 <= y0 || (long) (x1 - x0) * (y1 - y0) > Raster.MAX_PIXELS) {
+            return new Raster(clip[0], clip[1], 0, 0);
+        }
+        int w = x1 - x0;
+        int h = y1 - y0;
+        int[] src = r.getPixels();
+        int[] dst = new int[w * h];
+        for (int y = 0; y < h; y++) {
+            double fy = (y0 + y + 0.5) / k - 0.5 - r.getY();
+            int ys = (int) Math.floor(fy);
+            double ty = fy - ys;
+            int ya = Math.max(0, Math.min(sh - 1, ys));
+            int yb = Math.max(0, Math.min(sh - 1, ys + 1));
+            for (int x = 0; x < w; x++) {
+                double fx = (x0 + x + 0.5) / k - 0.5 - r.getX();
+                int xs = (int) Math.floor(fx);
+                double tx = fx - xs;
+                int xa = Math.max(0, Math.min(sw - 1, xs));
+                int xb = Math.max(0, Math.min(sw - 1, xs + 1));
+                double w00 = (1 - tx) * (1 - ty);
+                double w10 = tx * (1 - ty);
+                double w01 = (1 - tx) * ty;
+                double w11 = tx * ty;
+                int p00 = src[ya * sw + xa];
+                int p10 = src[ya * sw + xb];
+                int p01 = src[yb * sw + xa];
+                int p11 = src[yb * sw + xb];
+                double a = w00 * (p00 >>> 24) + w10 * (p10 >>> 24) + w01 * (p01 >>> 24) + w11 * (p11 >>> 24);
+                if (a < 0.5) {
+                    continue;
+                }
+                int rr = channel(p00, p10, p01, p11, w00, w10, w01, w11, 16, a);
+                int gg = channel(p00, p10, p01, p11, w00, w10, w01, w11, 8, a);
+                int bb = channel(p00, p10, p01, p11, w00, w10, w01, w11, 0, a);
+                dst[y * w + x] = ((int) Math.min(255, Math.round(a)) << 24) | (rr << 16) | (gg << 8) | bb;
+            }
+        }
+        return new Raster(x0, y0, w, h, dst);
+    }
+
+    private static int channel(int p00, int p10, int p01, int p11, double w00, double w10, double w01,
+            double w11, int shift, double a) {
+        double v = w00 * (p00 >>> 24) * ((p00 >> shift) & 0xff) + w10 * (p10 >>> 24) * ((p10 >> shift) & 0xff)
+                + w01 * (p01 >>> 24) * ((p01 >> shift) & 0xff) + w11 * (p11 >>> 24) * ((p11 >> shift) & 0xff);
+        return (int) Math.max(0, Math.min(255, Math.round(v / a)));
+    }
+
+    private static int floorDiv(int a, int b) {
+        int q = a / b;
+        return (a % b != 0 && (a < 0) != (b < 0)) ? q - 1 : q;
     }
 
     private int[] layerClip(ArtNode node, Matrix m, int[] clip, int pad) {

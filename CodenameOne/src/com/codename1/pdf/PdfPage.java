@@ -109,6 +109,25 @@ public final class PdfPage {
         return name;
     }
 
+    // takes `source`'s fonts and images as resources of this page too
+    void adopt(PdfPage source) {
+        for (int i = 0; i < source.fonts.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding loops
+            useFont(source.fonts.get(i));
+        }
+        for (int i = 0; i < source.images.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding loops
+            useImage(source.images.get(i));
+        }
+    }
+
+    // forgets the links that jump to `target`, a page that is being removed
+    void dropLinksTo(PdfPage target) {
+        for (int i = links.size() - 1; i >= 0; i--) {
+            if (links.get(i)[1] == target) { // NOPMD CompareObjectsWithEquals - the removed page itself
+                links.remove(i);
+            }
+        }
+    }
+
     String content() {
         return canvas == null ? "" : canvas.content();
     }

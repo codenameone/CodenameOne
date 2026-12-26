@@ -420,7 +420,7 @@ public final class Effects {
             return "inner".equals(st) ? 0 : (int) Math.ceil(e.getFloat("size", 5) * s) + 2;
         }
         if (Effect.SVG_FILTER.equals(k)) {
-            return (int) Math.ceil(e.getFloat("margin", 20) * s);
+            return (int) Math.ceil(Math.max(e.getFloat("margin", 20), FilterGraph.reach(e)) * s);
         }
         return 0;
     }

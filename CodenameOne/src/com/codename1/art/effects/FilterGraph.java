@@ -71,6 +71,35 @@ final class FilterGraph {
         return g.last;
     }
 
+    /// How far, in user units, the filter reads and writes past a pixel: three standard
+    /// deviations per blur plus every offset, summed over the chain. The margin
+    /// alone only bounds the output, so a strong blur sampled beyond the layer it was given
+    /// and faded at the edges of the view. A dilation is left out: it bounds its own radius.
+    static double reach(Effect e) {
+        double r = 0;
+        List<Map<String, Object>> prims = e.getPrimitives();
+        int max = Math.min(prims.size(), 256);
+        for (int i = 0; i < max; i++) {
+            Map<String, Object> p = prims.get(i);
+            String t = str(p, "type", "");
+            if ("feGaussianBlur".equals(t) || "feDropShadow".equals(t)) {
+                r += 3 * largest(nums(p, "stdDeviation"));
+            }
+            if ("feOffset".equals(t) || "feDropShadow".equals(t)) {
+                r += Math.abs(num(p, "dx", 0)) + Math.abs(num(p, "dy", 0));
+            }
+        }
+        return Math.min(r, 100000);
+    }
+
+    private static double largest(double[] v) {
+        double m = 0;
+        for (int i = 0; i < v.length; i++) { // NOPMD ForLoopCanBeForeach - plain array walk
+            m = Math.max(m, Math.abs(v[i]));
+        }
+        return m;
+    }
+
     static String str(Map<String, Object> p, String k, String def) {
         Object o = p.get(k);
         return o == null ? def : o.toString();

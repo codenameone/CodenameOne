@@ -56,6 +56,31 @@ class NativeSlidesFormatTest extends UITestBase {
     }
 
     @Test
+    void compressedBytesThatSpellAKeynoteNameStayThisFormat() throws IOException {
+        // the app saves an opened PowerPoint file in this format and reads it straight back;
+        // one twelve-megabyte deck compressed to bytes that spelled ".iwa" by chance, and a
+        // scan of the whole file for that name read the deck as a broken Keynote package
+        byte[] deck = Decks.everything().toBytes(Presentation.Format.NATIVE);
+        java.util.zip.ZipInputStream zin = new java.util.zip.ZipInputStream(new ByteArrayInputStream(deck));
+        zin.getNextEntry();
+        byte[] xml = com.codename1.io.Util.readInputStream(zin);
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        java.util.zip.ZipOutputStream zout = new java.util.zip.ZipOutputStream(out);
+        java.util.zip.ZipEntry e = new java.util.zip.ZipEntry("presentation.xml");
+        byte[] body = new String(xml, "UTF-8").replace("</", "<!-- .iwa --></").getBytes("UTF-8");
+        e.setMethod(java.util.zip.ZipEntry.STORED);
+        e.setSize(body.length);
+        java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+        crc.update(body);
+        e.setCrc(crc.getValue());
+        zout.putNextEntry(e);
+        zout.write(body);
+        zout.closeEntry();
+        zout.close();
+        assertEquals(Presentation.Format.NATIVE, Presentation.detect(out.toByteArray()));
+    }
+
+    @Test
     void secondWriteIsByteIdentical() throws IOException {
         byte[] a = Decks.everything().toBytes(Presentation.Format.NATIVE);
         byte[] b = Presentation.read(a).toBytes(Presentation.Format.NATIVE);

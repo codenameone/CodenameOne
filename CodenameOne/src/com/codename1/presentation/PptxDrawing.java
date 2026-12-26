@@ -23,6 +23,7 @@
 package com.codename1.presentation;
 
 import com.codename1.wordprocessing.Block;
+import com.codename1.wordprocessing.Field;
 import com.codename1.wordprocessing.Paragraph;
 import com.codename1.wordprocessing.Picture;
 import com.codename1.wordprocessing.RichText;
@@ -81,6 +82,176 @@ final class PptxDrawing {
         return NONE;
     }
 
+    /// The color element under `parent` as DrawingML, when it says more than the resolved
+    /// color does (a theme, system or preset color, or any modifier), else null. A
+    /// placeholder color, or a value that is not a plain name or number, is not kept.
+    static String colorSource(PptxNode parent) {
+        PptxNode c = null;
+        for (int i = 0; c == null && i < COLOR_KINDS.length; i++) {
+            c = parent.child(COLOR_KINDS[i]);
+        }
+        if (c == null) {
+            return null;
+        }
+        if ("srgbClr".equals(c.name) && c.children.isEmpty()) {
+            return null;
+        }
+        String v = c.attr("val");
+        if (v == null || "phClr".equals(v) || !plain(v) || c.children.size() > 16) {
+            return null;
+        }
+        StringBuilder b = new StringBuilder("<a:").append(c.name).append(" val=\"").append(v)
+                .append('"');
+        String last = c.attr("lastClr");
+        if (last != null && plain(last)) {
+            b.append(" lastClr=\"").append(last).append('"');
+        }
+        b.append('>');
+        for (PptxNode m : c.children) {
+            String mv = m.attr("val");
+            if (!plain(m.name) || mv != null && !plain(mv)) {
+                return null;
+            }
+            b.append("<a:").append(m.name);
+            if (mv != null) {
+                b.append(" val=\"").append(mv).append('"');
+            }
+            b.append("/>");
+        }
+        return b.append("</a:").append(c.name).append('>').toString();
+    }
+
+    /// The content of a `a:gradFill` as DrawingML -- every stop's position and color as read,
+    /// then its `lin` or `path` (with `fillToRect`) and `tileRect` -- or null when a stop's
+    /// color cannot be spelled exactly (a placeholder color) or anything is unexpected.
+    static String gradientSource(PptxNode grad, List<PptxNode> stops) {
+        if (stops.size() > 64) {
+            return null;
+        }
+        StringBuilder b = new StringBuilder("<a:gsLst>");
+        for (PptxNode gs : stops) {
+            String pos = gs.attr("pos");
+            String c = colorSource(gs);
+            if (c == null) {
+                PptxNode s = gs.child("srgbClr");
+                String v = s == null ? null : s.attr("val");
+                if (s == null || !s.children.isEmpty() || v == null || !plain(v)) {
+                    return null;
+                }
+                c = "<a:srgbClr val=\"" + v + "\"/>";
+            }
+            if (pos == null || !plain(pos)) {
+                return null;
+            }
+            b.append("<a:gs pos=\"").append(pos).append("\">").append(c).append("</a:gs>");
+        }
+        b.append("</a:gsLst>");
+        PptxNode lin = grad.child("lin");
+        PptxNode path = grad.child("path");
+        if (lin != null) {
+            if (!attrs(b.append("<a:lin"), lin, LIN_ATTRS)) {
+                return null;
+            }
+            b.append("/>");
+        } else if (path != null) {
+            if (!attrs(b.append("<a:path"), path, PATH_ATTRS)) {
+                return null;
+            }
+            PptxNode ftr = path.child("fillToRect");
+            if (ftr != null) {
+                if (!attrs(b.append("><a:fillToRect"), ftr, RECT_SIDES)) {
+                    return null;
+                }
+                b.append("/></a:path>");
+            } else {
+                b.append("/>");
+            }
+        }
+        PptxNode tr = grad.child("tileRect");
+        if (tr != null) {
+            if (!attrs(b.append("<a:tileRect"), tr, RECT_SIDES)) {
+                return null;
+            }
+            b.append("/>");
+        }
+        return b.toString();
+    }
+
+    private static final String[] RECT_SIDES = {"l", "t", "r", "b"};
+    private static final String[] LIN_ATTRS = {"ang", "scaled"};
+    private static final String[] PATH_ATTRS = {"path"};
+
+    // appends each named attribute the node has; false when a value is not plain
+    private static boolean attrs(StringBuilder b, PptxNode n, String[] names) {
+        for (String name : names) {
+            String v = n.attr(name);
+            if (v != null) {
+                if (!plain(v)) {
+                    return false;
+                }
+                b.append(' ').append(name).append("=\"").append(v).append('"');
+            }
+        }
+        return true;
+    }
+
+    /// A shape's `p:style` (its line, fill, effect and font references into the theme) as
+    /// DrawingML, or null when there is none or it holds anything unexpected. Each reference
+    /// keeps its index and its color, spelled as read. When the shape's own properties list
+    /// effects, those replace the theme's, so the effect reference is written as index 0.
+    static String styleSource(PptxNode style, boolean explicitEffects) {
+        if (style == null) {
+            return null;
+        }
+        StringBuilder b = new StringBuilder("<p:style>");
+        for (int i = 0; i < STYLE_REFS.length; i++) {
+            PptxNode ref = style.child(STYLE_REFS[i]);
+            if (ref == null) {
+                return null;
+            }
+            String idx = ref.attr("idx");
+            if (idx == null || !plain(idx)) {
+                return null;
+            }
+            if (i == 2 && explicitEffects) {
+                idx = "0";
+            }
+            b.append("<a:").append(STYLE_REFS[i]).append(" idx=\"").append(idx).append("\">");
+            String c = colorSource(ref);
+            if (c == null) {
+                PptxNode rgb = ref.child("srgbClr");
+                String v = rgb == null ? null : rgb.attr("val");
+                if (v != null && plain(v)) {
+                    c = "<a:srgbClr val=\"" + v + "\"/>";
+                } else if (!ref.children.isEmpty()) {
+                    return null;
+                }
+            }
+            if (c != null) {
+                b.append(c);
+            }
+            b.append("</a:").append(STYLE_REFS[i]).append('>');
+        }
+        return b.append("</p:style>").toString();
+    }
+
+    private static final String[] STYLE_REFS = {"lnRef", "fillRef", "effectRef", "fontRef"};
+
+    // letters, digits and a leading minus: every color name and modifier value
+    private static boolean plain(String v) {
+        if (v.length() == 0 || v.length() > 32) {
+            return false;
+        }
+        for (int i = 0; i < v.length(); i++) {
+            char ch = v.charAt(i);
+            if (!(ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' || ch >= '0' && ch <= '9'
+                    || ch == '-' && i == 0)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static long base(PptxNode c, PptxReader r, long phClr) {
         String n = c.name;
         if ("srgbClr".equals(n)) {
@@ -109,7 +280,7 @@ final class PptxDrawing {
             return pack((red << 16) | (green << 8) | blue, 1);
         }
         if ("schemeClr".equals(n)) {
-            String v = c.attr("val");
+            String v = r.mapScheme(c.attr("val"));
             if ("phClr".equals(v)) {
                 return phClr == NONE ? pack(r.theme.color(Theme.DARK1), 1) : phClr;
             }
@@ -249,7 +420,9 @@ final class PptxDrawing {
             if (c == NONE) {
                 return null;
             }
-            return Fill.solid(rgb(c)).withAlpha(alpha(c));
+            Fill f = Fill.solid(rgb(c)).withAlpha(alpha(c));
+            String src = colorSource(solid);
+            return src == null ? f : f.withColorSource(src);
         }
         PptxNode grad = props.child("gradFill");
         if (grad != null) {
@@ -262,15 +435,45 @@ final class PptxDrawing {
             long to = color(stops.get(stops.size() - 1), r, phClr);
             PptxNode lin = grad.child("lin");
             float angle = lin == null ? 90 : (float) (lin.num("ang", 0) / 60000.0) % 360;
-            if (grad.child("path") != null) {
-                r.warn("A radial gradient was read as a linear one");
+            boolean radial = grad.child("path") != null;
+            Fill g;
+            if (stops.size() > 2 || radial) {
+                float[] pos = new float[Math.max(2, stops.size())];
+                int[] cols = new int[pos.length];
+                for (int i = 0; i < pos.length; i++) {
+                    PptxNode gs = stops.get(Math.min(i, stops.size() - 1));
+                    long c = color(gs, r, phClr);
+                    cols[i] = rgb(c == NONE ? 0 : c);
+                    pos[i] = (float) (gs.num("pos", i * 100000.0 / (pos.length - 1)) / 100000.0);
+                }
+                g = Fill.gradient(pos, cols, angle, radial);
+            } else {
+                g = Fill.gradient(rgb(from == NONE ? 0 : from), rgb(to == NONE ? 0 : to), angle);
             }
-            return Fill.gradient(rgb(from == NONE ? 0 : from), rgb(to == NONE ? 0 : to), angle);
+            String src = gradientSource(grad, stops);
+            return src == null ? g : g.withGradientSource(src);
         }
         PptxNode blip = props.child("blipFill");
         if (blip != null) {
             Picture p = picture(blip, r, part, w, h);
-            return p == null ? null : Fill.picture(p);
+            if (p == null) {
+                return null;
+            }
+            // the blip's alphaModFix is the picture's opacity, which a picture fill carries as
+            // its alpha
+            PptxNode amf = blip.path("blip", "alphaModFix");
+            double amt = amf == null ? 100000 : amf.num("amt", 100000);
+            Fill f = Fill.picture(p);
+            PptxNode tile = blip.child("tile");
+            if (tile != null) {
+                String flip = tile.attr("flip");
+                f = f.withTile(new float[] {(float) (tile.num("sx", 100000) / 100000.0),
+                    (float) (tile.num("sy", 100000) / 100000.0),
+                    (float) (tile.num("tx", 0) / 12700.0), (float) (tile.num("ty", 0) / 12700.0),
+                    "x".equals(flip) || "xy".equals(flip) ? 1 : 0,
+                    "y".equals(flip) || "xy".equals(flip) ? 1 : 0}, tile.attr("algn"));
+            }
+            return amt >= 100000 ? f : f.withAlpha((float) Math.max(0, amt / 100000.0));
         }
         if (props.child("pattFill") != null) {
             PptxNode fg = props.path("pattFill", "fgClr");
@@ -323,6 +526,15 @@ final class PptxDrawing {
         if ("gif".equalsIgnoreCase(ext)) {
             return "image/gif";
         }
+        if ("mp4".equalsIgnoreCase(ext) || "m4v".equalsIgnoreCase(ext)) {
+            return "video/mp4";
+        }
+        if ("mov".equalsIgnoreCase(ext)) {
+            return "video/quicktime";
+        }
+        if ("mp3".equalsIgnoreCase(ext)) {
+            return "audio/mpeg";
+        }
         if ("bmp".equalsIgnoreCase(ext)) {
             return "image/bmp";
         }
@@ -347,7 +559,13 @@ final class PptxDrawing {
             return base;
         }
         if (ln.child("noFill") != null) {
-            return LineStyle.NONE;
+            // an invisible outline keeps its width, join and ends, which a save writes back
+            if (ln.attr("w") == null && !stroked(ln)) {
+                return LineStyle.NONE;
+            }
+            return strokeOf(ln, new LineStyle(0, ln.attr("w") == null ? 0
+                    : Math.max(0, Math.min(1000, pt(ln.num("w", 9525)))), LineStyle.SOLID, 0,
+                    LineStyle.ARROW_NONE, LineStyle.ARROW_NONE));
         }
         float width = ln.attr("w") == null ? base == null || !base.isVisible() ? 0.75f
                 : base.width : Math.max(0, Math.min(1000, pt(ln.num("w", 9525))));
@@ -384,7 +602,48 @@ final class PptxDrawing {
         }
         String head = arrow(ln.child("headEnd"), base == null ? null : base.head);
         String tail = arrow(ln.child("tailEnd"), base == null ? null : base.tail);
-        return new LineStyle(rgb, width, dash, a, head, tail);
+        LineStyle out = new LineStyle(rgb, width, dash, a, head, tail);
+        if (base != null) {
+            out = out.withJoin(base.getJoin(), base.getMiterLimit());
+            if (base.hasEnds()) {
+                out = out.withEnds(base.getHeadWidth(), base.getHeadLength(), base.getTailWidth(),
+                        base.getTailLength());
+            }
+        }
+        out = strokeOf(ln, out);
+        PptxNode solid = ln.child("solidFill");
+        String src = solid == null ? null : colorSource(solid);
+        if (src == null && solid == null && c == NONE && base != null && base.isVisible()) {
+            // the color is the base's, taken unchanged above, and so is its spelling
+            src = base.getColorSource();
+        }
+        return src == null ? out : out.withColorSource(src);
+    }
+
+    // whether `ln` states a corner join or its line ends
+    private static boolean stroked(PptxNode ln) {
+        return ln.child("miter") != null || ln.child("round") != null || ln.child("bevel") != null
+                || ln.child("headEnd") != null || ln.child("tailEnd") != null;
+    }
+
+    // `l` with the corner join and line-end sizes `ln` states
+    private static LineStyle strokeOf(PptxNode ln, LineStyle l) {
+        PptxNode miter = ln.child("miter");
+        if (miter != null) {
+            l = l.withJoin(LineStyle.JOIN_MITER, miter.attr("lim") == null ? 0
+                    : (float) (miter.num("lim", 800000) / 100000.0));
+        } else if (ln.child("round") != null) {
+            l = l.withJoin(LineStyle.JOIN_ROUND, 0);
+        } else if (ln.child("bevel") != null) {
+            l = l.withJoin(LineStyle.JOIN_BEVEL, 0);
+        }
+        PptxNode h = ln.child("headEnd");
+        PptxNode t = ln.child("tailEnd");
+        if (h != null || t != null) {
+            l = l.withEnds(h == null ? null : h.attr("w"), h == null ? null : h.attr("len"),
+                    t == null ? null : t.attr("w"), t == null ? null : t.attr("len"));
+        }
+        return l;
     }
 
     private static String arrow(PptxNode end, String fallback) {
@@ -412,6 +671,9 @@ final class PptxDrawing {
         final List<PptxNode> bodies = new ArrayList<PptxNode>();
         boolean title;
         long fontColor = NONE;
+        /// How many of `lists` are the master's text styles, which the shape style's font
+        /// color ranks above.
+        int masterLists;
     }
 
     /// The text frame of a `txBody`, or null when there is none.
@@ -433,7 +695,15 @@ final class PptxDrawing {
         String anchor = TextFrame.TOP;
         String fit = TextFrame.FIT_NONE;
         boolean wrap = true;
+        int cols = 1;
+        float colGap = 0;
         for (PptxNode b : bodies) {
+            if (b.attr("numCol") != null) {
+                cols = (int) b.num("numCol", 1);
+            }
+            if (b.attr("spcCol") != null) {
+                colGap = Math.max(0, Math.min(1000, pt(b.num("spcCol", 0))));
+            }
             for (int k = 0; k < 4; k++) {
                 if (b.attr(names[k]) != null) {
                     ins[k] = Math.max(0, Math.min(1000, pt(b.num(names[k], 0))));
@@ -463,7 +733,8 @@ final class PptxDrawing {
         for (int i = 0; i < ps.size() && i < 10000; i++) {
             blocks.add(paragraph(ps.get(i), lists, cascade, r, part));
         }
-        return new TextFrame(blocks, ins[0], ins[1], ins[2], ins[3], anchor, fit, wrap);
+        return new TextFrame(blocks, ins[0], ins[1], ins[2], ins[3], anchor, fit, wrap, cols,
+                colGap);
     }
 
     /// The text blocks of a body, for table cells and notes.
@@ -478,10 +749,15 @@ final class PptxDrawing {
         PptxNode ppr = p.child("pPr");
         int level = ppr == null ? 0 : (int) Math.max(0, Math.min(8, ppr.num("lvl", 0)));
         List<PptxNode> chain = new ArrayList<PptxNode>();
-        for (PptxNode item : lists) {
-            PptxNode l = item.child("lvl" + (level + 1) + "pPr");
+        // the entries of the chain that come from the master's text styles
+        int fromMaster = 0;
+        for (int i = 0; i < lists.size(); i++) {
+            PptxNode l = lists.get(i).child("lvl" + (level + 1) + "pPr");
             if (l != null) {
                 chain.add(l);
+                if (i < cascade.masterLists) {
+                    fromMaster++;
+                }
             }
         }
         if (ppr != null) {
@@ -497,7 +773,8 @@ final class PptxDrawing {
         TextStyle style = new TextStyle(cascade.title ? r.theme.majorFont : r.theme.minorFont,
                 18, cascade.fontColor == NONE ? r.theme.color(Theme.DARK1) : rgb(cascade.fontColor),
                 false, false, false, false, TextStyle.NO_BACKGROUND, null, null);
-        for (PptxNode c : chain) {
+        for (int ci = 0; ci < chain.size(); ci++) {
+            PptxNode c = chain.get(ci);
             String a = c.attr("algn");
             if ("ctr".equals(a)) {
                 align = Paragraph.CENTER;
@@ -526,11 +803,23 @@ final class PptxDrawing {
                 spacing = (float) Math.max(0.1, Math.min(10, ln.num("val", 100000) / 100000.0));
             }
             style = run(c.child("defRPr"), style, r, part);
+            if (ci + 1 == fromMaster && cascade.fontColor != NONE) {
+                // the shape style's font color (the white of an autoshape) ranks above the
+                // master's text styles, and below the shape's own
+                style = style.withColor(rgb(cascade.fontColor));
+            }
         }
         RichText.Builder b = new RichText.Builder();
         for (int i = 0; i < p.children.size() && i < 100000; i++) {
             PptxNode c = p.children.get(i);
-            if ("r".equals(c.name) || "fld".equals(c.name)) {
+            if ("fld".equals(c.name) && c.attr("id") != null) {
+                // a field (slide number, date) stays one, so the saved deck keeps it live:
+                // the instruction is its type and its id, the result the text it showed
+                PptxNode t = c.child("t");
+                String type = c.attr("type");
+                b.append(new Field((type == null ? "" : type) + " " + c.attr("id"),
+                        t == null ? "" : t.text(), false), run(c.child("rPr"), style, r, part));
+            } else if ("r".equals(c.name) || "fld".equals(c.name)) {
                 PptxNode t = c.child("t");
                 String s = t == null ? "" : t.text();
                 if (s.length() > 0) {
@@ -594,8 +883,13 @@ final class PptxDrawing {
         PptxNode click = rpr.child("hlinkClick");
         if (click != null && click.attr("r:id") != null) {
             String t = part.external(click.attr("r:id"));
+            String jump = part.target(click.attr("r:id"));
             if (t != null) {
                 link = t;
+            } else if (jump != null && r.slideIds.get(jump) != null) {
+                // a jump to another slide of the deck (a link only ppaction://hlinksldjump
+                // spells with a slide as its target), by that slide's id
+                link = "#" + r.slideIds.get(jump);
             }
         }
         return new TextStyle(font, size, color, rpr.flag("b", base.bold), rpr.flag("i",

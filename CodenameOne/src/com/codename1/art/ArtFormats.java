@@ -80,13 +80,29 @@ public final class ArtFormats {
         return x;
     }
 
+    // Sketch's package has a pages/ folder. Asked of the entry names, not of the bytes: a
+    // drawing's compressed pictures can spell "pages/" by chance. Only the start of a file,
+    // which has no central directory, falls back to the bytes.
+    private static boolean isSketch(byte[] data) {
+        java.util.List<String> names = com.codename1.impl.office.ZipParts.entryNames(data);
+        if (names == null) {
+            return contains(data, "pages/");
+        }
+        for (String n : names) {
+            if (n.startsWith("pages/")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static ArtDocument dispatch(byte[] data) throws IOException {
         if (data.length >= 4 && data[0] == '8' && data[1] == 'B' && data[2] == 'P' && data[3] == 'S') {
             return PsdReader.read(data);
         }
         if (data.length >= 4 && data[0] == 'P' && data[1] == 'K' && data[2] == 3 && data[3] == 4) {
             // Both are ZIPs with a document.json; only Sketch has pages.
-            if (contains(data, "pages/")) {
+            if (isSketch(data)) {
                 return SketchReader.read(new ByteArrayInputStream(data));
             }
             return NativeFormat.read(new ByteArrayInputStream(data));
@@ -114,7 +130,7 @@ public final class ArtFormats {
             return "psd";
         }
         if (data.length >= 4 && data[0] == 'P' && data[1] == 'K' && data[2] == 3 && data[3] == 4) {
-            return contains(data, "pages/") ? "sketch" : "cn1gfx";
+            return isSketch(data) ? "sketch" : "cn1gfx";
         }
         int i = skipSpace(data);
         if (i < data.length && data[i] == '{') {

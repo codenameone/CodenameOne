@@ -162,6 +162,7 @@ public final class SvgReader {
             doc.setTitle(title.text.toString().trim());
         }
         doc.getNotes().addAll(notes);
+        readComments(root, doc);
         return doc;
     }
 
@@ -169,6 +170,39 @@ public final class SvgReader {
         if (noted.add(where + msg) && notes.size() < 500) {
             notes.add(new ImportNote(where, msg));
         }
+    }
+
+    private static void readComments(SvgElement root, ArtDocument doc) {
+        SvgElement md = first(root, "metadata");
+        if (md == null) {
+            return;
+        }
+        List<ArtComment> out = new ArrayList<ArtComment>();
+        for (int i = 0; i < md.children.size(); i++) {
+            SvgElement cs = md.children.get(i);
+            if (!"comments".equals(cs.name)) {
+                continue;
+            }
+            for (int j = 0; j < cs.children.size(); j++) {
+                SvgElement c = cs.children.get(j);
+                String id = c.attr("id");
+                if (!"comment".equals(c.name) || id == null) {
+                    continue;
+                }
+                double x = 0;
+                double y = 0;
+                try {
+                    x = c.attr("x") == null ? 0 : Double.parseDouble(c.attr("x"));
+                    y = c.attr("y") == null ? 0 : Double.parseDouble(c.attr("y"));
+                } catch (NumberFormatException e) {
+                    // keep the position at the origin
+                    x = 0;
+                }
+                out.add(new ArtComment(id, c.attr("parentId"), c.attr("author"), c.attr("date"),
+                        c.text.toString(), c.attr("nodeId"), x, y, "true".equals(c.attr("resolved"))));
+            }
+        }
+        doc.setComments(out);
     }
 
     private static SvgElement first(SvgElement e, String name) {

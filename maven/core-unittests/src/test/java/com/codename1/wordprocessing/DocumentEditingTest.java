@@ -22,9 +22,9 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.Form;
-import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -51,7 +51,7 @@ class DocumentEditingTest extends UITestBase {
         return m.findParagraph(id).text.plainText();
     }
 
-    @Test
+    @FormTest
     void typingGroupsIntoOneUndo() {
         DocumentModel m = new DocumentModel(doc(para("a", "")));
         TextPosition at = new TextPosition("a", 0);
@@ -72,7 +72,23 @@ class DocumentEditingTest extends UITestBase {
         assertEquals("hello", text(m, "a"));
     }
 
-    @Test
+    @FormTest
+    void textBetweenQuotesARangeAcrossParagraphs() {
+        DocumentModel m = new DocumentModel(doc(para("a", "first"), para("b", "middle"),
+                para("c", "last")));
+        // one paragraph: just the slice
+        assertEquals("irs", m.textBetween(new TextPosition("a", 1), new TextPosition("a", 4)));
+        // across three: the ends sliced, the middle whole, a line break at each boundary
+        assertEquals("rst\nmiddle\nla",
+                m.textBetween(new TextPosition("a", 2), new TextPosition("c", 2)));
+        // across two adjacent paragraphs, starting at the end of the first
+        assertEquals("\nmid", m.textBetween(new TextPosition("a", 5), new TextPosition("b", 3)));
+        // an end that is no longer in the document quotes nothing
+        assertEquals("", m.textBetween(new TextPosition("a", 0), new TextPosition("gone", 1)));
+        assertEquals("", m.textBetween(null, new TextPosition("a", 1)));
+    }
+
+    @FormTest
     void splitJoinAndDeleteAcrossParagraphs() {
         DocumentModel m = new DocumentModel(doc(para("a", "first"), para("b", "middle"),
                 para("c", "last")));
@@ -90,14 +106,14 @@ class DocumentEditingTest extends UITestBase {
         assertEquals(1, m.getDocument().size());
     }
 
-    @Test
+    @FormTest
     void headingIsFollowedByNormal() {
         DocumentModel m = new DocumentModel(doc(para("h", "Title").withStyle("Heading1")));
         TextPosition p = m.splitParagraph(new TextPosition("h", 5));
         assertEquals("Normal", m.findParagraph(p.paragraphId).style);
     }
 
-    @Test
+    @FormTest
     void editsReachTableCellsAndNotes() {
         Table t = DocumentLayoutTest.table(2, 2, 0);
         Note n = new Note("n", Note.FOOTNOTE, null,
@@ -114,7 +130,7 @@ class DocumentEditingTest extends UITestBase {
         assertEquals(Arrays.asList("t0_0", "t0_1", "t1_0", "t1_1", "p", "q"), ids);
     }
 
-    @Test
+    @FormTest
     void restyleAndListeners() {
         DocumentModel m = new DocumentModel(doc(para("a", "bold me")));
         final int[] calls = new int[1];
@@ -139,7 +155,7 @@ class DocumentEditingTest extends UITestBase {
         assertEquals(1, calls[0]);
     }
 
-    @Test
+    @FormTest
     void viewTypesThroughTheModel() {
         DocumentModel m = new DocumentModel(doc(para("a", "abc"), para("b", "def")));
         DocumentView v = new DocumentView(m);
@@ -166,7 +182,7 @@ class DocumentEditingTest extends UITestBase {
         assertEquals(1, v.getLayout().getPageCount());
     }
 
-    @Test
+    @FormTest
     void viewHitTestingAndReadOnly() {
         DocumentView v = new DocumentView(doc(para("a", "hello")));
         v.setWidth(800);

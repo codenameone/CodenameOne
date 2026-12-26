@@ -29,6 +29,7 @@ import java.util.Map;
 
 /// A Compact Font Format font (`FontFile3`, or the `CFF ` table of an
 /// OpenType font): name-keyed or CID-keyed, with Type 2 charstrings.
+@com.codename1.impl.SharedWithBackend
 public final class CffFont {
     private static final String STANDARD_STRINGS =
             ".notdef space exclam quotedbl numbersign dollar percent ampersand quoteright parenleft " +
@@ -87,6 +88,23 @@ public final class CffFont {
     private int[] encoding;
     private double[] fontMatrix = {0.001, 0, 0, 0.001, 0, 0};
     private String[] strings;
+    private int[] gidToCid;
+    // what subset() needs to lay the font out again
+    private int stringsStart;
+    private int namesEnd;
+    private int topStart;
+    private int topEnd;
+    private int stringsEnd;
+    private int charsetOff;
+    private int[] charsetIds;
+    private int encodingOff;
+    private double[] topPrivate;
+    private int[][] fdDicts;
+    private double[][] fdPrivates;
+    // set only while subset() traces the charstrings it keeps
+    private boolean[] globalMarks;
+    private boolean[] localMarks;
+    private boolean[] glyphMarks;
 
     /// Parses a bare CFF font, or the `CFF ` table of an OpenType font.
     public CffFont(byte[] data) throws java.io.IOException {
@@ -101,10 +119,13 @@ public final class CffFont {
         int pos = d[2] & 0xff;
         int[] names = index(pos);
         pos = names[names.length - 1];
+        namesEnd = pos;
         int[] tops = index(pos);
         pos = tops[tops.length - 1];
+        stringsStart = pos;
         int[] strs = index(pos);
         pos = strs[strs.length - 1];
+        stringsEnd = pos;
         globalSubrs = index(pos);
         strings = new String[strs.length - 2];
         for (int i = 0; i < strings.length; i++) {
@@ -113,6 +134,8 @@ public final class CffFont {
         if (tops.length < 3) {
             throw new java.io.IOException("CFF font has no top dictionary");
         }
+        topStart = tops[1];
+        topEnd = tops[2];
         Map<Integer, double[]> top = dict(tops[1], tops[2]);
         double[] fm = top.get(Integer.valueOf(1207));
         if (fm != null && fm.length == 6) {
@@ -132,9 +155,13 @@ public final class CffFont {
             if (fda != null) {
                 int[] fdIndex = index((int) fda[0]);
                 fdLocalSubrs = new int[fdIndex.length - 2][];
+                fdDicts = new int[fdLocalSubrs.length][];
+                fdPrivates = new double[fdLocalSubrs.length][];
                 for (int i = 0; i < fdLocalSubrs.length; i++) {
                     Map<Integer, double[]> fd = dict(fdIndex[i + 1], fdIndex[i + 2]);
                     double[] p = fd.get(Integer.valueOf(18));
+                    fdDicts[i] = new int[] {fdIndex[i + 1], fdIndex[i + 2]};
+                    fdPrivates[i] = p;
                     fdLocalSubrs[i] = p == null ? null : privateSubrs(p);
                 }
             }
@@ -143,9 +170,15 @@ public final class CffFont {
             }
         } else if (priv != null) {
             localSubrs = privateSubrs(priv);
+            topPrivate = priv;
         }
         double[] csetOff = top.get(Integer.valueOf(15));
-        int[] charset = readCharset(csetOff == null ? 0 : (int) csetOff[0], nGlyphs);
+        charsetOff = csetOff == null ? 0 : (int) csetOff[0];
+        int[] charset = readCharset(charsetOff, nGlyphs);
+        charsetIds = charset;
+        if (cid) {
+            gidToCid = charset;
+        }
         for (int g = 0; g < nGlyphs; g++) {
             if (cid) {
                 cidToGid.put(Integer.valueOf(charset[g]), Integer.valueOf(g));
@@ -155,6 +188,7 @@ public final class CffFont {
         }
         if (!cid) {
             double[] enc = top.get(Integer.valueOf(16));
+            encodingOff = enc == null ? 0 : (int) enc[0];
             encoding = readEncoding(enc == null ? 0 : (int) enc[0], nGlyphs);
         }
     }
@@ -223,6 +257,12 @@ public final class CffFont {
         }
         Integer g = cidToGid.get(Integer.valueOf(cidValue));
         return g == null ? -1 : g.intValue();
+    }
+
+    /// The CID of glyph `g` in a CID-keyed font, the glyph id itself in a name-keyed one: the
+    /// code a PDF CIDFontType0 names the glyph by.
+    public int cidForGlyph(int g) {
+        return gidToCid == null || g < 0 || g >= gidToCid.length ? g : gidToCid[g];
     }
 
     /// The glyph of single-byte `code` under the font's built-in
@@ -478,6 +518,358 @@ public final class CffFont {
         return (u8(p) << 8) | u8(p + 1);
     }
 
+    /// This font cut down to the glyphs in `used`, glyph 0 and the seac
+    /// components they name, as a CFF font of its own. Every glyph keeps its
+    /// id and every subroutine its number: a glyph nobody uses becomes a bare
+    /// `endchar` and a subroutine none of the kept glyphs calls a bare
+    /// `return`, so no charstring has to be rewritten, the subroutine biases
+    /// do not move, and the charset (CIDs included) and FDSelect describe the
+    /// same ids as before. A Noto CJK face of 16 MB keeps a few hundred KB
+    /// of empty entries and offsets plus the glyphs a document draws.
+    public byte[] subset(int[] used) {
+        int n = getNumGlyphs();
+        boolean[] keep = new boolean[n];
+        keep[0] = true;
+        for (int i = 0; i < used.length; i++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding decoder loops
+            if (used[i] >= 0 && used[i] < n) {
+                keep[used[i]] = true;
+            }
+        }
+        boolean[] gMarks = new boolean[Math.max(0, globalSubrs.length - 2)];
+        boolean[][] fdMarks = null;
+        boolean[] lMarks = null;
+        if (fdLocalSubrs != null) {
+            fdMarks = new boolean[fdLocalSubrs.length][];
+            for (int i = 0; i < fdMarks.length; i++) {
+                fdMarks[i] = new boolean[fdLocalSubrs[i] == null ? 0 : fdLocalSubrs[i].length - 2];
+            }
+        } else if (localSubrs != null) {
+            lMarks = new boolean[localSubrs.length - 2];
+        }
+        boolean[] traced = new boolean[n];
+        GlyphSink nothing = new NullSink();
+        globalMarks = gMarks;
+        glyphMarks = keep;
+        try {
+            boolean again = true;
+            while (again) {
+                // a seac can name a glyph below the one being traced
+                again = false;
+                for (int g = 0; g < n; g++) {
+                    if (!keep[g] || traced[g]) {
+                        continue;
+                    }
+                    traced[g] = true;
+                    again = true;
+                    if (fdMarks != null) {
+                        int fd = fdSelect != null && g < fdSelect.length ? fdSelect[g] : 0;
+                        localMarks = fd >= 0 && fd < fdMarks.length ? fdMarks[fd] : null;
+                    } else {
+                        localMarks = lMarks;
+                    }
+                    outline(g, nothing);
+                }
+            }
+        } finally {
+            globalMarks = null;
+            localMarks = null;
+            glyphMarks = null;
+        }
+
+        byte[] topDict = rewriteDict(topStart, topEnd, new int[] {15, 16, 17, 18, 1236, 1237},
+                new int[][] {{0}, {0}, {0}, {0, 0}, {0}, {0}});
+        byte[] topIndex = writeIndex(new byte[][] {topDict});
+        byte[] gsubrs = subsetIndex(globalSubrs, gMarks, 11);
+        int p = namesEnd + topIndex.length + stringsLength() + gsubrs.length;
+        byte[] charset = null;
+        int charsetPos = charsetOff;
+        if (charsetOff > 2) {
+            charset = charsetFormat2();
+            charsetPos = p;
+            p += charset.length;
+        }
+        byte[] enc = null;
+        int encPos = encodingOff;
+        if (!cid && encodingOff > 1) {
+            enc = new byte[encodingLength(encodingOff)];
+            System.arraycopy(d, encodingOff, enc, 0, Math.min(enc.length, d.length - encodingOff));
+            encPos = p;
+            p += enc.length;
+        }
+        byte[] fdSel = null;
+        int fdSelPos = 0;
+        if (cid && fdSelect != null) {
+            fdSel = fdSelectFormat3();
+            fdSelPos = p;
+            p += fdSel.length;
+        }
+        byte[] chars = subsetIndex(charStrings, keep, 14);
+        int charsPos = p;
+        p += chars.length;
+
+        java.io.ByteArrayOutputStream tail = new java.io.ByteArrayOutputStream();
+        int privSize = 0;
+        int privPos = 0;
+        int fdArrayPos = 0;
+        if (cid && fdDicts != null) {
+            int count = fdDicts.length;
+            byte[][] privs = new byte[count][];
+            byte[][] subrs = new byte[count][];
+            for (int i = 0; i < count; i++) {
+                if (fdPrivates[i] != null && fdPrivates[i].length >= 2) {
+                    privs[i] = privateDict(fdPrivates[i]);
+                    subrs[i] = fdLocalSubrs[i] == null ? null : subsetIndex(fdLocalSubrs[i], fdMarks[i], 11);
+                }
+            }
+            byte[][] fds = new byte[count][];
+            for (int i = 0; i < count; i++) {
+                fds[i] = rewriteDict(fdDicts[i][0], fdDicts[i][1], new int[] {18}, new int[1][2]);
+            }
+            fdArrayPos = p;
+            int q = p + writeIndex(fds).length;
+            for (int i = 0; i < count; i++) {
+                if (privs[i] != null) {
+                    fds[i] = rewriteDict(fdDicts[i][0], fdDicts[i][1], new int[] {18},
+                            new int[][] {{privs[i].length, q}});
+                    tail.write(privs[i], 0, privs[i].length);
+                    q += privs[i].length;
+                    if (subrs[i] != null) {
+                        tail.write(subrs[i], 0, subrs[i].length);
+                        q += subrs[i].length;
+                    }
+                }
+            }
+            byte[] fdIndex = writeIndex(fds);
+            java.io.ByteArrayOutputStream withIndex = new java.io.ByteArrayOutputStream();
+            withIndex.write(fdIndex, 0, fdIndex.length);
+            byte[] t = tail.toByteArray();
+            withIndex.write(t, 0, t.length);
+            tail = withIndex;
+        } else if (topPrivate != null && topPrivate.length >= 2) {
+            byte[] priv = privateDict(topPrivate);
+            privSize = priv.length;
+            privPos = p;
+            tail.write(priv, 0, priv.length);
+            if (localSubrs != null) {
+                byte[] s = subsetIndex(localSubrs, lMarks, 11);
+                tail.write(s, 0, s.length);
+            }
+        }
+
+        topDict = rewriteDict(topStart, topEnd, new int[] {15, 16, 17, 18, 1236, 1237},
+                new int[][] {{charsetPos}, {encPos}, {charsPos}, {privSize, privPos}, {fdArrayPos}, {fdSelPos}});
+        topIndex = writeIndex(new byte[][] {topDict});
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(p + tail.size());
+        out.write(d, 0, namesEnd);
+        out.write(topIndex, 0, topIndex.length);
+        out.write(d, stringsStart, stringsLength());
+        out.write(gsubrs, 0, gsubrs.length);
+        if (charset != null) {
+            out.write(charset, 0, charset.length);
+        }
+        if (enc != null) {
+            out.write(enc, 0, enc.length);
+        }
+        if (fdSel != null) {
+            out.write(fdSel, 0, fdSel.length);
+        }
+        out.write(chars, 0, chars.length);
+        byte[] t = tail.toByteArray();
+        out.write(t, 0, t.length);
+        return out.toByteArray();
+    }
+
+    // swallows the outline subset() traces for its subroutine calls
+    private static final class NullSink implements GlyphSink {
+        @Override
+        public void moveTo(double px, double py) {
+        }
+
+        @Override
+        public void lineTo(double px, double py) {
+        }
+
+        @Override
+        public void quadTo(double cx, double cy, double px, double py) {
+        }
+
+        @Override
+        public void curveTo(double c1x, double c1y, double c2x, double c2y, double px, double py) {
+        }
+
+        @Override
+        public void closePath() {
+        }
+    }
+
+    // the String INDEX, copied as it is
+    private int stringsLength() {
+        return stringsEnd - stringsStart;
+    }
+
+    // a Private DICT whose Subrs offset (relative to the dict) points just past it
+    private byte[] privateDict(double[] priv) {
+        int off = (int) priv[1];
+        int end = off + (int) priv[0];
+        byte[] sized = rewriteDict(off, end, new int[] {19}, new int[][] {{0}});
+        return rewriteDict(off, end, new int[] {19}, new int[][] {{sized.length}});
+    }
+
+    private byte[] charsetFormat2() {
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        o.write(2);
+        int n = charsetIds.length;
+        int g = 1;
+        while (g < n) {
+            int first = charsetIds[g];
+            int k = g + 1;
+            while (k < n && charsetIds[k] == charsetIds[k - 1] + 1 && k - g < 65535) {
+                k++;
+            }
+            put16(o, first);
+            put16(o, k - g - 1);
+            g = k;
+        }
+        return o.toByteArray();
+    }
+
+    private byte[] fdSelectFormat3() {
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        int n = fdSelect.length;
+        int ranges = 0;
+        for (int g = 0; g < n; g++) {
+            if (g == 0 || fdSelect[g] != fdSelect[g - 1]) {
+                ranges++;
+            }
+        }
+        o.write(3);
+        put16(o, ranges);
+        for (int g = 0; g < n; g++) {
+            if (g == 0 || fdSelect[g] != fdSelect[g - 1]) {
+                put16(o, g);
+                o.write(fdSelect[g]);
+            }
+        }
+        put16(o, n);
+        return o.toByteArray();
+    }
+
+    private int encodingLength(int off) {
+        int format = u8(off);
+        int len = (format & 0x7f) == 0 ? 2 + u8(off + 1) : 2 + 2 * u8(off + 1);
+        if ((format & 0x80) != 0) {
+            len += 1 + 3 * u8(off + len);
+        }
+        return len;
+    }
+
+    private static void put16(java.io.ByteArrayOutputStream o, int v) {
+        o.write((v >> 8) & 0xff);
+        o.write(v & 0xff);
+    }
+
+    // an INDEX with the same count as `idx`, element i copied when keep[i]
+    // and replaced by the single byte `filler` otherwise
+    private byte[] subsetIndex(int[] idx, boolean[] keep, int filler) {
+        int count = idx == null ? 0 : idx.length - 2;
+        byte[][] items = new byte[count][];
+        byte[] empty = {(byte) filler};
+        for (int i = 0; i < count; i++) {
+            if (keep != null && i < keep.length && keep[i]) {
+                int len = idx[i + 2] - idx[i + 1];
+                items[i] = new byte[len];
+                System.arraycopy(d, idx[i + 1], items[i], 0, len);
+            } else {
+                items[i] = empty;
+            }
+        }
+        return writeIndex(items);
+    }
+
+    private static byte[] writeIndex(byte[][] items) {
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        int count = items.length;
+        put16(o, count);
+        if (count == 0) {
+            return o.toByteArray();
+        }
+        long total = 1;
+        for (int i = 0; i < count; i++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding decoder loops
+            total += items[i].length;
+        }
+        int offSize = total < 0x100 ? 1 : total < 0x10000 ? 2 : total < 0x1000000 ? 3 : 4;
+        o.write(offSize);
+        int off = 1;
+        for (int i = 0; i <= count; i++) {
+            for (int k = offSize - 1; k >= 0; k--) {
+                o.write((off >> (k * 8)) & 0xff);
+            }
+            if (i < count) {
+                off += items[i].length;
+            }
+        }
+        for (int i = 0; i < count; i++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding decoder loops
+            o.write(items[i], 0, items[i].length);
+        }
+        return o.toByteArray();
+    }
+
+    // the DICT in [start, end) with the operands of each key in `keys`
+    // replaced by `values` in the five byte integer form, so a dict's size
+    // does not depend on the offsets written into it
+    private byte[] rewriteDict(int start, int end, int[] keys, int[][] values) {
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        int p = start;
+        int operands = start;
+        while (p < end && p < d.length) {
+            int b0 = u8(p);
+            if (b0 <= 21) {
+                int key = b0;
+                int opLen = 1;
+                if (b0 == 12) {
+                    key = 1200 + u8(p + 1);
+                    opLen = 2;
+                }
+                int k = -1;
+                for (int i = 0; i < keys.length; i++) {
+                    if (keys[i] == key) {
+                        k = i;
+                    }
+                }
+                if (k >= 0) {
+                    int[] v = values[k];
+                    for (int i = 0; i < v.length; i++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding decoder loops
+                        o.write(29);
+                        o.write((v[i] >>> 24) & 0xff);
+                        o.write((v[i] >>> 16) & 0xff);
+                        o.write((v[i] >>> 8) & 0xff);
+                        o.write(v[i] & 0xff);
+                    }
+                } else {
+                    o.write(d, operands, p - operands);
+                }
+                o.write(d, p, opLen);
+                p += opLen;
+                operands = p;
+            } else if (b0 == 28) {
+                p += 3;
+            } else if (b0 == 29) {
+                p += 5;
+            } else if (b0 == 30) {
+                p++;
+                while (p < end && (u8(p) & 0x0f) != 0x0f && (u8(p) & 0xf0) != 0xf0) {
+                    p++;
+                }
+                p++;
+            } else if (b0 >= 247 && b0 <= 254) {
+                p += 2;
+            } else {
+                p++;
+            }
+        }
+        return o.toByteArray();
+    }
+
     /// Writes the outline of glyph `g` to `sink`, in glyph space units as
     /// the font matrix defines them (1000 per em usually); callers apply
     /// [#getFontMatrix()].
@@ -719,6 +1111,10 @@ public final class CffFont {
                         int[] idx = b0 == 10 ? subrs : globalSubrs;
                         int n = (int) stack[--sp] + bias(idx);
                         if (idx != null && n >= 0 && n < idx.length - 2 && depth < MAX_SUBR_DEPTH) {
+                            boolean[] marks = b0 == 10 ? localMarks : globalMarks;
+                            if (marks != null && n < marks.length) {
+                                marks[n] = true;
+                            }
                             run(idx[n + 1], idx[n + 2], depth + 1);
                         }
                         break;
@@ -762,6 +1158,14 @@ public final class CffFont {
             int base = bchar >= 0 && bchar < 256 && std[bchar] != null ? glyphForName(std[bchar]) : -1;
             int accent = achar >= 0 && achar < 256 && std[achar] != null ? glyphForName(std[achar]) : -1;
             finish();
+            if (glyphMarks != null) {
+                if (base >= 0) {
+                    glyphMarks[base] = true;
+                }
+                if (accent >= 0) {
+                    glyphMarks[accent] = true;
+                }
+            }
             if (base >= 0) {
                 Type2 t = new Type2(sink, subrs);
                 t.component = true;

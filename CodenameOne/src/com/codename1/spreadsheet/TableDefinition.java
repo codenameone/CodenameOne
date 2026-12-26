@@ -1,0 +1,261 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.spreadsheet;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// An Excel table (a "list object"): a named range of a sheet with a header row, column
+/// names, an optional auto filter and a table style. Read from and written to the
+/// `xl/tables/tableN.xml` parts of an XLSX file, and kept on its sheet by
+/// [Sheet#setTables(List)].
+public final class TableDefinition {
+    private final String name;
+    private final int firstRow;
+    private final int firstColumn;
+    private final int lastRow;
+    private final int lastColumn;
+    private boolean headerRow = true;
+    private boolean autoFilter = true;
+    private String styleName = "TableStyleMedium2";
+    private boolean rowStripes = true;
+    private final List<String> columnNames = new ArrayList<String>();
+
+    /// A table over the given cells, zero based and inclusive; with a header row, the first
+    /// row is the header.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the table name, which a formula names it by
+    ///
+    /// - `firstRow`: the top row
+    ///
+    /// - `firstColumn`: the left column
+    ///
+    /// - `lastRow`: the bottom row
+    ///
+    /// - `lastColumn`: the right column
+    public TableDefinition(String name, int firstRow, int firstColumn, int lastRow, int lastColumn) {
+        if (name == null || name.length() == 0) {
+            throw new IllegalArgumentException("A table needs a name");
+        }
+        if (firstRow < 0 || firstColumn < 0 || lastRow < firstRow || lastColumn < firstColumn) {
+            throw new IllegalArgumentException("Not a table range");
+        }
+        this.name = name;
+        this.firstRow = firstRow;
+        this.firstColumn = firstColumn;
+        this.lastRow = lastRow;
+        this.lastColumn = lastColumn;
+    }
+
+    /// The table name.
+    ///
+    /// #### Returns
+    ///
+    /// the name
+    public String getName() {
+        return name;
+    }
+
+    /// The top row, the header's when there is one.
+    ///
+    /// #### Returns
+    ///
+    /// the zero based row
+    public int getFirstRow() {
+        return firstRow;
+    }
+
+    /// The left column.
+    ///
+    /// #### Returns
+    ///
+    /// the zero based column
+    public int getFirstColumn() {
+        return firstColumn;
+    }
+
+    /// The bottom row.
+    ///
+    /// #### Returns
+    ///
+    /// the zero based row
+    public int getLastRow() {
+        return lastRow;
+    }
+
+    /// The right column.
+    ///
+    /// #### Returns
+    ///
+    /// the zero based column
+    public int getLastColumn() {
+        return lastColumn;
+    }
+
+    /// Whether the first row is a header.
+    ///
+    /// #### Returns
+    ///
+    /// true with a header row
+    public boolean hasHeaderRow() {
+        return headerRow;
+    }
+
+    /// Sets whether the first row is a header.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true for a header row
+    ///
+    /// #### Returns
+    ///
+    /// this table
+    public TableDefinition headerRow(boolean value) {
+        headerRow = value;
+        return this;
+    }
+
+    /// Whether the header shows filter buttons.
+    ///
+    /// #### Returns
+    ///
+    /// true with an auto filter
+    public boolean hasAutoFilter() {
+        return autoFilter;
+    }
+
+    /// Sets whether the header shows filter buttons.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true for an auto filter
+    ///
+    /// #### Returns
+    ///
+    /// this table
+    public TableDefinition autoFilter(boolean value) {
+        autoFilter = value;
+        return this;
+    }
+
+    /// The name of the table style, such as `TableStyleMedium2`, or null for none.
+    ///
+    /// #### Returns
+    ///
+    /// the style name
+    public String getStyleName() {
+        return styleName;
+    }
+
+    /// Sets the table style.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the style name, or null for none
+    ///
+    /// #### Returns
+    ///
+    /// this table
+    public TableDefinition styleName(String value) {
+        styleName = value;
+        return this;
+    }
+
+    /// Whether alternate rows are banded.
+    ///
+    /// #### Returns
+    ///
+    /// true for row stripes
+    public boolean hasRowStripes() {
+        return rowStripes;
+    }
+
+    /// Sets whether alternate rows are banded.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true for row stripes
+    ///
+    /// #### Returns
+    ///
+    /// this table
+    public TableDefinition rowStripes(boolean value) {
+        rowStripes = value;
+        return this;
+    }
+
+    /// The column names stored with the table, left to right.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the names
+    public List<String> getColumnNames() {
+        return new ArrayList<String>(columnNames);
+    }
+
+    /// Sets the column names, left to right.
+    ///
+    /// #### Parameters
+    ///
+    /// - `names`: the names
+    ///
+    /// #### Returns
+    ///
+    /// this table
+    public TableDefinition columnNames(List<String> names) {
+        columnNames.clear();
+        columnNames.addAll(names);
+        return this;
+    }
+
+    /// The name of one column: the header cell's text, which Excel requires the name to
+    /// match; the stored name when the header is blank; or `ColumnN` as Excel names an
+    /// unnamed one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `sheet`: the sheet holding the table, or null
+    ///
+    /// - `index`: the column, zero for the first of the table
+    ///
+    /// #### Returns
+    ///
+    /// the name
+    public String columnName(Sheet sheet, int index) {
+        if (headerRow && sheet != null) {
+            String t = sheet.getCellText(firstRow, firstColumn + index);
+            if (t != null && t.length() > 0) {
+                return t;
+            }
+        }
+        if (index < columnNames.size()) {
+            String n = columnNames.get(index);
+            if (n != null && n.length() > 0) {
+                return n;
+            }
+        }
+        return "Column" + (index + 1);
+    }
+}

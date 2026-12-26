@@ -251,4 +251,46 @@ class OdtFormatTest extends UITestBase {
         Table t = (Table) d.get(0);
         assertTrue(t.columns() <= 1024 && t.rows() <= 100);
     }
+
+    @Test
+    void listHeadersAndRowPropertiesSurvive() throws IOException {
+        String body = "<office:document-content xmlns:office=\"o\" xmlns:table=\"t\" "
+                + "xmlns:text=\"x\" xmlns:style=\"s\" xmlns:fo=\"f\"><office:automatic-styles>"
+                + "<style:style style:name=\"R1\" style:family=\"table-row\">"
+                + "<style:table-row-properties fo:keep-together=\"always\"/></style:style>"
+                + "</office:automatic-styles><office:body><office:text><text:list>"
+                + "<text:list-header><text:p>h</text:p></text:list-header>"
+                + "<text:list-item><text:p>i</text:p></text:list-item></text:list>"
+                + "<table:table><table:table-row table:style-name=\"R1\"><table:table-cell>"
+                + "<text:p>a</text:p></table:table-cell></table:table-row></table:table>"
+                + "</office:text></office:body></office:document-content>";
+        Document d = read(zip(new String[] {"content.xml"}, new String[] {body}));
+        assertTrue(((Paragraph) d.get(0)).listHeader);
+        assertTrue(!((Paragraph) d.get(1)).listHeader);
+        String xml = content(odt(d));
+        assertTrue(xml.indexOf("<text:list-header><text:p") >= 0, xml);
+        assertTrue(xml.indexOf("fo:keep-together=\"always\"/></style:style>") >= 0, xml);
+        assertTrue(((Paragraph) read(odt(d)).get(0)).listHeader);
+        // a row given another height in the model writes the model's height instead
+        Table t = ((Table) d.get(2)).withRowHeight(0, 30);
+        String edited = content(odt(new Document(list(t), PageSpec.LETTER, null, 1000)));
+        assertTrue(edited.indexOf("min-row-height") >= 0, edited);
+        assertTrue(edited.indexOf("keep-together") < 0, edited);
+    }
+
+    static String content(byte[] odt) throws IOException {
+        java.util.zip.ZipInputStream in = new java.util.zip.ZipInputStream(
+                new ByteArrayInputStream(odt));
+        for (java.util.zip.ZipEntry e = in.getNextEntry(); e != null; e = in.getNextEntry()) {
+            if ("content.xml".equals(e.getName())) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                for (int n = in.read(buf); n > 0; n = in.read(buf)) {
+                    out.write(buf, 0, n);
+                }
+                return new String(out.toByteArray(), "UTF-8");
+            }
+        }
+        return "";
+    }
 }

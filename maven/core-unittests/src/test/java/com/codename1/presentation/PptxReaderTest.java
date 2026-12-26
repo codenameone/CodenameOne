@@ -1,3 +1,25 @@
+/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
 package com.codename1.presentation;
 
 import com.codename1.junit.UITestBase;
@@ -143,6 +165,29 @@ class PptxReaderTest extends UITestBase {
             + "<a:custGeom/></p:spPr><p:txBody><a:bodyPr lIns=\"zz\"/><a:p><a:r><a:rPr sz=\"-99\"/><a:t>x</a:t></a:r></a:p></p:txBody></p:sp>"
             + "</p:spTree></p:cSld></p:sld>";
 
+    @Test
+    void aPictureWithNoImageStillPaintsItsFill() throws IOException {
+        String slide = "<p:sld" + NS + "><p:cSld><p:spTree><p:nvGrpSpPr/><p:grpSpPr/><p:pic><p:nvPicPr>"
+                + "<p:cNvPr id=\"9\" name=\"Shape 9\"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill/><p:spPr>"
+                + xfrm(10, 10, 100, 50) + "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:solidFill>"
+                + "<a:srgbClr val=\"FF0000\"/></a:solidFill></p:spPr></p:pic></p:spTree></p:cSld></p:sld>";
+        byte[] b = zip("[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>",
+                "_rels/.rels", rels("rId1", "officeDocument", "ppt/presentation.xml"),
+                "ppt/presentation.xml", "<p:presentation" + NS + "><p:sldIdLst><p:sldId id=\"256\" r:id=\"rId2\"/>"
+                        + "</p:sldIdLst><p:sldSz cx=\"12192000\" cy=\"6858000\"/></p:presentation>",
+                "ppt/_rels/presentation.xml.rels", rels("rId1", "slideMaster", "slideMasters/slideMaster1.xml",
+                        "rId2", "slide", "slides/slide1.xml", "rId4", "theme", "theme/theme1.xml"),
+                "ppt/theme/theme1.xml", THEME,
+                "ppt/slideMasters/slideMaster1.xml", MASTER,
+                "ppt/slideMasters/_rels/slideMaster1.xml.rels", rels("rId1", "theme", "../theme/theme1.xml"),
+                "ppt/slideLayouts/slideLayout1.xml", LAYOUT,
+                "ppt/slideLayouts/_rels/slideLayout1.xml.rels", rels("rId1", "slideMaster", "../slideMasters/slideMaster1.xml"),
+                "ppt/slides/slide1.xml", slide,
+                "ppt/slides/_rels/slide1.xml.rels", rels("rId1", "slideLayout", "../slideLayouts/slideLayout1.xml"));
+        Slide s = read(b).getSlides().get(0);
+        assertTrue(s.find("e9") instanceof ShapeElement);
+    }
+
     private static byte[] deck() throws IOException {
         return zip("[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>",
                 "_rels/.rels", rels("rId1", "officeDocument", "ppt/presentation.xml",
@@ -171,6 +216,55 @@ class PptxReaderTest extends UITestBase {
                 "ppt/slides/slide2.xml", SLIDE2,
                 "ppt/slides/_rels/slide2.xml.rels", rels("rId1", "slideLayout", "../slideLayouts/missing.xml",
                         "rId2", "image", "../../../../etc/passwd"));
+    }
+
+    private static String styledShape(int id, String lstStyle, String rPr) {
+        return "<p:sp><p:nvSpPr><p:cNvPr id=\"" + id + "\" name=\"s" + id + "\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>"
+                + "<p:spPr>" + xfrm(10 + id * 100, 10, 90, 50) + "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr>"
+                + "<p:style><a:lnRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:lnRef>"
+                + "<a:fillRef idx=\"3\"><a:schemeClr val=\"accent1\"/></a:fillRef>"
+                + "<a:effectRef idx=\"2\"><a:schemeClr val=\"accent1\"/></a:effectRef>"
+                + "<a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></p:style>"
+                + "<p:txBody><a:bodyPr/>" + lstStyle + "<a:p><a:r>" + rPr + "<a:t>Text</a:t></a:r></a:p></p:txBody></p:sp>";
+    }
+
+    // The text of a shape PowerPoint draws white -- an autoshape, whose white comes from the
+    // shape style's fontRef -- was read dark: the master's otherStyle names tx1, and it was
+    // applied over the shape's style. The style's colour ranks above the master's text
+    // styles, and below what the shape and its runs say themselves.
+    @Test
+    void aShapeStylesFontColourRanksAboveTheMastersTextStyles() throws IOException {
+        String master = "<p:sldMaster" + NS + "><p:cSld><p:spTree><p:nvGrpSpPr/><p:grpSpPr/></p:spTree></p:cSld>"
+                + "<p:txStyles><p:otherStyle><a:lvl1pPr><a:defRPr sz=\"1800\"><a:solidFill>"
+                + "<a:schemeClr val=\"tx1\"/></a:solidFill></a:defRPr></a:lvl1pPr></p:otherStyle></p:txStyles></p:sldMaster>";
+        String slide = "<p:sld" + NS + "><p:cSld><p:spTree><p:nvGrpSpPr/><p:grpSpPr/>"
+                + styledShape(2, "", "<a:rPr lang=\"en-US\"/>")
+                + styledShape(3, "", "<a:rPr><a:solidFill><a:srgbClr val=\"00FF00\"/></a:solidFill></a:rPr>")
+                + styledShape(4, "<a:lstStyle><a:lvl1pPr><a:defRPr><a:solidFill><a:srgbClr val=\"0000FF\"/>"
+                        + "</a:solidFill></a:defRPr></a:lvl1pPr></a:lstStyle>", "")
+                + "</p:spTree></p:cSld></p:sld>";
+        byte[] deck = zip("[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>",
+                "_rels/.rels", rels("rId1", "officeDocument", "ppt/presentation.xml"),
+                "ppt/presentation.xml", "<p:presentation" + NS + "><p:sldIdLst><p:sldId id=\"256\" r:id=\"rId2\"/>"
+                        + "</p:sldIdLst><p:sldSz cx=\"12192000\" cy=\"6858000\"/></p:presentation>",
+                "ppt/_rels/presentation.xml.rels", rels("rId1", "slideMaster", "slideMasters/slideMaster1.xml",
+                        "rId2", "slide", "slides/slide1.xml", "rId4", "theme", "theme/theme1.xml"),
+                "ppt/theme/theme1.xml", THEME,
+                "ppt/slideMasters/slideMaster1.xml", master,
+                "ppt/slideMasters/_rels/slideMaster1.xml.rels", rels("rId1", "theme", "../theme/theme1.xml"),
+                "ppt/slideLayouts/slideLayout1.xml", LAYOUT,
+                "ppt/slideLayouts/_rels/slideLayout1.xml.rels", rels("rId1", "slideMaster", "../slideMasters/slideMaster1.xml"),
+                "ppt/slides/slide1.xml", slide,
+                "ppt/slides/_rels/slide1.xml.rels", rels("rId1", "slideLayout", "../slideLayouts/slideLayout1.xml"));
+        Slide s = read(deck).slides.get(0);
+        assertEquals(0xffffff, color(s, 0), "the style's lt1, over the master's tx1");
+        assertEquals(0x00ff00, color(s, 1), "a run's own colour still wins");
+        assertEquals(0x0000ff, color(s, 2), "and so does the shape's own list style");
+    }
+
+    private static int color(Slide s, int element) {
+        ShapeElement e = (ShapeElement) s.elements.get(element);
+        return ((Paragraph) e.text.blocks.get(0)).text.runStyle(0).color;
     }
 
     @Test

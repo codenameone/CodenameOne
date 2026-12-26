@@ -52,11 +52,16 @@ public class ArtModel {
     private final List<ArtListener> listeners = new ArrayList<ArtListener>();
     private final List<Snapshot> undo = new ArrayList<Snapshot>();
     private final List<Snapshot> redo = new ArrayList<Snapshot>();
+    private int editState;
+    private int editStateCounter;
+    // set while undo or redo notifies, which restores a state rather than making one
+    private boolean restoring;
     private final List<String> selection = new ArrayList<String>();
     private int undoLimit = 50;
     private int groupDepth;
     private boolean groupSaved;
     private int nextId = 1;
+    private String idSuffix = "";
 
     /// Creates a model over an empty 800 by 600 document.
     public ArtModel() {
@@ -71,6 +76,18 @@ public class ArtModel {
     public ArtModel(ArtDocument document) {
         this.document = document;
         assignIds(document.getRoot());
+    }
+
+    /// Appends `suffix` to every id this model issues from now on. Two models editing
+    /// copies of one drawing concurrently (collaborators, each on their own device) issue
+    /// ids from the same counter; giving each a different suffix keeps what one of them
+    /// adds from taking the id of what the other adds.
+    ///
+    /// #### Parameters
+    ///
+    /// - `suffix`: the suffix, or null for none
+    public void setIdSuffix(String suffix) {
+        idSuffix = suffix == null ? "" : suffix;
     }
 
     /// The document.
@@ -114,6 +131,9 @@ public class ArtModel {
     }
 
     private void fire(boolean content) {
+        if (content && !restoring) {
+            editState = ++editStateCounter;
+        }
         ArtListener[] ls = listeners.toArray(new ArtListener[listeners.size()]);
         for (int i = 0; i < ls.length; i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation
             ls[i].artChanged(this, content);
@@ -162,7 +182,7 @@ public class ArtModel {
         if (n.getId() == null || n.getId().length() == 0 || (n != document.getRoot() && idTaken(n))) { // NOPMD CompareObjectsWithEquals - node identity
             String id;
             do {
-                id = "n" + nextId++;
+                id = "n" + nextId++ + idSuffix;
             } while (document.findById(id) != null);
             n.setId(id);
         }
@@ -193,7 +213,7 @@ public class ArtModel {
             }
             groupSaved = true;
         }
-        undo.add(new Snapshot((GroupNode) document.getRoot().snapshot(), document));
+        undo.add(new Snapshot((GroupNode) document.getRoot().snapshot(), document, editState));
         while (undo.size() > undoLimit) {
             undo.remove(0);
         }
@@ -240,6 +260,29 @@ public class ArtModel {
         fire(true);
     }
 
+    private void restore(int state) {
+        pruneSelection();
+        editState = state;
+        restoring = true;
+        try {
+            fire(true);
+        } finally {
+            restoring = false;
+        }
+    }
+
+    /// Identifies the drawing's place in the undo history. Every change gives a new value,
+    /// and undo and redo give back the value the drawing had then, so a host that remembers
+    /// the value when it saves knows the drawing is back to what it saved when the two are
+    /// equal.
+    ///
+    /// #### Returns
+    ///
+    /// the current edit state
+    public int getEditState() {
+        return editState;
+    }
+
     /// True when there is something to undo.
     public boolean canUndo() {
         return !undo.isEmpty();
@@ -258,10 +301,8 @@ public class ArtModel {
         // An open group would otherwise swallow every later change.
         groupDepth = 0;
         groupSaved = false;
-        redo.add(new Snapshot(document.getRoot(), document));
-        undo.remove(undo.size() - 1).restore(document);
-        pruneSelection();
-        fire(true);
+        redo.add(new Snapshot(document.getRoot(), document, editState));
+        restore(undo.remove(undo.size() - 1).restore(document));
         return true;
     }
 
@@ -273,10 +314,8 @@ public class ArtModel {
         // An open group would otherwise swallow every later change.
         groupDepth = 0;
         groupSaved = false;
-        undo.add(new Snapshot(document.getRoot(), document));
-        redo.remove(redo.size() - 1).restore(document);
-        pruneSelection();
-        fire(true);
+        undo.add(new Snapshot(document.getRoot(), document, editState));
+        restore(redo.remove(redo.size() - 1).restore(document));
         return true;
     }
 
@@ -820,20 +859,28 @@ public class ArtModel {
     }
 
     /// A saved tree with the document size it had, so a crop or resize undoes too.
+    // One undo or redo entry: the node tree, the page size, the comments (they live on
+    // the document, not in the tree) and the edit state the entry restores.
     private static final class Snapshot {
         private final GroupNode root;
         private final double width;
         private final double height;
+        private final List<ArtComment> comments;
+        private final int editState;
 
-        Snapshot(GroupNode root, ArtDocument doc) {
+        Snapshot(GroupNode root, ArtDocument doc, int editState) {
             this.root = root;
             this.width = doc.getWidth();
             this.height = doc.getHeight();
+            this.comments = doc.getComments();
+            this.editState = editState;
         }
 
-        void restore(ArtDocument doc) {
+        int restore(ArtDocument doc) {
+            doc.setComments(comments);
             doc.setRoot(root);
             doc.setSize(width, height);
+            return editState;
         }
     }
 }

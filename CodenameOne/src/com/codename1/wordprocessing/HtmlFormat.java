@@ -326,6 +326,7 @@ final class HtmlFormat {
                     s = s.withStrike(true);
                 }
             }
+            s = effectsFromCss(css, s);
             v = cssValue(css, "color");
             int c = v == null ? -1 : color(v);
             if (c >= 0) {
@@ -361,6 +362,59 @@ final class HtmlFormat {
     }
 
     /// The value of one CSS property in a `style` attribute.
+    /// The CSS of the character effects HTML can express.
+    private static void effectsCss(StringBuilder css, TextStyle s) {
+        if (s.has(TextStyle.SMALL_CAPS)) {
+            css.append("font-variant:small-caps;");
+        }
+        if (s.has(TextStyle.ALL_CAPS)) {
+            css.append("text-transform:uppercase;");
+        }
+        if (s.has(TextStyle.HIDDEN)) {
+            css.append("display:none;");
+        }
+        if (s.spacing != 0) {
+            css.append("letter-spacing:").append(Ids.fmt(s.spacing)).append("pt;");
+        }
+        if (s.position != 0) {
+            css.append("vertical-align:").append(Ids.fmt(s.position)).append("pt;");
+        }
+    }
+
+    private static TextStyle effectsFromCss(String css, TextStyle in) {
+        TextStyle s = in;
+        String v = cssValue(css, "font-variant");
+        if (v != null) {
+            s = s.withEffect(TextStyle.SMALL_CAPS, "small-caps".equalsIgnoreCase(v.trim()));
+        }
+        v = cssValue(css, "text-transform");
+        if (v != null) {
+            s = s.withEffect(TextStyle.ALL_CAPS, "uppercase".equalsIgnoreCase(v.trim()));
+        }
+        v = cssValue(css, "display");
+        if (v != null && "none".equalsIgnoreCase(v.trim())) {
+            s = s.withEffect(TextStyle.HIDDEN, true);
+        }
+        v = cssValue(css, "letter-spacing");
+        if (v != null && !"normal".equalsIgnoreCase(v.trim())) {
+            s = s.withSpacing(points(v, s.size));
+        }
+        v = cssValue(css, "vertical-align");
+        if (v != null && v.trim().endsWith("pt")) {
+            s = s.withPosition(points(v, s.size));
+        }
+        v = cssValue(css, "text-decoration-style");
+        if (v != null && "double".equalsIgnoreCase(v.trim())) {
+            if (s.underline) {
+                s = s.withEffect(TextStyle.DOUBLE_UNDERLINE, true);
+            }
+            if (s.strike) {
+                s = s.withEffect(TextStyle.DOUBLE_STRIKE, true);
+            }
+        }
+        return s;
+    }
+
     static String cssValue(String css, String property) {
         if (css == null) {
             return null;
@@ -789,6 +843,7 @@ final class HtmlFormat {
             if (s.background != TextStyle.NO_BACKGROUND) {
                 css.append("background-color:").append("#" + Ids.hex(s.background)).append(';');
             }
+            effectsCss(css, s);
             if (css.length() > 0) {
                 b.append("<span style=\"").append(css).append("\">");
                 close.add("span");
@@ -802,11 +857,13 @@ final class HtmlFormat {
                 close.add("i");
             }
             if (s.underline && s.link.length() == 0) {
-                b.append("<u>");
+                b.append(s.has(TextStyle.DOUBLE_UNDERLINE)
+                        ? "<u style=\"text-decoration-style:double\">" : "<u>");
                 close.add("u");
             }
             if (s.strike) {
-                b.append("<s>");
+                b.append(s.has(TextStyle.DOUBLE_STRIKE)
+                        ? "<s style=\"text-decoration-style:double\">" : "<s>");
                 close.add("s");
             }
             if (TextStyle.SUPERSCRIPT.equals(s.script)) {
@@ -816,7 +873,8 @@ final class HtmlFormat {
                 b.append("<sub>");
                 close.add("sub");
             }
-            String run = object instanceof Field ? ((Field) object).result : text.runText(i);
+            String run = object instanceof Field ? ((Field) object).result
+                    : object instanceof TextBreak ? "\n" : text.runText(i);
             int start = 0;
             for (int k = 0; k <= run.length(); k++) {
                 if (k == run.length() || run.charAt(k) == '\n') {

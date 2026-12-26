@@ -22,14 +22,27 @@
  */
 package com.codename1.art;
 
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.util.EventDispatcher;
 import com.codename1.ui.Component;
+import com.codename1.ui.accessibility.AccessibilityAction;
+import com.codename1.ui.accessibility.AccessibilityChildProvider;
+import com.codename1.ui.accessibility.AccessibilityManager;
+import com.codename1.ui.accessibility.AccessibilityNode;
+import com.codename1.ui.accessibility.AccessibilityRole;
 import com.codename1.ui.Display;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.Image;
 import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.geom.GeneralPath;
+import com.codename1.ui.geom.Rectangle;
+import com.codename1.ui.plaf.UIManager;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /// Shows an `ArtModel`'s document, with panning, pinch zoom, hit testing and the selection
 /// drawn over it.
@@ -69,7 +82,35 @@ public class ArtView extends Component implements ArtListener {
     }
 
     private ArtModel model;
+    private Runnable undoAction;
+    private Runnable redoAction;
     private double zoom = 1;
+
+    private final EventDispatcher zoomListeners =
+            new EventDispatcher();
+
+    /// Adds a listener told after the zoom changed, by a command, a pinch or a fit; the
+    /// event's source is this view. A zoom control showing the percentage follows it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addZoomListener(ActionListener l) {
+        zoomListeners.addListener(l);
+    }
+
+    /// Removes a listener `addZoomListener` added.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeZoomListener(ActionListener l) {
+        zoomListeners.removeListener(l);
+    }
+
+    private void fireZoomChanged() {
+        zoomListeners.fireActionEvent(new ActionEvent(this));
+    }
     private double panX;
     private double panY;
     private boolean fitPending = true;
@@ -82,7 +123,10 @@ public class ArtView extends Component implements ArtListener {
     private int lastY;
     private boolean panning;
     private double pinchStartZoom;
+    // True between the handler's pressed and its released; a pinch ends the gesture early.
+    private boolean handlerActive;
     private boolean showSelection = true;
+    private static final int DESK = 0x9e9e9e;
     private int selectionColor = 0x1e88e5;
 
     /// Creates a view of an empty document.
@@ -98,7 +142,159 @@ public class ArtView extends Component implements ArtListener {
     public ArtView(ArtModel model) {
         setUIID("ArtView");
         setFocusable(true);
+        // asks a desktop port for the letter of a Control or Command combination, which it
+        // otherwise keeps from a component: Cmd+Z and Shift+Cmd+Z reach the view
+        putClientProperty("cn1$shortcutKeys", Boolean.TRUE);
         setModel(model);
+        initSemantics();
+    }
+
+    // A screen reader cannot read a painted drawing. The view describes what a tap can pick:
+    // a node per visible element where it is drawn, back to front as it is painted, text by
+    // what it says and the rest by its name or by what it is, with whether it is selected.
+    // Activating one selects it, as a tap does; a locked one is read and cannot be picked.
+    // A phrase a screen reader says, in the application's language: the English is its key, as
+    // core's other spoken labels are, and {0}, {1} stand for the values, replaced in one pass so
+    // a value that itself holds "{1}" is left as it is.
+    private static String say(String english, String... values) {
+        String t = UIManager.getInstance().localize(english, english);
+        StringBuilder b = new StringBuilder(t.length() + 16);
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            int v = c == '{' && i + 2 < t.length() && t.charAt(i + 2) == '}' ? t.charAt(i + 1) - '0' : -1;
+            if (v >= 0 && v < values.length) {
+                b.append(values[v]);
+                i += 2;
+            } else {
+                b.append(c);
+            }
+        }
+        return b.toString();
+    }
+
+    private void initSemantics() {
+        // what the whole view is called, until the application names it with setAccessibilityText
+        setAccessibilityText(say("Drawing"));
+        getSemantics().setRole(AccessibilityRole.GENERIC).setChildProvider(new AccessibilityChildProvider() {
+            @Override
+            public List<AccessibilityNode> getAccessibilityChildren(Component host) {
+                List<AccessibilityNode> out = new ArrayList<AccessibilityNode>();
+                if (getWidth() > 0 && getHeight() > 0) {
+                    describe(model.getDocument().getRoot(), out, new HashSet<String>());
+                }
+                return out;
+            }
+        });
+    }
+
+    private void describe(GroupNode g, List<AccessibilityNode> out, Set<String> keys) {
+        for (ArtNode c : g.getChildren()) {
+            if (!c.isVisible() || c instanceof AdjustmentNode) {
+                continue;
+            }
+            if (c instanceof GroupNode) {
+                describe((GroupNode) c, out, keys);
+                continue;
+            }
+            double[] b = viewBounds(c);
+            if (b == null || b[0] + b[2] <= 0 || b[1] + b[3] <= 0 || b[0] >= getWidth() || b[1] >= getHeight()) {
+                continue;
+            }
+            // by its id, so a reader keeps its place when another element comes or goes; an id
+            // is optional, and one seen twice would make two elements one
+            String key = c.getId() != null && keys.add("id:" + c.getId()) ? "id:" + c.getId() : "at:" + out.size();
+            out.add(describe(c, key, out.size(), b));
+        }
+    }
+
+    private AccessibilityNode describe(final ArtNode c, String key, int index, double[] b) {
+        String name = c.getName() == null ? "" : c.getName().trim();
+        AccessibilityNode n = new AccessibilityNode(key);
+        if (c instanceof TextNode) {
+            String text = ((TextNode) c).getText().trim();
+            n.setRole(AccessibilityRole.STATIC_TEXT).setLabel(text.length() > 0 ? text : say("Empty text"));
+        } else {
+            n.setRole(AccessibilityRole.IMAGE).setLabel(name.length() > 0 ? name
+                    : c instanceof RasterNode ? say("Picture") : say("Shape"));
+        }
+        n.setSortKey(index).setSelected(Boolean.valueOf(model.isSelected(c)))
+                .setBounds(new Rectangle((int) Math.floor(b[0]), (int) Math.floor(b[1]),
+                        Math.max(1, (int) Math.ceil(b[2])), Math.max(1, (int) Math.ceil(b[3]))));
+        if (!c.isLocked()) {
+            n.addAction(new AccessibilityAction(AccessibilityAction.ACTIVATE, null, new AccessibilityAction.Handler() {
+                @Override
+                public boolean perform(Component component, Object argument) {
+                    // an undo puts copies in the document, so the element is found again
+                    ArtNode now = c.getId() == null ? c : model.findById(c.getId());
+                    if (now == null || now.isLocked()) {
+                        return false;
+                    }
+                    model.select(now, false);
+                    return true;
+                }
+            }));
+        } else {
+            n.setReadOnly(Boolean.TRUE);
+        }
+        return n;
+    }
+
+    /// Sets what Cmd+Z (Ctrl+Z) and Shift+Cmd+Z (Ctrl+Y) do while the view has the focus. By
+    /// default they undo and redo the model; a host that keeps its own history (a shared
+    /// drawing undoes per person) passes its own.
+    ///
+    /// #### Parameters
+    ///
+    /// - `undo`: what undo does, or null for the model's
+    /// - `redo`: what redo does, or null for the model's
+    public void setHistoryActions(Runnable undo, Runnable redo) {
+        undoAction = undo;
+        redoAction = redo;
+    }
+
+    /// Answers a keyboard shortcut: undo for Z with Command or Control held, redo for the same
+    /// with Shift, or for Y.
+    ///
+    /// #### Parameters
+    ///
+    /// - `keyCode`: the key, a letter
+    /// - `command`: whether Command or Control is held
+    /// - `shift`: whether Shift is held
+    ///
+    /// #### Returns
+    ///
+    /// true when the key was a shortcut the view answered
+    public boolean handleShortcut(int keyCode, boolean command, boolean shift) {
+        if (!command) {
+            return false;
+        }
+        boolean redo;
+        if (keyCode == 'z' || keyCode == 'Z') {
+            redo = shift;
+        } else if (keyCode == 'y' || keyCode == 'Y') {
+            redo = true;
+        } else {
+            return false;
+        }
+        // the gesture in progress ends first, so what it drew is the step undone
+        endHandlerGesture();
+        Runnable r = redo ? redoAction : undoAction;
+        if (r != null) {
+            r.run();
+        } else if (redo) {
+            model.redo();
+        } else {
+            model.undo();
+        }
+        return true;
+    }
+
+    @Override
+    public void keyPressed(int keyCode) {
+        Display d = Display.getInstance();
+        if (!handleShortcut(keyCode, d.isMetaKeyDown() || d.isControlKeyDown(), d.isShiftKeyDown())) {
+            super.keyPressed(keyCode);
+        }
     }
 
     /// The model.
@@ -143,6 +339,8 @@ public class ArtView extends Component implements ArtListener {
         if (contentChanged) {
             invalidateCache();
         } else {
+            // another selection
+            accessibilityChanged(AccessibilityManager.CHANGE_STATE);
             repaint();
         }
     }
@@ -150,6 +348,9 @@ public class ArtView extends Component implements ArtListener {
     /// Renders the document again on the next paint.
     public void invalidateCache() {
         dirty = true;
+        // other elements, or the same ones moved under a pan or a zoom
+        accessibilityChanged(AccessibilityManager.CHANGE_STRUCTURE | AccessibilityManager.CHANGE_CONTENT
+                | AccessibilityManager.CHANGE_BOUNDS | AccessibilityManager.CHANGE_STATE);
         repaint();
     }
 
@@ -196,6 +397,7 @@ public class ArtView extends Component implements ArtListener {
         zoom = nz;
         fitPending = false;
         invalidateCache();
+        fireZoomChanged();
     }
 
     /// Pans the view.
@@ -226,6 +428,7 @@ public class ArtView extends Component implements ArtListener {
         panY = (h - d.getHeight() * zoom) / 2;
         fitPending = false;
         invalidateCache();
+        fireZoomChanged();
     }
 
     /// The transform from document coordinates to the view's pixels.
@@ -395,7 +598,8 @@ public class ArtView extends Component implements ArtListener {
         if (fitPending) {
             fit();
         }
-        g.setColor(0x9e9e9e);
+        // the desk is the theme's when it styles this UIID, dark mode included
+        g.setColor(UIManager.getInstance().isThemeStyleDefined(getUIID()) ? getStyle().getBgColor() : DESK);
         g.fillRect(getX(), getY(), w, h);
         ArtDocument d = model.getDocument();
         int dx = (int) Math.floor(panX);
@@ -412,9 +616,56 @@ public class ArtView extends Component implements ArtListener {
             dirty = false;
         }
         g.drawImage(cache, getX(), getY());
+        paintFindMatches(g);
         if (showSelection) {
             paintSelection(g);
         }
+    }
+
+    private ArtNode[] findMatches = new ArtNode[0];
+
+    /// Highlights the nodes a find matched, until it is given an empty array or null.
+    ///
+    /// #### Parameters
+    ///
+    /// - `nodes`: the matched nodes
+    public void setFindMatches(ArtNode[] nodes) {
+        if (nodes == null) {
+            findMatches = new ArtNode[0];
+        } else {
+            findMatches = new ArtNode[nodes.length];
+            System.arraycopy(nodes, 0, findMatches, 0, nodes.length);
+        }
+        repaint();
+    }
+
+    /// The nodes a find highlights now.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the matched nodes, empty when nothing is highlighted
+    public ArtNode[] getFindMatches() {
+        ArtNode[] out = new ArtNode[findMatches.length];
+        System.arraycopy(findMatches, 0, out, 0, out.length);
+        return out;
+    }
+
+    // every match a translucent wash of the selection color, as find marks them elsewhere
+    private void paintFindMatches(Graphics g) {
+        if (findMatches.length == 0) {
+            return;
+        }
+        int alpha = g.getAlpha();
+        g.setColor(selectionColor);
+        g.setAlpha(64);
+        for (ArtNode n : findMatches) {
+            double[] b = viewBounds(n);
+            if (b != null) {
+                g.fillRect(getX() + (int) Math.round(b[0]), getY() + (int) Math.round(b[1]),
+                        Math.max(1, (int) Math.round(b[2])), Math.max(1, (int) Math.round(b[3])));
+            }
+        }
+        g.setAlpha(alpha);
     }
 
     private static void checker(Graphics g, int x, int y, int w, int h) {
@@ -465,14 +716,71 @@ public class ArtView extends Component implements ArtListener {
         }
     }
 
+    /// The document's extent at the current zoom, never less than the view: this view pans
+    /// its content itself, so what it holds beyond its bounds is the zoomed document, not
+    /// its preferred size, which reported a drawing fitted to the view as overflowing it.
+    @Override
+    public Dimension getScrollDimension() {
+        int w = getWidth();
+        int h = getHeight();
+        if (model == null || w <= 0 || h <= 0) {
+            return super.getScrollDimension();
+        }
+        ArtDocument d = model.getDocument();
+        return new Dimension(Math.max(w, (int) Math.ceil(d.getWidth() * zoom)),
+                Math.max(h, (int) Math.ceil(d.getHeight() * zoom)));
+    }
+
+    /// The wheel pans a document larger than the view, as a drag does, and leaves alone
+    /// one that fits so the wheel can scroll whatever is around this view.
+    @Override
+    protected boolean mouseWheel(com.codename1.ui.events.WheelEvent ev) {
+        int dx = ev.getDeltaX();
+        int dy = ev.getDeltaY();
+        if (ev.isShiftDown() && dx == 0) {
+            dx = dy;
+            dy = 0;
+        }
+        ArtDocument d = model.getDocument();
+        double nx = wheelPan(panX, dx, getWidth(), d.getWidth() * zoom);
+        double ny = wheelPan(panY, dy, getHeight(), d.getHeight() * zoom);
+        if (Double.compare(nx, panX) == 0 && Double.compare(ny, panY) == 0) {
+            return false;
+        }
+        panX = nx;
+        panY = ny;
+        fitPending = false;
+        invalidateCache();
+        return true;
+    }
+
+    // One axis of a wheel pan: a delta is a drag's, and the document stops where its far
+    // edge meets the view's, never pushed further out than it already was
+    static double wheelPan(double pan, int delta, int view, double extent) {
+        if (delta == 0 || extent <= view) {
+            return pan;
+        }
+        double lo = Math.min(view - extent, pan);
+        double hi = Math.max(0, pan);
+        return Math.max(lo, Math.min(hi, pan + delta));
+    }
+
     @Override
     public void pointerPressed(int x, int y) {
         super.pointerPressed(x, y);
+        // the canvas takes the focus, so the keyboard's undo reaches it rather than a field
+        // of the panels beside it
+        if (!hasFocus()) {
+            requestFocus();
+        }
+        // a release that never came (a lost trackpad event) still ends the last gesture
+        endHandlerGesture();
         lastX = x;
         lastY = y;
         pinchStartZoom = 0;
         if (handler != null) {
             panning = false;
+            handlerActive = true;
             handler.pressed(this, toDocumentX(x), toDocumentY(y));
         } else {
             panning = true;
@@ -493,6 +801,8 @@ public class ArtView extends Component implements ArtListener {
             invalidateCache();
             return;
         }
+        lastX = x;
+        lastY = y;
         handler.dragged(this, toDocumentX(x), toDocumentY(y));
     }
 
@@ -503,15 +813,28 @@ public class ArtView extends Component implements ArtListener {
             pinchStartZoom = 0;
             return;
         }
-        if (!panning && handler != null) {
+        if (handlerActive && handler != null) {
             handler.released(this, toDocumentX(x), toDocumentY(y));
         }
+        handlerActive = false;
         panning = false;
+    }
+
+    // A second finger turns a tool's drag into a pinch, and the release that follows belongs
+    // to the pinch. The tool still has to hear its gesture end, where it last was, or it
+    // keeps its undo group open and every later edit is folded into it.
+    private void endHandlerGesture() {
+        if (handlerActive && handler != null) {
+            handlerActive = false;
+            handler.released(this, toDocumentX(lastX), toDocumentY(lastY));
+        }
+        handlerActive = false;
     }
 
     @Override
     protected boolean pinch(float scale) {
         if (pinchStartZoom <= 0) {
+            endHandlerGesture();
             pinchStartZoom = zoom;
         }
         setZoom(pinchStartZoom * scale);

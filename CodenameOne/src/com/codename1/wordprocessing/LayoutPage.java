@@ -26,17 +26,56 @@ import java.util.Collections;
 import java.util.List;
 
 /// One page of a `DocumentLayout`: its size and everything drawn on it, in painting order.
+///
+/// A long document keeps the items of only the pages near what is being read; the others
+/// are laid out again, the same, when their items are asked for.
 public final class LayoutPage {
     private final int index;
     private final float width;
     private final float height;
-    private final List<LayoutItem> items;
+    private final DocumentLayout owner;
+    private final DocumentLayout.Restart restart;
+    private final int block;
+    private List<LayoutItem> items;
 
     LayoutPage(int index, float width, float height, List<LayoutItem> items) {
         this.index = index;
         this.width = width;
         this.height = height;
+        this.owner = null;
+        this.restart = null;
+        this.block = 0;
         this.items = Collections.unmodifiableList(items);
+    }
+
+    LayoutPage(DocumentLayout owner, int index, float width, float height, int block,
+            DocumentLayout.Restart restart) {
+        this.index = index;
+        this.width = width;
+        this.height = height;
+        this.owner = owner;
+        this.restart = restart;
+        this.block = block;
+    }
+
+    /// The items, or null while the page has dropped them.
+    List<LayoutItem> held() {
+        return items;
+    }
+
+    /// Keeps the items given, or drops them for null.
+    void hold(List<LayoutItem> list) {
+        items = list == null ? null : Collections.unmodifiableList(list);
+    }
+
+    /// Where the page can be made again from, or null when it keeps its items for good.
+    DocumentLayout.Restart restart() {
+        return restart;
+    }
+
+    /// The top level block the page starts in.
+    int block() {
+        return block;
     }
 
     /// The page's position in the document, from zero.
@@ -72,6 +111,9 @@ public final class LayoutPage {
     ///
     /// an unmodifiable list
     public List<LayoutItem> getItems() {
+        if (items == null) {
+            owner.load(this);
+        }
         return items;
     }
 }
