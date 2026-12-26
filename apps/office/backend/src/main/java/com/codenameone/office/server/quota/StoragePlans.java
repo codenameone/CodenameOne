@@ -125,6 +125,7 @@ public class StoragePlans {
     private final StorageAccountRepository accounts;
     private final StorageUsageRepository usage;
     private final StorageChargeRepository charges;
+    private final BillingStampRepository stamps;
     private final Groups groups;
     private final Accounts users;
     private final ServerSettings settings;
@@ -140,12 +141,13 @@ public class StoragePlans {
     /// administrator stores another ([#setFreeQuota]), and `office.quota.grace` the
     /// bytes live editing may go past a full quota ([#checkLive]).
     public StoragePlans(StorageAccountRepository accounts, StorageUsageRepository usage,
-            StorageChargeRepository charges, Groups groups, Accounts users, ServerSettings settings, Policies policies,
+            StorageChargeRepository charges, BillingStampRepository stamps, Groups groups, Accounts users, ServerSettings settings, Policies policies,
             @Value("${office.quota.free:104857600}") String free,
             @Value("${office.quota.grace:1048576}") String grace) {
         this.accounts = accounts;
         this.usage = usage;
         this.charges = charges;
+        this.stamps = stamps;
         this.groups = groups;
         this.users = users;
         this.settings = settings;
@@ -645,29 +647,9 @@ public class StoragePlans {
     /// the account
     public StorageAccount grant(String actor, String ownerKind, String ownerId, long quotaBytes, long paidUntil,
             String plan) throws IOException {
-        String kind = ownerKind == null ? "" : ownerKind.trim();
-        String id = ownerId == null ? "" : ownerId.trim();
-        if (StorageAccount.USER.equalsIgnoreCase(kind)) {
-            kind = StorageAccount.USER;
-            id = Accounts.email(id);
-            if (!users.exists(id)) {
-                throw new ResponseStatusException(404, "There is no account with that e-mail");
-            }
-        } else if (StorageAccount.GROUP.equalsIgnoreCase(kind)) {
-            kind = StorageAccount.GROUP;
-            if (groups.nameOf(id) == null) {
-                String byName = groups.idOf(id);
-                if (byName == null) {
-                    throw new ResponseStatusException(404, "There is no group with that id or name");
-                }
-                id = byName;
-            }
-        } else if (StorageAccount.ORG.equalsIgnoreCase(kind)) {
-            kind = StorageAccount.ORG;
-            id = "";
-        } else {
-            throw new ResponseStatusException(400, "An account is held by a user, a group or the org");
-        }
+        String[] owner = owner(ownerKind, ownerId);
+        String kind = owner[0];
+        String id = owner[1];
         if (quotaBytes < -1) {
             throw new ResponseStatusException(400, "A quota is a number of bytes, or -1 for unlimited");
         }
@@ -692,6 +674,68 @@ public class StoragePlans {
         }
         policies.record(actor, PLAN_CHANGED, key, a.getPlan() + " " + quotaBytes);
         stores.clear();
+        return a;
+    }
+
+    /// The account owner `ownerKind`/`ownerId` names, as `{kind, id}` in the form an account
+    /// key uses: a user by their normalized e-mail, a group by its id (a name is looked up),
+    /// the organization with an empty id.
+    private String[] owner(String ownerKind, String ownerId) throws IOException {
+        String kind = ownerKind == null ? "" : ownerKind.trim();
+        String id = ownerId == null ? "" : ownerId.trim();
+        if (StorageAccount.USER.equalsIgnoreCase(kind)) {
+            kind = StorageAccount.USER;
+            id = Accounts.email(id);
+            if (!users.exists(id)) {
+                throw new ResponseStatusException(404, "There is no account with that e-mail");
+            }
+        } else if (StorageAccount.GROUP.equalsIgnoreCase(kind)) {
+            kind = StorageAccount.GROUP;
+            if (groups.nameOf(id) == null) {
+                String byName = groups.idOf(id);
+                if (byName == null) {
+                    throw new ResponseStatusException(404, "There is no group with that id or name");
+                }
+                id = byName;
+            }
+        } else if (StorageAccount.ORG.equalsIgnoreCase(kind)) {
+            kind = StorageAccount.ORG;
+            id = "";
+        } else {
+            throw new ResponseStatusException(400, "An account is held by a user, a group or the org");
+        }
+        return new String[] {kind, id};
+    }
+
+    /// [#grant], from the billing hook: refused with 409, changing nothing, unless the signed
+    /// request was issued after the last one applied for the same owner. The hook's window
+    /// alone let a captured upgrade be sent again to undo a later downgrade.
+    ///
+    /// #### Parameters
+    ///
+    /// - `issuedAt`: when the billing system signed the request, epoch ms
+    ///
+    /// #### Returns
+    ///
+    /// the account
+    public synchronized StorageAccount grantIssued(String actor, String ownerKind, String ownerId, long quotaBytes,
+            long paidUntil, String plan, long issuedAt) throws IOException {
+        String[] owner = owner(ownerKind, ownerId);
+        String key = StorageAccount.key(owner[0], owner[1]);
+        BillingStamp stamp = stamps.findById(key);
+        if (stamp != null && stamp.getIssuedAt() >= issuedAt) {
+            throw new ResponseStatusException(409, "A newer plan change was already applied");
+        }
+        StorageAccount a = grant(actor, owner[0], owner[1], quotaBytes, paidUntil, plan);
+        if (stamp == null) {
+            stamp = new BillingStamp();
+            stamp.setId(key);
+            stamp.setIssuedAt(issuedAt);
+            stamps.insert(stamp);
+        } else {
+            stamp.setIssuedAt(issuedAt);
+            stamps.save(stamp);
+        }
         return a;
     }
 

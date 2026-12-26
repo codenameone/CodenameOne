@@ -53,8 +53,10 @@ import java.util.Map;
 /// `ownerKind` is `user`, `group` (with the group's id) or `org`; `quotaBytes` -1 is
 /// unlimited; `paidUntil` 0 never lapses. `issuedAt` (epoch ms) must be within five
 /// minutes of the server's clock, so a captured request cannot be replayed later to
-/// restore a plan that has since been changed. A bad signature or a stale request
-/// answers 401 and changes nothing.
+/// restore a plan that has since been changed, and must be newer than the last request
+/// applied for the same owner, so one captured inside that window cannot undo a later change
+/// either. A bad signature or a stale request answers 401, an out-of-order one 409, and
+/// neither changes anything.
 @RestController
 public class BillingEndpoint {
     /// Where the hook listens.
@@ -98,8 +100,8 @@ public class BillingEndpoint {
         if (Math.abs(System.currentTimeMillis() - issued) > WINDOW_MILLIS) {
             return text(401, "The request is stale");
         }
-        StorageAccount a = plans.grant("billing", string(in.get("ownerKind")), string(in.get("ownerId")),
-                number(in.get("quotaBytes")), number(in.get("paidUntil")), string(in.get("plan")));
+        StorageAccount a = plans.grantIssued("billing", string(in.get("ownerKind")), string(in.get("ownerId")),
+                number(in.get("quotaBytes")), number(in.get("paidUntil")), string(in.get("plan")), issued);
         documents.recountStorage();
         Map<String, Object> out = new LinkedHashMap<String, Object>();
         out.put("id", a.getId());

@@ -124,4 +124,23 @@ class StorageQuotaTest {
         assertEquals("user:" + bea, me.get("accountId"));
         assertEquals(200, status(mvc, as(json(post("/api/documents"), doc(2000)), bea)));
     }
+
+    // The hook took any signed request inside its five-minute window, in any order: an upgrade
+    // captured and sent again after a later downgrade put the paid plan back. A change older
+    // than the last one applied for that owner is refused and changes nothing.
+    @Test
+    void aReplayedPlanChangeCannotUndoANewerOne() throws Exception {
+        String cy = Http.account(accounts, "cy-billing");
+        long now = System.currentTimeMillis();
+        String up = "{\"ownerKind\":\"user\",\"ownerId\":\"" + cy + "\",\"plan\":\"Pro\",\"quotaBytes\":50000,"
+                + "\"paidUntil\":0,\"issuedAt\":" + (now - 2000) + "}";
+        String down = "{\"ownerKind\":\"user\",\"ownerId\":\"" + cy + "\",\"plan\":\"Basic\",\"quotaBytes\":2000,"
+                + "\"paidUntil\":0,\"issuedAt\":" + (now - 1000) + "}";
+        assertEquals(200, status(mvc, json(post("/api/billing/plan"), up).header("X-Office-Signature", sign(up))));
+        assertEquals(200, status(mvc, json(post("/api/billing/plan"), down).header("X-Office-Signature", sign(down))));
+        assertEquals(409, status(mvc, json(post("/api/billing/plan"), up).header("X-Office-Signature", sign(up))),
+                "the captured upgrade is older than the downgrade");
+        assertEquals("Basic", mine(cy).get("plan"));
+        assertEquals(2000L, ((Number) mine(cy).get("quotaBytes")).longValue());
+    }
 }

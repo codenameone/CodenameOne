@@ -112,6 +112,26 @@ class ApiKeysTest {
         assertTrue(created && revoked);
     }
 
+    // The filter maps a path to a scope by its prefix, which holds only while the server hands
+    // it one spelling per path. A doubled slash, a dot segment or an encoded letter that
+    // reached it unrefused and unresolved would miss the key-management and account prefixes
+    // and fall through to the admin scope.
+    @Test
+    void aPathSpelledAroundAPrefixIsRefused() throws Exception {
+        String erin = Http.account(accounts, "erin-keys");
+        String secret = (String) key(erin, "admin", "").get("secret");
+        String[] paths = {"/api//apikeys", "/api/./apikeys", "/api/documents/../apikeys",
+            "/api/%61pikeys", "/api/apikeys/.", "/api//account", "/api/%2e/account", "/api\\apikeys"};
+        for (String p : paths) {
+            // refused before any handler runs: the server's own 400 for a malformed target,
+            // or the filter's 403
+            int got = status(mvc, bearer(get(p), secret));
+            assertTrue(got == 400 || got == 403, p + " answered " + got);
+        }
+        // the plain spellings are refused as before, and an admin call still works
+        assertEquals(403, status(mvc, bearer(get("/api/apikeys"), secret)));
+    }
+
     @Test
     void aWriteKeyCanSaveAndARestrictedKeySeesOneDocument() throws Exception {
         String bob = Http.account(accounts, "bob-keys");

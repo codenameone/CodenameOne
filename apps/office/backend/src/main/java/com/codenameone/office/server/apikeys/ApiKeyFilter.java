@@ -102,6 +102,12 @@ public final class ApiKeyFilter implements SecurityFilter {
     }
 
     /// The scope `method` on `path` needs, or null when no key may call it.
+    ///
+    /// Matching by prefix is sound only because the server hands over one spelling per path:
+    /// it answers 400 to a doubled slash, a dot segment or a backslash before any filter runs,
+    /// and decodes an escaped letter (`/api/%61pikeys`) before `getTarget`. ApiKeysTest's
+    /// `aPathSpelledAroundAPrefixIsRefused` holds that, so a change there cannot let such a
+    /// spelling fall through to the admin scope unnoticed.
     static String scopeFor(String method, String path) {
         // nor delete the account they belong to: that takes the person, signed in
         if (under(path, "/api/apikeys") || under(path, "/api/account")) {

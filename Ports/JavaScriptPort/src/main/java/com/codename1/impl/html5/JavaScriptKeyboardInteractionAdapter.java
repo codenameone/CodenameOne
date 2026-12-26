@@ -68,7 +68,7 @@ public final class JavaScriptKeyboardInteractionAdapter {
     /// A key that types something is the character it types, read from the event's `key`,
     /// as the desktop port reports the key's character. The browser's `keyCode` names a
     /// key, not a character: it was passed on for everything but the letters, so `=`
-    /// arrived as 187 (`»`) and `-` as 189, and a letter took its character from the last
+    /// arrived as 187 (right-pointing double angle quote, U+00BB) and `-` as 189, and a letter took its character from the last
     /// keypress, which an overlapping key had already replaced. A key that types nothing
     /// keeps a code that can never be read as a character.
     ///
