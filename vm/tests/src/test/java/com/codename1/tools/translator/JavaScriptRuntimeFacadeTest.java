@@ -822,6 +822,17 @@ class JavaScriptRuntimeFacadeTest {
         assertTrue(grid.contains("KEY_CODE_F2 = -0xF2;"), "the adapter's grid F2 is DataGrid's");
     }
 
+    // A document's table reached a screen reader as a grid of grid cells, which says the cells
+    // are moved between with arrow keys. A read-only grid is published as a table of cells.
+    @Test
+    void aReadOnlyGridIsATable() throws Exception {
+        String overlay = new String(Files.readAllBytes(HTML5_SOURCE.resolveSibling("JavaScriptSemanticOverlay.java")),
+                StandardCharsets.UTF_8);
+        assertTrue(overlay.contains("} else if (isReadOnlyTable(node, nodes)) {"), "the role asks whether it is a table");
+        assertTrue(overlay.contains("role = node.getRole() == AccessibilityRole.GRID ? \"table\""), "a grid becomes a table");
+        assertTrue(overlay.contains(": node.getRole() == AccessibilityRole.CELL ? \"cell\" : role;"), "and its cells cells");
+    }
+
     // A password control in the accessibility overlay was named "Set text" once anything was
     // typed: it took the field's hint over its label, and the hint goes once the field has text.
     @Test

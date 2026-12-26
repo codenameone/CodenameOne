@@ -39,6 +39,8 @@ import com.codename1.ui.TextInputGeometry;
 import com.codename1.ui.TextInputState;
 import com.codename1.ui.accessibility.AccessibilityAction;
 import com.codename1.ui.accessibility.AccessibilityChildProvider;
+import com.codename1.ui.accessibility.AccessibilityCollectionInfo;
+import com.codename1.ui.accessibility.AccessibilityCollectionItemInfo;
 import com.codename1.ui.accessibility.AccessibilityManager;
 import com.codename1.ui.accessibility.AccessibilityNode;
 import com.codename1.ui.accessibility.AccessibilityRole;
@@ -418,6 +420,11 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             }
         }
         Map<String, Paragraph> found = paragraphsById(boxes.keySet());
+        // a paragraph in a table cell is read inside the table, its row and its cell: read as
+        // plain text, a table's cells ran together with no way to tell where one ended
+        Map<String, CellRef> cells = new HashMap<String, CellRef>();
+        collectCells(shownDocument().blocks, null, cells, new int[1]);
+        TableNodes tables = new TableNodes(out);
         int at = 0;
         for (Object next : order) {
             if (next instanceof AccessibilityNode) {
@@ -453,9 +460,168 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
                             }
                         }));
             }
-            out.add(n);
+            CellRef cell = cells.get(id);
+            if (cell == null) {
+                out.add(n);
+            } else {
+                at = tables.add(cell, n, box, at);
+            }
         }
+        tables.applyBounds();
         return out;
+    }
+
+    // where a paragraph sits in a table: the table, its row and column, and the cell that
+    // holds the table when it is nested in another. A table is known by its place among the
+    // document's tables, not by its id, which an importer may leave empty or repeat.
+    private static final class CellRef {
+        final Table table;
+        final int tableIndex;
+        final int row;
+        final int column;
+        final CellRef parent;
+
+        CellRef(Table table, int tableIndex, int row, int column, CellRef parent) {
+            this.table = table;
+            this.tableIndex = tableIndex;
+            this.row = row;
+            this.column = column;
+            this.parent = parent;
+        }
+
+        String tableKey() {
+            return (parent == null ? "" : parent.key() + "/") + tableIndex;
+        }
+
+        String rowKey() {
+            return tableKey() + ":" + row;
+        }
+
+        String key() {
+            return rowKey() + ":" + column;
+        }
+    }
+
+    // every paragraph in a table cell, by id; one in a nested table belongs to the inner table.
+    // `count` numbers the tables in document order.
+    private static void collectCells(List<Block> blocks, CellRef in, Map<String, CellRef> out, int[] count) {
+        for (Block b : blocks) {
+            if (b instanceof Paragraph) {
+                if (in != null) {
+                    out.put(((Paragraph) b).id, in);
+                }
+            } else if (b instanceof Table) {
+                Table t = (Table) b;
+                int index = count[0]++;
+                for (int r = 0; r < t.rows(); r++) {
+                    for (int c = 0; c < t.columns(); c++) {
+                        collectCells(t.cell(r, c), new CellRef(t, index, r, c, in), out, count);
+                    }
+                }
+            }
+        }
+    }
+
+    // The table, row and cell nodes made while the paragraphs in view are described, each made
+    // the first time a paragraph in it is, so a table scrolled half out of view still reads as
+    // a table, of the rows in view.
+    private static final class TableNodes {
+        private final List<AccessibilityNode> top;
+        private final Map<String, AccessibilityNode> nodes = new HashMap<String, AccessibilityNode>();
+        private final Map<AccessibilityNode, int[]> boxes = new HashMap<AccessibilityNode, int[]>();
+        // what holds each cell, row and table made here
+        private final Map<AccessibilityNode, AccessibilityNode> parents =
+                new HashMap<AccessibilityNode, AccessibilityNode>();
+        private int at;
+
+        TableNodes(List<AccessibilityNode> top) {
+            this.top = top;
+        }
+
+        // puts a paragraph's node in its cell, making what holds it; answers the next sort key
+        int add(CellRef cell, AccessibilityNode paragraph, int[] box, int sortKey) {
+            at = sortKey;
+            AccessibilityNode c = cell(cell);
+            c.addChild(paragraph);
+            grow(c, box);
+            return at;
+        }
+
+        private AccessibilityNode cell(CellRef ref) {
+            String key = ref.key();
+            AccessibilityNode c = nodes.get(key);
+            if (c == null) {
+                AccessibilityNode row = row(ref);
+                Table.Merge m = ref.table.span(ref.row, ref.column);
+                c = new AccessibilityNode("c" + key)
+                        .setRole(ref.row < ref.table.headerRows ? AccessibilityRole.COLUMN_HEADER
+                                : AccessibilityRole.CELL)
+                        .setCollectionItemInfo(new AccessibilityCollectionItemInfo(ref.row,
+                                m == null ? 1 : m.rows, ref.column, m == null ? 1 : m.columns,
+                                -1, -1, -1, ref.row < ref.table.headerRows))
+                        .setSortKey(at++);
+                row.addChild(c);
+                parents.put(c, row);
+                nodes.put(key, c);
+            }
+            return c;
+        }
+
+        private AccessibilityNode row(CellRef ref) {
+            String key = ref.rowKey();
+            AccessibilityNode row = nodes.get(key);
+            if (row == null) {
+                AccessibilityNode table = table(ref);
+                row = new AccessibilityNode("r" + key).setRole(AccessibilityRole.ROW).setSortKey(at++);
+                table.addChild(row);
+                parents.put(row, table);
+                nodes.put(key, row);
+            }
+            return row;
+        }
+
+        private AccessibilityNode table(CellRef ref) {
+            String key = ref.tableKey();
+            AccessibilityNode table = nodes.get(key);
+            if (table == null) {
+                table = new AccessibilityNode("t" + key).setRole(AccessibilityRole.GRID)
+                        .setLabel(say("Table"))
+                        .setCollectionInfo(new AccessibilityCollectionInfo(ref.table.rows(), ref.table.columns()))
+                        .setReadOnly(Boolean.TRUE)
+                        .setSortKey(at++);
+                if (ref.parent == null) {
+                    top.add(table);
+                } else {
+                    AccessibilityNode outer = cell(ref.parent);
+                    outer.addChild(table);
+                    parents.put(table, outer);
+                }
+                nodes.put(key, table);
+            }
+            return table;
+        }
+
+        // a cell's box grows to hold its paragraphs, and its row's and table's with it
+        private void grow(AccessibilityNode cell, int[] box) {
+            for (AccessibilityNode n = cell; n != null; n = parents.get(n)) {
+                int[] b = boxes.get(n);
+                if (b == null) {
+                    boxes.put(n, new int[] {box[0], box[1], box[2], box[3]});
+                } else {
+                    b[0] = Math.min(b[0], box[0]);
+                    b[1] = Math.min(b[1], box[1]);
+                    b[2] = Math.max(b[2], box[2]);
+                    b[3] = Math.max(b[3], box[3]);
+                }
+            }
+        }
+
+        void applyBounds() {
+            for (Map.Entry<AccessibilityNode, int[]> e : boxes.entrySet()) {
+                int[] b = e.getValue();
+                e.getKey().setBounds(new Rectangle(b[0], b[1], b[2] - b[0], b[3] - b[1]));
+            }
+        }
     }
 
     // The paragraphs of the shown document with these ids, body and table cells. One walk of

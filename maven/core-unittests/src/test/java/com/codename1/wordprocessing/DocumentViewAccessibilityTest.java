@@ -190,6 +190,107 @@ class DocumentViewAccessibilityTest extends UITestBase {
         assertFalse(next.isEmpty());
     }
 
+    // A table was read as loose paragraphs: its cells ran together, with nothing to say a cell
+    // ended or which column a value was in. It is a grid of rows of cells now.
+    @FormTest
+    void aTableIsReadAsRowsOfCells() {
+        Table t = Table.ofText("t", new String[][] {{"Region", "Sales"}, {"North", "12"}});
+        DocumentView v = new DocumentView(DocumentEditingTest.doc(
+                new Paragraph("a", RichText.of("Before the table.")), t));
+        v.setMeasurer(new PdfMeasurer());
+        Form f = new Form("Report", new BorderLayout());
+        f.add(BorderLayout.CENTER, v);
+        f.show();
+        DisplayTest.flushEdt();
+        List<AccessibilityNode> nodes = children(v);
+        assertNotNull(find(nodes, "Before the table."), labels(nodes));
+        AccessibilityNode grid = null;
+        for (AccessibilityNode n : nodes) {
+            if (n.getRole() == AccessibilityRole.GRID) {
+                grid = n;
+            }
+        }
+        assertNotNull(grid, "the table is a grid: " + labels(nodes));
+        assertNull(find(nodes, "North"), "and its text is not loose beside it");
+        assertEquals(2, grid.getCollectionInfo().getRowCount());
+        assertEquals(2, grid.getCollectionInfo().getColumnCount());
+        assertEquals(2, grid.getChildren().size(), "two rows");
+        AccessibilityNode second = grid.getChildren().get(1);
+        assertEquals(AccessibilityRole.ROW, second.getRole());
+        assertEquals(2, second.getChildren().size(), "of two cells");
+        AccessibilityNode sales = second.getChildren().get(1);
+        assertEquals(AccessibilityRole.CELL, sales.getRole());
+        assertEquals(1, sales.getCollectionItemInfo().getRowIndex());
+        assertEquals(1, sales.getCollectionItemInfo().getColumnIndex());
+        assertEquals("12", sales.getChildren().get(0).getLabel(), "the cell holds its text");
+        assertNotNull(sales.getBounds(), "and is where its text is drawn");
+        assertTrue(grid.getBounds().getHeight() >= sales.getBounds().getHeight());
+        // the snapshot a port reads has the same shape
+        AccessibilityTreeSnapshot tree = com.codename1.ui.accessibility.AccessibilityInspector.snapshot(f);
+        int grids = 0;
+        int cellsFound = 0;
+        for (AccessibilityNodeSnapshot n : tree.getNodes().values()) {
+            grids += n.getRole() == AccessibilityRole.GRID ? 1 : 0;
+            cellsFound += n.getRole() == AccessibilityRole.CELL ? 1 : 0;
+        }
+        assertEquals(1, grids);
+        assertEquals(4, cellsFound);
+    }
+
+    // two tables with one id -- an importer may repeat one or leave it empty -- are two tables
+    @FormTest
+    void twoTablesWithOneIdAreTwoTables() {
+        DocumentView v = new DocumentView(DocumentEditingTest.doc(
+                oneCell("same", new Paragraph("pa", RichText.of("a"))),
+                new Paragraph("m", RichText.of("Between")),
+                oneCell("same", new Paragraph("pb", RichText.of("b")))));
+        v.setMeasurer(new PdfMeasurer());
+        Form f = new Form("Report", new BorderLayout());
+        f.add(BorderLayout.CENTER, v);
+        f.show();
+        DisplayTest.flushEdt();
+        List<AccessibilityNode> nodes = children(v);
+        assertEquals("[GRID Table][STATIC_TEXT Between][GRID Table]", labels(nodes));
+        assertEquals(1, nodes.get(2).getChildren().size(), "the second table has its own row");
+    }
+
+    private static Table oneCell(String id, Block content) {
+        List<Block> cell = new ArrayList<Block>();
+        cell.add(content);
+        List<List<Block>> row = new ArrayList<List<Block>>();
+        row.add(cell);
+        List<List<List<Block>>> rows = new ArrayList<List<List<Block>>>();
+        rows.add(row);
+        return new Table(id, rows, null, 0);
+    }
+
+    // a table inside a cell is read inside that cell, not beside the table holding it
+    @FormTest
+    void aNestedTableIsReadInsideItsCell() {
+        Table inner = Table.ofText("in", new String[][] {{"x", "y"}});
+        List<Block> cell = new ArrayList<Block>();
+        cell.add(new Paragraph("o", RichText.of("Outer")));
+        cell.add(inner);
+        List<List<Block>> row = new ArrayList<List<Block>>();
+        row.add(cell);
+        List<List<List<Block>>> rows = new ArrayList<List<List<Block>>>();
+        rows.add(row);
+        DocumentView v = new DocumentView(DocumentEditingTest.doc(new Table("out", rows, null, 0)));
+        v.setMeasurer(new PdfMeasurer());
+        Form f = new Form("Report", new BorderLayout());
+        f.add(BorderLayout.CENTER, v);
+        f.show();
+        DisplayTest.flushEdt();
+        List<AccessibilityNode> nodes = children(v);
+        assertEquals(1, nodes.size(), "one table at the top: " + labels(nodes));
+        AccessibilityNode outerCell = nodes.get(0).getChildren().get(0).getChildren().get(0);
+        assertEquals(2, outerCell.getChildren().size(), "the cell holds its paragraph and the inner table");
+        assertEquals("Outer", outerCell.getChildren().get(0).getLabel());
+        AccessibilityNode innerGrid = outerCell.getChildren().get(1);
+        assertEquals(AccessibilityRole.GRID, innerGrid.getRole());
+        assertEquals("y", innerGrid.getChildren().get(0).getChildren().get(1).getChildren().get(0).getLabel());
+    }
+
     private static List<AccessibilityNode> children(DocumentView v) {
         assertNotNull(v.getSemantics().getChildProvider(), "the view describes what it paints");
         return v.getSemantics().getChildProvider().getAccessibilityChildren(v);

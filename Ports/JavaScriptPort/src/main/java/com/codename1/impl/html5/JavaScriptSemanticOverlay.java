@@ -576,6 +576,19 @@ public final class JavaScriptSemanticOverlay {
     }
 
     /**
+     * True for a read-only grid, and for a cell of one: the cell asks its row's grid.
+     */
+    private boolean isReadOnlyTable(AccessibilityNodeSnapshot node, Map<Long, AccessibilityNodeSnapshot> nodes) {
+        AccessibilityNodeSnapshot grid = node;
+        if (node.getRole() == AccessibilityRole.CELL) {
+            AccessibilityNodeSnapshot row = nodes.get(Long.valueOf(node.getParentId()));
+            grid = row == null || row.getRole() != AccessibilityRole.ROW ? null
+                    : nodes.get(Long.valueOf(row.getParentId()));
+        }
+        return grid != null && grid.getRole() == AccessibilityRole.GRID && Boolean.TRUE.equals(grid.getReadOnly());
+    }
+
+    /**
      * True for roles whose label is text the user reads on screen.
      */
     private boolean isLabelVisibleAsText(AccessibilityRole role) {
@@ -1338,6 +1351,11 @@ public final class JavaScriptSemanticOverlay {
             // a listbox's children are all options, and one that is not breaks the group a
             // screen reader reads the selection from.
             role = "option";
+        } else if (isReadOnlyTable(node, nodes)) {
+            // A grid nobody edits or navigates by its cells -- a document's table -- is a table
+            // of cells: a grid tells a screen reader to expect arrow keys to move between cells.
+            role = node.getRole() == AccessibilityRole.GRID ? "table"
+                    : node.getRole() == AccessibilityRole.CELL ? "cell" : role;
         }
         if (role != null) {
             out.put("role", role);
