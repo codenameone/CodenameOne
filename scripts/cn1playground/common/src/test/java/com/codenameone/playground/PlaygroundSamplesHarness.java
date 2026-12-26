@@ -195,6 +195,10 @@ public final class PlaygroundSamplesHarness {
                 + "if (first != null) {\n    return new Object[] {new Form(\"Wrong\"), first};\n}\nnew Form(\"Last\");\n", "First", failures);
         checkDownload("a script that may return", "Form f = new Form(\"Kept\");\nif (f == null) {\n    return null;\n}\nint n = 1;\n",
                 "Kept", failures);
+        checkDownload("a script that always returns", "int x = 1;\nif (x > 0) {\n    return new Form(\"Either\");\n} else {\n"
+                + "    return new Form(\"Or\");\n}\n", "Either", failures);
+        checkDownload("a script that returns from a try", "try {\n    Thread.sleep(1);\n    return new Form(\"Tried\");\n"
+                + "} catch (Exception e) {\n    return null;\n}\n", "Tried", failures);
         checkDownload("a checked exception", "Thread.sleep(1);\nForm f = new Form(\"Checked\");\n", "Checked", failures);
         checkDownload("ctx in the script", "Form f = new Form(ctx.getTheme() == null ? \"Ctx\" : \"Ctx\");\nf.show();\n",
                 "Ctx", failures);

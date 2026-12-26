@@ -255,6 +255,15 @@ final class PlaygroundJavaProgram {
         // It throws a checked exception, returns, uses ctx or has an entry of its own.
         String source = PlaygroundRunner.addMissingImports(mainClass,
                 pkg + program.launcher(mainClass, call, onlyTypes));
+        if (!program.endsInReturn && program.returnsEarly() && !PlaygroundRunner.compiles(mainClass, source)) {
+            // An if and its else may both return: nothing can follow them.
+            program.endsInReturn = true;
+            String ended = PlaygroundRunner.addMissingImports(mainClass,
+                    pkg + program.launcher(mainClass, call, onlyTypes));
+            if (PlaygroundRunner.compiles(mainClass, ended)) {
+                return new PlaygroundJavaProgram(mainClass, ended);
+            }
+        }
         return new PlaygroundJavaProgram(mainClass,
                 apart != null && !PlaygroundRunner.compiles(mainClass, source) ? apart : source);
     }
@@ -587,10 +596,15 @@ final class PlaygroundJavaProgram {
     /// Where the text after `close` begins, or -1; a backslash hides what follows it.
     private static int after(String source, String close, int from) {
         for (int i = from; i < source.length(); i++) {
+            if (source.charAt(i) == '\n' && close.length() == 1) {
+                // A literal that is still being typed: it is not longer than its line.
+                return i;
+            }
             if (source.startsWith(close, i)) {
                 return i + close.length();
             }
-            if (source.charAt(i) == '\\' && close.charAt(0) != '*') {
+            if (source.charAt(i) == '\\' && close.charAt(0) != '*'
+                    && (close.length() > 1 || !source.startsWith("\n", i + 1))) {
                 i++;
             }
         }

@@ -85,6 +85,8 @@ public final class PlaygroundCompletionHarness {
         check("the program's own classes and constants are known", PlaygroundHeuristicLint.compute(own).isEmpty());
         check("a class in a text or a comment is not", PlaygroundHeuristicLint.compute(
                 "String s = \"class Missing\"; // class Missing\nMissing m;\n").size() == 1);
+        check("a class after a text that is not closed is known", PlaygroundHeuristicLint.compute(
+                "String s = \"abc;\nclass Mine {\n}\nMine m;\n").isEmpty());
         check("a class nobody has is not", PlaygroundHeuristicLint.compute(own + "Nobody n;\n").size() == 1);
 
         List<String> members = PlaygroundCompletionModel.get().memberSignatures("com.codename1.ui.plaf.Style");
