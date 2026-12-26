@@ -163,6 +163,26 @@ public final class HomeScreen {
     private HomeScreen() {
     }
 
+    /// The files most recently changed first. The server lists documents in the order they
+    /// were made, so Recent put the file just made below the fold.
+    ///
+    /// #### Parameters
+    ///
+    /// - `files`: the files, or null
+    ///
+    /// #### Returns
+    ///
+    /// a sorted copy, or null
+    static List<FileEntry> newestFirst(List<FileEntry> files) {
+        if (files == null) {
+            return null;
+        }
+        List<FileEntry> out = new ArrayList<FileEntry>(files);
+        // stable: files changed at the same moment keep the order they were listed in
+        java.util.Collections.sort(out, (a, b) -> Long.compare(b.getModified(), a.getModified()));
+        return out;
+    }
+
     /// Fills a form with the home screen.
     ///
     /// #### Parameters
@@ -177,13 +197,15 @@ public final class HomeScreen {
     ///
     /// - `placeName`: its name
     ///
-    /// - `files`: its files, newest first, or null when they could not be listed
+    /// - `files`: its files in any order, or null when they could not be listed; they are
+    ///   shown most recently changed first
     ///
     /// - `error`: why they could not be listed, or null
     public static void build(Form f, final Host host, List<Place> places, String current, String placeName,
             List<FileEntry> files, String error) {
         f.setUIID("Form");
         f.getContentPane().setUIID("ContentPane");
+        files = newestFirst(files);
         boolean narrow = isNarrow();
         // In a side menu the places are followed by the application menu, Settings among its
         // entries: a Settings row of their own showed Settings twice in the one list
