@@ -58,9 +58,9 @@ public class CompositedApp extends Lifecycle {
             return;
         }
         if (query.indexOf("screen=media") >= 0) {
-            showMedia(query.indexOf("autoplay") >= 0, query.indexOf("pauseprompt") < 0 ? -1
+            showMedia(query.indexOf("autoplay") >= 0, query.indexOf("pauseprompt") < 0 && query.indexOf("replayprompt") < 0 ? -1
                     : query.indexOf("pausepromptnow") >= 0 ? 0 : 3000,
-                    query.indexOf("toggleprompt") >= 0);
+                    query.indexOf("toggleprompt") >= 0, query.indexOf("replayprompt") >= 0);
             return;
         }
         Form hi = new Form("Hi World", BoxLayout.y());
@@ -137,7 +137,7 @@ public class CompositedApp extends Lifecycle {
     /// Sound through the plain Media API, which was silent in every browser (issue #6509): the
     /// port called play() and load() on the worker's stand-in for the audio element. Each label
     /// changes only on what the API reports back, so none of them can pass on a swallowed error.
-    private void showMedia(boolean autoplay, int pausePrompt, boolean togglePrompt) {
+    private void showMedia(boolean autoplay, int pausePrompt, boolean togglePrompt, boolean replay) {
         Form form = new Form("Media", BoxLayout.y());
         Label clip = new Label("Clip idle");
         Label tone = new Label("Tone idle");
@@ -145,12 +145,22 @@ public class CompositedApp extends Lifecycle {
         Button playClip = new Button("Play clip");
         playClip.addActionListener(e -> playClip(clip));
         Media[] held = new Media[1];
+        // Plays again from the error of a play that was called off, while its prompt is leaving.
+        boolean[] again = {replay};
         Button hold = new Button("Hold tone");
         hold.addActionListener(e -> {
             try {
                 held[0] = MediaManager.createMedia(new ByteArrayInputStream(wav(20000)), "audio/wav");
                 ((AsyncMedia) held[0]).playAsync().ready(m -> say(tone, "Tone " + held[0].isPlaying()))
-                        .except(err -> say(tone, "Tone failed " + err));
+                        .except(err -> {
+                            say(tone, "Tone failed " + err);
+                            if (again[0]) {
+                                again[0] = false;
+                                ((AsyncMedia) held[0]).playAsync()
+                                        .ready(m -> say(tone, "Replay " + held[0].isPlaying()))
+                                        .except(e2 -> say(tone, "Replay failed " + e2));
+                            }
+                        });
             } catch (Exception err) {
                 say(tone, "Tone failed " + err);
             }
@@ -167,7 +177,12 @@ public class CompositedApp extends Lifecycle {
             // The port announces its prompt with message 426. Pausing calls the question off,
             // while its sheet is still coming in as well as when it has been up for a while.
             Runnable pause = () -> ((AsyncMedia) held[0]).pauseAsync().ready(m -> say(tone, "Prompt paused"));
+            boolean[] asked = new boolean[1];
             Display.getInstance().addMessageListener(e -> {
+                if (asked[0]) {
+                    return;
+                }
+                asked[0] = true;
                 if (pausePrompt == 0) {
                     Display.getInstance().callSerially(pause);
                 } else {
