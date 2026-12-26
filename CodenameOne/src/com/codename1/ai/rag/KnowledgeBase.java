@@ -23,6 +23,7 @@
 package com.codename1.ai.rag;
 
 import com.codename1.ai.LlmEndpoint;
+import com.codename1.search.TextAnalyzer;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -279,7 +280,8 @@ public final class KnowledgeBase {
             if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c > 0x7f) {
                 b.append(c);
             } else if (b.length() > 0) {
-                String w = stem(b.toString());
+                // the stemmer full-text search uses, so both read a word the same way
+                String w = TextAnalyzer.stem(b.toString());
                 if (w.length() > 1 && !STOPWORDS.contains(w)) {
                     out.add(w);
                 }
@@ -287,23 +289,6 @@ public final class KnowledgeBase {
             }
         }
         return out;
-    }
-
-    /// A deliberately small English stemmer: plural and common verb endings.
-    static String stem(String w) {
-        if (w.length() > 4 && w.endsWith("ies")) {
-            return w.substring(0, w.length() - 3) + "y";
-        }
-        if (w.length() > 5 && w.endsWith("ing")) {
-            return w.substring(0, w.length() - 3);
-        }
-        if (w.length() > 4 && w.endsWith("ed")) {
-            return w.substring(0, w.length() - 2);
-        }
-        if (w.length() > 3 && w.endsWith("s") && !w.endsWith("ss")) {
-            return w.substring(0, w.length() - 1);
-        }
-        return w;
     }
 
     static List<ScoredChunk> top(List<ScoredChunk> scored, int k) {
