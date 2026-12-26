@@ -8,6 +8,71 @@ summary: Microsoft low-code app builder whose canvas apps run in a web browser, 
 blurb: Microsoft's hosted app builder. Codename One is code you own, compiled to a native binary that runs offline
   on the device.
 cells:
+  make.start:
+    v: 'Describe it to Copilot and get a plan with tables and apps, or add pictures of an old app or process'
+    r: par
+    src: https://learn.microsoft.com/en-us/power-apps/maker/plan-designer/plan-designer
+    at: 2026-12-26
+  make.ai_choice:
+    v: 'Built-in Copilot, or your own coding agent, such as Claude Code or GitHub Copilot, on a canvas app open in Power Apps Studio'
+    r: par
+    src: https://learn.microsoft.com/en-us/power-apps/maker/canvas-apps/create-canvas-external-tools
+    at: 2026-12-26
+  make.ai_cost:
+    v: 'The authoring agent in canvas studio (preview, United States only) is billed by GitHub to your GitHub account'
+    r: par
+    src: https://learn.microsoft.com/en-us/power-apps/maker/canvas-apps/canvas-authoring-agent
+    at: 2026-12-26
+  make.by_hand:
+    v: 'Yes: screens, controls and formulas can be edited by hand in the studio'
+    r: par
+    src: https://learn.microsoft.com/en-us/power-apps/maker/canvas-apps/canvas-authoring-agent
+    at: 2026-12-26
+  make.kinds:
+    v: 'Business apps for an organisation, Power Pages websites, automated flows and Copilot Studio agents'
+    r: win
+    src: https://learn.microsoft.com/en-us/power-apps/maker/plan-designer/plan-designer
+    at: 2026-12-26
+  make.debug:
+    v: 'Browser tests of the running app with Microsoft''s open source Playwright samples, also in CI'
+    r: win
+    src: https://learn.microsoft.com/en-us/power-platform/developer/playwright-samples/overview
+    at: 2026-12-26
+  own.continue:
+    v: 'Power Fx formulas and .pa.yaml files, synced with an open Power Apps Studio session'
+    r: win
+    src: https://learn.microsoft.com/en-us/power-apps/maker/canvas-apps/create-canvas-external-tools
+    at: 2026-12-26
+  own.server:
+    v: 'Dataverse, Microsoft''s cloud data service, stores the data and its definitions'
+    r: win
+    src: https://learn.microsoft.com/en-us/power-apps/maker/data-platform/data-platform-intro
+    at: 2026-12-26
+  own.free_live:
+    v: 'No: the free Developer Plan is for development and test; production use needs a paid plan'
+    r: win
+    src: https://learn.microsoft.com/en-us/power-apps/maker/developer-plan
+    at: 2026-12-26
+  own.store_price:
+    v: 'Packaging needs no premium license, but some connectors cost extra; it is for business users, not consumer (B2C) apps'
+    r: win
+    src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/faq
+    at: 2026-12-26
+  lang.primary:
+    v: 'Power Fx, a low-code formula language in the style of Excel'
+    r: par
+    src: https://learn.microsoft.com/en-us/power-platform/power-fx/overview
+    at: 2026-12-26
+  ui.model:
+    v: 'Canvas app screens; the phone package is a native shell around the canvas app'
+    r: win
+    src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/overview
+    at: 2026-12-26
+  dev.ai:
+    v: 'Canvas apps plugin and MCP server for coding agents such as Claude Code and GitHub Copilot'
+    r: par
+    src: https://learn.microsoft.com/en-us/power-apps/maker/canvas-apps/create-canvas-external-tools
+    at: 2026-12-26
   own.source:
     v: 'Exported apps are .msapp or package files only Power Apps imports; editing an exported package is not supported'
     r: win
@@ -89,9 +154,12 @@ cells:
     src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/wrap-how-to
     at: 2026-12-16
 edge:
-- claim: 'Apps whose code you own: [Vibe](/vibe/) publishes to the App Store, Google Play and 25 more, and its apps are complete Codename One projects. A Power Apps export opens only in Power Apps'
-  src: https://learn.microsoft.com/en-us/power-apps/maker/canvas-apps/export-import-app-package
-  at: 2026-12-25
+- claim: 'Apps for your customers, not only your organisation: [Vibe](/vibe/) makes compiled apps for the App Store, Google Play and 25 more stores. Microsoft''s wrap FAQ says Power Apps is for business applications and does not make consumer (B2C) mobile apps'
+  src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/faq
+  at: 2026-12-26
+- claim: 'A builder with a future: Microsoft is retiring its own Power Apps Vibe. Editing there ended on November 30, 2026, and its apps cannot be opened after December 31. A Codename One [Vibe](/vibe/) app is an open source project that you can keep working on without us'
+  src: https://learn.microsoft.com/en-us/power-apps/vibe/overview
+  at: 2026-12-26
 - claim: Code you own. A Codename One app is Java or Kotlin source in your own repository, built with Maven or Gradle
     locally or on BuildCloud; nothing runs on a vendor platform.
   src: ev:doc-intro
@@ -108,11 +176,13 @@ abstract: |-
 
   The alternative to Microsoft's hosted builder is a full stack kept as source. In Codename One the apps and the backend share one language and one set of entity classes, the backend is compiled to a native binary, and one build goes to phones, the web, desktops, watches, TV and embedded Linux.
 story:
-  - title: An app that is a binary on the device
+  - title: Apps for customers, not only for colleagues
     body: |-
-      A Codename One app is compiled. On iOS and the desktop the bytecode becomes C and then a native executable, and on Android it runs on the OS's own ART runtime. It starts and works with no connection, because everything it needs is in the package the store delivered.
+      Microsoft describes Power Apps as a platform for business applications, with sign-in through Microsoft Entra. Its FAQ says it does not make consumer mobile apps, and that a wrapped app is for the same people who already use the canvas app. The phone package is a native shell that downloads the published canvas app.
 
-      Power Apps works the other way. A wrapped app downloads the published canvas app, and republishing updates released wrapped apps automatically. That is convenient for rolling out a change. Offline is narrower: browser-based canvas apps do not support it, and it needs the native Power Apps mobile player.
+      [Vibe](/vibe/) makes apps for anyone: compiled apps for the stores, websites and 2D games. The whole project, with its server and database code, can be downloaded on every plan, the free one included.
+
+      Both let you work with your own coding agent. In Vibe that is the normal way to build, on the free plan too, and there are no AI credits to buy from us.
   - title: Source you can open anywhere
     body: |-
       A canvas app lives in Power Apps, while a Codename One app lives in your repository as Java or Kotlin source. You build it with Maven or Gradle on your own machine or on BuildCloud, and no part of the running app relies on a vendor platform remaining available.

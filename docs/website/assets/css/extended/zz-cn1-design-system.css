@@ -272,6 +272,44 @@ body:not(.dark) .cn1-brand-logo {
   color: var(--cn1-muted);
 }
 
+.cn1-header .cn1-github-link {
+  display: inline-flex;
+  align-self: center;
+  margin: 0;
+  line-height: 0;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  color: var(--cn1-text);
+}
+
+.cn1-github-link svg {
+  width: 21px;
+  height: 21px;
+  fill: currentColor;
+}
+
+.cn1-github-link:hover {
+  color: var(--cn1-accent);
+  background: var(--cn1-surface-soft);
+}
+
+.cn1-menu-badge {
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: var(--cn1-accent-soft, var(--cn1-surface-soft));
+  color: var(--cn1-accent);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 17px;
+  vertical-align: 1px;
+}
+
 .cn1-theme-toggle-btn:hover {
   color: var(--cn1-accent);
   background: var(--cn1-surface-soft);
@@ -1241,15 +1279,14 @@ body.dark .cn1-footer-logo {
   gap: 8px;
 }
 
-.cn1-footer-project,
-.cn1-footer-github {
+.cn1-footer-project {
   color: var(--cn1-accent);
   font-size: 13px;
   font-weight: 600;
 }
 
-.cn1-footer-project {
-  color: var(--cn1-muted);
+.cn1-bottom-links__col h3.cn1-bottom-links__next {
+  margin-top: 28px;
 }
 
 .cn1-bottom-links__col h3 {
@@ -1396,8 +1433,22 @@ body.dark .cn1-footer-logo {
     padding: 0 6px;
   }
 
-  .cn1-header .cn1-create-project-link span {
+  .cn1-header .cn1-create-project-link span,
+  .cn1-header .cn1-menu-badge {
     display: none;
+  }
+}
+
+/* The last widths before the menu collapses. */
+@media (min-width: 981px) and (max-width: 1023px) {
+  .cn1-header .nav {
+    gap: 4px;
+    padding: 0 14px;
+  }
+
+  .cn1-header #menu > li > a,
+  .cn1-header #menu > li > .cn1-menu-trigger {
+    padding: 0 4px;
   }
 }
 
@@ -1471,8 +1522,14 @@ body.dark .cn1-footer-logo {
     display: block;
   }
 
-  .cn1-header .cn1-dashboard-link {
+  .cn1-header .cn1-dashboard-link,
+  .cn1-header .cn1-github-link {
     display: none;
+  }
+
+  .cn1-header .cn1-menu-badge {
+    align-self: center;
+    margin-inline-end: auto;
   }
 
   .cn1-header #menu > li > a,
@@ -1957,6 +2014,23 @@ body.dark .cn1-footer-logo {
 .cn1-product-detail summary { padding: 18px 22px; color: var(--cn1-text); font-weight: 600; cursor: pointer; }
 .cn1-product-detail > div { padding: 0 22px 18px; overflow-x: auto; color: var(--cn1-muted); font-size: 15px; line-height: 1.7; }
 .cn1-product-detail strong { color: var(--cn1-text); }
+.cn1-product-hero:not(:has(figure)) { grid-template-columns: minmax(0, 1fr); padding-bottom: 24px; }
+.cn1-product-hero:not(:has(figure)) .cn1-product-hero__copy { max-width: 860px; }
+.cn1-product :is(.cn1-price-card__fit, .cn1-price-card__bill, .cn1-price-card li) { font-size: 15px; line-height: 1.55; }
+.cn1-product .cn1-price-card__fit { min-height: 48px; }
+.cn1-product .cn1-price-card__bill { margin-bottom: 22px; }
+.cn1-product .cn1-price-card__price small { font-size: 14px; }
+.cn1-product-table { overflow-x: auto; border: 1px solid var(--cn1-border); border-radius: var(--cn1-radius); background: var(--cn1-surface); }
+.cn1-product-table table { width: 100%; min-width: 640px; margin: 0; border-collapse: collapse; color: var(--cn1-muted); font-size: 15px; line-height: 1.55; }
+.cn1-product-table :is(th, td) { width: 40%; padding: 15px 20px; border: 0; border-bottom: 1px solid var(--cn1-border); text-align: start; vertical-align: top; }
+.cn1-product-table tr > :first-child { width: 20%; }
+.cn1-product-table tr > :nth-child(2) { background: var(--cn1-accent-soft); color: var(--cn1-text); }
+.cn1-product-table th { color: var(--cn1-text); font-weight: 650; }
+.cn1-product-table tbody tr:last-child > * { border-bottom: 0; }
+.cn1-product-questions { border-top: 1px solid var(--cn1-border); }
+.cn1-product-questions details { border-bottom: 1px solid var(--cn1-border); }
+.cn1-product-questions summary { padding: 18px 4px; color: var(--cn1-text); font-size: 18px; font-weight: 600; cursor: pointer; }
+.cn1-product-questions p { max-width: 820px; margin: 0; padding: 0 4px 22px; color: var(--cn1-muted); font-size: 16px; line-height: 1.7; }
 .cn1-product-final { text-align: center; }
 .cn1-product-final p { max-width: 640px; margin: 18px auto 28px; color: var(--cn1-muted); font-size: 18px; line-height: 1.6; }
 .cn1-product-final .cn1-action-row { justify-content: center; }

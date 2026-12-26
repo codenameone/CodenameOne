@@ -11,15 +11,10 @@ hero:
   title_em: Compiled to native.
   lead: "Java from UI to server to serverless. Full-stack programming with shared code as WORA always intended on iOS, Android, Windows, Linux, Mac and JavaScript (web). Ship native apps and a native backend executable with no JVM install. Open source and free."
   ctas:
-  - label: Create a project
+  - label: Create a Java project
     href: /initializr/
     event: home-primary-project
-  - label: Try it in your browser
-    href: https://cloud.codenameone.com/ide/
-    event: home-primary-browser-ide
-    variant: secondary
-    external: true
-  - label: Build with Vibe
+  - label: Vibe a project
     href: /vibe/
     event: home-hero-vibe
     variant: secondary
@@ -422,11 +417,10 @@ sections:
   - label: Create a Java project
     href: /initializr/
     event: home-final-project
-  - label: Try it in your browser
-    href: https://cloud.codenameone.com/ide/
-    event: home-final-browser-ide
+  - label: Vibe a project
+    href: /vibe/
+    event: home-final-vibe
     variant: secondary
-    external: true
   - label: Follow the build guide
     href: /getting-started/
     variant: secondary

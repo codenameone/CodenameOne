@@ -1,6 +1,6 @@
 name: Rork
 slug: rork
-category: vibe
+category: lowcode
 license: Proprietary hosted AI app builder; generated code is owned and exportable on paid plans
 languages:
 - Swift

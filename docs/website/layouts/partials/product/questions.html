@@ -1,0 +1,7 @@
+{{- /* Questions that open to their answers. */ -}}
+{{ partial "product/head.html" . }}
+<div class="cn1-product-questions">
+  {{- range $i, $q := .s.items }}
+  <details{{ if eq $i 0 }} open{{ end }}><summary>{{ $q.title }}</summary><p>{{ $q.text | $.page.RenderString }}</p></details>
+  {{- end }}
+</div>

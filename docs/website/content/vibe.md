@@ -10,16 +10,20 @@ keywords:
   - "app builder without AI credits"
   - "Lovable alternative"
 product:
-  eyebrow: "Codename One Vibe, in beta by invitation"
+  eyebrow: "Codename One Vibe. Coming soon, join the beta"
   sub: "An app for your business with its website, a game, or something for your friends. Describe it and watch it appear, built with the AI you already have. Underneath is a real Codename One app, free to take as far as you like."
   ctas:
-  - label: Get an invitation
+  - label: Join the beta
     href: https://cloud.codenameone.com/launch/vibe
     event: vibe-hero-waitlist
-  - label: Compare Vibe
-    href: /vs/#vibe
-    event: vibe-hero-compare
+  - label: See the prices
+    href: /vibe/pricing/
+    event: vibe-hero-pricing
     variant: secondary
+  - label: Compare app builders
+    href: /vs/#app-builders
+    event: vibe-hero-compare
+    variant: text
   visual:
     img: /img/vibe/range.webp
     alt: "Five things made in Vibe: a yoga studio website and its desk and a wedding app and a space game and the project behind them"
@@ -124,35 +128,24 @@ product:
     id: prices
     eyebrow: Prices
     title: Start free
-    sub: "AI isn't on this list, because we don't sell you any."
+    sub: "Vibe is hosted, so its plans pay for running your app and not for AI. See [Vibe pricing](/vibe/pricing/) for everything in each plan."
     cards:
     - big: "$0"
       title: Free
-      text: "One live app with its website, 100 people, 50 MB, an address from us and the whole project to download. It carries a small \"Made with Vibe\" line."
+      text: "One live app with its website for up to 100 people, and the whole project to download."
     - big: "$12 a month"
       title: Your name
-      text: "Your own web address, 1,000 people, 300 emails a month (5,000 by your own mail server) and 1 GB, without the \"Made with Vibe\" line. $144 billed yearly, or $15 month by month."
+      text: "Your own web address and up to 1,000 people. Billed yearly, or $15 month by month."
     - big: "$25 a month"
       title: In the stores
-      text: "Your apps in the App Store, Google Play and 25 more, under your name. Three live apps, 5,000 people, 1,000 emails a month (25,000 by your own mail server) and 5 GB in each. $300 billed yearly, or $29 month by month."
-    detail_title: What is the same on every plan, and the small print
-    detail: |-
-      - **No cut of what you sell.** Card payments go to your own Stripe account. Stripe takes its usual fee.
-      - **The whole project to download**, and your data as a second file that goes into it.
-      - **Nobody is locked out.** At a limit, everyone already in your app stays in. New people and new photos wait until you move up.
-      - **30 days to change your mind.** Ask within 30 days of paying and we give the money back.
-
-      Free apps send sign-in codes by email, and everything else as notifications. Up to 100 staff are not counted as people on any plan.
-      A free Codename One account has 100 build credits a month for the cloud builds of a project you downloaded; an iPhone build takes 8. That is
-      the [framework's own quota](/pricing/) and has nothing to do with AI.
-      *In the stores* is the Codename One Basic plan with hosting added. Vibe builds your apps and takes them through 5 releases a month, to as many stores as you like. The stores want an
-      account in your own name: Apple's is $99 a year and Google's $25 once, both paid to them.
-      If you go back to a smaller plan, one app of your choice stays open and the others close, with everything in them kept.
-  - kind: cards
+      text: "Three live apps, in the App Store, Google Play and 25 more. Billed yearly, or $29 month by month."
+  - kind: questions
     id: questions
-    eyebrow: Questions
-    title: What people ask first
-    cards:
+    eyebrow: FAQ
+    title: Frequently asked questions
+    items:
+    - title: "Can I use it today?"
+      text: "It is coming soon. [Join the beta](https://cloud.codenameone.com/launch/vibe), and we write to you when it is your turn."
     - title: "Do I need to know how to code?"
       text: "No. Describe it and press on things. If you do know, all of the code is there."
     - title: "Which AI is best?"
@@ -160,16 +153,18 @@ product:
     - title: "Can I use Vibe without AI?"
       text: "Yes. Everything the AI does has a button too."
     - title: "Can it make games?"
-      text: "Yes. You start from a platform game, a space shooter or a match-three puzzle that already plays, and change it in the browser, with your AI or by hand. For more there are [complete 2D and 3D games](/demos/) with their source."
-    - title: "Can I change it once people use it?"
-      text: "Yes, as often as you like. Accounts and data stay as they are."
+      text: "Yes. You start from a platform game, a space shooter or a match-three puzzle that already plays, and make it yours with your AI or by hand. For more there are [complete 2D and 3D games](/demos/) with their source."
+    - title: "Can I change my app once people use it?"
+      text: "Yes, and accounts and data stay as they are. A website or web app changes as soon as you publish. A native app on a phone or computer has to be built again and sent out as an update for a change in the app itself, such as its name, its icon or its code. What it shows from your server, such as classes, prices and bookings, changes without an update."
+    - title: "Will Apple and Google accept my app?"
+      text: "That is their decision, and nobody can guarantee it. What we do guarantee is that the apps Vibe builds comply with the technical requirements of the App Store and Google Play. Reviewers also look at what your app offers, its texts and its pictures, and Vibe helps you check those before you send it."
     - title: "What if I stop paying?"
       text: "Your app goes back to the free plan, and you can download everything at any time. A project you downloaded builds and runs on your own computer without us. Our cloud is there for iPhone builds without a Mac."
   final:
     title: What do you want to build?
-    text: "Vibe is in beta and opens a few invitations at a time. Leave your email address, and say what you have in mind."
+    text: "Vibe is coming soon. Join the beta: leave your email address, and say what you have in mind."
     ctas:
-    - label: Get an invitation
+    - label: Join the beta
       href: https://cloud.codenameone.com/launch/vibe
       event: vibe-final-waitlist
 ---

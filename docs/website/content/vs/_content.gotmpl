@@ -8,7 +8,7 @@
       "summary" (printf "Codename One compared with %s. %s" $c.name ($c.blurb | default "Where it runs, app size, startup, memory, build pipeline and supply chain, each claim linked to its source."))
       "params" (dict
         "competitor" $slug
-        "seoTitle" (cond (in (slice "vibe" "lowcode") $c.category) (printf "%s alternative: Codename One Vibe vs %s, AI cost, source code and stores" $c.name $c.name) (cond (eq $c.category "backend") (printf "Codename One backend vs %s: development loop, built-in features, supply chain and speed" $c.name) (printf "Codename One vs %s: size, startup, reach and build cost compared" $c.name)))
+        "seoTitle" (cond (eq $c.category "lowcode") (printf "%s alternative: Codename One Vibe vs %s, AI cost, source code and stores" $c.name $c.name) (cond (eq $c.category "backend") (printf "Codename One backend vs %s: development loop, built-in features, supply chain and speed" $c.name) (printf "Codename One vs %s: size, startup, reach and build cost compared" $c.name)))
         "description" ((cond (ne ($c.blurb | default "") "") (printf "Codename One compared with %s. %s" $c.name $c.blurb) "") | default (printf "Codename One compared with %s: where it runs, app size, startup, memory, build pipeline, supply chain and license. Every claim links its source." $c.name))
         "keywords" (slice (printf "Codename One vs %s" $c.name) (printf "%s alternative" $c.name) (printf "%s vs Codename One" $c.name)))
       "content" (dict "mediaType" "text/markdown" "value" $c.summary)) }}

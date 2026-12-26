@@ -18,14 +18,14 @@ hero:
   - label: Create a Python project
     href: /initializr/
     event: python-home-primary-project
-  - label: Start with pip install
-    href: /python/getting-started/
-    event: python-home-getting-started
-    variant: secondary
-  - label: Build with Vibe
+  - label: Vibe a project
     href: /vibe/
     event: python-home-hero-vibe
     variant: secondary
+  - label: Start with pip install
+    href: /python/getting-started/
+    event: python-home-getting-started
+    variant: text
   note: GPLv2 with the Classpath Exception. Free for commercial use. No royalties.
   compare:
     title: How does Codename One compare?

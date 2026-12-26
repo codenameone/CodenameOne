@@ -25,11 +25,21 @@ cells:
     r: par
     src: https://www.glideapps.com/pricing
     at: 2026-12-25
+  make.by_hand:
+    v: 'Color, theme, light or dark look and icon are set in a Style panel'
+    r: win
+    src: https://www.glideapps.com/docs/apps
+    at: 2026-12-26
   make.kinds:
     v: 'Business apps: trackers, portals, dashboards and field apps; games are not mentioned'
     r: win
     src: https://www.glideapps.com/
     at: 2026-12-25
+  make.debug:
+    v: 'Preview in the builder and on a phone, and a version history to go back in'
+    r: win
+    src: https://www.glideapps.com/docs/apps
+    at: 2026-12-26
   own.source:
     v: 'Enterprise only: view and export the code and project files'
     r: win
@@ -40,6 +50,11 @@ cells:
     r: win
     src: https://www.glideapps.com/blog/the-best-app-builders-in-2027-10-honest-picks
     at: 2026-12-25
+  own.server:
+    v: 'Any table can be exported as a CSV file'
+    r: win
+    src: https://www.glideapps.com/docs/data
+    at: 2026-12-26
   own.free_live:
     v: 'No: the free plan cannot publish'
     r: win

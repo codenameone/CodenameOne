@@ -8,6 +8,66 @@ summary: Google's no-code app builder for apps over spreadsheets, cloud files an
 blurb: Google's no-code builder over spreadsheets and databases. Codename One is code you own, with device APIs
   in the browser build and desktop, watch and TV targets.
 cells:
+  make.start:
+    v: 'Describe it to Gemini, start from your data, copy a template, or start blank'
+    r: par
+    src: https://about.appsheet.com/how-to-create-an-app/
+    at: 2026-12-26
+  make.ai_choice:
+    v: 'Gemini, Google''s own AI'
+    r: win
+    src: https://support.google.com/appsheet/answer/14699210?hl=en
+    at: 2026-12-26
+  make.ai_cost:
+    v: 'Gemini app creation is included in every paid plan; AI tasks in automations need Enterprise Plus and use credits'
+    r: win
+    src: https://support.google.com/appsheet/answer/16106353?hl=en
+    at: 2026-12-26
+  make.by_hand:
+    v: 'Yes: apps are set up through options on the AppSheet website, with no code'
+    r: par
+    src: https://support.google.com/appsheet/answer/10104707?hl=en
+    at: 2026-12-26
+  make.kinds:
+    v: 'Mobile and web business apps over your data'
+    r: win
+    src: https://about.appsheet.com/how-to-create-an-app/
+    at: 2026-12-26
+  make.debug:
+    v: 'Live preview in the editor, on mobile, tablet and desktop layouts, also as another user'
+    r: win
+    src: https://support.google.com/appsheet/answer/11998579?hl=en
+    at: 2026-12-26
+  own.continue:
+    v: 'The AppSheet editor: the app is configuration, with no code involved'
+    r: win
+    src: https://support.google.com/appsheet/answer/10104707?hl=en
+    at: 2026-12-26
+  own.server:
+    v: 'Your data can stay in your own spreadsheet or database; the AppSheet service itself runs only in Google''s cloud'
+    r: win
+    src: https://support.google.com/appsheet/answer/10104707?hl=en
+    at: 2026-12-26
+  own.store_price:
+    v: 'AppSheet Core for every app user, with at least 10 licenses, or Publisher Pro if the app has no sign-in'
+    r: win
+    src: https://support.google.com/appsheet/answer/10105390?hl=en
+    at: 2026-12-26
+  own.stores:
+    v: 'App Store and Google Play: you submit a branded copy of the AppSheet host app yourself'
+    r: win
+    src: https://support.google.com/appsheet/answer/10105390?hl=en
+    at: 2026-12-26
+  lang.primary:
+    v: 'No code: settings in an editor, with expressions like those in a spreadsheet'
+    r: par
+    src: https://about.appsheet.com/faq/
+    at: 2026-12-26
+  ui.model:
+    v: 'Drawn by the AppSheet host app; a branded app is a copy of that host app'
+    r: win
+    src: https://support.google.com/appsheet/answer/10105390?hl=en
+    at: 2026-12-26
   own.source:
     v: 'Apps are defined in the AppSheet editor and run on Google''s service'
     r: win
@@ -85,9 +145,9 @@ cells:
     src: https://support.google.com/appsheet/answer/10105385?hl=en
     at: '2026-12-17'
 edge:
-- claim: 'An app builder without a price for each user: [Vibe](/vibe/) has a free plan for 100 people, and its apps are complete Codename One projects. An AppSheet app is a definition that runs on Google''s service'
-  src: https://support.google.com/appsheet/answer/10105385?hl=en
-  at: 2026-12-25
+- claim: 'A project you can take with you: every [Vibe](/vibe/) plan, the free one included, lets you download the whole app with its server and database code. An AppSheet app is configuration, and the service that runs it is only in Google''s cloud'
+  src: https://support.google.com/appsheet/answer/10104707?hl=en
+  at: 2026-12-26
 - claim: Code you own. A Codename One app is Java or Kotlin source in your own repository, built with Maven or Gradle
     locally or on BuildCloud; nothing runs on a vendor platform.
   src: ev:doc-intro
@@ -105,11 +165,13 @@ abstract: |-
 
   Codename One is a full stack as source. The same language and the same entity classes run in the apps and in a backend compiled to a native binary, and one build reaches phones, the web, desktops, watches, TV and embedded Linux.
 story:
-  - title: Source instead of a hosted definition
+  - title: A whole project instead of a hosted definition
     body: |-
-      A Codename One app is Java or Kotlin source in your own repository. It builds with Maven or Gradle, on your machine or on BuildCloud, and nothing about the running app depends on a vendor platform staying available.
+      An AppSheet app is configuration, made in Google's editor and run by Google's service. Your data can stay in your own spreadsheet or database. In the stores, a branded app is a copy of the AppSheet host app that runs only your app. For a view over a spreadsheet, that is a quick way to start.
 
-      An AppSheet app is defined in the AppSheet editor and runs on Google's service. For an app that is a view over a spreadsheet, that is exactly the right amount of machinery, and nobody has to write code.
+      With [Vibe](/vibe/) you download the complete project on every plan, the free one included: the app, the website, the server and the database code. The apps are compiled for each device, and a project can also be a website or a 2D game.
+
+      Gemini builds the first version in AppSheet and is part of the paid plans. In Vibe you bring the AI you already use, and there are no AI credits to buy from us.
   - title: More targets, and the device behind them
     body: |-
       AppSheet and Codename One both reach iOS, Android and the web. On Windows, macOS and Linux an AppSheet app is used through a browser, and its help page names no desktop app, no watch target, no TV target and no embedded Linux target. Codename One builds native desktop executables, Apple Watch and Wear OS apps, Apple TV and Android TV apps, and an embedded Linux build that runs on a framebuffer.

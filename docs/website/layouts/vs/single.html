@@ -30,7 +30,7 @@
     {{- with $c.abstract }}<div class="cn1-vs-abstract">{{ $.RenderString (dict "display" "block") . }}</div>{{ else }}<p>{{ $c.summary }}</p>{{ end }}
     {{- with $c.deep_dive }}<p class="cn1-vs-deep-dive">The long-form comparison, with screenshots and the full benchmark write-up: <a href="{{ .url }}">{{ .label }}</a>.</p>{{ end }}
     <div class="cn1-action-row">
-      {{- if in (slice "vibe" "lowcode") $c.category }}
+      {{- if eq $c.category "lowcode" }}
       {{ partial "cn1-cta.html" (dict "label" "See Codename One Vibe" "href" "/vibe/" "event" (printf "vs-%s-vibe" $slug)) }}
       {{- else }}
       {{ partial "cn1-cta.html" (dict "label" "Create a project" "href" "/initializr/" "event" (printf "vs-%s-project" $slug)) }}
@@ -83,8 +83,8 @@
 
   <section class="cn1-compare-matrix" id="grid">
     <h2>Codename One and {{ $c.name }}, row by row</h2>
-    {{- if in (slice "vibe" "lowcode") $c.category }}
-    <p>The rows under Making the app and Owning it are <a href="/vibe/">Codename One Vibe</a>, our app builder, in beta by invitation. The rest is the Codename One framework, which every Vibe app is made with.</p>
+    {{- if eq $c.category "lowcode" }}
+    <p>The rows under Making the app and Owning it are <a href="/vibe/">Codename One Vibe</a>, our app builder, coming soon. The rest is the Codename One framework, which every Vibe app is made with.</p>
     {{- end }}
     <div class="cn1-compare-table-wrap" tabindex="0" role="region" aria-label="Codename One compared with {{ $c.name }}">
       <table>

@@ -8,11 +8,81 @@ summary: Low-code platform for web and mobile apps that generates standard code 
 blurb: 'Hosted low-code platform. Codename One is code you own: a complete Java, Kotlin or Python source tree that compiles
   as it stands, built where you choose.'
 cells:
+  make.start:
+    v: 'A prompt or a requirements document given to Mentor, the built-in AI, or an empty app in ODC Studio'
+    r: par
+    src: https://success.outsystems.com/documentation/outsystems_developer_cloud/building_apps/build_apps_with_ai/
+    at: 2026-12-26
+  make.ai_choice:
+    v: 'Mentor builds the app. Claude Code, Cursor, Kiro, GitHub Copilot and other agents can hand it the work over MCP'
+    r: win
+    src: https://success.outsystems.com/documentation/outsystems_developer_cloud/agentic_development/outsystems_mcp/
+    at: 2026-12-26
+  make.ai_cost:
+    v: 'Free edition: 11.5M Mentor tokens a day, used by outside agents too. The agent''s own AI plan is billed by its provider'
+    r: par
+    src: https://success.outsystems.com/support/outsystems_community/outsystems_personal_edition_faq/
+    at: 2026-12-26
+  make.by_hand:
+    v: 'Everything: screens, data and logic in the visual editor of ODC Studio'
+    r: par
+    src: https://success.outsystems.com/documentation/outsystems_developer_cloud/getting_started/
+    at: 2026-12-26
+  make.kinds:
+    v: 'Web apps, mobile apps, AI agent apps and business workflows; games are not mentioned'
+    r: par
+    src: https://success.outsystems.com/documentation/outsystems_developer_cloud/getting_started/types_of_apps_you_can_build/
+    at: 2026-12-26
+  make.debug:
+    v: 'Yes: [breakpoints in ODC Studio](https://success.outsystems.com/documentation/outsystems_developer_cloud/debugging_apps/breakpoints/), automated tests, and APIs for Jenkins or Azure DevOps'
+    r: par
+    src: https://success.outsystems.com/documentation/outsystems_developer_cloud/odc_rest_api_use_cases/ci_cd_automation/
+    at: 2026-12-26
   own.source:
     v: 'Source download withholds configuration, secrets and proprietary code, and does not compile as delivered'
     r: win
     src: https://success.outsystems.com/documentation/11/reference/outsystems_apis/lifetime_api_v2/lifetime_api_examples/download_source_code/
     at: 2026-12-25
+  own.continue:
+    v: 'A visual model in OutSystems. A customer who stops using it can detach the code as a .NET application'
+    r: win
+    src: https://www.outsystems.com/evaluation-guide/standard-architecture-with-no-lock-in/
+    at: 2026-12-26
+  own.server:
+    v: 'Source code and content on written request, within 30 days after the subscription ends'
+    r: win
+    src: https://www.outsystems.com/legal/end-user-licensing-agreement
+    at: 2026-12-26
+  own.free_live:
+    v: 'No: the free Personal Edition is for development only, for up to 100 internal users'
+    r: win
+    src: https://success.outsystems.com/support/outsystems_community/outsystems_personal_edition_faq/
+    at: 2026-12-26
+  own.store_price:
+    v: 'A paid edition, priced by estimate; the free Personal Edition has a development runtime only'
+    r: win
+    src: https://www.outsystems.com/pricing-and-editions/
+    at: 2026-12-26
+  own.stores:
+    v: 'Apple App Store and Google Play'
+    r: win
+    src: https://success.outsystems.com/documentation/outsystems_developer_cloud/getting_started/types_of_apps_you_can_build/
+    at: 2026-12-26
+  lang.primary:
+    v: 'OutSystems visual language, with C# for custom code'
+    r: par
+    src: https://success.outsystems.com/documentation/outsystems_developer_cloud/building_apps/extend_your_apps_with_custom_code/
+    at: 2026-12-26
+  ui.model:
+    v: 'Web pages inside a native app shell (Capacitor)'
+    r: win
+    src: https://success.outsystems.com/documentation/outsystems_developer_cloud/building_apps/mobile_apps/create_mobile_app_package/using_the_capacitor_source_code/
+    at: 2026-12-26
+  dev.ai:
+    v: 'MCP server for Claude Code, Cursor, Kiro, GitHub Copilot and other agents; Mentor Studio inside ODC Studio'
+    r: par
+    src: https://success.outsystems.com/documentation/outsystems_developer_cloud/agentic_development/outsystems_mcp/
+    at: 2026-12-26
   reach.web:
     v: 'Yes: Reactive Web apps run in the browser'
     r: par
@@ -90,9 +160,9 @@ cells:
     src: https://success.outsystems.com/documentation/outsystems_developer_cloud/building_apps/mobile_apps/create_mobile_app_package/
     at: 2026-12-16
 edge:
-- claim: 'An app builder that leaves you with everything: [Vibe](/vibe/) works with your own AI, and its apps are complete Codename One projects. The OutSystems source download does not compile as delivered'
-  src: https://success.outsystems.com/documentation/11/reference/outsystems_apis/lifetime_api_v2/lifetime_api_examples/download_source_code/
-  at: 2026-12-25
+- claim: 'Your code from the first day. A [Vibe](/vibe/) project can be downloaded whole on every plan, the free one included. The OutSystems license has you ask for source code and content when the subscription ends, with 30 days to finish'
+  src: https://www.outsystems.com/legal/end-user-licensing-agreement
+  at: 2026-12-26
 - claim: Code you own. A Codename One app is Java or Kotlin source in your own repository, built with Maven or Gradle
     locally or on BuildCloud; nothing runs on a vendor platform.
   src: ev:doc-intro
@@ -109,13 +179,13 @@ abstract: |-
 
   Codename One answers with a full stack you hold as source code. Its backend compiles to a native binary and uses the very entity classes the apps use, in the same language, and phones, the web, desktops, watches, TV and embedded Linux all come out of one build.
 story:
-  - title: A source tree that compiles
+  - title: When you get your code
     body: |-
-      Nothing in a Codename One project is deployed to a vendor runtime. The app is Kotlin or Java source checked into your own repository, Maven or Gradle compiles it on your machine or on BuildCloud, and the running app keeps working whether or not a vendor platform is available.
+      The OutSystems license lets a customer who leaves take a copy of the source code and content. You ask in writing, and it has to be finished within 30 days after the subscription ends. The OutSystems 11 source download withholds configuration files, secrets and proprietary code, and does not compile as delivered.
 
-      OutSystems lets you download source, with limits its own documentation states. The O11 download withholds configuration files, secrets and proprietary code, and the package does not compile as delivered. On Developer Cloud, the Capacitor source of a mobile app is a snapshot for inspection and debugging, and local changes do not sync back to ODC Studio.
+      [Vibe](/vibe/), the app builder of Codename One, gives you the whole project on any day and on every plan, the free one included. The app, the server and the database code are Java on an open source framework.
 
-      A Codename One project is its own complete source tree. What you check out is what builds.
+      The free plans differ too. OutSystems Personal Edition is for development only. Vibe's free plan has one live app, for up to 100 people. The plan for the App Store and Google Play is $25 a month, billed yearly, your own AI does the building, and there are no AI credits to buy. Websites and 2D games are part of it.
   - title: What ships on the phone
     body: |-
       An OutSystems mobile app built with Capacitor ships pre-built web assets inside native Android and iOS projects. A Codename One app has no VM and no web bundle inside it: the bytecode is compiled to C on iOS, and Android runs it on the OS's own ART runtime, with the UI drawn by Codename One's renderer.

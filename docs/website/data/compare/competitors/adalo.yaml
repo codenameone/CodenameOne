@@ -24,12 +24,22 @@ cells:
     r: win
     src: https://www.adalo.com/pricing
     at: 2026-12-25
+  make.by_hand:
+    v: 'Visual canvas that shows every screen at once'
+    r: par
+    src: https://www.adalo.com/pricing
+    at: 2026-12-26
   make.kinds:
     v: Marketplace, booking, CRM, fitness, delivery, social, healthcare, education and similar apps; games are not
       mentioned
     r: win
     src: https://www.adalo.com/products/iphone-app-builder/
     at: 2026-12-25
+  make.debug:
+    v: 'Preview on any device, and unlimited test apps'
+    r: win
+    src: https://www.adalo.com/pricing
+    at: 2026-12-26
   own.source:
     v: Code export is not part of the plans; it is a separate, separately priced service on request
     r: win
@@ -40,6 +50,11 @@ cells:
     r: win
     src: https://help.adalo.com/database/download-your-collection-as-a-csv-file.md
     at: 2026-12-25
+  own.free_live:
+    v: 'No: test apps can be previewed and shared, and publishing starts on the Builder plan'
+    r: win
+    src: https://www.adalo.com/posts/adalo-free-plan-pricing-guide-for-ai-mobile-app-creation/
+    at: 2026-12-26
   own.store_price:
     v: Builder, $65 monthly or $624 yearly, 2 published apps; compiled iOS and Android builds
     r: win
@@ -55,6 +70,11 @@ cells:
     r: par
     src: https://www.adalo.com/solutions/ecommerce-app-builder/
     at: 2026-12-25
+  ui.model:
+    v: 'Native iOS components in the iPhone app'
+    r: par
+    src: https://www.adalo.com/products/iphone-app-builder/
+    at: 2026-12-26
   reach.ios:
     v: 'Yes: compiled IPA, not a web wrapper'
     r: par

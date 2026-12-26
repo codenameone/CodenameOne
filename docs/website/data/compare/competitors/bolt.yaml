@@ -1,6 +1,6 @@
 name: Bolt.new
 slug: bolt
-category: vibe
+category: lowcode
 license: Proprietary hosted AI app builder
 languages:
 - JavaScript

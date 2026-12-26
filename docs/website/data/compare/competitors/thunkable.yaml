@@ -34,11 +34,26 @@ cells:
     r: par
     src: https://docs.thunkable.com/gaming/gaming.md
     at: 2026-12-25
+  make.debug:
+    v: 'Web preview and live test on a phone; the docs say these are not designed to check for errors'
+    r: win
+    src: https://docs.thunkable.com/getting-started/live-test.md
+    at: 2026-12-26
   own.source:
     v: Source code download not listed; the download page covers iOS and Android app downloads
     r: win
     src: https://docs.thunkable.com/settings/manage-your-projects/download.md
     at: 2026-12-25
+  own.continue:
+    v: 'Thunkable''s own editor, where the code can be edited directly'
+    r: win
+    src: https://thunkable.com/blog/best-ai-app-builders-mobile
+    at: 2026-12-26
+  own.server:
+    v: 'App data and logins are in your own Supabase account'
+    r: par
+    src: https://docs.thunkable.com/ai/features/cloud-database.md
+    at: 2026-12-26
   own.store_price:
     v: Accelerator, $19 monthly or $18 a month yearly, publishes one app to Google Play. The App Store starts on
       Builder, $59 monthly or $37 a month yearly, for one app

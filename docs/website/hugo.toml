@@ -44,28 +44,66 @@ iconHeight = 34
 
 [menu]
 [[menu.main]]
-identifier = "product"
-name = "Product"
+identifier = "develop"
+name = "Develop"
 url = "#"
 weight = 10
 
 [[menu.main]]
-parent = "product"
+parent = "develop"
 name = "How It Works"
 url = "/introduction/"
 weight = 11
 
 [[menu.main]]
-parent = "product"
+parent = "develop"
 name = "Compare"
 url = "/vs/"
 weight = 12
 
+# Two price lists, each under what it is the price of: this one is the cloud builds and services of the
+# framework, and Vibe's is its hosting.
+[[menu.main]]
+identifier = "develop-pricing"
+parent = "develop"
+name = "Framework Pricing"
+url = "/pricing/"
+weight = 13
+
 [[menu.main]]
 identifier = "vibe"
 name = "Vibe"
+url = "#"
+weight = 15
+params = { badge = "Soon" }
+
+[[menu.main]]
+identifier = "vibe-about"
+parent = "vibe"
+name = "What Is Vibe?"
 url = "/vibe/"
-weight = 5
+weight = 16
+
+[[menu.main]]
+identifier = "vibe-pricing"
+parent = "vibe"
+name = "Vibe Pricing"
+url = "/vibe/pricing/"
+weight = 17
+
+[[menu.main]]
+identifier = "vibe-compare"
+parent = "vibe"
+name = "Compare App Builders"
+url = "/vs/#app-builders"
+weight = 18
+
+[[menu.main]]
+identifier = "vibe-beta"
+parent = "vibe"
+name = "Join the Beta"
+url = "https://cloud.codenameone.com/launch/vibe"
+weight = 19
 
 [[menu.main]]
 identifier = "docs"
@@ -295,12 +333,6 @@ parent = "resources"
 name = "Port Status"
 url = "/port-status/"
 weight = 36
-
-[[menu.main]]
-identifier = "pricing"
-name = "Pricing"
-url = "/pricing/"
-weight = 50
 
 [[menu.main]]
 identifier = "search"

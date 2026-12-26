@@ -1,6 +1,6 @@
 name: Base44
 slug: base44
-category: vibe
+category: lowcode
 license: Proprietary hosted AI app builder
 languages:
 - TypeScript
