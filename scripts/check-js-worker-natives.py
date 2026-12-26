@@ -93,7 +93,8 @@ double[] String[] JSArray ArrayBuffer Uint8Array Uint8ClampedArray Int8Array Int
 Int32Array Float32Array Float64Array Blob JSOAffineTransform XMLHttpRequest BrowserWebSocket'''.split())
 
 # Events are copied field by field; which fields is read from the bridge.
-EVENT_TYPES = {'Event', 'WheelEvent', 'MouseEvent', 'KeyboardEvent', 'TouchEvent', 'MessageEvent'}
+# KeyEvent is the port's own name for a keyboard event (JSOImplementations.KeyEvent).
+EVENT_TYPES = {'Event', 'WheelEvent', 'MouseEvent', 'KeyboardEvent', 'KeyEvent', 'TouchEvent', 'MessageEvent'}
 
 BASELINE = os.path.join(ROOT, 'scripts/js-worker-natives-baseline.txt')
 

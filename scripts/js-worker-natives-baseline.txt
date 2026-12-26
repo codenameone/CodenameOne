@@ -105,10 +105,6 @@ com.codename1.teavm.ext.usermedia.PhotoCapture.supportsUserMedia_() | global nav
 com.codename1.teavm.io.BlobUtil.base64ToBlob_(String) | global Base64ToBlob
 com.codename1.teavm.io.BlobUtil.blobToBase64Native(Blob,DataURLCallback) | global BlobToBase64
 com.codename1.teavm.io.BlobUtil.createObjectURLNative(Blob) | global webkitURL
-com.codename1.teavm.jso.util.EventUtil._addEventListener(JSObject,String,JSFunction) | member target.addEventListener (JSObject)
-com.codename1.teavm.jso.util.EventUtil._addEventListener(JSObject,String,JSFunction,boolean) | member target.addEventListener (JSObject)
-com.codename1.teavm.jso.util.EventUtil._removeEventListener(JSObject,String,JSFunction) | member target.removeEventListener (JSObject)
-com.codename1.teavm.jso.util.EventUtil._removeEventListener(JSObject,String,JSFunction,boolean) | member target.removeEventListener (JSObject)
 com.codename1.teavm.jso.util.JS.isArray(JSObject) | member o.constructor (JSObject)
 com.codename1.teavm.jso.util.JS.isTypedArray(JSObject) | global TypedArray
 com.codename1.teavm.jso.util.JSDateFormat._toLocaleDateString(JSObject) | member d.toLocaleDateString (JSObject)
