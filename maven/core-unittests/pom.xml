@@ -151,10 +151,6 @@
                 <configuration>
                     <effort>Max</effort>
                     <threshold>Low</threshold>
-                    <!-- The plugin's 512 MB default ran out of memory (GC overhead) analysing the core
-                         at effort Max once the office packages grew, and 3 GB then skipped 892 classes as
-                         SKIPPED_CLASS_TOO_BIG (low memory) and reported unused fields everywhere. -->
-                    <maxHeap>6144</maxHeap>
                     <failOnError>true</failOnError>
                     <xmlOutput>true</xmlOutput>
                     <xmlOutputDirectory>${project.build.directory}</xmlOutputDirectory>

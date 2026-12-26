@@ -33,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /// Fast typing overlaps keys: the next goes down before the last comes up, often two or three
 /// deep. Display used to remember only the last two keys pressed and dropped any other release,
-/// so a↓ b↓ c↓ a↑ lost the release of `a` -- and a text field, which opens its editor on a
+/// so a-down b-down c-down a-up lost the release of `a` -- and a text field, which opens its editor on a
 /// release, opened on `b` and lost the `a`.
 class OverlappingKeyReleaseTest extends UITestBase {
 

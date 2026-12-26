@@ -694,6 +694,16 @@ class BytecodeInstructionIntegrationTest {
                     + "&class_array3__java_lang_String, &class_array2__java_lang_String, &class_array1__java_lang_String"),
                     "new String[a][b][] must be a rank-3 allocation:\n" + outS);
 
+            // new int[a][] through MULTIANEWARRAY (another compiler's bytecode; javac writes
+            // ANEWARRAY): alloc2DArray takes the inner length first, so the unsized row is -1
+            // and the outer length is the one on the stack
+            MultiArray rows = new MultiArray("[[I", 1);
+            rows.addDependencies(new ArrayList<>());
+            StringBuilder outR = new StringBuilder();
+            rows.appendInstruction(outR, new ArrayList<>());
+            assertTrue(outR.toString().contains("SP -= 1; PUSH_OBJ(alloc2DArray(threadStateData, -1, (*SP).data.i, "),
+                    "new int[a][] must size the outer level with a:\n" + outR);
+
             // rank four is refused however few of its sizes are given, as it is with all four
             assertThrows(IllegalStateException.class,
                     () -> new MultiArray("[[[[I", 2).addDependencies(new ArrayList<>()));

@@ -656,10 +656,6 @@ maven/rive-runtime/src/main/java/com/codename1/impl/rive/WorldTransformComponent
 maven/rive-transcoder/src/main/java/com/codename1/rive/transcoder/RiveReader.java | Rive object model derived from rive-runtime (MIT, Copyright (c) 2020 Rive); keeps the upstream notice
 maven/rive-transcoder/src/main/java/com/codename1/rive/transcoder/RiveTranscoder.java | Rive object model derived from rive-runtime (MIT, Copyright (c) 2020 Rive); keeps the upstream notice
 CodenameOne/src/com/codename1/db/sql/Oracle.java | Rewrite of python-oracledb thin mode (UPL 1.0 / Apache-2.0), retaining its original Oracle notice
-CodenameOne/src/com/codename1/wordprocessing/Hyphenator.java | Knuth/Liang hyphen.tex patterns from hyph-en-us.tex (hyph-utf8, Copyright (C) 1990, 2004, 2005 Gerard D.C. Kuiken, permissive notice); keeps the upstream notice
-CodenameOne/src/com/codename1/wordprocessing/HyphenationGerman.java | hyph-de-1996.tex patterns (hyph-utf8, Copyright (c) 2013-2024 Deutschsprachige Trennmustermannschaft, MIT); keeps the upstream notice
-CodenameOne/src/com/codename1/wordprocessing/HyphenationFrench.java | hyph-fr.tex patterns (hyph-utf8, Copyright (C) 1994-2002 Daniel Flipo, Bernard Gaulle, 2016 Arthur Reutenauer, MIT); keeps the upstream notice
-CodenameOne/src/com/codename1/wordprocessing/HyphenationSpanish.java | hyph-es.tex patterns (hyph-utf8, Copyright (C) 1993-2019 Javier Bezos, CervanTeX, parts (c) Francesc Carmona, MIT); keeps the upstream notice
 vm/ByteCodeTranslator/src/com/codename1/tools/translator/classfile/tree/FieldNode.java | Rewrite of ASM org.objectweb.asm.tree.FieldNode for ParparVM, retaining ASM's BSD-3-Clause notice (INRIA, France Telecom)
 vm/ByteCodeTranslator/src/com/codename1/tools/translator/classfile/tree/InnerClassNode.java | Rewrite of ASM org.objectweb.asm.tree.InnerClassNode for ParparVM, retaining ASM's BSD-3-Clause notice (INRIA, France Telecom)
 scripts/compare/web-bench/htmx/src/main/resources/static/htmx-2.0.11.min.js | htmx 2.0.11, vendored unmodified for the web benchmark (0BSD, Big Sky Software)

@@ -5137,6 +5137,9 @@
       });
     }
     if (cn1OAuthPending) cn1OAuthPending.finish({ status: 1, text: '' });
+    // a new sign-in owns the outcome from here: an earlier one's settled failure (its tap's
+    // popup blocked too) must not answer this one's await
+    cn1OAuthPending = null;
     cn1OAuthDisarm();
     var popup = cn1OAuthOpen(url);
     if (popup) {

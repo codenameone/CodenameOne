@@ -93,7 +93,6 @@ IDENTIFIER_ROOTS = [os.path.join(ROOT, d)
                               os.path.join('scripts', 'splat'),
                               os.path.join('scripts', 'papercut'),
                               os.path.join('scripts', 'plaza'),
-                              os.path.join('apps', 'office'),
                               os.path.join('scripts', 'ledge'),
                               os.path.join('scripts', 'fieldline'),
                               os.path.join('scripts', 'bazaar'))]

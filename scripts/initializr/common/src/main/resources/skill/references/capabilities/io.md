@@ -46,7 +46,6 @@ CSVWriter |  | com.codename1.io.CSVWriter | Writes rows of values as CSV, the co
 Data |  | com.codename1.io.Data | An interface that can be implemented by any object to allow it to be treated as data. | 
 Deflater |  | com.codename1.io.gzip.Deflater | (class) | 
 DeflaterOutputStream |  | com.codename1.io.gzip.DeflaterOutputStream | (class) | 
-EncryptedFileException |  | com.codename1.io.EncryptedFileException | Thrown when a file is password protected and was read without its password, or with the wrong one. | 
 ErrorCodeHandler |  | com.codename1.io.rest.ErrorCodeHandler | A generic error callback interface for an error code returned from the server | 
 Externalizable |  | com.codename1.io.Externalizable | Externalizable is similar to the Java SE Externalizable interface this interface. | 
 File | java.io.File replacement, File object | com.codename1.io.File | This class provides a similar API to java.io.File making it almost into a "drop in" replacement. | 
