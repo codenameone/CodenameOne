@@ -4124,6 +4124,11 @@
         "tags_set": true,
         "canonical_set": true,
         "syndicated_at": "2026-12-26T01:01:07+00:00"
+      },
+      "devto": {
+        "id": 5377342,
+        "url": "https://dev.to/codenameone/run-your-app-on-a-real-iphone-in-seconds-no-certificate-no-cloud-no-cable-41p6",
+        "syndicated_at": "2026-12-26T14:11:58+00:00"
       }
     }
   }
