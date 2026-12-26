@@ -131,4 +131,18 @@ class ModernCryptoTest {
         }
         return b;
     }
+
+    // Memory past what one array holds overflowed the block count into a negative array
+    // size; GCM took an empty IV, which SP 800-38D forbids, and a null one threw a bare
+    // NullPointerException.
+    @Test
+    void outOfRangeParametersAreRefusedByName() {
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> Argon2.argon2id(new byte[1], new byte[8], 1, 1 << 24, 1, 32));
+        final byte[] key = new byte[16];
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> Aes.gcmEncrypt(key, new byte[0], null, new byte[4]));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> Aes.gcmEncrypt(key, null, null, new byte[4]));
+    }
 }

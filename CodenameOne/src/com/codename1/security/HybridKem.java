@@ -116,7 +116,11 @@ public final class HybridKem {
         byte[] pkX = slice(privateKey, DKM + 32, 32);
         byte[] pkM = slice(dkM, 3 * 384, PKM);
         byte[] ssM = MlKem768.decapsulate(dkM, slice(ciphertext, 0, CTM));
-        byte[] ssX = checkedX(skX, slice(ciphertext, CTM, 32));
+        // Not checked for low order, as encapsulation is: a forged X25519 half must yield an
+        // unrelated key, as a forged ML-KEM half does, never an exception. The combined key
+        // still rests on ML-KEM's secret and on the whole ciphertext, so an all-zero X25519
+        // secret gives the forger nothing.
+        byte[] ssX = X25519.sharedSecret(skX, slice(ciphertext, CTM, 32));
         return combine(ssM, ssX, pkM, pkX, ciphertext);
     }
 

@@ -233,4 +233,36 @@ class ScriptEngineTest {
         py.eval("total = sum(range(5))");
         assertEquals(Long.valueOf(10), py.get("total"));
     }
+
+    // Padding, concatenation and a range made whole allocated without paying in steps, so a
+    // one-line script asked for gigabytes before the limit was ever checked; a list holding
+    // itself recursed until the host stack ran out.
+    @Test
+    public void everyAllocationAndNestingIsBounded() {
+        String[] js = {"''.padStart(2000000000)", "'x'.padEnd(2000000000, 'ab')",
+                "var s = 'x'; for (var i = 0; i < 40; i++) { s = s + s; } s.length"};
+        for (final String src : js) {
+            final ScriptEngine e = ScriptEngine.javascript();
+            e.setMaxSteps(100000);
+            assertThrows(ScriptException.class, () -> e.eval(src), src);
+        }
+        String[] py = {"'7'.zfill(2000000000)", "'x'.rjust(2000000000)",
+                "a = [1]\nfor i in range(40):\n    a = a + a", "[0 for i in range(10**10)]",
+                "list(range(10**10))", "import json\njson.dumps(range(3))"};
+        for (final String src : py) {
+            final ScriptEngine e = ScriptEngine.python();
+            e.setMaxSteps(100000);
+            assertThrows(ScriptException.class, () -> e.eval(src), src);
+        }
+        assertEquals("[1, [...]]", py("a = [1]\na.append(a)\nstr(a)"));
+        assertEquals("{'k': {...}}", py("d = {}\nd['k'] = d\nrepr(d)"));
+        assertEquals("1,", js("var a = [1]; a.push(a); String(a)"));
+        assertThrows(ScriptException.class,
+                () -> ScriptEngine.javascript().eval("var a = []; a.push(a); JSON.stringify(a)"));
+        assertThrows(ScriptException.class,
+                () -> ScriptEngine.python().eval("a = []\nfor i in range(5000):\n    a = [a]\nstr(a)"));
+        // ordinary work is unaffected
+        assertEquals("007", py("'7'.zfill(3)"));
+        assertEquals("  x", js("'x'.padStart(3)"));
+    }
 }

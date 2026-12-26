@@ -34,6 +34,8 @@ public final class OpId implements Comparable<OpId> {
     private final String replica;
     private final long counter;
 
+    static final long MAX_COUNTER = 1L << 53;
+
     /// Creates an id.
     ///
     /// #### Parameters
@@ -42,10 +44,17 @@ public final class OpId implements Comparable<OpId> {
     ///   and free of `,`, `=`, backslashes, tabs and line breaks, which the text
     ///   forms in `OpCodec` use as separators
     ///
-    /// - `counter`: the replica's Lamport counter, 1 or more
+    /// - `counter`: the replica's Lamport counter, 1 to 2^53
     public OpId(String replica, long counter) {
         if (!isValidReplica(replica)) {
             throw new IllegalArgumentException("Bad replica id: " + replica);
+        }
+        // A replica's clock jumps to the highest counter it receives, so a counter near
+        // Long.MAX_VALUE from a peer would make the next local one wrap negative and sort
+        // before its own origin, and replicas would diverge. 2^53 is more edits than any
+        // document makes, and still exact as a JavaScript number.
+        if (counter < 1 || counter > MAX_COUNTER) {
+            throw new IllegalArgumentException("Counter out of range: " + counter);
         }
         this.replica = replica;
         this.counter = counter;

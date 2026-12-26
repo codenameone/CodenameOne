@@ -131,9 +131,11 @@ final class Ops {
                 return Long.valueOf(toLong(a) + toLong(b));
             }
             if (a instanceof String && b instanceof String) {
+                chargeConcat(c, line, ((String) a).length() + (long) ((String) b).length());
                 return (String) a + (String) b;
             }
             if (a instanceof List && b instanceof List) {
+                chargeConcat(c, line, ((List<?>) a).size() + (long) ((List<?>) b).size());
                 List<Object> r = new ArrayList<Object>((List<?>) a);
                 r.addAll((List<?>) b);
                 return r;
@@ -145,7 +147,10 @@ final class Ops {
                     + typeName(a, true) + " and " + typeName(b, true), line);
         }
         if (a instanceof String || b instanceof String || !isPrimitive(a) || !isPrimitive(b)) {
-            return toStr(a, false) + toStr(b, false);
+            String x = toStr(a, false);
+            String y = toStr(b, false);
+            chargeConcat(c, line, x.length() + (long) y.length());
+            return x + y;
         }
         return num(toDouble(a, c, line) + toDouble(b, c, line));
     }
@@ -299,6 +304,14 @@ final class Ops {
     }
 
     // What a repeat builds is charged before it is built: the count is the script's.
+    /// A concatenation copies both sides, so a loop doubling a string pays for what it builds:
+    /// one step per thousand characters or elements, and a small result costs nothing extra.
+    static void chargeConcat(Ctx c, int line, long size) {
+        if (size > 1024) {
+            c.charge(size / 1024, line);
+        }
+    }
+
     static void chargeRepeat(Ctx c, int line, int size, long n) {
         if (n > 0 && size > 0) {
             c.charge(n > Long.MAX_VALUE / size ? Long.MAX_VALUE : n * size, line);
@@ -450,6 +463,31 @@ final class Ops {
     }
 
     static String toStr(Object v, boolean py) {
+        return toStr(v, py, null);
+    }
+
+    /// How deep `toStr`, `repr` and the JSON writer go into nested lists and maps before the
+    /// script gets a RecursionError, rather than the host's stack running out.
+    static final int MAX_NEST = 1000;
+
+    /// Whether `v` is being written further up: a list that holds itself is written once.
+    /// `open` holds the containers being written, outermost first; a deeper one than
+    /// [#MAX_NEST] ends the script.
+    static boolean enter(List<Object> open, Object v) {
+        for (int i = 0; i < open.size(); i++) {
+            if (open.get(i) == v) { //NOPMD CompareObjectsWithEquals - a cycle is the same object
+                return false;
+            }
+        }
+        if (open.size() >= MAX_NEST) {
+            throw new ScriptException("RecursionError: maximum recursion depth exceeded", 0,
+                    new ScriptError("RecursionError", "maximum recursion depth exceeded"));
+        }
+        open.add(v);
+        return true;
+    }
+
+    private static String toStr(Object v, boolean py, List<Object> open) {
         if (v == null) {
             return py ? "None" : "null";
         }
@@ -471,9 +509,16 @@ final class Ops {
             return py ? e.message : e.toString();
         }
         if (py) {
-            return repr(v);
+            return repr(v, open);
         }
         if (v instanceof List) {
+            if (open == null) {
+                open = new ArrayList<Object>();
+            }
+            // as Array.prototype.join: an array met again inside itself joins as empty
+            if (!enter(open, v)) {
+                return "";
+            }
             StringBuilder sb = new StringBuilder();
             List<?> l = (List<?>) v;
             for (int i = 0; i < l.size(); i++) {
@@ -482,9 +527,10 @@ final class Ops {
                 }
                 Object o = l.get(i);
                 if (o != null) {
-                    sb.append(toStr(o, false));
+                    sb.append(toStr(o, false, open));
                 }
             }
+            open.remove(open.size() - 1);
             return sb.toString();
         }
         if (v instanceof Map) {
@@ -495,21 +541,36 @@ final class Ops {
 
     /// Python's repr.
     static String repr(Object v) {
+        return repr(v, null);
+    }
+
+    private static String repr(Object v, List<Object> open) {
         if (v instanceof String) {
             return quote((String) v, '\'');
         }
+        if ((v instanceof List || v instanceof Map) && open == null) {
+            open = new ArrayList<Object>();
+        }
         if (v instanceof List) {
+            // as Python: a list met again inside itself is written [...]
+            if (!enter(open, v)) {
+                return "[...]";
+            }
             StringBuilder sb = new StringBuilder("[");
             List<?> l = (List<?>) v;
             for (int i = 0; i < l.size(); i++) {
                 if (i > 0) {
                     sb.append(", ");
                 }
-                sb.append(repr(l.get(i)));
+                sb.append(repr(l.get(i), open));
             }
+            open.remove(open.size() - 1);
             return sb.append(']').toString();
         }
         if (v instanceof Map) {
+            if (!enter(open, v)) {
+                return "{...}";
+            }
             StringBuilder sb = new StringBuilder("{");
             boolean first = true;
             for (Map.Entry<?, ?> e : ((Map<?, ?>) v).entrySet()) {
@@ -517,8 +578,9 @@ final class Ops {
                     sb.append(", ");
                 }
                 first = false;
-                sb.append(repr(e.getKey())).append(": ").append(repr(e.getValue()));
+                sb.append(repr(e.getKey(), open)).append(": ").append(repr(e.getValue(), open));
             }
+            open.remove(open.size() - 1);
             return sb.append('}').toString();
         }
         if (v instanceof Range) {
@@ -718,6 +780,10 @@ final class Ops {
         } else if (v instanceof Range) {
             Range r = (Range) v;
             long n = r.size();
+            // made whole only here, so the steps are taken before the list is built
+            if (c != null) {
+                c.charge(n, line);
+            }
             for (long i = 0; i < n; i++) {
                 out.add(Long.valueOf(r.get(i)));
             }

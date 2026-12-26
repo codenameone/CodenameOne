@@ -39,11 +39,20 @@ final class Json {
 
     static String write(Object v, boolean py) {
         StringBuilder sb = new StringBuilder();
-        write(sb, v, py);
+        write(sb, v, py, new ArrayList<Object>());
         return sb.toString();
     }
 
-    private static void write(StringBuilder sb, Object v, boolean py) {
+    // JSON has no way to write a value inside itself: both languages refuse it
+    private static void enterContainer(List<Object> open, Object v, boolean py) {
+        if (!Ops.enter(open, v)) {
+            String m = py ? "Circular reference detected" : "Converting circular structure to JSON";
+            throw new ScriptException((py ? "ValueError: " : "TypeError: ") + m, 0,
+                    new ScriptError(py ? "ValueError" : "TypeError", m));
+        }
+    }
+
+    private static void write(StringBuilder sb, Object v, boolean py, List<Object> open) {
         if (v == null) {
             sb.append("null");
         } else if (v instanceof Boolean) {
@@ -83,16 +92,19 @@ final class Json {
             }
             sb.append('"');
         } else if (v instanceof List) {
+            enterContainer(open, v, py);
             sb.append('[');
             List<?> l = (List<?>) v;
             for (int i = 0; i < l.size(); i++) {
                 if (i > 0) {
                     sb.append(py ? ", " : ",");
                 }
-                write(sb, l.get(i), py);
+                write(sb, l.get(i), py, open);
             }
             sb.append(']');
+            open.remove(open.size() - 1);
         } else if (v instanceof Map) {
+            enterContainer(open, v, py);
             sb.append('{');
             boolean first = true;
             for (Map.Entry<?, ?> e : ((Map<?, ?>) v).entrySet()) {
@@ -103,15 +115,18 @@ final class Json {
                     sb.append(py ? ", " : ",");
                 }
                 first = false;
-                write(sb, Ops.toStr(e.getKey(), false), py);
+                write(sb, Ops.toStr(e.getKey(), false), py, open);
                 sb.append(py ? ": " : ":");
-                write(sb, e.getValue(), py);
+                write(sb, e.getValue(), py, open);
             }
             sb.append('}');
+            open.remove(open.size() - 1);
         } else if (v instanceof Range) {
-            write(sb, Ops.iterate(v, null, 0, false), py);
+            // as CPython: a range is not JSON, and writing one would build it whole
+            throw new ScriptException("TypeError: Object of type range is not JSON serializable", 0,
+                    new ScriptError("TypeError", "Object of type range is not JSON serializable"));
         } else {
-            write(sb, String.valueOf(v), py);
+            write(sb, String.valueOf(v), py, open);
         }
     }
 

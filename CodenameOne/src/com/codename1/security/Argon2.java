@@ -67,7 +67,8 @@ public final class Argon2 {
     /// - `password`: the password bytes
     /// - `salt`: the salt, at least 8 bytes
     /// - `iterations`: the number of passes, at least 1
-    /// - `memoryKiB`: the memory in kibibytes, at least 8 per lane
+    /// - `memoryKiB`: the memory in kibibytes, at least 8 per lane and below 16 GiB, the
+    ///   most one array holds
     /// - `lanes`: the degree of parallelism, 1 to 255
     /// - `length`: the tag length in bytes, at least 4
     ///
@@ -88,7 +89,8 @@ public final class Argon2 {
     /// - `key`: the secret, or null
     /// - `ad`: the associated data, or null
     /// - `iterations`: the number of passes, at least 1
-    /// - `memoryKiB`: the memory in kibibytes, at least 8 per lane
+    /// - `memoryKiB`: the memory in kibibytes, at least 8 per lane and below 16 GiB, the
+    ///   most one array holds
     /// - `lanes`: the degree of parallelism, 1 to 255
     /// - `length`: the tag length in bytes, at least 4
     ///
@@ -98,7 +100,7 @@ public final class Argon2 {
     public static byte[] argon2id(byte[] password, byte[] salt, byte[] key, byte[] ad, int iterations,
             int memoryKiB, int lanes, int length) {
         if (iterations < 1 || lanes < 1 || lanes > 255 || length < 4 || salt.length < 8
-                || memoryKiB < 8 * lanes) {
+                || memoryKiB < 8 * lanes || memoryKiB > Integer.MAX_VALUE / WORDS) {
             throw new IllegalArgumentException("Argon2 parameters out of range");
         }
         int blocks = 4 * lanes * (memoryKiB / (4 * lanes));

@@ -211,6 +211,10 @@ public final class Aes {
     }
 
     private byte[] gcmJ0(long[] h, byte[] iv) {
+        if (iv == null || iv.length == 0) {
+            // SP 800-38D requires at least one bit of IV
+            throw new IllegalArgumentException("GCM needs a non-empty IV");
+        }
         byte[] j0 = new byte[16];
         if (iv.length == 12) {
             System.arraycopy(iv, 0, j0, 0, 12);
@@ -287,16 +291,14 @@ public final class Aes {
         long v1 = h[1];
         for (int i = 0; i < 128; i++) {
             long word = i < 64 ? y[0] : y[1];
-            if (((word >>> (63 - (i & 63))) & 1) != 0) {
-                z0 ^= v0;
-                z1 ^= v1;
-            }
-            boolean lsb = (v1 & 1) != 0;
+            // masks, not branches: which bits are set is the secret, and a branch on them
+            // shows in the time taken
+            long take = -((word >>> (63 - (i & 63))) & 1);
+            z0 ^= v0 & take;
+            z1 ^= v1 & take;
+            long lsb = -(v1 & 1);
             v1 = (v1 >>> 1) | (v0 << 63);
-            v0 = v0 >>> 1;
-            if (lsb) {
-                v0 ^= 0xE100000000000000L;
-            }
+            v0 = (v0 >>> 1) ^ (0xE100000000000000L & lsb);
         }
         y[0] = z0;
         y[1] = z1;

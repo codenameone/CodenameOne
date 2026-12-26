@@ -76,7 +76,11 @@ public final class CollabDocument {
     private final List<Op> log = new ArrayList<Op>();
     private final Set<OpId> seen = new HashSet<OpId>();
     private final Map<String, Long> version = new HashMap<String, Long>();
-    private final List<Op> pending = new ArrayList<Op>();
+    // Operations waiting for ones they depend on, by replica and then by sequence number: the
+    // only one of a replica's that can be next is the one after what was applied from it, so
+    // draining looks that up rather than rescanning everything that waits.
+    private final Map<String, Map<Long, Op>> pending = new HashMap<String, Map<Long, Op>>();
+    private int pendingCount;
     private final List<CollabListener> listeners = new ArrayList<CollabListener>();
     private final List<List<Edit>> undoStack = new ArrayList<List<Edit>>();
     private final List<List<Edit>> redoStack = new ArrayList<List<Edit>>();
@@ -428,7 +432,17 @@ public final class CollabDocument {
             return;
         }
         if (!ready(op)) {
-            pending.add(op);
+            String r = op.getId().getReplica();
+            Map<Long, Op> waiting = pending.get(r);
+            if (waiting == null) {
+                waiting = new HashMap<Long, Op>();
+                pending.put(r, waiting);
+            }
+            Long seq = Long.valueOf(op.getSeq());
+            if (!waiting.containsKey(seq)) {
+                waiting.put(seq, op);
+                pendingCount++;
+            }
             return;
         }
         remote = true;
@@ -481,19 +495,54 @@ public final class CollabDocument {
 
     private void drainPending() {
         boolean progress = true;
-        while (progress && !pending.isEmpty()) {
+        while (progress && pendingCount > 0) {
             progress = false;
-            for (int i = 0; i < pending.size(); i++) {
-                Op op = pending.get(i);
-                if (seen.contains(op.getId()) || op.getSeq() <= seqOf(op.getId().getReplica())) {
-                    pending.remove(i--);
-                    progress = true;
-                } else if (ready(op)) {
-                    pending.remove(i--);
+            List<String> replicas = new ArrayList<String>(pending.keySet());
+            for (int i = 0; i < replicas.size(); i++) {
+                String r = replicas.get(i);
+                Map<Long, Op> waiting = pending.get(r);
+                Op op = waiting.get(Long.valueOf(seqOf(r) + 1));
+                while (op != null && !seen.contains(op.getId()) && ready(op)) {
+                    waiting.remove(Long.valueOf(op.getSeq()));
+                    pendingCount--;
                     integrate(op);
                     progress = true;
+                    op = waiting.get(Long.valueOf(seqOf(r) + 1));
+                }
+                if (op != null && seen.contains(op.getId())) {
+                    // the same id under another sequence number: a duplicate, never applicable
+                    waiting.remove(Long.valueOf(op.getSeq()));
+                    pendingCount--;
+                    progress = true;
+                }
+                if (waiting.isEmpty()) {
+                    pending.remove(r);
                 }
             }
+        }
+    }
+
+    // A snapshot moved what was applied from replica `r` past operations still waiting: the
+    // snapshot holds their effect, so they are dropped. The only place a replica's sequence
+    // number advances without applying the operation that waited for it.
+    private void dropCovered(String r) {
+        Map<Long, Op> waiting = pending.get(r);
+        if (waiting == null) {
+            return;
+        }
+        long applied = seqOf(r);
+        List<Long> covered = new ArrayList<Long>();
+        for (Long seq : waiting.keySet()) {
+            if (seq.longValue() <= applied) {
+                covered.add(seq);
+            }
+        }
+        for (int i = 0; i < covered.size(); i++) {
+            waiting.remove(covered.get(i));
+            pendingCount--;
+        }
+        if (waiting.isEmpty()) {
+            pending.remove(r);
         }
     }
 
@@ -503,7 +552,7 @@ public final class CollabDocument {
     ///
     /// the count
     public int getPendingCount() {
-        return pending.size();
+        return pendingCount;
     }
 
     private void integrate(Op op) {
@@ -681,6 +730,7 @@ public final class CollabDocument {
                 for (Map.Entry<String, Long> e : merged.entrySet()) {
                     if (e.getValue().longValue() > seqOf(e.getKey())) {
                         version.put(e.getKey(), e.getValue());
+                        dropCovered(e.getKey());
                     }
                 }
             }

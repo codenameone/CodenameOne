@@ -412,10 +412,12 @@ final class Builtins {
         return s.substring(a, b);
     }
 
-    private static String pad(String s, int n, String fill, boolean start) {
+    private static String pad(Ctx c, int line, String s, int n, String fill, boolean start) {
         if (fill.length() == 0 || s.length() >= n) {
             return s;
         }
+        // as repeat: the padding is paid for in steps before it is allocated
+        Ops.chargeRepeat(c, line, 1, n - s.length());
         StringBuilder p = new StringBuilder();
         while (p.length() < n - s.length()) {
             p.append(fill);
@@ -587,12 +589,12 @@ final class Builtins {
                 int n = integer(a, 0, 0, c, line);
                 boolean sign = len > 0 && (s.charAt(0) == '-' || s.charAt(0) == '+');
                 String body = sign ? s.substring(1) : s;
-                String p = pad(body, n - (sign ? 1 : 0), "0", true);
+                String p = pad(c, line, body, n - (sign ? 1 : 0), "0", true);
                 return sign ? s.charAt(0) + p : p;
             }
             if ("ljust".equals(name) || "rjust".equals(name)) {
                 String fill = arg(a, 1) == null ? " " : str(a, 1, c);
-                return pad(s, integer(a, 0, 0, c, line), fill, "rjust".equals(name));
+                return pad(c, line, s, integer(a, 0, 0, c, line), fill, "rjust".equals(name));
             }
         } else {
             if ("charAt".equals(name)) {
@@ -674,7 +676,7 @@ final class Builtins {
             }
             if ("padStart".equals(name) || "padEnd".equals(name)) {
                 String fill = arg(a, 1) == null ? " " : str(a, 1, c);
-                return pad(s, integer(a, 0, 0, c, line), fill, "padStart".equals(name));
+                return pad(c, line, s, integer(a, 0, 0, c, line), fill, "padStart".equals(name));
             }
             if ("concat".equals(name)) {
                 StringBuilder sb = new StringBuilder(s);
