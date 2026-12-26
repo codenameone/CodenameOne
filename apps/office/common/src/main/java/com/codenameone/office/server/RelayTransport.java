@@ -468,7 +468,7 @@ public final class RelayTransport implements CollabSession.Transport {
                 listener.presence(inner);
             }
         } else if (("presence".equals(type) || "peers".equals(type) || "join".equals(type)
-                || "leave".equals(type)) && listener != null) {
+                || "leave".equals(type) || "title".equals(type)) && listener != null) {
             listener.presence(json);
         }
     }

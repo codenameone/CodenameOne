@@ -75,6 +75,18 @@ public final class EditorTools {
             title = fileTitle;
         }
 
+        /// Renames the open file, when it is the one shown in `e`.
+        ///
+        /// #### Parameters
+        ///
+        /// - `e`: the editor of the file renamed
+        /// - `fileTitle`: its new title
+        public void retitle(PartEditor e, String fileTitle) {
+            if (editor == e) { //NOPMD CompareObjectsWithEquals - identity
+                title = fileTitle;
+            }
+        }
+
         /// Sets the open file, which a converted macro draft is saved into.
         ///
         /// #### Parameters

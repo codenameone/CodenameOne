@@ -135,6 +135,7 @@ public class RelayTransportTest {
         final RelayTransport relay;
         final Peer peer;
         int ended = -1;
+        String title;
 
         Client(Hub hub, byte[] stored, final String name, String role) throws Exception {
             file = OfficeFile.read(stored);
@@ -154,6 +155,9 @@ public class RelayTransportTest {
 
         @Override
         public void presence(Map<String, Object> presence) {
+            if ("title".equals(presence.get("type"))) {
+                title = (String) presence.get("title");
+            }
         }
 
         @Override
@@ -413,6 +417,32 @@ public class RelayTransportTest {
         List<Op> out = new ArrayList<Op>();
         s.setTransport(out::addAll);
         assertFalse(out.isEmpty());
+    }
+
+    /// Somebody renamed the document while it is open here. The relay dropped the frame the
+    /// server sends for it, so the title stayed the old one, and this copy's next save sent the
+    /// old name back. It reaches live editing, which hands it to the app, not to the avatars.
+    @Test
+    public void aRenameByAnotherReachesTheOpenCopy() throws Exception {
+        Hub hub = new Hub();
+        Client c = new Client(hub, freshDocument(), "c", "owner");
+        c.relay.start();
+        hub.pump();
+        c.relay.frame(c.peer.gen, "{\"type\":\"title\",\"title\":\"Board minutes\"}");
+        assertEquals("Board minutes", c.title, "the relay hands the title on");
+
+        com.codename1.ui.Form f = new com.codename1.ui.Form(new com.codename1.ui.layouts.BorderLayout());
+        com.codename1.ui.Container slot = new com.codename1.ui.Container();
+        f.add(com.codename1.ui.layouts.BorderLayout.NORTH, slot);
+        com.codenameone.office.server.LiveEditing live =
+                new com.codenameone.office.server.LiveEditing(f, slot, c.editor, new CollabSession[1]);
+        final String[] got = new String[1];
+        live.setOnRetitled(t -> got[0] = t);
+        Map<String, Object> frame = new java.util.HashMap<String, Object>();
+        frame.put("type", "title");
+        frame.put("title", "Board minutes");
+        live.presence(frame);
+        assertEquals("Board minutes", got[0], "and live editing gives it to the app");
     }
 
     @Test

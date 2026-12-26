@@ -660,21 +660,35 @@ public final class ServerStorageProvider implements StorageProvider {
     /// The title a document is shown under: an end-to-end document's title reaches the
     /// server only sealed with the document key, and is opened here.
     private String titleOf(DocumentDto doc) {
-        String t = doc.title();
+        return titleShown(doc.id(), doc.title());
+    }
+
+    /// The title a document is shown under, from the title the server stores: an end-to-end
+    /// document's is sealed with the document key and opened here.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the document
+    /// - `t`: its stored title
+    ///
+    /// #### Returns
+    ///
+    /// the title to show
+    public String titleShown(String id, String t) {
         if (t == null || !isSealedLine(t.getBytes(StandardCharsets.UTF_8))) {
             return t;
         }
         String plain = openedTitles.get(t);
         if (plain == null) {
-            plain = openTitle(doc.id(), t);
+            plain = openTitle(id, t);
             if (plain == null) {
                 // a trashed document's key may no longer be served; its last title stays
-                String known = plainTitles.get(doc.id());
+                String known = plainTitles.get(id);
                 return known == null ? LOCKED_TITLE : known;
             }
             openedTitles.put(t, plain);
         }
-        plainTitles.put(doc.id(), plain);
+        plainTitles.put(id, plain);
         return plain;
     }
 

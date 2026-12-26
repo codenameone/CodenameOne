@@ -1027,7 +1027,12 @@ public class Documents {
                 if (data != null) {
                     swapped(readData, stub, id);
                 }
+                boolean renamed = title == null ? read.getTitle() != null : !title.equals(read.getTitle());
                 read.setTitle(title);
+                java.util.function.BiConsumer<String, String> told = retitled;
+                if (renamed && told != null) {
+                    told.accept(id, title);
+                }
                 read.setData(stub);
                 read.setContentVersion(version);
                 read.setUpdatedAt(now);
@@ -1039,6 +1044,20 @@ public class Documents {
             }
         }
         throw new ResponseStatusException(409, "The document is being changed by others; save it again");
+    }
+
+    // told the document and its stored title when a save changes the title: the relay hub,
+    // which tells everyone who has the document open. Set once, as the hub is made
+    private java.util.function.BiConsumer<String, String> retitled;
+
+    /// Names who is told when a save changes a document's title, with the document and
+    /// the title as stored (an end-to-end document's sealed, as its apps sent it).
+    ///
+    /// #### Parameters
+    ///
+    /// - `r`: the listener
+    public void onRetitled(java.util.function.BiConsumer<String, String> r) {
+        retitled = r;
     }
 
     /// Runs between a save's read of the row and its write; a test makes a fold land

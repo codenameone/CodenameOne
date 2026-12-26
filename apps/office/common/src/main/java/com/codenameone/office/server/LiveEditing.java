@@ -74,6 +74,7 @@ public final class LiveEditing implements RelayTransport.Listener {
     private UITimer presenceTimer;
     private boolean presenceDirty;
     private Runnable onEnded;
+    private com.codename1.util.SuccessCallback<String> onRetitled;
     private Runnable saveCopy;
     private boolean leaveAnyway;
     private java.util.Timer leaving;
@@ -180,9 +181,27 @@ public final class LiveEditing implements RelayTransport.Listener {
         }
     }
 
+    /// What runs when somebody renames the document while it is open here: the server
+    /// sends the title it now stores, sealed for an end-to-end document.
+    ///
+    /// #### Parameters
+    ///
+    /// - `r`: given the stored title
+    public void setOnRetitled(com.codename1.util.SuccessCallback<String> r) {
+        onRetitled = r;
+    }
+
     @Override
     public void presence(Map<String, Object> frame) {
         Object type = frame.get("type");
+        if ("title".equals(type)) {
+            // the document's, not a person's: no avatar
+            Object t = frame.get("title");
+            if (t instanceof String && onRetitled != null) {
+                onRetitled.onSucess((String) t);
+            }
+            return;
+        }
         if ("peers".equals(type)) {
             others.clear();
             Object users = frame.get("users");

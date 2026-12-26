@@ -1957,6 +1957,21 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         // Starts live editing of the server document `id`: the relay, its key state and
         // the hooks that follow the document's members and form. On open, and again on the
         // save that first puts a new file (or one kept for its keys) on the server -- that
+        /// Shows the file under a new name, without saving: the shell's title, the window's
+        /// and the file's own, which the next save sends.
+        void showTitle(String title) {
+            file.setTitle(title);
+            if (AppMenus.hasNativeMenuBar() && !HomeScreen.isNarrow()
+                    && !form.getToolbar().isWindowTitleBar()) {
+                // the window's own title; where the form's bar shows, its title is
+                // the shell's top bar, which setTitle would replace with a label
+                form.setTitle(title);
+            }
+            if (shell != null) {
+                shell.setTitle(title);
+            }
+        }
+
         // file said "Saved to" the server and still could not be shared until reopened.
         void goLive(final String id) {
             if (session[0] != null && canGoLive(id)) {
@@ -1998,6 +2013,15 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 // access taken away: after the copy is offered, the document closes rather than
                 // taking edits that can reach nobody
                 live.setOnEnded(this::close);
+                // renamed by somebody else: shown here too, and kept, or this copy's next save
+                // would send the old name back over the new one
+                live.setOnRetitled(stored -> {
+                    String shown = server.titleShown(id, stored);
+                    if (shown != null && !shown.equals(file.getTitle())) {
+                        showTitle(shown);
+                        current.retitle(editor, shown);
+                    }
+                });
                 // somebody shared in or out while this is open: the session's key state still
                 // knows only the old members, so it refused the newcomer's edits as a stranger's
                 // and kept sealing for the one removed. It takes a fresh state and reconnects,
@@ -2665,13 +2689,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
 
                     @Override
                     public void rename(String title) {
-                        file.setTitle(title);
-                        if (AppMenus.hasNativeMenuBar() && !HomeScreen.isNarrow()
-                                && !f.getToolbar().isWindowTitleBar()) {
-                            // the window's own title; where the form's bar shows, its title is
-                            // the shell's top bar, which setTitle would replace with a label
-                            f.setTitle(title);
-                        }
+                        doc.showTitle(title);
                         current.set(editor, title);
                         // a rename is the file's, now: saving writes it under the new name and
                         // takes the old one away (StorageProvider.saveAs), as the Finder would

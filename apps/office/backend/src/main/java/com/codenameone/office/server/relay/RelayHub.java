@@ -56,6 +56,58 @@ public class RelayHub {
 
     public RelayHub(Documents documents) {
         this.documents = documents;
+        // a rename is a save, and the relay carries neither: without this the others kept
+        // the old name, and the owner's next save wrote it back over the new one
+        documents.onRetitled(this::retitled);
+    }
+
+    /// Tells everyone with the document open the title it is now stored under.
+    ///
+    /// #### Parameters
+    ///
+    /// - `documentId`: the document
+    /// - `title`: its stored title; an end-to-end document's is sealed, and each app opens it
+    void retitled(String documentId, String title) {
+        List<WebSocketSession> open;
+        synchronized (this) {
+            List<WebSocketSession> at = byDocument.get(documentId);
+            open = at == null ? null : new ArrayList<WebSocketSession>(at);
+        }
+        if (open != null && title != null) {
+            send(open, titleFrame(title));
+        }
+    }
+
+    /// The frame that tells an app a document's stored title. A sealed title is an envelope
+    /// of several lines, so it is escaped as JSON; [#escape], made for names, turned its line
+    /// breaks into spaces, and the apps showed the broken envelope as the title.
+    ///
+    /// #### Parameters
+    ///
+    /// - `title`: the stored title
+    ///
+    /// #### Returns
+    ///
+    /// the frame
+    public static String titleFrame(String title) {
+        StringBuilder sb = new StringBuilder(title.length() + 32).append("{\"type\":\"title\",\"title\":\"");
+        for (int i = 0; i < title.length(); i++) {
+            char c = title.charAt(i);
+            if (c == '"' || c == '\\') {
+                sb.append('\\').append(c);
+            } else if (c == '\n') {
+                sb.append("\\n");
+            } else if (c == '\r') {
+                sb.append("\\r");
+            } else if (c == '\t') {
+                sb.append("\\t");
+            } else if (c < 0x20) {
+                sb.append("\\u00").append(Character.forDigit(c >> 4, 16)).append(Character.forDigit(c & 0xf, 16));
+            } else {
+                sb.append(c);
+            }
+        }
+        return sb.append("\"}").toString();
     }
 
     /// Registers the connection and sends it the whole log, then `synced`.

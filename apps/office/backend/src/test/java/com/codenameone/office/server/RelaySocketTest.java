@@ -27,6 +27,7 @@ import com.codename1.backend.Tcp;
 import com.codename1.backend.annotations.Autowired;
 import com.codename1.backend.test.BackendTest;
 import com.codename1.backend.test.LocalServerPort;
+import com.codenameone.office.api.ContentDto;
 import com.codenameone.office.server.account.Accounts;
 import com.codenameone.office.server.documents.Documents;
 import com.codenameone.office.server.relay.DocTickets;
@@ -270,6 +271,57 @@ class RelaySocketTest {
             assertEquals(4403, closeCode());
         } finally {
             again.close();
+        }
+    }
+
+    /// Renaming a document is a save with a new title, and it reaches nobody else: the
+    /// relay carries edits and presence, and the title is neither. Everyone with the
+    /// document open is told the stored title, once per change; an end-to-end document's
+    /// is sealed, and each app opens it.
+    @Test
+    void aRenameReachesEveryoneWithItOpen() throws Exception {
+        String alice = Http.account(accounts, "alice-rename");
+        String bob = Http.account(accounts, "bob-rename");
+        String id = documents.create(alice, "Minutes", "").id();
+        documents.share(alice, id, bob, Documents.EDITOR);
+        Tcp a = join(alice, id, "owner");
+        Tcp b = join(bob, id, "editor");
+        try {
+            untilSynced(a);
+            untilSynced(b);
+            documents.save(alice, id, new ContentDto("Board minutes", null));
+            for (Tcp t : new Tcp[] {a, b}) {
+                assertEquals("{\"type\":\"title\",\"title\":\"Board minutes\"}", pastPresence(t));
+            }
+            // a save that keeps the title says nothing
+            documents.save(alice, id, new ContentDto("Board minutes", null));
+            writeText(b, "{\"type\":\"ping\"}");
+            assertEquals("{\"type\":\"pong\"}", pastPresence(b), "no second title frame");
+        } finally {
+            a.close();
+            b.close();
+        }
+    }
+
+    /// An end-to-end document's title is a sealed envelope of several lines; the frame keeps
+    /// every character of it, or the apps cannot open it and show the envelope instead.
+    @Test
+    void aSealedTitleCrossesWhole() throws Exception {
+        String sealed = "E1 1@title 1 al@office.example\ntitle 2 AbC+/=\r\n\"q\"\\\t\u0001";
+        String frame = RelayHub.titleFrame(sealed);
+        assertEquals(-1, frame.indexOf('\n'), frame);
+        Object parsed = com.codename1.backend.Json.parseObject(frame).get("title");
+        assertEquals(sealed, parsed);
+    }
+
+    // the next frame that is not about who is here
+    private String pastPresence(Tcp t) throws IOException {
+        while (true) {
+            readFrame(t);
+            String s = text();
+            if (!s.startsWith("{\"type\":\"peers\"") && !s.startsWith("{\"type\":\"join\"")) {
+                return s;
+            }
         }
     }
 
