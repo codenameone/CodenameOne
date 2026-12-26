@@ -1607,6 +1607,17 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         return id == null && target == null ? "Not saved yet" : "";
     }
 
+    // what the title says after the name once a save is done. A live document says nothing
+    // there: its bar says "All changes saved", and the title said "Saved to ..." beside it,
+    // two save states at once. That holds for the save that puts a file on the server too,
+    // as it goes live straight after.
+    static String saveStatusAfterSave(boolean live, boolean kept, String where) {
+        if (kept) {
+            return "Saved on this device; it goes to " + where + " when encryption is set up";
+        }
+        return live ? "" : "Saved to " + where;
+    }
+
     private final class OpenDoc {
         final OfficeFile file;
         final PartEditor editor;
@@ -2201,10 +2212,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                     && ((ServerStorageProvider) storage).isKept(fileId[0]);
             // kept on the device while this device's encryption keys are made, and sent
             // sealed when they are: the status says where the file is, not where it will be
-            shell.setSaveStatus(kept ? "Saved on this device; it goes to " + storage.getName()
-                    + " when encryption is set up" : "Saved to " + storage.getName());
+            boolean goesLive = !wasLiveable && live == null && canGoLive(fileId[0]);
+            shell.setSaveStatus(saveStatusAfterSave(live != null || goesLive, kept, storage.getName()));
             com.codenameone.office.ui.DocumentWindow.saved(form, localPath());
-            if (!wasLiveable && live == null && canGoLive(fileId[0])) {
+            if (goesLive) {
                 // the first save that put it on the server: live from now on, once this
                 // write is done, as if it had been opened from there
                 final String id = fileId[0];

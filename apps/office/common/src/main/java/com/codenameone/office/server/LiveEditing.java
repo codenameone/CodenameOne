@@ -66,7 +66,8 @@ public final class LiveEditing implements RelayTransport.Listener {
     private final Label status = new Label("Connecting...");
     // the channel is paused because the account is full
     private boolean storageFull;
-    private final Container people = new Container(new FlowLayout());
+    // centred in the bar, beside the status, not at its top
+    private final Container people = new Container(new FlowLayout(Component.LEFT, Component.CENTER));
     private final Map<String, Map<String, Object>> others = new LinkedHashMap<String, Map<String, Object>>();
     private final CollabSession[] session; //NOPMD UnusedPrivateField - written through the array in joined
     private RelayTransport relay;
@@ -109,7 +110,10 @@ public final class LiveEditing implements RelayTransport.Listener {
                 StoragePage.showFull();
             }
         });
-        bar.add(BorderLayout.WEST, status);
+        // the status takes what the avatars leave and shortens with an ellipsis: at the bar's
+        // two ends, given less than the width it asked for, the avatars covered it
+        status.setEndsWith3Points(true);
+        bar.add(BorderLayout.CENTER, status);
         bar.add(BorderLayout.EAST, people);
         slot.add(bar);
     }
