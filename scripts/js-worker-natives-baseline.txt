@@ -50,7 +50,6 @@ com.codename1.impl.html5.HTML5MediaRecorder.fireRecordRequestComplete() | global
 com.codename1.impl.html5.HTML5MediaRecorder.getPauseDelay() | global cn1HTML5MediaRecorderPauseDelay
 com.codename1.impl.html5.HTML5Peer.outerHeight(HTMLElement) | global jQuery
 com.codename1.impl.html5.HTML5Peer.outerWidth(HTMLElement) | global jQuery
-com.codename1.impl.html5.HTML5Peer.tagName(HTMLElement) | member el.tagName (HTMLElement)
 com.codename1.impl.html5.HTML5Push.getBoolean(JSObject,String) | member o.[] (JSObject)
 com.codename1.impl.html5.HTML5Push.getInt(JSObject,String) | member o.[] (JSObject)
 com.codename1.impl.html5.HTML5Push.getString(JSObject,String) | member o.[] (JSObject)

@@ -516,8 +516,8 @@ async function media(name, browserType, blocked) {
   const logs = [];
   try {
     const page = await browser.newPage({ viewport: { width: 700, height: 600 } });
-    await page.addInitScript((refuse) => {
-      window.__cn1Media = { ended: 0, refused: 0 };
+    await page.addInitScript(([refuse, mute]) => {
+      window.__cn1Media = { ended: 0, refused: 0, silent: 0 };
       let pressed = !refuse;
       window.addEventListener('pointerdown', (e) => { pressed = pressed || e.isTrusted; }, true);
       const play = HTMLMediaElement.prototype.play;
@@ -526,13 +526,17 @@ async function media(name, browserType, blocked) {
           window.__cn1Media.refused++;
           return Promise.reject(new DOMException('no gesture yet', 'NotAllowedError'));
         }
+        if (this.src && !this.__cn1Watched && (this.muted || !this.volume)) window.__cn1Media.silent++;
+        // With no sound device, as on a CI runner, Firefox ends an audible clip with a decode
+        // error partway through. What the app asked for is recorded above, before this.
+        if (mute) this.muted = true;
         if (this.src && !this.__cn1Watched) {
           this.__cn1Watched = true;
           this.addEventListener('ended', () => { window.__cn1Media.ended++; });
         }
         return play.call(this);
       };
-    }, !!blocked);
+    }, [!!blocked, name === 'firefox']);
     const label = `${name}${blocked ? ` (blocked ${blocked})` : ''}`;
     // Text over a form a sheet has covered is painted on the canvas; the accessibility tree
     // still has the control and where it is.
@@ -596,6 +600,7 @@ async function media(name, browserType, blocked) {
       await press('Bad clip');
       check(await says('Broken refused'), `${label}: a broken clip is an IOException`);
     }
+    check((await page.evaluate(() => window.__cn1Media.silent)) === 0, `${label}: nothing played muted or at no volume`);
     // A MEDIA line is the app reporting an answer, such as a play the pause called off.
     const errors = logs.filter((l) => !l.includes('MEDIA: ') && /is not a function|is not defined|Exception/.test(l));
     check(errors.length === 0, `${label}: no script error while playing`, errors.length ? errors[0].slice(0, 200) : '');

@@ -470,7 +470,10 @@ public class HTML5Media extends AbstractMedia {
             attemptToPlay(out, true);
         } else {
             HTML5Implementation impl = HTML5Implementation.getInstance();
-            if (impl.isBacksideHookAvailable()) {
+            if (out.initiatedByUserPrompt && !impl.isBacksideHookAvailable()) {
+                // The user has just agreed, so do not ask again.
+                attemptToPlay(out, false);
+            } else if (impl.isBacksideHookAvailable()) {
                 _log("HTML5Media#startPlaying:Adding back-side hook for media. id="+getMediaID(el)+", unlocked="+isUnlocked(el)+", disallowed=true");
                 impl.addBacksideHook(new HTML5Implementation.JSRunnable() {
                     @Override
@@ -644,7 +647,10 @@ public class HTML5Media extends AbstractMedia {
         sheet.addCloseListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent t) {
-
+                if (playMediaSheet == sheet) {
+                    // Going back from it again would take the next prompt off the screen.
+                    playMediaSheet = null;
+                }
                 if (!playButtonPressed[0]) {
                     onCancel.actionPerformed(t);
                     Window.current().dispatchEvent(createPromptResponseEvent(false));
@@ -825,7 +831,8 @@ public class HTML5Media extends AbstractMedia {
 
     @Override
     public void setTime(int time) {
-        pendingTime = time;
+        // Only media that cannot seek yet has to be told again once it can.
+        pendingTime = currentState.canPlay ? 0 : time;
         if (el == null) {
             return;
         }
