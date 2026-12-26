@@ -30,6 +30,7 @@ import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
 import com.codename1.ui.Label;
 import com.codename1.ui.TextField;
+import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.FlowLayout;
@@ -692,9 +693,26 @@ public final class HomeScreen {
         if (action != null) {
             c.add(action);
         }
-        Container wrap = new Container(new LayeredLayout());
+        // the width is fixed, the height is not: setPreferredW would freeze the height measured
+        // now, and on the web the font arrives later -- the sentence re-wrapped to more lines and
+        // the box, still its old height, left the Open a file button one pixel
+        Container wrap = new FixedWidth(width);
         wrap.add(c);
-        wrap.setPreferredW(width);
         return wrap;
+    }
+
+    /// A box as wide as it is told, and as tall as what it holds at the time it is laid out.
+    private static final class FixedWidth extends Container {
+        private final int width;
+
+        FixedWidth(int width) {
+            super(new LayeredLayout());
+            this.width = width;
+        }
+
+        @Override
+        protected Dimension calcPreferredSize() {
+            return new Dimension(width, super.calcPreferredSize().getHeight());
+        }
     }
 }

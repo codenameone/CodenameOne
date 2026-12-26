@@ -24,6 +24,7 @@ package com.codenameone.office.ui;
 
 import com.codename1.testing.junit.CodenameOneTest;
 import com.codename1.ui.Button;
+import com.codename1.ui.CN;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Form;
@@ -39,8 +40,28 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// rather than opens.
 @CodenameOneTest
 public class FileCardDeleteTest {
+    // built and shown on the test thread, the form raced the EDT's own pending layout from
+    // the tests before it and was now and then measured at no height; it runs on the EDT
     @Test
-    public void deleteIsInsideTheCardAndDeletes() {
+    public void deleteIsInsideTheCardAndDeletes() throws Exception {
+        final Throwable[] failed = new Throwable[1];
+        CN.callSeriallyAndWait(() -> {
+            try {
+                check();
+            } catch (Throwable t) {
+                // an EDT failure would open the error dialog and hang the run: hand it back
+                failed[0] = t;
+            }
+        });
+        if (failed[0] instanceof Error) {
+            throw (Error) failed[0];
+        }
+        if (failed[0] != null) {
+            throw new IllegalStateException(failed[0]);
+        }
+    }
+
+    private static void check() {
         Button lead = new Button();
         // the card as the theme styles it: FileCard has margin 0 3mm 3mm 0, the gap between
         // cards. The old test used a bare container with no margin, where the layer bounds and
