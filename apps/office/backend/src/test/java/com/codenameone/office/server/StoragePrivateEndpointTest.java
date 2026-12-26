@@ -89,6 +89,10 @@ class StoragePrivateEndpointTest {
         // a region is spliced into the provider's host name
         assertEquals("bad-region", code(ivy, "wasabi", "region", "169.254.169.254#"));
         assertEquals("bad-region", code(ivy, "aws", "region", "x.evil.example/"));
+        // a Google key file names the address its token is fetched from, and the server posts to it
+        String key = "{\\\"type\\\":\\\"service_account\\\",\\\"token_uri\\\":\\\"http://10.0.0.5:8080/admin\\\"}";
+        String got = code(ivy, "gcs", "serviceAccountJson", key);
+        assertTrue("private-endpoint".equals(got) || "bad-endpoint".equals(got), "token_uri answered " + got);
         assertEquals("[]", opened.toString(), "nothing was opened");
     }
 }

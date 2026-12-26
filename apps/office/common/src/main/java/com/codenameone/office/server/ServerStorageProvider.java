@@ -1116,6 +1116,11 @@ public final class ServerStorageProvider implements StorageProvider {
         } else {
             doc = await((a, d) -> a.save(id, new ContentDto(sentTitle, b64), d));
         }
+        if (doc != null && doc.id() != null) {
+            // the server's answer says the document's form now: another device may have
+            // switched it since this one listed it, and the next save follows
+            remember(doc);
+        }
         return doc == null || doc.id() == null ? id : doc.id();
     }
 

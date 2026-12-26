@@ -138,6 +138,8 @@ class StorageQuotaTest {
                 + "\"paidUntil\":0,\"issuedAt\":" + (now - 1000) + "}";
         assertEquals(200, status(mvc, json(post("/api/billing/plan"), up).header("X-Office-Signature", sign(up))));
         assertEquals(200, status(mvc, json(post("/api/billing/plan"), down).header("X-Office-Signature", sign(down))));
+        // the billing system retrying the request it got no answer to is told it worked
+        assertEquals(200, status(mvc, json(post("/api/billing/plan"), down).header("X-Office-Signature", sign(down))));
         assertEquals(409, status(mvc, json(post("/api/billing/plan"), up).header("X-Office-Signature", sign(up))),
                 "the captured upgrade is older than the downgrade");
         assertEquals("Basic", mine(cy).get("plan"));

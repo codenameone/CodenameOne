@@ -718,11 +718,24 @@ public class StoragePlans {
     /// #### Returns
     ///
     /// the account
+    // synchronized orders the hook's requests within this server; several servers behind one
+    // database can still interleave two of them, which the billing system's own ordering of
+    // its webhooks has to cover
     public synchronized StorageAccount grantIssued(String actor, String ownerKind, String ownerId, long quotaBytes,
             long paidUntil, String plan, long issuedAt) throws IOException {
         String[] owner = owner(ownerKind, ownerId);
         String key = StorageAccount.key(owner[0], owner[1]);
         BillingStamp stamp = stamps.findById(key);
+        if (stamp != null && stamp.getIssuedAt() == issuedAt) {
+            // the billing system retrying a request whose answer it never got: the same
+            // change is applied already, and answering 409 would read to it as a failure
+            StorageAccount now = accounts.findById(key);
+            String label = plan == null ? "" : plan.trim();
+            if (now != null && now.getQuotaBytes() == quotaBytes && now.getPaidUntil() == Math.max(0L, paidUntil)
+                    && now.getPlan().equals(label.length() > 64 ? label.substring(0, 64) : label)) {
+                return now;
+            }
+        }
         if (stamp != null && stamp.getIssuedAt() >= issuedAt) {
             throw new ResponseStatusException(409, "A newer plan change was already applied");
         }

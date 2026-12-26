@@ -172,6 +172,17 @@ public class StorageConnections implements StorageBackendOpener, MembershipListe
         StorageProviders.Provider p = StorageProviders.find(account.getProvider());
         String kind = p == null ? StorageProviders.S3 : p.kind;
         Map<String, String> c = StorageCrypto.decode(crypto.open(account.getCredential()));
+        try {
+            // again at every open, not only at connect: a name that resolved to the internet
+            // then may resolve elsewhere now, and a connection saved while private
+            // endpoints were allowed stays saved after they are not
+            if (!account.getEndpoint().isEmpty()) {
+                checkTyped(account.getEndpoint());
+            }
+            checkReach(kind, c);
+        } catch (ConnectFailure refused) {
+            throw new IOException(refused.getMessage(), refused);
+        }
         return OfficeStorage.over(factory.get().open(kind, account.getEndpoint(), account.getRegion(), c),
                 account.getBucket());
     }
@@ -307,6 +318,7 @@ public class StorageConnections implements StorageBackendOpener, MembershipListe
         }
         String bucket = f.containsKey("bucket") ? f.get("bucket") : "quantum-office-" + shortId();
         boolean pasted = !account.isEmpty();
+        checkReach(p.kind, credential);
         ObjectStorage store;
         try {
             store = factory.get().open(p.kind, endpoint, region, credential);
@@ -352,6 +364,32 @@ public class StorageConnections implements StorageBackendOpener, MembershipListe
             throw new ConnectFailure("input", "private-endpoint", "That address is on a private network.",
                     "This server only connects to storage on the internet. An administrator who keeps the "
                             + "bucket on the server's own network sets office.storage.private-endpoints=true.");
+        }
+    }
+
+    /// Refuses a Google service account whose `token_uri` the server could not be let reach:
+    /// it is pasted with the key, and connecting posts a signed request to it.
+    private void checkReach(String kind, Map<String, String> credential) throws ConnectFailure {
+        if (!StorageProviders.GCS.equals(kind)) {
+            return;
+        }
+        String json = credential.get("serviceAccountJson");
+        Object uri = null;
+        if (json != null) {
+            try {
+                uri = com.codename1.backend.Json.parseObject(json).get("token_uri");
+            } catch (IOException | RuntimeException unreadable) {
+                // reported by the credentials parser, which reads the same text next
+                return;
+            }
+        }
+        if (uri instanceof String && ((String) uri).length() > 0) {
+            String u = (String) uri;
+            if (!u.regionMatches(true, 0, "https://", 0, 8)) {
+                throw new ConnectFailure("input", "bad-endpoint", "The service account's token address is not "
+                        + "https.", "Download the key file from the Google Cloud console again and paste it as it is.");
+            }
+            checkTyped(u);
         }
     }
 
