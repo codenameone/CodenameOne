@@ -55,6 +55,10 @@ import java.util.Map;
 /// and when leaving with edits the server has not confirmed. Typing offline is
 /// never blocked: those edits wait in the device log.
 public final class LiveEditing implements RelayTransport.Listener {
+    /// What the live bar says while the person may only view the document.
+    public static final String VIEW_ONLY = "View only";
+    /// Why a command that would change the document does not run for them.
+    public static final String VIEW_ONLY_REASON = "You can view this document. Ask its owner to let you edit it.";
     private static final int[] COLORS = {0x1a73e8, 0xd93025, 0x188038, 0xe37400, 0x9334e6, 0x007b83, 0xc5221f};
 
     private final Form form;
@@ -75,6 +79,9 @@ public final class LiveEditing implements RelayTransport.Listener {
     private boolean presenceDirty;
     private Runnable onEnded;
     private com.codename1.util.SuccessCallback<String> onRetitled;
+    private com.codename1.util.SuccessCallback<Boolean> onViewOnly;
+    private Runnable onReopen;
+    private boolean viewOnly;
     private Runnable saveCopy;
     private boolean leaveAnyway;
     private java.util.Timer leaving;
@@ -162,6 +169,7 @@ public final class LiveEditing implements RelayTransport.Listener {
     @Override
     public void joined(CollabSession s, String role) {
         session[0] = s;
+        applyRole(role, true);
         if (writeBack != null && writeBackTimer == null) {
             writeBackTimer = UITimer.timer(SnapshotWriteBack.INTERVAL, true, form, this::writeBackNow);
         }
@@ -330,6 +338,14 @@ public final class LiveEditing implements RelayTransport.Listener {
             everLive = true;
             unblock();
             showSaved();
+        } else if (RelayTransport.REOPEN.equals(state)) {
+            unblock();
+            Dialog.show("You can edit this document now", "Its owner let you edit it. It opens again with the "
+                    + "latest version; what was typed while you could only view was not kept.", "OK", null);
+            Runnable again = onReopen == null ? onEnded : onReopen;
+            if (again != null) {
+                again.run();
+            }
         } else if ("waiting".equals(state)) {
             block("Waiting for the owner to open this document...");
         } else if ("syncing".equals(state) && everLive) {
@@ -360,7 +376,59 @@ public final class LiveEditing implements RelayTransport.Listener {
         // leaving finishes on its own timer once this reaches zero
     }
 
+    @Override
+    public void roleChanged(String role) {
+        applyRole(role, false);
+    }
+
+    private void applyRole(String role, boolean first) {
+        boolean v = "reader".equals(role);
+        if (v == viewOnly && !first) {
+            return;
+        }
+        viewOnly = v;
+        if (onViewOnly != null) {
+            onViewOnly.onSucess(Boolean.valueOf(v));
+        }
+        showSaved();
+    }
+
+    /// What runs when this person's access is known, and again whenever the owner changes it
+    /// while the document is open: true while they may only view.
+    ///
+    /// #### Parameters
+    ///
+    /// - `r`: the callback
+    public void setOnViewOnly(com.codename1.util.SuccessCallback<Boolean> r) {
+        onViewOnly = r;
+    }
+
+    /// What opens the document again from the server: the person was made an editor after
+    /// edits were made here while they could only view, and those must never be sent.
+    ///
+    /// #### Parameters
+    ///
+    /// - `r`: the callback
+    public void setOnReopen(Runnable r) {
+        onReopen = r;
+    }
+
+    /// Whether the person may only view the document.
+    ///
+    /// #### Returns
+    ///
+    /// true while they may only view
+    public boolean isViewOnly() {
+        return viewOnly;
+    }
+
     private void showSaved() {
+        if (viewOnly && relay != null && "live".equals(relay.getState())) {
+            // nothing of theirs is sent, so nothing is ever saving
+            status.setText(VIEW_ONLY);
+            status.getParent().revalidateLater();
+            return;
+        }
         if (relay != null && "live".equals(relay.getState())) {
             status.setText(unsaved == 0 ? "All changes saved" : "Saving...");
             status.getParent().revalidateLater();
@@ -375,8 +443,10 @@ public final class LiveEditing implements RelayTransport.Listener {
     ///
     /// - `done`: what leaving does
     public void leave(final Runnable done) {
-        if (unsaved == 0 || relay == null || !"live".equals(relay.getState())) {
-            if (unsaved > 0) {
+        // a viewer's edits are never sent, so leaving never waits on them
+        if (viewOnly || unsaved == 0 || relay == null || !"live".equals(relay.getState())) {
+            // what a viewer's copy holds unsent is what opening it created, not their edits
+            if (unsaved > 0 && !viewOnly) {
                 Dialog.show("Edits kept on this device", unsaved + " edit(s) have not reached the server yet. "
                         + "They are kept on this device and sent the next time you open this document.",
                         "OK", null);

@@ -123,6 +123,16 @@ public interface PartEditor {
     /// - `r`: what to call
     void addEditListener(Runnable r);
 
+    /// Lets the person only look at, select and copy what is shown, or edit it again: for
+    /// someone the document is shared with to view. The commands that change it are refused
+    /// by the host; this stops the editing done straight on the page.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true to allow viewing only
+    default void setViewOnly(boolean value) {
+    }
+
     /// Moves to the passage a search hit names, as [com.codenameone.office.search.DocumentText]
     /// recorded it: the caret to the paragraph, the selection to the cell, the view to the slide.
     ///

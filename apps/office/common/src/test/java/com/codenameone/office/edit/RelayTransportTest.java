@@ -77,7 +77,8 @@ public class RelayTransportTest {
     /// One person's connection to the hub.
     static final class Peer implements RelayTransport.Socket, RelayTransport.Connector {
         final Hub hub;
-        final String role;
+        // the role the next connection is given: the owner can change it mid-session
+        String role;
         final List<String> sent = new ArrayList<String>();
         RelayTransport relay;
         int gen;
@@ -136,13 +137,30 @@ public class RelayTransportTest {
         final Peer peer;
         int ended = -1;
         String title;
+        final List<String> states = new ArrayList<String>();
+        final List<String> roles = new ArrayList<String>();
 
         Client(Hub hub, byte[] stored, final String name, String role) throws Exception {
+            this(hub, stored, name, role, null);
+        }
+
+        Client(Hub hub, byte[] stored, final String name, String role, final com.codenameone.office.sync.OpLog log)
+                throws Exception {
             file = OfficeFile.read(stored);
             editor = PartEditors.open(file.getRoot().getKind(), file.getRoot().getData());
             peer = new Peer(hub, role);
             relay = new RelayTransport(peer,
-                    (snap, ops, owner) -> CollabSession.join(file, editor, name, null, snap, ops, owner), this);
+                    (snap, ops, owner) -> CollabSession.join(file, editor, name, log, snap, ops, owner), this);
+        }
+
+        @Override
+        public void state(String state) {
+            states.add(state);
+        }
+
+        @Override
+        public void roleChanged(String role) {
+            roles.add(role);
         }
 
         DocumentModel model() {
@@ -314,6 +332,85 @@ public class RelayTransportTest {
     /// The server says the document changed form (4409): nothing was taken from anyone,
     /// so the channel reconnects -- through the refresh when one is set, which finds the
     /// new form and rekeys -- and edits keep crossing. 4403 alone ends the session.
+    private static int opLines(Peer p) {
+        int n = 0;
+        for (String s : p.sent) {
+            if (!s.startsWith("{")) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /// Someone the document is shared with to view typed anyway. Their edit went into the
+    /// offline log and was counted as unsaved, so the status read "Saving..." forever, and the
+    /// moment the owner made them an editor the reconnect sent it to everyone. Now it is never
+    /// logged or counted, and a copy that holds such an edit opens again from the server
+    /// instead of sending what the server lacks.
+    @Test
+    public void aViewersEditIsNeverLoggedAndNeverSentOnceTheyMayEdit() throws Exception {
+        byte[] stored = freshDocument();
+        Hub hub = new Hub();
+        Client owner = new Client(hub, stored, "o", "owner");
+        owner.relay.start();
+        hub.pump();
+        com.codenameone.office.sync.OpLog log = new com.codenameone.office.sync.OpLog("viewer-" + System.nanoTime());
+        Client viewer = new Client(hub, stored, "v", "reader", log);
+        viewer.relay.start();
+        hub.pump();
+        // what loading itself created is the replica's own and goes out if they may edit later
+        int loaded = log.size();
+        assertFalse(viewer.relay.getSession().isStrayed(), "opening is not an edit");
+        Paragraph p = (Paragraph) viewer.model().getDocument().blocks.get(0);
+        viewer.model().insertText(new TextPosition(p.id, 5), " zzz", null);
+        hub.pump();
+        assertEquals(loaded, log.size(), "nothing typed by a viewer goes into the offline log");
+        assertEquals(loaded, viewer.relay.getSession().unacknowledged(), "or waits to be saved");
+        assertTrue(viewer.relay.getSession().isStrayed());
+
+        int held = hub.log.size();
+        viewer.peer.role = "editor";
+        viewer.relay.closed(viewer.peer.gen, RelayTransport.CHANGED);
+        hub.pump();
+        assertEquals(java.util.Collections.singletonList("editor"), viewer.roles, "the new role is told");
+        assertEquals(RelayTransport.REOPEN, viewer.relay.getState(), "the copy opens again: " + viewer.states);
+        assertEquals(0, opLines(viewer.peer), "and sent nothing");
+        assertEquals("Hello", owner.model().getDocument().plainText().trim());
+        assertEquals(held, hub.log.size(), "the server took nothing");
+        owner.relay.stop();
+    }
+
+    /// A viewer who typed nothing and is made an editor goes on live, and their edits cross.
+    @Test
+    public void aViewerMadeAnEditorEditsAtOnce() throws Exception {
+        byte[] stored = freshDocument();
+        Hub hub = new Hub();
+        Client owner = new Client(hub, stored, "o", "owner");
+        owner.relay.start();
+        hub.pump();
+        Client viewer = new Client(hub, stored, "v", "reader");
+        viewer.relay.start();
+        hub.pump();
+        viewer.peer.role = "editor";
+        viewer.relay.closed(viewer.peer.gen, RelayTransport.CHANGED);
+        hub.pump();
+        assertEquals("live", viewer.relay.getState());
+        Paragraph p = (Paragraph) viewer.model().getDocument().blocks.get(0);
+        viewer.model().insertText(new TextPosition(p.id, 5), "!", null);
+        hub.pump();
+        assertEquals("Hello!", owner.model().getDocument().plainText().trim());
+        // and back to viewing: the next edit stays here
+        viewer.peer.role = "reader";
+        viewer.relay.closed(viewer.peer.gen, RelayTransport.CHANGED);
+        hub.pump();
+        assertEquals(java.util.Arrays.asList("editor", "reader"), viewer.roles);
+        viewer.model().insertText(new TextPosition(p.id, 6), "?", null);
+        hub.pump();
+        assertEquals("Hello!", owner.model().getDocument().plainText().trim());
+        owner.relay.stop();
+        viewer.relay.stop();
+    }
+
     @Test
     public void aChangedDocumentReconnectsAndOnlyRevocationEnds() throws Exception {
         byte[] stored = freshDocument();
@@ -443,6 +540,73 @@ public class RelayTransportTest {
         frame.put("title", "Board minutes");
         live.presence(frame);
         assertEquals("Board minutes", got[0], "and live editing gives it to the app");
+    }
+
+    private static boolean shows(com.codename1.ui.Container c, String text) {
+        for (int i = 0; i < c.getComponentCount(); i++) {
+            com.codename1.ui.Component k = c.getComponentAt(i);
+            if (k instanceof com.codename1.ui.Label && text.equals(((com.codename1.ui.Label) k).getText())) {
+                return true;
+            }
+            if (k instanceof com.codename1.ui.Container && shows((com.codename1.ui.Container) k, text)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// The live bar of someone shared in to view said "Saving..." from their first keystroke
+    /// on, and the app was never told they could not edit. It now says "View only", tells the
+    /// app as they join, and again whenever the owner changes their access.
+    @Test
+    public void theLiveBarSaysViewOnlyAndTheAppIsToldEachChange() throws Exception {
+        final Hub hub = new Hub();
+        final byte[] stored = freshDocument();
+        Client owner = new Client(hub, stored, "o", "owner");
+        owner.relay.start();
+        hub.pump();
+        final List<Boolean> told = new ArrayList<Boolean>();
+        final com.codename1.ui.Container[] slot = new com.codename1.ui.Container[1];
+        final Peer[] peer = new Peer[1];
+        final RelayTransport[] relay = new RelayTransport[1];
+        final PartEditor[] ed = new PartEditor[1];
+        com.codenameone.office.UserInput.onEdt(() -> {
+            try {
+                final OfficeFile file = OfficeFile.read(stored);
+                ed[0] = PartEditors.open(file.getRoot().getKind(), file.getRoot().getData());
+                com.codename1.ui.Form f = new com.codename1.ui.Form(new com.codename1.ui.layouts.BorderLayout());
+                slot[0] = new com.codename1.ui.Container();
+                f.add(com.codename1.ui.layouts.BorderLayout.NORTH, slot[0]);
+                f.add(com.codename1.ui.layouts.BorderLayout.CENTER, ed[0].getComponent());
+                f.show();
+                CollabSession[] session = new CollabSession[1];
+                com.codenameone.office.server.LiveEditing live =
+                        new com.codenameone.office.server.LiveEditing(f, slot[0], ed[0], session);
+                live.setOnViewOnly(told::add);
+                peer[0] = new Peer(hub, "reader");
+                relay[0] = new RelayTransport(peer[0],
+                        (snap, ops, own) -> CollabSession.join(file, ed[0], "v", null, snap, ops, own), live);
+                live.start(relay[0]);
+                hub.pump();
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        com.codenameone.office.UserInput.settle();
+        com.codenameone.office.UserInput.onEdt(() -> {
+            assertEquals(java.util.Collections.singletonList(Boolean.TRUE), told, "told as they join");
+            assertTrue(shows(slot[0], com.codenameone.office.server.LiveEditing.VIEW_ONLY), "the bar says so");
+            assertFalse(shows(slot[0], "Saving..."));
+            peer[0].role = "editor";
+            relay[0].closed(peer[0].gen, RelayTransport.CHANGED);
+            hub.pump();
+        });
+        com.codenameone.office.UserInput.settle();
+        com.codenameone.office.UserInput.onEdt(() -> {
+            assertEquals(java.util.Arrays.asList(Boolean.TRUE, Boolean.FALSE), told, "and when it changes");
+            relay[0].stop();
+        });
+        owner.relay.stop();
     }
 
     @Test

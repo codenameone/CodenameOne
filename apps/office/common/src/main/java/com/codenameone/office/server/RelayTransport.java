@@ -125,6 +125,16 @@ public final class RelayTransport implements CollabSession.Transport {
         /// - `unsaved`: the count
         default void unsaved(int unsaved) {
         }
+
+        /// The server gave this person a different role on a later connection: the owner
+        /// changed their access while the document was open. The first role comes with
+        /// [#joined].
+        ///
+        /// #### Parameters
+        ///
+        /// - `role`: `owner`, `editor` or `reader`
+        default void roleChanged(String role) {
+        }
     }
 
     private static final int PING_MILLIS = 25000;
@@ -135,6 +145,10 @@ public final class RelayTransport implements CollabSession.Transport {
     /// processing turned on or off, or this person's role changed -- which this person
     /// may still open: the channel reconnects, through [#setOnChanged] when it is set.
     public static final int CHANGED = 4409;
+    private static final String READER = "reader";
+    /// The state of a channel whose document has to be opened again: the person was made an
+    /// editor after editing while they could only view, and those edits must never be sent.
+    public static final String REOPEN = "reopen";
     /// The close code the relay sends when the document's paying account is full.
     public static final int STORAGE_FULL = 4413;
     /// The state of a channel paused because the account is full.
@@ -285,7 +299,7 @@ public final class RelayTransport implements CollabSession.Transport {
 
     @Override
     public void send(List<Op> ops) {
-        if ("reader".equals(role) || ops.isEmpty()) {
+        if (READER.equals(role) || ops.isEmpty()) {
             // a reader's edits stay local; the relay would refuse them
             return;
         }
@@ -433,7 +447,15 @@ public final class RelayTransport implements CollabSession.Transport {
             }
         } else if ("ready".equals(type)) {
             Object r = json.get("role");
-            role = r instanceof String ? (String) r : "reader";
+            String was = role;
+            role = r instanceof String ? (String) r : READER;
+            if (session != null) {
+                // a reconnect after the owner changed this person's access
+                session.setViewOnly(READER.equals(role));
+                if (listener != null && !role.equals(was)) {
+                    listener.roleChanged(role);
+                }
+            }
             Map<String, Long> version = session == null ? new HashMap<String, Long>()
                     : session.getDocument().getVersion();
             socket.send("{\"type\":\"hello\",\"version\":\"" + jsonEscape(OpCodec.encodeVersion(version)) + "\"}");
@@ -445,6 +467,12 @@ public final class RelayTransport implements CollabSession.Transport {
                 if (session == null) {
                     state("waiting");
                 }
+            } else if (!READER.equals(role) && session.isStrayed()) {
+                // made an editor after editing while they could only view: what is on this
+                // device holds edits nobody took, and sending what the server lacks would
+                // send those too. The document is opened again from the server instead.
+                stop();
+                state(REOPEN);
             } else {
                 resend();
                 state("live");
@@ -480,6 +508,7 @@ public final class RelayTransport implements CollabSession.Transport {
         }
         initial.clear();
         session = s;
+        s.setViewOnly(READER.equals(role));
         List<Op> early = new ArrayList<Op>(outbox);
         outbox.clear();
         s.setTransport(this);

@@ -26,6 +26,7 @@ package com.codenameone.office.ui;
 import com.codename1.io.Preferences;
 import com.codename1.ui.Button;
 import com.codename1.ui.CheckBox;
+import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Dialog;
 import com.codename1.ui.FontImage;
@@ -120,7 +121,32 @@ public final class TopBarCommands {
             });
             slot.add(b);
         }
+        // a command that cannot run now is greyed here as it is in the strips; one listener
+        // per slot, however often the person changes the bar
+        if (slot.getClientProperty("topbar.sync") == null) {
+            slot.putClientProperty("topbar.sync", Boolean.TRUE);
+            set.addChangeListener(() -> sync(slot, set));
+        }
+        sync(slot, set);
         slot.revalidateLater();
+    }
+
+    private static void sync(Container slot, CommandSet set) {
+        for (int i = 0; i < slot.getComponentCount(); i++) {
+            Component k = slot.getComponentAt(i);
+            String name = k.getName();
+            if (name == null || !name.startsWith("topbar:")) {
+                continue;
+            }
+            OfficeCommand c = set.get(name.substring(7));
+            boolean enabled = c == null || c.isEnabled();
+            if (k.isEnabled() != enabled) {
+                k.setEnabled(enabled);
+                String why = c == null ? null : c.getDisabledReason();
+                ((Button) k).setTooltip(enabled || why == null ? c.getLabel() : c.getLabel() + ": " + why);
+                k.repaint();
+            }
+        }
     }
 
     /// Lets the person pick and order the commands: a check box per command, with buttons

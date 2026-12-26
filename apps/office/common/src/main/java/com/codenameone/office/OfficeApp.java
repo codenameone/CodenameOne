@@ -2013,6 +2013,24 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 // access taken away: after the copy is offered, the document closes rather than
                 // taking edits that can reach nobody
                 live.setOnEnded(this::close);
+                // shared to view: nothing that changes the document runs, on the page or from a
+                // command, and the owner changing the access mid-session applies at once
+                live.setOnViewOnly(v -> {
+                    commands.setViewOnly(v.booleanValue() ? LiveEditing.VIEW_ONLY_REASON : null);
+                    editor.setViewOnly(v.booleanValue());
+                });
+                // made an editor after something was typed here while only viewing: the
+                // document opens again from the server, without what nobody took
+                live.setOnReopen(() -> {
+                    close();
+                    CN.callSerially(() -> {
+                        try {
+                            open(id, Imports.unlock(server.load(id)));
+                        } catch (IOException ex) {
+                            Trouble.show("Cannot open", ex);
+                        }
+                    });
+                });
                 // renamed by somebody else: shown here too, and kept, or this copy's next save
                 // would send the old name back over the new one
                 live.setOnRetitled(stored -> {

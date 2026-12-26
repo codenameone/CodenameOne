@@ -291,7 +291,14 @@ public final class OfficeCommand {
     ///
     /// true when it can
     public boolean isEnabled() {
+        if (refusedToViewer()) {
+            return false;
+        }
         return enabled == null || enabled.test();
+    }
+
+    private boolean refusedToViewer() {
+        return owner != null && owner.getViewOnly() != null && !CommandSet.viewerMay(id);
     }
 
     /// Why it cannot run, when it cannot.
@@ -300,6 +307,9 @@ public final class OfficeCommand {
     ///
     /// the reason, or null
     public String getDisabledReason() {
+        if (refusedToViewer()) {
+            return owner.getViewOnly();
+        }
         return isEnabled() ? null : disabledReason;
     }
 

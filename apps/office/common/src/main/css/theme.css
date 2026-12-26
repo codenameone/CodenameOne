@@ -1211,6 +1211,12 @@ ToolLabel.pressed {
     background-color: #e3e6ec;
 }
 
+/* a command that cannot run now (nothing to undo, a document open to view) reads as such */
+Tool.disabled, ToolLabel.disabled {
+    color: #a3a8b3;
+    background-color: transparent;
+}
+
 /* the Settings window's section tabs, set off from the page under them */
 SettingsTabBar {
     background-color: transparent;
@@ -3676,6 +3682,11 @@ SearchResultTitle.pressed {
 
     ToolLabel.pressed {
         background-color: #2a2f38;
+    }
+
+    Tool.disabled, ToolLabel.disabled {
+        color: #5c626e;
+        background-color: transparent;
     }
 
     CommandBar {

@@ -40,6 +40,85 @@ public final class CommandSet {
     private final Map<String, OfficeCommand.Check> contextual = new HashMap<String, OfficeCommand.Check>();
     private final List<Runnable> changed = new ArrayList<Runnable>();
     private final Map<String, String> keys = new HashMap<String, String>();
+    // why nothing that changes the document runs, while the person may only view it
+    private String viewOnly;
+
+    // what someone who may only view a document can still do: look, find, copy, print, save
+    // a copy elsewhere. Everything else is refused, so a command added later is refused too
+    // until it is listed here.
+    private static final String[] VIEWER_PREFIXES = {"select.", "menu:"};
+    private static final String[] VIEWER_IDS = {
+        "edit.copy", "edit.find", "edit.findNext", "edit.findPrevious", "edit.advancedFind", "edit.goTo",
+        "edit.goto", "edit.selectAll",
+        "file.print", "file.saveAs", "file.close", "file.stats", "file.new", "file.open", "file.newFromTemplate",
+        "file.options", "file.signOut", "file.compatibility", "file.serverSettings", "file.privacyMode",
+        "review.nextChange", "review.previousChange", "review.nextComment", "review.previousComment",
+        "review.readAloud", "review.wordCount", "review.showMarkup", "review.markup", "review.changes",
+        "review.hideInk", "tools.search", "tools.customizeKeyboard"
+    };
+    // view commands that change what the file stores, or open a way to change it: a frozen
+    // pane, a slide layout, alt text, the sorter's drag
+    private static final String[] VIEW_CHANGES = {
+        "view.freezeColumns", "view.freezeRows", "view.unfreeze", "view.editLayouts", "view.altTextPane",
+        "view.numeral", "view.format", "view.animate", "view.sorter"
+    };
+
+    /// Whether someone who may only view a document can run a command.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the command
+    ///
+    /// #### Returns
+    ///
+    /// true when it leaves the document as it is
+    public static boolean viewerMay(String id) {
+        if (id == null) {
+            return false;
+        }
+        if (id.startsWith("view.")) {
+            for (String v : VIEW_CHANGES) {
+                if (v.equals(id)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        for (String p : VIEWER_PREFIXES) {
+            if (id.startsWith(p)) {
+                return true;
+            }
+        }
+        for (String v : VIEWER_IDS) {
+            if (v.equals(id)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// Refuses every command that would change the document, saying why, or lets them run
+    /// again.
+    ///
+    /// #### Parameters
+    ///
+    /// - `reason`: what a refused command says, or null to let them run
+    public void setViewOnly(String reason) {
+        boolean was = viewOnly != null;
+        viewOnly = reason;
+        if (was != (reason != null)) {
+            fireChanged();
+        }
+    }
+
+    /// Why commands that change the document are refused.
+    ///
+    /// #### Returns
+    ///
+    /// the reason, or null when they run
+    public String getViewOnly() {
+        return viewOnly;
+    }
 
     /// Adds a command; a second command with an id already used replaces nothing and fails.
     ///

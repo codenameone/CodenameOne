@@ -329,6 +329,29 @@ public final class CollabSession {
         }
     }
 
+    private boolean viewOnly;
+    private boolean strayed;
+
+    /// Keeps this person's edits out of the session while they may only view it: an edit
+    /// made anyway stays on the screen and goes nowhere, not even into the offline log.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true while the person may only view
+    public void setViewOnly(boolean value) {
+        viewOnly = value;
+    }
+
+    /// Whether an edit was made here while the person could only view, so the document on
+    /// this device holds something the server never will.
+    ///
+    /// #### Returns
+    ///
+    /// true once such an edit was made
+    public boolean isStrayed() {
+        return strayed;
+    }
+
     /// How many of this person's operations are not confirmed by the server: they
     /// are kept on the device, and sent again on every connection, until they are.
     ///
@@ -436,6 +459,12 @@ public final class CollabSession {
     }
 
     void local(Op op) {
+        if (viewOnly) {
+            // nobody takes a viewer's edit: it is never logged, counted or sent. Kept on the
+            // device it went out the moment they were made an editor, or on their next visit
+            strayed = true;
+            return;
+        }
         if (pending != null) {
             pending.append(op);
         }

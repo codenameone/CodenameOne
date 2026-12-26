@@ -453,6 +453,11 @@ public final class PartEditors {
         }
 
         @Override
+        public void setViewOnly(boolean value) {
+            view.setEditable(!value);
+        }
+
+        @Override
         public PartKind getKind() {
             return PartKind.DOCUMENT;
         }
@@ -846,6 +851,17 @@ public final class PartEditors {
         }
 
         @Override
+        public void setViewOnly(boolean value) {
+            // every sheet: the tabs switch between them, and the grid asks the one it shows
+            if (grid.isEditing()) {
+                grid.commitEdit();
+            }
+            for (int i = 0; i < workbook.getSheetCount(); i++) {
+                workbook.getSheet(i).setEditable(!value);
+            }
+        }
+
+        @Override
         public PartKind getKind() {
             return PartKind.SHEET;
         }
@@ -1038,6 +1054,24 @@ public final class PartEditors {
         }
 
         @Override
+        public void setViewOnly(boolean value) {
+            // the slide canvas moves, resizes and types into elements, and the sorter drags
+            // slides: a viewer keeps the thumbnails, which only go to a slide
+            if (value) {
+                view.setSorterShown(false);
+            }
+            com.codename1.ui.layouts.BorderLayout bl = (com.codename1.ui.layouts.BorderLayout) view.getLayout();
+            Component canvas = bl.getCenter();
+            if (canvas != null) {
+                canvas.setEnabled(!value);
+            }
+            Component notes = bl.getSouth();
+            if (notes instanceof com.codename1.wordprocessing.DocumentView) {
+                ((com.codename1.wordprocessing.DocumentView) notes).setEditable(!value);
+            }
+        }
+
+        @Override
         public PartKind getKind() {
             return PartKind.DECK;
         }
@@ -1132,6 +1166,13 @@ public final class PartEditors {
                     r.run();
                 }
             });
+        }
+
+        @Override
+        public void setViewOnly(boolean value) {
+            // the hand only moves the canvas; the panels change what is selected
+            editor.setTool(value ? ArtEditor.TOOL_PAN : ArtEditor.TOOL_BRUSH);
+            editor.setPanelsVisible(!value && !com.codenameone.office.ui.HomeScreen.isNarrow());
         }
 
         @Override
