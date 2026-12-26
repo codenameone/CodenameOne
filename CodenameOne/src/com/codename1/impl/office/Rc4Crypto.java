@@ -95,10 +95,11 @@ public final class Rc4Crypto {
             c = new Rc4Crypto(false, copy(h1, 0, 5), 16, 52);
         } else if ((major == 2 || major == 3 || major == 4) && minor == 2) {
             int headerSize = s32(b, off + 8);
-            int v = off + 12 + headerSize;
-            if (headerSize < 32 || v + 60 > off + len) {
+            // a negative or huge size must not wrap past the check
+            if (headerSize < 32 || (long) off + 12 + headerSize + 60 > (long) off + len) {
                 throw new IOException("The encryption header is damaged");
             }
+            int v = off + 12 + headerSize;
             int algId = s32(b, off + 12 + 8);
             int keyBits = s32(b, off + 12 + 16);
             if (algId != 0x6801 && algId != 0) {

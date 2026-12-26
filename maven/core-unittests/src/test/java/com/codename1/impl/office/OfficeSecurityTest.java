@@ -1119,4 +1119,34 @@ class OfficeSecurityTest extends UITestBase {
         m.put(k, v);
         return m;
     }
+
+    // A manifest naming one part many times, each with its own salt, derived a key for every
+    // repeat (up to 500000 rounds each) and then failed on the first repeat as a wrong
+    // password. Each part is decrypted once now, by its first entry.
+    @Test
+    void aPartNamedManyTimesIsDecryptedOnce() throws IOException {
+        byte[] enc = OdfCrypto.encrypt(odt(), "pw", new byte[16], 1000);
+        byte[] plain = OdfCrypto.decrypt(enc, "pw");
+        Map<String, byte[]> parts = unzip(enc);
+        String man = s(parts.get("META-INF/manifest.xml"));
+        int at = man.indexOf("full-path=\"content.xml\"");
+        assertTrue(at > 0, man);
+        int open = man.lastIndexOf("<manifest:file-entry", at);
+        String endTag = "</manifest:file-entry>";
+        int close = man.indexOf(endTag, at) + endTag.length();
+        String entry = man.substring(open, close);
+        int salt = entry.indexOf("manifest:salt=\"") + "manifest:salt=\"".length();
+        String oldSalt = entry.substring(salt, entry.indexOf('"', salt));
+        StringBuilder repeats = new StringBuilder();
+        for (int k = 1; k <= 300; k++) {
+            byte[] fresh = new byte[16];
+            fresh[0] = (byte) k;
+            fresh[1] = (byte) (k >> 8);
+            repeats.append(entry.replace(oldSalt, java.util.Base64.getEncoder().encodeToString(fresh)));
+        }
+        parts.put("META-INF/manifest.xml", b(man.substring(0, close) + repeats + man.substring(close)));
+        byte[] crafted = zip(parts);
+        assertEquals(unzip(plain).keySet(), unzip(OdfCrypto.decrypt(crafted, "pw")).keySet());
+        assertEquals(s(unzip(plain).get("content.xml")), s(unzip(OdfCrypto.decrypt(crafted, "pw")).get("content.xml")));
+    }
 }

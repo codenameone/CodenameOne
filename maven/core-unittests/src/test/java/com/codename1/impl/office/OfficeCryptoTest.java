@@ -257,4 +257,34 @@ class OfficeCryptoTest extends UITestBase {
     private static byte[] bytes(String s) {
         return s.getBytes(StandardCharsets.UTF_8);
     }
+
+    // A standard-encryption header shorter than its size field, or with a size near 2^31
+    // that wrapped past the bounds check, threw ArrayIndexOutOfBoundsException out of
+    // Document.read, which promises IOException; the RC4 header of a legacy file wrapped too.
+    @Test
+    void aDamagedEncryptionHeaderIsAnIOException() throws IOException {
+        byte[] shortInfo = {3, 0, 2, 0, 0, 0, 0, 0, 0, 0};
+        byte[] hugeInfo = new byte[100];
+        hugeInfo[0] = 3;
+        hugeInfo[2] = 2;
+        hugeInfo[8] = (byte) 0xE0;
+        hugeInfo[9] = (byte) 0xFF;
+        hugeInfo[10] = (byte) 0xFF;
+        hugeInfo[11] = 0x7F;
+        for (byte[] info : new byte[][] {shortInfo, hugeInfo}) {
+            Map<String, byte[]> s = new LinkedHashMap<String, byte[]>();
+            s.put("EncryptionInfo", info);
+            s.put("EncryptedPackage", new byte[64]);
+            final byte[] file = CompoundFileWriter.write(s);
+            assertThrows(IOException.class, () -> OoxmlCrypto.decrypt(file, PW));
+        }
+        byte[] rc4 = new byte[100];
+        rc4[0] = 3;
+        rc4[2] = 2;
+        System.arraycopy(hugeInfo, 8, rc4, 8, 4);
+        final byte[] header = rc4;
+        assertThrows(IOException.class, () -> Rc4Crypto.open(header, 0, header.length, PW));
+        rc4[11] = (byte) 0xFF;
+        assertThrows(IOException.class, () -> Rc4Crypto.open(header, 0, header.length, PW));
+    }
 }
