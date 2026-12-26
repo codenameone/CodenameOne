@@ -386,7 +386,11 @@ public final class OoxmlCrypto {
     }
 
     private static byte[] decryptStandard(byte[] info, byte[] pkg, String password) throws IOException {
-        int headerSize = (int) u32(info, 8);
+        if (info.length < 12) {
+            throw new IOException("The document's encryption information is damaged");
+        }
+        // compared as longs: a size near 2^31 must not wrap past the check
+        long headerSize = u32(info, 8);
         int h = 12;
         if (headerSize < 32 || h + headerSize + 40 > info.length) {
             throw new IOException("The document's encryption information is damaged");
@@ -402,7 +406,7 @@ public final class OoxmlCrypto {
         if (!aesBits(keyBits)) {
             throw new IOException("The document's encryption parameters are not supported");
         }
-        int v = h + headerSize;
+        int v = h + (int) headerSize;
         int saltSize = (int) u32(info, v);
         if (saltSize != 16 || v + 4 + 16 + 16 + 4 + 32 > info.length) {
             throw new IOException("The document's encryption information is damaged");

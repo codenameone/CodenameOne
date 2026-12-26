@@ -95,6 +95,7 @@ public final class OdfCrypto {
     private static final int MAX_ARGON_KIB = 131072;
     private static final long MAX_ARGON_WORK_KIB = 12L * 65536;
     private static final int MAX_ITERATIONS = 500000;
+    private static final int MAX_DERIVATIONS = 256;
 
     private OdfCrypto() {
     }
@@ -261,6 +262,9 @@ public final class OdfCrypto {
         }
         String m = StringUtil.newString(manifest);
         Map<String, byte[]> keys = new HashMap<String, byte[]>();
+        // each part is decrypted once: a manifest naming one part many times, with a new salt
+        // each time, would otherwise derive a key per repeat
+        Map<String, Boolean> done = new HashMap<String, Boolean>();
         int from = 0;
         while (true) {
             int start = m.indexOf("file-entry", from);
@@ -281,9 +285,10 @@ public final class OdfCrypto {
             }
             String path = unxml(OoxmlCrypto.attr(entry, "full-path"));
             byte[] enc = parts.get(path);
-            if (enc == null) {
+            if (enc == null || done.containsKey(path)) {
                 continue;
             }
+            done.put(path, Boolean.TRUE);
             String algorithm = OoxmlCrypto.element(block, "algorithm");
             String startKey = OoxmlCrypto.element(block, "start-key-generation");
             String derivation = OoxmlCrypto.element(block, "key-derivation");
@@ -732,6 +737,11 @@ public final class OdfCrypto {
         }
         byte[] key = keys.get(cacheKey);
         if (key == null) {
+            // Older packages salt every part apart, so a key per part is normal; a package
+            // asking for more than this many is built to keep the reader busy
+            if (keys.size() >= MAX_DERIVATIONS) {
+                throw new IOException("The document asks for too many encryption keys");
+            }
             byte[] salt = unb64(saltText);
             if (argon) {
                 if (salt.length < 8) {
