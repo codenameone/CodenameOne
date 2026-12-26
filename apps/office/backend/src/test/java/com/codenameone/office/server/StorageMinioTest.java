@@ -50,7 +50,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 /// and `office.minio.password`, MinIO's root credentials) names one, for example
 /// `podman run -d --name minio-office-byo -p 127.0.0.1::9000 -e MINIO_ROOT_USER=...
 /// -e MINIO_ROOT_PASSWORD=... cgr.dev/chainguard/minio server /data`.
-@BackendTest(properties = {"office.storage.url=file:", "office.storage.dir=target/minio-test-blobs",
+@BackendTest(properties = {"office.storage.private-endpoints=true",
+        "office.storage.url=file:", "office.storage.dir=target/minio-test-blobs",
         "office.storage.secret-key=minio-test-server-key", "office.storage.migrate.auto=false"})
 class StorageMinioTest {
     @Autowired

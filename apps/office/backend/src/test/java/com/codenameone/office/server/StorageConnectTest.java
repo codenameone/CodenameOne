@@ -61,7 +61,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Connecting a bucket of an account's own, the guided failures, R2's keys, and
 /// moving documents into the bucket and back.
-@BackendTest(properties = {"office.storage.url=file:", "office.storage.dir=target/byo-test-blobs",
+@BackendTest(properties = {"office.storage.private-endpoints=true",
+        "office.storage.url=file:", "office.storage.dir=target/byo-test-blobs",
         "office.storage.secret-key=byo-test-server-key", "office.storage.migrate.auto=false",
         "office.quota.free=5000"})
 class StorageConnectTest {

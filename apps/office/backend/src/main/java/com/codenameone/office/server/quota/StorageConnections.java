@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.server.quota;
 
+import com.codename1.backend.HttpProxy;
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.PostConstruct;
@@ -110,13 +111,16 @@ public class StorageConnections implements StorageBackendOpener, MembershipListe
     private final AtomicReference<StoreFactory> factory = new AtomicReference<StoreFactory>();
     private final Set<String> running = ConcurrentHashMap.newKeySet();
     private final SecureRandom random = new SecureRandom();
+    // whether a typed endpoint may name this machine or a private network
+    private final boolean privateEndpoints;
 
     /// The service; see [#register].
     public StorageConnections(StoragePlans plans, StorageAccountRepository accounts,
             StorageMigrationRepository migrations, Documents documents, GroupDirectory directory, Policies policies,
             @Value("${office.storage.secret-key:}") String secretKey,
             @Value("${office.cloudflare.api:https://api.cloudflare.com/client/v4}") String cloudflareApi,
-            @Value("${office.storage.migrate.auto:true}") String auto) {
+            @Value("${office.storage.migrate.auto:true}") String auto,
+            @Value("${office.storage.private-endpoints:false}") String privateEndpoints) {
         this.plans = plans;
         this.accounts = accounts;
         this.migrations = migrations;
@@ -124,6 +128,7 @@ public class StorageConnections implements StorageBackendOpener, MembershipListe
         this.policies = policies;
         this.crypto = new StorageCrypto(secretKey);
         this.auto = !"false".equalsIgnoreCase(auto == null ? "" : auto.trim());
+        this.privateEndpoints = "true".equalsIgnoreCase(privateEndpoints == null ? "" : privateEndpoints.trim());
         this.cloudflare.set(new Cloudflare(cloudflareApi));
         this.factory.set(StorageConnections::openStore);
         this.directory = directory;
@@ -261,7 +266,15 @@ public class StorageConnections implements StorageBackendOpener, MembershipListe
         String region;
         String account = f.containsKey("accountId") ? f.get("accountId") : "";
         if (StorageProviders.R2.equals(p.id)) {
+            if (!account.isEmpty() && !hostLabel(account)) {
+                throw new ConnectFailure("input", "bad-account-id", "That is not a Cloudflare account ID.",
+                        "Copy the 32-character ID from the dashboard URL of the account.");
+            }
             String[] keys = cloudflare.get().derive(f.get("token"), account);
+            if (!hostLabel(keys[2])) {
+                throw new ConnectFailure("bucket", "bad-account-id", "Cloudflare answered with an account ID "
+                        + "this server cannot use.", "Paste the account ID from the dashboard URL.");
+            }
             credential.put("accessKey", keys[0]);
             credential.put("secretKey", keys[1]);
             endpoint = p.endpoint("", keys[2]);
@@ -274,11 +287,23 @@ public class StorageConnections implements StorageBackendOpener, MembershipListe
             }
             endpoint = f.containsKey("endpoint") ? f.get("endpoint") : "";
             region = "";
+            if (!endpoint.isEmpty()) {
+                checkTyped(endpoint);
+            }
         } else {
             credential.put("accessKey", f.get("accessKey"));
             credential.put("secretKey", f.get("secretKey"));
             region = f.containsKey("region") ? f.get("region") : "us-east-1";
-            endpoint = p.endpointTemplate.isEmpty() ? f.get("endpoint") : p.endpoint(region, "");
+            if (!hostLabel(region)) {
+                throw new ConnectFailure("input", "bad-region", "That is not a region name.",
+                        "Use the region's code, such as us-east-1: letters, digits and hyphens.");
+            }
+            if (p.endpointTemplate.isEmpty()) {
+                endpoint = f.get("endpoint");
+                checkTyped(endpoint);
+            } else {
+                endpoint = p.endpoint(region, "");
+            }
         }
         String bucket = f.containsKey("bucket") ? f.get("bucket") : "quantum-office-" + shortId();
         boolean pasted = !account.isEmpty();
@@ -294,6 +319,77 @@ public class StorageConnections implements StorageBackendOpener, MembershipListe
         policies.record(caller, "storage-connect", t.getKey(), p.id + " " + bucket);
         documents.recountStorage();
         return new StorageConnectResultDto(true, "", "", "Connected", "", backend(a));
+    }
+
+    /// Whether `v` can stand in a host name where a provider's endpoint template puts it: 1 to
+    /// 63 lower-case letters, digits and hyphens. A region or account ID is spliced into the
+    /// host, and `evil.example/` would have moved the request to a host of the user's choosing.
+    static boolean hostLabel(String v) {
+        int n = v == null ? 0 : v.length();
+        if (n == 0 || n > 63) {
+            return false;
+        }
+        for (int i = 0; i < n; i++) {
+            char c = v.charAt(i);
+            if (!(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-')) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// Refuses a typed endpoint that is not http(s), or that names this machine or a private
+    /// network: the server connects to it and echoes what answers, so it would otherwise be a
+    /// way to reach the cloud's metadata service or the server's own neighbours. A self-hosted
+    /// server whose bucket is on its LAN sets `office.storage.private-endpoints=true`.
+    private void checkTyped(String endpoint) throws ConnectFailure {
+        String host = host(endpoint);
+        if (host == null) {
+            throw new ConnectFailure("input", "bad-endpoint", "That is not an endpoint address.",
+                    "Enter the service's address, starting with https://.");
+        }
+        if (!privateEndpoints && HttpProxy.isInternalHost(host)) {
+            throw new ConnectFailure("input", "private-endpoint", "That address is on a private network.",
+                    "This server only connects to storage on the internet. An administrator who keeps the "
+                            + "bucket on the server's own network sets office.storage.private-endpoints=true.");
+        }
+    }
+
+    /// The host of an `http://` or `https://` endpoint, without port or brackets' content
+    /// changed, or null when it is neither.
+    static String host(String endpoint) {
+        String e = endpoint == null ? "" : endpoint.trim();
+        int start;
+        if (e.regionMatches(true, 0, "https://", 0, 8)) {
+            start = 8;
+        } else if (e.regionMatches(true, 0, "http://", 0, 7)) {
+            start = 7;
+        } else {
+            return null;
+        }
+        int end = e.length();
+        for (int i = start; i < e.length(); i++) {
+            char c = e.charAt(i);
+            if (c == '/' || c == '?' || c == '#') {
+                end = i;
+                break;
+            }
+        }
+        String hostPort = e.substring(start, end);
+        if (hostPort.indexOf('@') >= 0) {
+            // credentials in the authority are never what a bucket endpoint needs, and they
+            // hide the real host from a reader
+            return null;
+        }
+        String host;
+        if (hostPort.startsWith("[")) {
+            int close = hostPort.indexOf(']');
+            host = close < 0 ? null : hostPort.substring(0, close + 1);
+        } else {
+            int colon = hostPort.indexOf(':');
+            host = colon < 0 ? hostPort : hostPort.substring(0, colon);
+        }
+        return host == null || host.isEmpty() ? null : host;
     }
 
     private Map<String, String> values(StorageProviders.Provider p, List<StorageFieldValueDto> given)
