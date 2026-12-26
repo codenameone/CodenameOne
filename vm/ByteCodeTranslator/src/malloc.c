@@ -11,11 +11,10 @@
  * to bind the allocator to the VM's thread start and exit. The notice above is kept as
  * the original carries it.
  *
- * rpmalloc.c and rpmalloc.h are rpmalloc 1.4.5 unmodified, byte for byte, so they
- * can be compared with (and updated from) upstream. Review findings about their
- * internals -- first-class heaps (rpmalloc_heap_*), rpmalloc_finalize,
- * rpmalloc_thread_collect, the GROW_OR_FAIL realloc flag, statistics -- are about
- * API this file never calls and are left to upstream. What this file DOES rely on
+ * rpmalloc.c and rpmalloc.h are rpmalloc 1.4.5 changed for a VM whose collector thread
+ * frees nearly every block; the head of rpmalloc.c lists the changes. What this file never
+ * calls -- rpmalloc_finalize off Windows, rpmalloc_thread_collect, the GROW_OR_FAIL realloc
+ * flag, statistics -- is as upstream left it. What this file DOES rely on
  * is enforced here, at the entry points: allocation on a thread whose heap could
  * not be created answers ENOMEM, and alignments rpmalloc cannot honour (not a
  * power of two, or its 64 KiB span size and up, including valloc on a 64 KiB
@@ -26,6 +25,9 @@
 #include "rpmalloc.h"
 
 //This file provides overrides for the standard library malloc style entry points
+
+// Defined in cn1_globals.m, which calls it at the end of every collection.
+extern void (*cn1AllocatorTrimHook)(void);
 
 extern void*
 malloc(size_t size);
@@ -101,6 +103,7 @@ initializer(void) {
 		GetSystemInfo(&system_info);
 		page_size = system_info.dwPageSize;
 		rpmalloc_initialize();
+		cn1AllocatorTrimHook = rpmalloc_trim;
 	}
 	rpmalloc_thread_initialize();
 	if (!rpmalloc_is_thread_initialized()) {
@@ -143,6 +146,7 @@ static void
 global_initialize(void) {
 	page_size = (size_t)sysconf(_SC_PAGESIZE);
 	rpmalloc_initialize();
+	cn1AllocatorTrimHook = rpmalloc_trim;
 	pthread_key_create(&destructor_key, thread_destructor);
 }
 

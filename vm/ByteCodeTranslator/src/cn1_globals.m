@@ -1198,7 +1198,7 @@ static JAVA_BOOLEAN cn1GcUnheldThreadPresent(void) {
     JAVA_BOOLEAN found = JAVA_FALSE;
     lockCriticalSection();
     if(allThreads != 0) {
-        for(int iter = 0 ; iter < NUMBER_OF_SUPPORTED_THREADS ; iter++) {
+        for(int iter = 0 ; iter < cn1ThreadSlotsUsed ; iter++) {
             struct ThreadLocalData* t = allThreads[iter];
             if(t != 0 && !t->lightweightThread && !t->threadKilled) {
                 found = JAVA_TRUE;
@@ -3291,11 +3291,23 @@ static void cn1GcMarkReleaseForced(struct ThreadLocalData* t);
 #endif
 /*
  * The virtual thread this state belongs to, or 0 when the state is an OS
- * thread's. Answered from the cycle's registry SNAPSHOT, never from the live
- * registry, because walking that needs its mutex and a thread frozen by the stop
- * signal may be the one holding it.
+ * thread's. The state says so itself. Looking it up in the cycle's registry
+ * snapshot took a virtual thread that started after the snapshot for an OS
+ * thread, and those are waited for until their flag drops: without a bound, since
+ * there is no pthread to force a stop on. Under a burst of connections every
+ * cycle met some.
+ *
+ * Valid for the whole scan: a virtual thread freed during one is kept until
+ * cn1VirtualThreadGcScanEnd.
  */
-static struct cn1VirtualThread* cn1GcVtForState(struct ThreadLocalData* t);
+static inline struct cn1VirtualThread* cn1GcVtForState(struct ThreadLocalData* t) {
+#ifdef CN1_VIRTUAL_THREADS
+    return t->virtualThread;
+#else
+    (void)t;
+    return 0;
+#endif
+}
 void cn1GcBuildRootSnapshots(void);
 JAVA_OBJECT cn1ConservativeResolve(void* w);
 #ifdef CN1_CONSERVATIVE_GC_SELFCHECK
@@ -6123,7 +6135,7 @@ static int cn1GcBuildGraceList(void) {
     cn1GcGraceListN = 0;
     int ok = 1;
     lockCriticalSection();
-    for(int iter = 0 ; ok && iter < NUMBER_OF_SUPPORTED_THREADS ; iter++) {
+    for(int iter = 0 ; ok && iter < cn1ThreadSlotsUsed ; iter++) {
         struct ThreadLocalData* t = allThreads[iter];
         if(t == 0) {
             continue;
@@ -6765,7 +6777,7 @@ void codenameOneGCMark() {
     if(cn1GcStwCycle) {
         struct ThreadLocalData* __pwd = getThreadLocalData();
         lockCriticalSection();
-        for(int iter = 0 ; iter < NUMBER_OF_SUPPORTED_THREADS ; iter++) {
+        for(int iter = 0 ; iter < cn1ThreadSlotsUsed ; iter++) {
             struct ThreadLocalData* t = allThreads[iter];
             if(t != 0 && t != __pwd && t->lightweightThread) {
                 t->threadBlockedByGC = JAVA_TRUE;
@@ -6781,7 +6793,7 @@ void codenameOneGCMark() {
         for(;;) {
             JAVA_BOOLEAN anyActive = JAVA_FALSE;
             lockCriticalSection();
-            for(int iter = 0 ; iter < NUMBER_OF_SUPPORTED_THREADS && !anyActive ; iter++) {
+            for(int iter = 0 ; iter < cn1ThreadSlotsUsed && !anyActive ; iter++) {
                 struct ThreadLocalData* t = allThreads[iter];
                 if(t != 0 && t != __pwd && t->lightweightThread
                    && __atomic_load_n(&t->threadActive, __ATOMIC_ACQUIRE)) {
@@ -6848,7 +6860,7 @@ void codenameOneGCMark() {
             struct ThreadLocalData* __lwd = getThreadLocalData();
             cn1ConsSnapLateN = 0;
             lockCriticalSection();
-            for(int iter = 0 ; iter < NUMBER_OF_SUPPORTED_THREADS ; iter++) {
+            for(int iter = 0 ; iter < cn1ThreadSlotsUsed ; iter++) {
                 struct ThreadLocalData* t = allThreads[iter];
                 if(t != 0 && t != __lwd && t->lightweightThread
                    && __atomic_load_n(&t->threadActive, __ATOMIC_ACQUIRE)) {
@@ -6935,7 +6947,7 @@ void codenameOneGCMark() {
 #ifdef CN1_GC_CONFORM
     cn1GcPreNs += cn1GcNowNs() - __mark0;
 #endif
-    for(int iter = 0 ; iter < NUMBER_OF_SUPPORTED_THREADS ; iter++) {
+    for(int iter = 0 ; iter < cn1ThreadSlotsUsed ; iter++) {
         lockCriticalSection();
         struct ThreadLocalData* t = allThreads[iter];
         unlockCriticalSection();
@@ -7074,8 +7086,7 @@ void codenameOneGCMark() {
                      * then ASSERTS JAVA_TRUE rather than restoring what it was, so a
                      * virtual thread that allocated once carries a raised flag for
                      * the rest of its life. Setting the flag honestly instead was
-                     * tried and reverted -- see the known-gap note above
-                     * cn1SpawnVirtualThread -- because the collector then migrates
+                     * tried and reverted, because the collector then migrates
                      * pendingHeapAllocations while the virtual thread is still
                      * appending to it. So the question the wait asks has to change
                      * rather than the flag: not "has it parked" but "is it
@@ -7223,8 +7234,7 @@ void codenameOneGCMark() {
                              * then ASSERTS JAVA_TRUE instead of restoring what it
                              * was, so one allocation inside a virtual thread leaves
                              * it raised for that thread's whole life. Fixing the
-                             * parks instead was tried, and it is the state the
-                             * known-gap note above cn1SpawnVirtualThread describes as
+                             * parks instead was tried and
                              * reverted: with the flag honestly false the collector
                              * migrates pendingHeapAllocations while the virtual
                              * thread is still appending to it. Measured here too --
@@ -8425,7 +8435,7 @@ void cn1HeapHistogramPublic(void) {
 void cn1GcReleaseAllBlockedThreadsPublic(void) {
     JAVA_BOOLEAN any = JAVA_FALSE;
     __atomic_store_n(&cn1GcStwInProgress, 0, __ATOMIC_SEQ_CST);
-    for(int iter = 0 ; iter < NUMBER_OF_SUPPORTED_THREADS ; iter++) {
+    for(int iter = 0 ; iter < cn1ThreadSlotsUsed ; iter++) {
         lockCriticalSection();
         struct ThreadLocalData* t = allThreads[iter];
         unlockCriticalSection();
@@ -8448,7 +8458,7 @@ void cn1GcReleaseAllBlockedThreadsPublic(void) {
 // host reached every run and a CI runner never did, so a gate that waited for the damage
 // was a gate that depended on the machine. Verifier builds only.
 static void cn1GcVerifyHeldThreadsStayedHeld(void) {
-    for(int iter = 0 ; iter < NUMBER_OF_SUPPORTED_THREADS ; iter++) {
+    for(int iter = 0 ; iter < cn1ThreadSlotsUsed ; iter++) {
         lockCriticalSection();
         struct ThreadLocalData* t = allThreads[iter];
         unlockCriticalSection();
@@ -8478,7 +8488,7 @@ static void cn1GcReleaseBlockedThreads(void) {
 #ifdef CN1_GC_VERIFY
     cn1GcVerifyHeldThreadsStayedHeld();
 #endif
-    for(int iter = 0 ; iter < NUMBER_OF_SUPPORTED_THREADS ; iter++) {
+    for(int iter = 0 ; iter < cn1ThreadSlotsUsed ; iter++) {
         lockCriticalSection();
         struct ThreadLocalData* t = allThreads[iter];
         unlockCriticalSection();
@@ -8506,6 +8516,8 @@ static void cn1GcReportStaleIndexSkip(void) {
         fflush(stderr);
     }
 }
+
+void (*cn1AllocatorTrimHook)(void) = 0;
 
 void codenameOneGCSweep() {
     struct ThreadLocalData* threadStateData = getThreadLocalData();
@@ -8558,7 +8570,7 @@ void codenameOneGCSweep() {
             // to skip, so none is frozen holding the lock pthread_getname_np takes.
             if(cn1GcRootMiss[__m].hasPthread) {
                 lockCriticalSection();
-                for(int __k = 0; __k < NUMBER_OF_SUPPORTED_THREADS; __k++) {
+                for(int __k = 0; __k < cn1ThreadSlotsUsed; __k++) {
                     struct ThreadLocalData* __t = allThreads[__k];
                     if(__t != 0 && __t->gcPthreadValid
                             && pthread_equal(__t->gcPthread, cn1GcRootMiss[__m].pthread)) {
@@ -15572,7 +15584,7 @@ void cn1GcBuildRootSnapshots(void) {
     // the only libc-allocator calls under it (cn1ConsExtAdd's realloc) acquire the libc
     // lock in the same order as the realloc fast-paths, so there is no lock cycle.
     lockThreadHeapMutex();
-    for(int ti = 0 ; ti < NUMBER_OF_SUPPORTED_THREADS ; ti++) {
+    for(int ti = 0 ; ti < cn1ThreadSlotsUsed ; ti++) {
         struct ThreadLocalData* th = allThreads[ti];
         if(th == 0 || th->pendingHeapAllocations == 0) continue;
         int pn = th->heapAllocationSize;
@@ -15996,7 +16008,7 @@ static void cn1GcCollectStackRanges(void) {
     cn1GcStackRangeN = 0;
     cn1GcStackEnvLo = (uintptr_t)-1;
     cn1GcStackEnvHi = 0;
-    for(int ti = 0 ; ti < NUMBER_OF_SUPPORTED_THREADS ; ti++) {
+    for(int ti = 0 ; ti < cn1ThreadSlotsUsed ; ti++) {
         struct ThreadLocalData* th = allThreads[ti];
         if(th == 0 || th->nativeStackHigh == 0) continue;
         uintptr_t lo = (uintptr_t)th->nativeStackLow;
@@ -17279,55 +17291,13 @@ static void cn1GcMarkReleaseForced(struct ThreadLocalData* t) {
 // walking the live registry would mean taking its mutex, and a thread frozen by
 // the stop signal may be the one holding it, which is a deadlock rather than a
 // slowdown. The rest of this collector snapshots its roots for the same reason.
-#define CN1_VT_SNAPSHOT_MAX 4096
+#define CN1_VT_SNAPSHOT_MAX NUMBER_OF_SUPPORTED_THREADS
 static struct cn1VirtualThread* cn1GcVtSnapshot[CN1_VT_SNAPSHOT_MAX];
 static int cn1GcVtSnapshotCount = 0;
 static int cn1GcVtSnapshotTruncated = 0;
 
 // Reset at the start of every cycle; see the use below.
 static int cn1GcParkedVirtualThreadsScanned = 0;
-
-/*
- * Linear over the snapshot, and that is deliberate: it runs ONCE per state per
- * cycle, not inside the 500us wait spin, so the cost is bounded by
- * (threads x virtual threads) per mark rather than per microsecond. A map keyed
- * by state would have to be maintained by the scheduler on every switch, which
- * is the hot path this is trying not to touch.
- */
-/*
- * THIS NEVER MATCHES ON vm/backend, AND THE COUNTERS ARE UNAMBIGUOUS. Over 600
- * collections serving 200,000 requests: 11,748 calls here, a snapshot holding 2
- * to 15 virtual threads every cycle, and ZERO matches. Instrumenting the
- * snapshot itself says why -- every registered virtual thread reports a NULL
- * attached state (withState=0 in every sample), so there is no pointer for an
- * allThreads entry to equal.
- *
- * The whole virtual-thread arm of the stop loop therefore does not execute on
- * that workload: not the refusal to wait, not the executing check, not the claim.
- * Anything reasoning about those paths should say "correct by construction", and
- * no measurement taken against this server proves one of them either way.
- *
- * Note what it also means for the hazard they guard. With vtOfState null the
- * migration below runs with no virtual-thread handling at all -- so either those
- * states are not in allThreads to be migrated, or they are and nothing is
- * guarding them. Which of the two is open, and it is a bigger question than the
- * claim: cn1SpawnVirtualThread does attach a state, and the backend creates its
- * threads through it, so a null here is not what the code leads you to expect.
- * The retire path clears the state before markDeadThread while the body is still
- * running, which is the nearest candidate and is not established.
- */
-static struct cn1VirtualThread* cn1GcVtForState(struct ThreadLocalData* t) {
-    if(t == 0) {
-        return 0;
-    }
-    for(int iter = 0 ; iter < cn1GcVtSnapshotCount ; iter++) {
-        struct cn1VirtualThread* vt = cn1GcVtSnapshot[iter];
-        if(vt != 0 && cn1VirtualThreadState(vt) == (void*)t) {
-            return vt;
-        }
-    }
-    return 0;
-}
 
 static void cn1GcBuildVirtualThreadSnapshot(void) {
     cn1GcParkedVirtualThreadsScanned = 0;
@@ -21648,7 +21618,7 @@ static long long cn1StallThreadTimeNs(void) {
     long long now = (long long)cn1MonotonicMillis();
     JAVA_OBJECT gcThread = get_static_java_lang_System_gcThreadInstance();
     lockCriticalSection();
-    for(int iter = 0 ; iter < NUMBER_OF_SUPPORTED_THREADS ; iter++) {
+    for(int iter = 0 ; iter < cn1ThreadSlotsUsed ; iter++) {
         struct ThreadLocalData* t = allThreads[iter];
         if(t == 0 || !t->lightweightThread) {
             continue;
@@ -21693,7 +21663,7 @@ static void cn1StallSumThreads(long long* outNs, int* outThreads) {
     int threads = 0;
     JAVA_OBJECT gcThread = get_static_java_lang_System_gcThreadInstance();
     lockCriticalSection();
-    for(int iter = 0 ; iter < NUMBER_OF_SUPPORTED_THREADS ; iter++) {
+    for(int iter = 0 ; iter < cn1ThreadSlotsUsed ; iter++) {
         struct ThreadLocalData* t = allThreads[iter];
         if(t == 0 || !t->lightweightThread) {
             continue;
@@ -23843,7 +23813,7 @@ static void* cn1ThreadDumpLoop(void* arg) {
         fprintf(stderr, "=== CN1 THREAD DUMP ===\n");
         int n = 0;
         if(allThreads != 0) {
-            for(int i = 0 ; i < NUMBER_OF_SUPPORTED_THREADS ; i++) {
+            for(int i = 0 ; i < cn1ThreadSlotsUsed ; i++) {
                 struct ThreadLocalData* t = allThreads[i];
                 if(t != 0 && !t->threadKilled) {
                     cn1ThreadDumpOne(t);

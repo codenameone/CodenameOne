@@ -463,15 +463,9 @@ void cn1VirtualThreadResume(struct cn1VirtualThread* co) {
     }
     cn1CurrentVirtualThread = co;
     cn1VirtualThreadMonitorCount = &co->monitors;
-    /* NOTE, and this is a KNOWN GAP rather than an oversight -- see the block above
-     * cn1SpawnVirtualThread in nativeMethods.m. The attached VM state is NOT marked
-     * threadActive here. Marking it looks obviously right and is a collector HANG:
-     * the state has no pthread of its own, and the collector's unbounded
-     * while(threadActive) wait can only be broken by a forced stop, which is gated
-     * on gcPthreadValid -- permanently false for a virtual thread. A compute-only
-     * virtual thread that never reaches a safepoint would stall collection forever.
-     * The C stack is covered regardless, by cn1GcScanParkedVirtualThreads, which
-     * scans every registered virtual thread whether or not it is running. */
+    /* The attached VM state is not marked threadActive: the collector does not read that
+     * of a virtual thread. It claims the thread while it is switched out
+     * (cn1VirtualThreadGcClaim), which the wait above makes way for. */
     cn1VirtualThreadSwitch(&co->returnSp, co->sp);
     __atomic_store_n(&co->running, 0, __ATOMIC_SEQ_CST);
     cn1CurrentVirtualThread = previous;

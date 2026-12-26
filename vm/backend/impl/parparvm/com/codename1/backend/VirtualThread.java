@@ -144,14 +144,15 @@ public final class VirtualThread {
     /// Whether this build has virtual threads at all, which is not the same
     /// question as isVirtual(). The context switch is compiled in only on
     /// non-Windows aarch64/x86_64; elsewhere create() can only ever return 0.
-    /// The server asks this to pick its default poll mode.
+    /// Servers run on virtual threads wherever this is true.
     public static boolean supported() {
         return supportedImpl();
     }
 
-    /// Makes the calling thread host `index`, whose turns [#supervise] times.
-    public static void enterHost(int index) {
-        enterHostImpl(index);
+    /// Makes the calling thread host `index` of the process, whose turns are timed by
+    /// whoever calls [#supervise] with `first`.
+    public static void enterHost(int first, int index) {
+        enterHostImpl(first, index);
     }
 
     /// Whether the end of its slice may end the calling virtual thread's turn, at
@@ -166,10 +167,11 @@ public final class VirtualThread {
         return isSlicedImpl();
     }
 
-    /// Waits a moment, then looks for turns on the first `hosts` hosts that have
-    /// lasted longer than a slice. Called over and over by one thread.
-    public static void supervise(int hosts) {
-        superviseImpl(hosts);
+    /// Waits a moment, then looks for turns on the `hosts` hosts from `first` on that have
+    /// lasted longer than a slice. Called over and over by one thread for each `first`, and
+    /// with 0 `hosts` when it is done.
+    public static void supervise(int first, int hosts) {
+        superviseImpl(first, hosts);
     }
 
     /// Whether host `index` is still in a turn that has outlasted its slice.
@@ -191,10 +193,10 @@ public final class VirtualThread {
     private static native long currentSerialImpl();
     private static native boolean supportedImpl();
     private static native void yieldImpl();
-    private static native void enterHostImpl(int index);
+    private static native void enterHostImpl(int first, int index);
     private static native void slicedImpl(boolean value);
     private static native boolean isSlicedImpl();
-    private static native void superviseImpl(int hosts);
+    private static native void superviseImpl(int first, int hosts);
     private static native boolean overdueImpl(int index);
     private static native void reportImpl();
 

@@ -191,7 +191,17 @@
 
 //#define DEBUG_GC_ALLOCATIONS
 
-#define NUMBER_OF_SUPPORTED_THREADS 1024
+/* Every OS thread and every virtual thread holds one, so the connections of all servers of a
+   process do too: well above CN1_HTTP_MAX_CONNECTIONS, 4096 for each server unless it is set.
+   At 1024 this table ran out first, and connections were dropped. A connection past it is
+   refused, and counted as refused. A pointer each; loops go to cn1ThreadSlotsUsed, so the
+   rest costs nothing. */
+#define NUMBER_OF_SUPPORTED_THREADS 16384
+/* One past the highest slot of allThreads in use. Slots are given out lowest first. */
+extern int cn1ThreadSlotsUsed;
+/* Called by the collector when a cycle ends, for an allocator of ours to give back what
+   went unused through it. malloc.c sets it where rpmalloc is linked; 0 otherwise. */
+extern void (*cn1AllocatorTrimHook)(void);
 #define CN1_FINALIZER_QUEUE_SIZE 65536
 
 //#define CN1_INCLUDE_NPE_CHECKS
@@ -2504,6 +2514,14 @@ struct ThreadLocalData {
     long gcVerifyResumes;
     long gcVerifyHeldAt;
     JAVA_BOOLEAN gcVerifyHeld;
+#endif
+    // Last, so that the fields the generated code reads stay where they were.
+    /* Index in allThreads. */
+    int threadSlot;
+#ifdef CN1_VIRTUAL_THREADS
+    /* The virtual thread this is the state of, 0 for an OS thread's. Set before the state is
+       in allThreads and never changed, so the collector can never take one for the other. */
+    struct cn1VirtualThread* virtualThread;
 #endif
 };
 
@@ -5431,12 +5449,9 @@ struct cn1VirtualThread;
  */
 extern struct ThreadLocalData* cn1CreateThreadLocalData(JAVA_BOOLEAN bindToCallingOsThread);
 /**
- * EXPERIMENTAL and unfinished -- see the block above the definition in
- * nativeMethods.m for what is open. Nothing in this repository calls either of
- * these; they ship so the server work can build against them. The coroutine runtime
- * underneath (cn1_virtual_thread.h) is finished and is not experimental.
+ * A virtual thread with a Java stack of its own, ready to be resumed: what the backend
+ * serves a connection on.
  */
-/** A virtual thread with a Java stack of its own, ready to be resumed. */
 extern struct cn1VirtualThread* cn1SpawnVirtualThread(void (*body)(void*), void* arg,
                                                       size_t stackBytes);
 /**

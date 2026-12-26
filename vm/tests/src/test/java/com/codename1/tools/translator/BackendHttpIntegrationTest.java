@@ -296,10 +296,9 @@ class BackendHttpIntegrationTest {
         run.environment().put("CN1_STATIC_ROOT", staticRoot.toString());
         run.environment().put("CN1_HTTP_TIMEOUT_MS", "2000");
         run.environment().put("CN1_WORKERS", "1");
-        // Virtual threads, set rather than inherited from the suite's
-        // environment: the busy server stands for a one-core host running
-        // them, and a pool of one with a one-stream window would serve the
-        // slow stream first, correctly, and fail the test. Where the context
+        // The busy server stands for a one-core host running virtual threads: a
+        // pool of one with a one-stream window would serve the slow stream
+        // first, correctly, and fail the test. Where the context
         // switch is not compiled in (VirtualThread.supported()) the server is
         // not started and its test is skipped.
         String arch = System.getProperty("os.arch", "");
@@ -308,7 +307,6 @@ class BackendHttpIntegrationTest {
         if (!vtHost) {
             return;
         }
-        run.environment().put("CN1_HTTP_POLL_MODE", "3");
         run.redirectErrorStream(true);
         run.redirectOutput(work.resolve("busy-server.log").toFile());
         busyServer = run.start();
@@ -1155,27 +1153,61 @@ class BackendHttpIntegrationTest {
     }
 
     @Test
-    @DisplayName("an idle websocket is closed with an onClose, on virtual threads and on the pool")
-    void anIdleWebSocketGetsItsOnClose() throws Exception {
-        for (String mode : new String[] {"3", "0"}) {
-            int idlePort = freePort();
-            String name = "idle-" + mode;
-            Process server = startTight(idlePort, name, 2, 0, "CN1_HTTP_POLL_MODE", mode,
-                    "CN1_WS_IDLE_TIMEOUT_MS", "500");
-            try {
-                try (Socket ws = connect(idlePort, false)) {
-                    openWebSocket(ws, "/quiet");
-                    readAll(ws);
+    @DisplayName("a server holds more open connections than it once had thread slots")
+    void manyOpenConnectionsAreAllAnswered() throws Exception {
+        // Each has a virtual thread, and each virtual thread a slot in the VM's thread table.
+        // That had 1024, and the connections past it were closed without an answer.
+        int count = 1500;
+        int manyPort = freePort();
+        Process server = startTight(manyPort, "many", 4, 0);
+        List<Socket> open = new ArrayList<>();
+        try {
+            for (int round = 0; round < 2; round++) {
+                for (int i = 0; i < count; i++) {
+                    if (round == 0) {
+                        open.add(connect(manyPort, false));
+                    }
+                    Socket s = open.get(i);
+                    s.getOutputStream().write("GET /healthz HTTP/1.1\r\nHost: x\r\n\r\n"
+                            .getBytes(StandardCharsets.UTF_8));
+                    byte[] status = readExactly(s.getInputStream(), 12);
+                    assertTrue(status != null
+                                    && "HTTP/1.1 200".equals(new String(status, StandardCharsets.UTF_8)),
+                            "connection " + i + ", round " + round + "\n" + tightLog("many"));
+                    StringBuilder head = new StringBuilder();
+                    while (head.indexOf("\r\n\r\n") < 0) {
+                        head.append((char) readExactly(s.getInputStream(), 1)[0]);
+                    }
+                    Matcher length = Pattern.compile("(?i)content-length: *(\\d+)").matcher(head);
+                    assertTrue(length.find(), "no length in " + head);
+                    readExactly(s.getInputStream(), Integer.parseInt(length.group(1)));
                 }
-                long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
-                while (!tightLog(name).contains("websocket closed") && System.nanoTime() < until) {
-                    Thread.sleep(50);
-                }
-                assertEquals(2, tightLog(name).split("websocket closed", -1).length,
-                        "poll mode " + mode + "\n" + tightLog(name));
-            } finally {
-                stopTight(server);
             }
+        } finally {
+            for (Socket s : open) {
+                s.close();
+            }
+            stopTight(server);
+        }
+    }
+
+    @Test
+    @DisplayName("an idle websocket is closed with an onClose")
+    void anIdleWebSocketGetsItsOnClose() throws Exception {
+        int idlePort = freePort();
+        Process server = startTight(idlePort, "idle", 2, 0, "CN1_WS_IDLE_TIMEOUT_MS", "500");
+        try {
+            try (Socket ws = connect(idlePort, false)) {
+                openWebSocket(ws, "/quiet");
+                readAll(ws);
+            }
+            long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+            while (!tightLog("idle").contains("websocket closed") && System.nanoTime() < until) {
+                Thread.sleep(50);
+            }
+            assertEquals(2, tightLog("idle").split("websocket closed", -1).length, tightLog("idle"));
+        } finally {
+            stopTight(server);
         }
     }
 
@@ -1462,12 +1494,12 @@ class BackendHttpIntegrationTest {
     private static Process startTight(int port, String name, int hosts, int limit, String... environment)
             throws Exception {
         BackendTestSupport.require(busyServer != null, "virtual threads are not available");
-        ProcessBuilder run = new ProcessBuilder("sh", "-c", "echo $$; exec \"$0\"",
+        ProcessBuilder run = new ProcessBuilder("sh", "-c",
+                "echo $$; ulimit -n 8192 2>/dev/null; exec \"$0\"",
                 work.resolve("petserver").toString());
         run.environment().put("CN1_PORT", String.valueOf(port));
         run.environment().put("CN1_DB_PATH", work.resolve(name + ".db").toString());
         run.environment().put("CN1_WORKERS", String.valueOf(hosts));
-        run.environment().put("CN1_HTTP_POLL_MODE", "3");
         run.environment().put("CN1_HTTP_TIMEOUT_MS", "300000");
         if (limit > 0) {
             run.environment().put("CN1_SIMULATE_PROC_MEMORY_LIMIT", String.valueOf((long) limit << 20));
@@ -1548,7 +1580,6 @@ class BackendHttpIntegrationTest {
         run.environment().put("CN1_PORT", String.valueOf(stopPort));
         run.environment().put("CN1_DB_PATH", work.resolve("stop.db").toString());
         run.environment().put("CN1_WORKERS", "2");
-        run.environment().put("CN1_HTTP_POLL_MODE", "3");
         run.environment().put("CN1_STOP_MILLIS", "60000");
         run.redirectErrorStream(true);
         run.redirectOutput(work.resolve("stop-server.log").toFile());
