@@ -3548,7 +3548,11 @@ public final class HttpServer {
                         if (System.currentTimeMillis() > giveUpAt) {
                             // A handler that never returns keeps its sessions in
                             // use; freeing them under it is the crash this path
-                            // exists to avoid, so they are left, as before.
+                            // exists to avoid, so they are left, as before. The hosts
+                            // end by themselves once it does return: nobody will ask
+                            // again, and they would keep their places in HOST_SERVERS.
+                            hostsMayEnd = true;
+                            wakeHosts();
                             return;
                         }
                         try {
@@ -4125,7 +4129,7 @@ public final class HttpServer {
     ///
     /// Written under its own lock, and before the thread that becomes the host starts. As
     /// long as the native table, CN1_VT_MAX_HOSTS.
-    private static final HttpServer[] HOST_SERVERS = new HttpServer[256];
+    private static final HttpServer[] HOST_SERVERS = new HttpServer[1024];
 
     /// This server's part of HOST_SERVERS.
     private int hostBase;
@@ -5522,6 +5526,7 @@ public final class HttpServer {
                     System.err.println("virtual thread creation failed; "
                             + "refusing connections rather than pinning a host");
                 }
+                connectionsRefused.incrementAndGet();
                 drop(fd);
                 return;
             }
@@ -5843,17 +5848,20 @@ public final class HttpServer {
     /// holds a monitor -- still leaves its host's new connections to the others, and
     /// accepting them when that host is the one that accepts.
     private void superviseHosts() {
-        while (!hostsMayEnd) {
-            VirtualThread.supervise(hostBase, vtHosts.length);
-            try {
-                relieveHosts();
-            } catch (RuntimeException err) {
-                // Nothing is expected here. But without this thread no turn would end
-                // before its handler does, for as long as the server runs.
-                System.err.println("could not relieve a busy host: " + err);
+        try {
+            while (!hostsMayEnd) {
+                VirtualThread.supervise(hostBase, vtHosts.length);
+                try {
+                    relieveHosts();
+                } catch (RuntimeException err) {
+                    // Nothing is expected here. But without this thread no turn would end
+                    // before its handler does, for as long as the server runs.
+                    System.err.println("could not relieve a busy host: " + err);
+                }
             }
+        } finally {
+            VirtualThread.supervise(hostBase, 0);   // leaves no loop asking whether its turn is over
         }
-        VirtualThread.supervise(hostBase, 0);     // leaves no loop asking whether its turn is over
     }
 
     /// Whether this server's host `index` is in a turn that has outlasted its slice.

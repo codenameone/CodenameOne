@@ -7086,8 +7086,7 @@ void codenameOneGCMark() {
                      * then ASSERTS JAVA_TRUE rather than restoring what it was, so a
                      * virtual thread that allocated once carries a raised flag for
                      * the rest of its life. Setting the flag honestly instead was
-                     * tried and reverted -- see the known-gap note above
-                     * cn1SpawnVirtualThread -- because the collector then migrates
+                     * tried and reverted, because the collector then migrates
                      * pendingHeapAllocations while the virtual thread is still
                      * appending to it. So the question the wait asks has to change
                      * rather than the flag: not "has it parked" but "is it
@@ -7235,8 +7234,7 @@ void codenameOneGCMark() {
                              * then ASSERTS JAVA_TRUE instead of restoring what it
                              * was, so one allocation inside a virtual thread leaves
                              * it raised for that thread's whole life. Fixing the
-                             * parks instead was tried, and it is the state the
-                             * known-gap note above cn1SpawnVirtualThread describes as
+                             * parks instead was tried and
                              * reverted: with the flag honestly false the collector
                              * migrates pendingHeapAllocations while the virtual
                              * thread is still appending to it. Measured here too --

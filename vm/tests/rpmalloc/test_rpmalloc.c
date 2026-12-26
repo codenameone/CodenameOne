@@ -37,7 +37,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define SLOTS 4096
+#define SLOTS 1024
 struct block { size_t size; uint64_t tag; };
 static _Atomic(struct block*) slots[SLOTS];
 static _Atomic int done;

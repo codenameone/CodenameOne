@@ -1646,7 +1646,8 @@ JAVA_LONG com_codename1_backend_VirtualThread_createTaskImpl___long_int_R_long(C
  */
 #ifdef CN1_VIRTUAL_THREADS
 #define CN1_VT_SLICE_MS 10
-#define CN1_VT_MAX_HOSTS 256
+/* As many as HttpServer.HOST_SERVERS. */
+#define CN1_VT_MAX_HOSTS 1024
 
 struct cn1VtHost {
     unsigned turn;      /* the host's: odd while a virtual thread runs, never the same odd twice */

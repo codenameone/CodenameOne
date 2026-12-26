@@ -191,11 +191,12 @@
 
 //#define DEBUG_GC_ALLOCATIONS
 
-/* Every OS thread and every virtual thread holds one, so a server's connections do too: this
-   has to stay above CN1_HTTP_MAX_CONNECTIONS (4096), which is the limit a server reports. At
-   1024 it was this table that ran out first, and connections were dropped. A pointer each;
-   loops go to cn1ThreadSlotsUsed, so the rest costs nothing. */
-#define NUMBER_OF_SUPPORTED_THREADS 8192
+/* Every OS thread and every virtual thread holds one, so the connections of all servers of a
+   process do too: well above CN1_HTTP_MAX_CONNECTIONS, 4096 for each server unless it is set.
+   At 1024 this table ran out first, and connections were dropped. A connection past it is
+   refused, and counted as refused. A pointer each; loops go to cn1ThreadSlotsUsed, so the
+   rest costs nothing. */
+#define NUMBER_OF_SUPPORTED_THREADS 16384
 /* One past the highest slot of allThreads in use. Slots are given out lowest first. */
 extern int cn1ThreadSlotsUsed;
 /* Called by the collector when a cycle ends, for an allocator of ours to give back what
@@ -5448,12 +5449,9 @@ struct cn1VirtualThread;
  */
 extern struct ThreadLocalData* cn1CreateThreadLocalData(JAVA_BOOLEAN bindToCallingOsThread);
 /**
- * EXPERIMENTAL and unfinished -- see the block above the definition in
- * nativeMethods.m for what is open. Nothing in this repository calls either of
- * these; they ship so the server work can build against them. The coroutine runtime
- * underneath (cn1_virtual_thread.h) is finished and is not experimental.
+ * A virtual thread with a Java stack of its own, ready to be resumed: what the backend
+ * serves a connection on.
  */
-/** A virtual thread with a Java stack of its own, ready to be resumed. */
 extern struct cn1VirtualThread* cn1SpawnVirtualThread(void (*body)(void*), void* arg,
                                                       size_t stackBytes);
 /**

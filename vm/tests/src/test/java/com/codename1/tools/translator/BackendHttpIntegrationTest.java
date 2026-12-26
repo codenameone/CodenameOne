@@ -1174,9 +1174,13 @@ class BackendHttpIntegrationTest {
                     assertTrue(status != null
                                     && "HTTP/1.1 200".equals(new String(status, StandardCharsets.UTF_8)),
                             "connection " + i + ", round " + round + "\n" + tightLog("many"));
-                    while (s.getInputStream().available() > 0) {
-                        s.getInputStream().skip(s.getInputStream().available());
+                    StringBuilder head = new StringBuilder();
+                    while (head.indexOf("\r\n\r\n") < 0) {
+                        head.append((char) readExactly(s.getInputStream(), 1)[0]);
                     }
+                    Matcher length = Pattern.compile("(?i)content-length: *(\\d+)").matcher(head);
+                    assertTrue(length.find(), "no length in " + head);
+                    readExactly(s.getInputStream(), Integer.parseInt(length.group(1)));
                 }
             }
         } finally {

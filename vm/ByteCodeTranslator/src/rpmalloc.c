@@ -1279,7 +1279,7 @@ _rpmalloc_span_unmap(span_t* span) {
 		_rpmalloc_stat_add(&_unmapped_master_spans, 1);
 		//Only the header is needed: the rest of the memory goes back now. Before the count below
 		//drops, since another thread may release the whole range as soon as it has.
-		if ((_memory_span_size > _memory_page_size) && (atomic_load32(&span->remaining_spans) > (int32_t)span_count))
+		if ((_memory_span_size >= _memory_page_size) && ((span_count * _memory_span_size) > _memory_page_size) && (atomic_load32(&span->remaining_spans) > (int32_t)span_count))
 			_rpmalloc_unmap(pointer_offset(span, _memory_page_size), (span_count * _memory_span_size) - _memory_page_size, 0, 0);
 	}
 
