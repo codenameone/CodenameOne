@@ -69,7 +69,7 @@ public class SheetInspectorTest {
         assertTrue(bar.get(0) instanceof CommandBar);
         form.setWidth(1400);
         form.setHeight(900);
-        form.show();
+        Display.getInstance().callSeriallyAndWait(form::show);
         settle();
     }
 
@@ -109,28 +109,39 @@ public class SheetInspectorTest {
 
     /// The pane commands are on the sheet's set, the shortcut toggles Format, and the three
     /// panes open with their tabs.
+    // Everything that changes the sheet or its grid runs on the EDT, in steps between
+    // settles: the test thread rebuilding a shown grid while the EDT painted it left an
+    // internal-error dialog over the next test's form.
     @Test
     public void thePanesAreCommandsAndTheShortcutTogglesFormat() throws Exception {
         open();
-        assertNotNull(set.get("view.format"));
-        assertNotNull(set.get("view.organize"));
-        assertNotNull(set.get("view.sheet"));
-        assertEquals(InspectorPane.TOGGLE_FORMAT, set.chordFor("view.format"));
-        assertNull(inspector(), "closed until asked for");
-        assertNull(set.run("view.format", null));
+        onEdt(() -> {
+            assertNotNull(set.get("view.format"));
+            assertNotNull(set.get("view.organize"));
+            assertNotNull(set.get("view.sheet"));
+            assertEquals(InspectorPane.TOGGLE_FORMAT, set.chordFor("view.format"));
+            assertNull(inspector(), "closed until asked for");
+            assertNull(set.run("view.format", null));
+        });
         settle();
-        assertEquals(SheetInspector.FORMAT, inspector().getPane());
-        assertEquals(SheetInspector.CELL, inspector().getTab());
-        assertTrue(set.get("view.format").isOn());
-        set.run("view.organize", null);
+        onEdt(() -> {
+            assertEquals(SheetInspector.FORMAT, inspector().getPane());
+            assertEquals(SheetInspector.CELL, inspector().getTab());
+            assertTrue(set.get("view.format").isOn());
+            set.run("view.organize", null);
+        });
         settle();
-        assertNotNull(named("organize.sortAsc"));
-        set.run("view.sheet", null);
+        onEdt(() -> {
+            assertNotNull(named("organize.sortAsc"));
+            set.run("view.sheet", null);
+        });
         settle();
-        assertEquals(ed.getWorkbook().getSheet(0).getName(), ((TextField) named("sheet.name")).getText());
-        set.run("view.sheet", null);
+        onEdt(() -> {
+            assertEquals(ed.getWorkbook().getSheet(0).getName(), ((TextField) named("sheet.name")).getText());
+            set.run("view.sheet", null);
+        });
         settle();
-        assertNull(inspector(), "the same command closes it");
+        onEdt(() -> assertNull(inspector(), "the same command closes it"));
     }
 
     /// The selected cell's style shows in the Format pane; a control changes the model as one
@@ -138,38 +149,50 @@ public class SheetInspectorTest {
     @Test
     public void theCellTabFollowsTheSelectionAndWritesThroughUndo() throws Exception {
         open();
-        Sheet sheet = ed.getWorkbook().getSheet(0);
-        DataGrid grid = ed.getGrid();
-        sheet.setCellStyle(1, 1, sheet.getCellStyle(1, 1).withBold(true).withFontSize(18));
-        sheet.setCellFormat(1, 1, "0.00%");
-        grid.setSelectedCell(0, 0);
-        set.run("view.format", null);
+        final Sheet sheet = ed.getWorkbook().getSheet(0);
+        final DataGrid grid = ed.getGrid();
+        onEdt(() -> {
+            sheet.setCellStyle(1, 1, sheet.getCellStyle(1, 1).withBold(true).withFontSize(18));
+            sheet.setCellFormat(1, 1, "0.00%");
+            grid.setSelectedCell(0, 0);
+            set.run("view.format", null);
+        });
         settle();
-        assertFalse(set.get("cell.bold").isOn(), "A1 is not bold");
-        assertEquals("Automatic", ((Button) named("cell.numberFormat")).getText());
-
-        grid.setSelectedCell(1, 1);
+        onEdt(() -> {
+            assertFalse(set.get("cell.bold").isOn(), "A1 is not bold");
+            assertEquals("Automatic", ((Button) named("cell.numberFormat")).getText());
+            grid.setSelectedCell(1, 1);
+        });
         settle();
-        assertEquals("18", ((TextField) named("cell.fontSize")).getText(), "bound to the cell's size");
-        assertEquals("Percent", ((Button) named("cell.numberFormat")).getText(), "and its number format");
-        assertTrue(set.get("cell.bold").isOn());
-
-        TextField size = (TextField) named("cell.fontSize");
-        size.setText("24");
-        size.fireDoneEvent();
+        onEdt(() -> {
+            assertEquals("18", ((TextField) named("cell.fontSize")).getText(), "bound to the cell's size");
+            assertEquals("Percent", ((Button) named("cell.numberFormat")).getText(), "and its number format");
+            assertTrue(set.get("cell.bold").isOn());
+            TextField size = (TextField) named("cell.fontSize");
+            size.setText("24");
+            size.fireDoneEvent();
+        });
         settle();
-        assertEquals(24, sheet.getCellStyle(1, 1).getFontSize(), "the field changed the model");
-        click(named("cell.wrapText"));
+        onEdt(() -> {
+            assertEquals(24, sheet.getCellStyle(1, 1).getFontSize(), "the field changed the model");
+            click(named("cell.wrapText"));
+        });
         settle();
-        assertTrue(sheet.getCellStyle(1, 1).isWrap(), "the check ran cell.wrap");
-        ed.getWorkbook().getHistory().undo();
+        onEdt(() -> {
+            assertTrue(sheet.getCellStyle(1, 1).isWrap(), "the check ran cell.wrap");
+            ed.getWorkbook().getHistory().undo();
+        });
         settle();
-        assertFalse(sheet.getCellStyle(1, 1).isWrap(), "one undo takes the wrap back");
-        assertEquals(24, sheet.getCellStyle(1, 1).getFontSize(), "and only the wrap");
-        ed.getWorkbook().getHistory().undo();
+        onEdt(() -> {
+            assertFalse(sheet.getCellStyle(1, 1).isWrap(), "one undo takes the wrap back");
+            assertEquals(24, sheet.getCellStyle(1, 1).getFontSize(), "and only the wrap");
+            ed.getWorkbook().getHistory().undo();
+        });
         settle();
-        assertEquals(18, sheet.getCellStyle(1, 1).getFontSize(), "a second undo takes the size back");
-        assertEquals("18", ((TextField) named("cell.fontSize")).getText(), "the field follows the undo");
+        onEdt(() -> {
+            assertEquals(18, sheet.getCellStyle(1, 1).getFontSize(), "a second undo takes the size back");
+            assertEquals("18", ((TextField) named("cell.fontSize")).getText(), "the field follows the undo");
+        });
         shotBoth("insp-sheets-");
     }
 
@@ -177,35 +200,45 @@ public class SheetInspectorTest {
     @Test
     public void theChartTabShowsTheSelectedChart() throws Exception {
         open();
-        Sheet sheet = ed.getWorkbook().getSheet(0);
-        String[] months = {"Jan", "Feb", "Mar", "Apr", "May"};
-        sheet.setCellValue(0, 1, "North");
-        sheet.setCellValue(0, 2, "South");
-        for (int i = 0; i < months.length; i++) {
-            sheet.setCellValue(i + 1, 0, months[i]);
-            sheet.setCellValue(i + 1, 1, Double.valueOf(10 + i * 4));
-            sheet.setCellValue(i + 1, 2, Double.valueOf(18 - i * 2));
-        }
-        ed.getGrid().setSelectedCell(2, 1);
+        final Sheet sheet = ed.getWorkbook().getSheet(0);
+        onEdt(() -> {
+            String[] months = {"Jan", "Feb", "Mar", "Apr", "May"};
+            sheet.setCellValue(0, 1, "North");
+            sheet.setCellValue(0, 2, "South");
+            for (int i = 0; i < months.length; i++) {
+                sheet.setCellValue(i + 1, 0, months[i]);
+                sheet.setCellValue(i + 1, 1, Double.valueOf(10 + i * 4));
+                sheet.setCellValue(i + 1, 2, Double.valueOf(18 - i * 2));
+            }
+            ed.getGrid().setSelectedCell(2, 1);
+        });
         settle();
-        assertNull(set.run("chart.column", null));
+        onEdt(() -> assertNull(set.run("chart.column", null)));
         settle();
-        // placed as Numbers places one: wholly in the grid's view, never running past its edge
-        final int[] r = new int[4];
-        final ChartGrid g = (ChartGrid) ed.getGrid();
-        assertTrue(g.getChartBounds(sheet.getCharts().get(0), r), "the chart is placed");
-        assertTrue(r[0] >= 0 && r[1] >= 0 && r[0] + r[2] <= g.getWidth() && r[1] + r[3] <= g.getHeight(),
-                "the new chart is in view: " + java.util.Arrays.toString(r) + " in " + g.getWidth() + "x"
-                + g.getHeight());
-        set.run("view.format", null);
+        onEdt(() -> {
+            // placed as Numbers places one: wholly in the grid's view, never running past its edge
+            final int[] r = new int[4];
+            final ChartGrid g = (ChartGrid) ed.getGrid();
+            assertTrue(g.getChartBounds(sheet.getCharts().get(0), r), "the chart is placed");
+            assertTrue(r[0] >= 0 && r[1] >= 0 && r[0] + r[2] <= g.getWidth() && r[1] + r[3] <= g.getHeight(),
+                    "the new chart is in view: " + java.util.Arrays.toString(r) + " in " + g.getWidth() + "x"
+                    + g.getHeight());
+            set.run("view.format", null);
+        });
         settle();
-        Component tab = named("inspector.tab:Chart");
-        if (tab != null) {
-            Display.getInstance().callSeriallyAndWait(() -> click(tab));
-            settle();
-        }
-        assertNotNull(named("chart.type"), "the chart section shows");
+        onEdt(() -> {
+            Component tab = named("inspector.tab:Chart");
+            if (tab != null) {
+                click(tab);
+            }
+        });
+        settle();
+        onEdt(() -> assertNotNull(named("chart.type"), "the chart section shows"));
         shotBoth("insp-chart-sheets-");
+    }
+
+    private static void onEdt(Runnable r) {
+        com.codenameone.office.UserInput.onEdt(r);
     }
 
     private void shotBoth(String prefix) throws Exception {
@@ -229,8 +262,8 @@ public class SheetInspectorTest {
         }
         int w = form.getWidth();
         int h = form.getHeight();
-        Image img = Image.createImage(w, h, 0xffffffff);
-        form.paintComponent(img.getGraphics(), true);
+        final Image img = Image.createImage(w, h, 0xffffffff);
+        Display.getInstance().callSeriallyAndWait(() -> form.paintComponent(img.getGraphics(), true));
         int[] px = img.getRGB();
         java.awt.image.BufferedImage b = new java.awt.image.BufferedImage(w, h,
                 java.awt.image.BufferedImage.TYPE_INT_ARGB);

@@ -24,9 +24,6 @@ package com.codenameone.office.edit;
 
 import com.codename1.spreadsheet.Sheet;
 import com.codename1.testing.junit.CodenameOneTest;
-import com.codename1.ui.Display;
-import com.codename1.ui.Form;
-import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.table.DataGrid;
 import com.codenameone.office.commands.Ask;
 import com.codenameone.office.commands.CommandSet;
@@ -64,7 +61,7 @@ public class SheetDataTest {
     }
 
     @Test
-    public void sortKeepsAnUnfrozenHeaderRowOnTop() throws Exception {
+    public void sortKeepsAnUnfrozenHeaderRowOnTop() throws Throwable {
         PartEditors.SheetEditor ed = (PartEditors.SheetEditor) PartEditors.open(PartKind.SHEET, PartKind.SHEET.empty());
         ToolStrips s = new ToolStrips(ed);
         s.build(ed::undo, ed::redo, k -> { });
@@ -76,19 +73,20 @@ public class SheetDataTest {
         }
         // a sheet made from a table model names its columns in row 0 without freezing it
         sheet.setHeaderRow(true);
-        Form f = new Form("sheet", new BorderLayout());
-        f.add(BorderLayout.CENTER, ed.getComponent());
-        f.show();
-        Display.getInstance().callSeriallyAndWait(() -> { });
-        tap(ed.getGrid(), 1, 0);
-        assertNull(set.run("data.sortAsc", null));
-        assertEquals("Fruit", sheet.getCellValue(0, 0), "the header row is not sorted into the data");
-        assertEquals("apple", sheet.getCellValue(1, 0));
-        assertEquals("pear", sheet.getCellValue(3, 0));
+        // shown, and then driven on the EDT as input is: the test thread rebuilding the grid
+        // while the EDT painted it left an internal-error dialog over the next test's form
+        SheetEditTest.show(ed);
+        DocCommandsTest.onEdt(() -> {
+            tap(ed.getGrid(), 1, 0);
+            assertNull(set.run("data.sortAsc", null));
+            assertEquals("Fruit", sheet.getCellValue(0, 0), "the header row is not sorted into the data");
+            assertEquals("apple", sheet.getCellValue(1, 0));
+            assertEquals("pear", sheet.getCellValue(3, 0));
+        });
     }
 
     @Test
-    public void sortFilterAndDuplicates() throws Exception {
+    public void sortFilterAndDuplicates() throws Throwable {
         Ask.setAnswers(new Ask.Answers() {
             @Override
             public String value(String title) {
@@ -118,60 +116,59 @@ public class SheetDataTest {
             }
         }
         sheet.setFrozenPanes(1, 0);
-        Form f = new Form("sheet", new BorderLayout());
-        f.add(BorderLayout.CENTER, ed.getComponent());
-        f.show();
-        Display.getInstance().callSeriallyAndWait(() -> { });
+        SheetEditTest.show(ed);
+        DocCommandsTest.onEdt(() -> {
 
-        tap(grid, 2, 0);
-        assertNull(set.run("data.sortAsc", null));
-        assertEquals("Fruit", sheet.getCellValue(0, 0), "the frozen row of names stays on top");
-        assertEquals("apple", sheet.getCellValue(1, 0));
-        assertEquals("fig", sheet.getCellValue(2, 0));
-        assertEquals("pear", sheet.getCellValue(4, 0));
-        assertNull(set.run("edit.undo", null));
-        assertEquals("pear", sheet.getCellValue(1, 0), "one undo takes the whole sort back");
-        assertNull(set.run("data.sortDesc", null));
-        assertEquals("pear", sheet.getCellValue(1, 0));
-        assertEquals("apple", sheet.getCellValue(4, 0));
+            tap(grid, 2, 0);
+            assertNull(set.run("data.sortAsc", null));
+            assertEquals("Fruit", sheet.getCellValue(0, 0), "the frozen row of names stays on top");
+            assertEquals("apple", sheet.getCellValue(1, 0));
+            assertEquals("fig", sheet.getCellValue(2, 0));
+            assertEquals("pear", sheet.getCellValue(4, 0));
+            assertNull(set.run("edit.undo", null));
+            assertEquals("pear", sheet.getCellValue(1, 0), "one undo takes the whole sort back");
+            assertNull(set.run("data.sortDesc", null));
+            assertEquals("pear", sheet.getCellValue(1, 0));
+            assertEquals("apple", sheet.getCellValue(4, 0));
 
-        // pear b, fig a, fig a, apple b: filter on Kind "b" from the pear row
-        tap(grid, 1, 1);
-        assertFalse(set.get("data.clearFilter").isEnabled());
-        int all = grid.getRowCount();
-        assertNull(set.run("data.filter", null));
-        assertEquals(all - 2, grid.getRowCount(), "both fig rows hidden, nothing else");
-        tap(grid, 2, 0);
-        assertEquals(4, SheetData.selectedRow(grid), "the third row of the grid is the fifth of the sheet");
-        assertNull(set.run("cell.bold", null));
-        assertTrue(sheet.getCellStyle(4, 0).isBold(), "formatting reaches the row the grid shows");
-        assertFalse(sheet.getCellStyle(2, 0).isBold(), "and not the hidden row with the grid's number");
-        assertNull(set.run("data.clearFilter", null));
-        assertEquals(all, grid.getRowCount());
+            // pear b, fig a, fig a, apple b: filter on Kind "b" from the pear row
+            tap(grid, 1, 1);
+            assertFalse(set.get("data.clearFilter").isEnabled());
+            int all = grid.getRowCount();
+            assertNull(set.run("data.filter", null));
+            assertEquals(all - 2, grid.getRowCount(), "both fig rows hidden, nothing else");
+            tap(grid, 2, 0);
+            assertEquals(4, SheetData.selectedRow(grid), "the third row of the grid is the fifth of the sheet");
+            assertNull(set.run("cell.bold", null));
+            assertTrue(sheet.getCellStyle(4, 0).isBold(), "formatting reaches the row the grid shows");
+            assertFalse(sheet.getCellStyle(2, 0).isBold(), "and not the hidden row with the grid's number");
+            assertNull(set.run("data.clearFilter", null));
+            assertEquals(all, grid.getRowCount());
 
-        assertNull(set.run("data.removeDuplicates", null));
-        assertEquals(4, sheet.getUsedRowCount(), "the second fig row went");
-        assertTrue(told.get(told.size() - 1).contains("1 duplicate"), told.toString());
-        assertNull(set.run("data.removeDuplicates", null));
-        assertEquals("No row repeats another.", told.get(told.size() - 1));
+            assertNull(set.run("data.removeDuplicates", null));
+            assertEquals(4, sheet.getUsedRowCount(), "the second fig row went");
+            assertTrue(told.get(told.size() - 1).contains("1 duplicate"), told.toString());
+            assertNull(set.run("data.removeDuplicates", null));
+            assertEquals("No row repeats another.", told.get(told.size() - 1));
 
-        // split text: a cell's pieces go to the columns to its right, numbers read as numbers
-        sheet.setCellValue(6, 3, "Ada, 36, London");
-        sheet.setCellValue(7, 3, "no separator");
-        grid.selectCells(6, 3, 7, 3);
-        assertNull(set.run("data.splitText", "comma"));
-        assertEquals("Ada", sheet.getCellValue(6, 3));
-        assertEquals(Double.valueOf(36), sheet.getCellValue(6, 4));
-        assertEquals("London", sheet.getCellValue(6, 5));
-        assertEquals("no separator", sheet.getCellValue(7, 3), "a cell without the separator is left");
-        assertNotNull(set.run("data.splitText", "comma"), "nothing left to split says so");
-        assertNull(set.run("edit.undo", null));
-        assertEquals("Ada, 36, London", sheet.getCellValue(6, 3), "one undo restores the text");
-        assertNull(sheet.getCellValue(6, 5));
+            // split text: a cell's pieces go to the columns to its right, numbers read as numbers
+            sheet.setCellValue(6, 3, "Ada, 36, London");
+            sheet.setCellValue(7, 3, "no separator");
+            grid.selectCells(6, 3, 7, 3);
+            assertNull(set.run("data.splitText", "comma"));
+            assertEquals("Ada", sheet.getCellValue(6, 3));
+            assertEquals(Double.valueOf(36), sheet.getCellValue(6, 4));
+            assertEquals("London", sheet.getCellValue(6, 5));
+            assertEquals("no separator", sheet.getCellValue(7, 3), "a cell without the separator is left");
+            assertNotNull(set.run("data.splitText", "comma"), "nothing left to split says so");
+            assertNull(set.run("edit.undo", null));
+            assertEquals("Ada, 36, London", sheet.getCellValue(6, 3), "one undo restores the text");
+            assertNull(sheet.getCellValue(6, 5));
+        });
     }
 
     @Test
-    public void findAndSplitDialogs() throws Exception {
+    public void findAndSplitDialogs() throws Throwable {
         final List<String> picks = new ArrayList<String>();
         final int[] script = {0};
         final List<Integer> answers = new ArrayList<Integer>();
@@ -203,39 +200,38 @@ public class SheetDataTest {
         sheet.setCellValue(2, 0, "fig");
         sheet.setCellValue(3, 0, "a;b;c");
         sheet.setCellValue(3, 1, "taken");
-        Form f = new Form("sheet", new BorderLayout());
-        f.add(BorderLayout.CENTER, ed.getComponent());
-        f.show();
-        Display.getInstance().callSeriallyAndWait(() -> { });
+        SheetEditTest.show(ed);
+        DocCommandsTest.onEdt(() -> {
 
-        // command line: case-insensitive part matches by default, then the options
-        grid.setSelectedCell(0, 0);
-        assertNull(set.run("edit.find", "fig"));
-        assertEquals(1, grid.getSelectedRow(), "next after A1 is B2");
-        assertEquals(1, grid.getSelectedColumn());
-        assertEquals(6, grid.getFindMatches().length, "three matches highlighted");
-        assertNull(set.run("edit.find", "prev:fig"));
-        assertEquals(0, grid.getSelectedRow(), "previous wraps back to A1");
-        assertNull(set.run("edit.find", "case:whole:fig"));
-        // whole words: "fig tree" holds the word, "Fig" is the wrong case
-        assertEquals(1, grid.getSelectedRow(), "B2 and A3 hold the word fig");
-        assertEquals(4, grid.getFindMatches().length);
-        assertEquals("Not found: FIG", set.run("edit.find", "case:FIG"));
+            // command line: case-insensitive part matches by default, then the options
+            grid.setSelectedCell(0, 0);
+            assertNull(set.run("edit.find", "fig"));
+            assertEquals(1, grid.getSelectedRow(), "next after A1 is B2");
+            assertEquals(1, grid.getSelectedColumn());
+            assertEquals(6, grid.getFindMatches().length, "three matches highlighted");
+            assertNull(set.run("edit.find", "prev:fig"));
+            assertEquals(0, grid.getSelectedRow(), "previous wraps back to A1");
+            assertNull(set.run("edit.find", "case:whole:fig"));
+            // whole words: "fig tree" holds the word, "Fig" is the wrong case
+            assertEquals(1, grid.getSelectedRow(), "B2 and A3 hold the word fig");
+            assertEquals(4, grid.getFindMatches().length);
+            assertEquals("Not found: FIG", set.run("edit.find", "case:FIG"));
 
-        // find is the shared bar now; closing it clears the highlight
-        com.codenameone.office.ui.FindBar.current().close();
-        assertEquals(0, grid.getFindMatches().length, "closing the bar clears the highlight");
+            // find is the shared bar now; closing it clears the highlight
+            com.codenameone.office.ui.FindBar.current().close();
+            assertEquals(0, grid.getFindMatches().length, "closing the bar clears the highlight");
 
-        // split: the preview names what each separator would do, before anything changes
-        grid.selectCells(3, 0, 3, 0);
-        picks.clear();
-        answers.clear();
-        script[0] = 0;
-        answers.add(1);
-        set.run("data.splitText", null);
-        assertTrue(picks.get(0).endsWith("Comma,Semicolon,Space,Tab,Other character"), picks.get(0));
-        assertEquals("a", sheet.getCellValue(3, 0));
-        assertEquals("b", sheet.getCellValue(3, 1));
-        assertEquals("c", sheet.getCellValue(3, 2));
+            // split: the preview names what each separator would do, before anything changes
+            grid.selectCells(3, 0, 3, 0);
+            picks.clear();
+            answers.clear();
+            script[0] = 0;
+            answers.add(1);
+            set.run("data.splitText", null);
+            assertTrue(picks.get(0).endsWith("Comma,Semicolon,Space,Tab,Other character"), picks.get(0));
+            assertEquals("a", sheet.getCellValue(3, 0));
+            assertEquals("b", sheet.getCellValue(3, 1));
+            assertEquals("c", sheet.getCellValue(3, 2));
+        });
     }
 }

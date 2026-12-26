@@ -48,7 +48,7 @@ public class SheetEditTest {
     /// and `FormulaBar.initComponent` then reloads the bar from the selection after the
     /// test had typed into it -- an empty bar instead of "=SUM(", depending on which test
     /// ran before.
-    private static void show(PartEditors.SheetEditor ed) throws Exception {
+    static void show(PartEditors.SheetEditor ed) throws Exception {
         Form f = new Form("sheet", new BorderLayout());
         f.setTransitionInAnimator(com.codename1.ui.animations.CommonTransitions.createEmpty());
         f.setTransitionOutAnimator(com.codename1.ui.animations.CommonTransitions.createEmpty());
