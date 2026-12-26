@@ -682,10 +682,14 @@ BUILD_LOG="$ARTIFACTS_DIR/xcodebuild-build.log"
 # look at, and a sample taken once it is starved never finishes. It goes to the
 # log because the artifact upload of a starved runner stalls as well.
 ri_host_load() {
-  local procs
+  local procs io
+  # The last of two samples, one second apart: ps gives each process a decaying
+  # average, which hides short compiler runs, and says nothing about the disk.
+  # A high load with an idle CPU is processes waiting, not computing.
+  io="$(iostat -C -d -w 1 -c 2 2>/dev/null | tail -1)" || true
   procs="$(ps -Axo pcpu=,rss=,comm= 2>/dev/null)" || return 0
   printf '%s\n' "$procs" | awk -v load="$(sysctl -n vm.loadavg 2>/dev/null)" \
-      -v swap="$(sysctl -n vm.swapusage 2>/dev/null)" -v free="$(sysctl -n kern.memorystatus_level 2>/dev/null)" '
+      -v io="$io" -v swap="$(sysctl -n vm.swapusage 2>/dev/null)" -v free="$(sysctl -n kern.memorystatus_level 2>/dev/null)" '
     function top(v, unit,   out, i, k, best) {
       for (i = 0; i < 4; i++) {
         best = ""
@@ -696,11 +700,16 @@ ri_host_load() {
       }
       return out
     }
+    /\/CoreSimulator\// { simcpu += $1; simmem += $2 / 1024; simcount++ }
     { c = $1; m = $2; $1 = $2 = ""; n = split($0, path, "/"); name = path[n]; gsub(/^ +| +$/, "", name)
       gsub(/ /, "_", name); cpu[name] += c; mem[name] += m / 1024; count++ }
     END { split(swap, s, " ")
-      printf "host: load %s, memory free %s%%, swap used %s, %d processes; cpu:%s; memory:%s\n",
-        load, free, s[6], count, top(cpu, "%"), top(mem, "M") }'
+      # Three columns a disk (KB/t, tps, MB/s), then user, system and idle CPU.
+      n = split(io, f, " ")
+      for (i = 3; i <= n - 3; i += 3) { tps += f[i - 1]; mbs += f[i] }
+      printf "host: load %s, cpu user %s%% system %s%% idle %s%%, disk %d/s %.1fMB/s, memory free %s%%, swap used %s, %d processes, simulator %d using %d%% %dM; cpu:%s; memory:%s\n",
+        load, f[n - 2], f[n - 1], f[n], tps, mbs, free, s[6], count, simcount, simcpu, simmem,
+        top(cpu, "%"), top(mem, "M") }'
 }
 (
   while kill -0 "$$" 2>/dev/null; do

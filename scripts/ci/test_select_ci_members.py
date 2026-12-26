@@ -47,6 +47,18 @@ class SelectTest(unittest.TestCase):
             self.assertIn("workflow_call:", wf, m)
             self.assertNotIn("\n  pull_request:", wf, m)
 
+    def test_syndication_bookkeeping_does_not_restart_master(self):
+        # Each of these cancels its own master run in progress when a push starts it.
+        ignored = ("    paths-ignore:\n"
+                   "      - 'scripts/website/syndication-state.json'\n"
+                   "      - 'scripts/website/syndication-queue.json'\n")
+        for name in ("ci", "codeql", "publish-master-snapshot"):
+            wf = (sel.ROOT / (".github/workflows/%s.yml" % name)).read_text()
+            push = wf.split("\n  push:\n", 1)[1].split("\nconcurrency:", 1)[0]
+            self.assertIn(ignored, push, name)
+            # On the push trigger alone: a pull request is judged whatever it touches.
+            self.assertEqual(1, wf.count("paths-ignore:"), name)
+
 
 if __name__ == "__main__":
     unittest.main()
