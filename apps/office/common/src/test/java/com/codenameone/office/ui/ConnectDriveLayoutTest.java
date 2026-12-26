@@ -199,7 +199,7 @@ public class ConnectDriveLayoutTest {
         });
         Thread.sleep(400);
         final int[] got = new int[4];
-        CN.callSeriallyAndWait(() -> {
+        com.codenameone.office.UserInput.onEdt(() -> {
             Appearance.setMode(Appearance.DARK);
             Form f = Display.getInstance().getCurrent();
             Label badge = (Label) find(f, "Connect-illustration");

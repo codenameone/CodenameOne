@@ -136,7 +136,7 @@ public class SheetListButtonTest {
         final ChartGrid grid = (ChartGrid) ed[0].getGrid();
         final Sheet sheet = ed[0].getWorkbook().getSheet(0);
         final int[] b = new int[4];
-        CN.callSeriallyAndWait(() -> {
+        com.codenameone.office.UserInput.onEdt(() -> {
             sheet.setCellValue(0, 0, "Status");
             tap(grid, 1, 0);
             assertFalse(grid.getListButtonBounds(b), "a cell with no list has no button");

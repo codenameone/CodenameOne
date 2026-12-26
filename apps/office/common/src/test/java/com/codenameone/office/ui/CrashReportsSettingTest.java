@@ -62,7 +62,7 @@ public class CrashReportsSettingTest {
 
     @Test
     public void resetTurnsUploadsOff() throws Exception {
-        CN.callSeriallyAndWait(() -> {
+        com.codenameone.office.UserInput.onEdt(() -> {
             OfficePreferences.install();
             CrashProtection.setEnabled(true);
             assertTrue(new CrashReportsSetting().get());

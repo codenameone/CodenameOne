@@ -71,7 +71,7 @@ public class CloseOnBackTest {
         }
         assertNotNull(close, "the way out is named: " + tree[0].toJson());
         assertEquals(AccessibilityRole.BUTTON, close.getRole());
-        CN.callSeriallyAndWait(() -> {
+        com.codenameone.office.UserInput.onEdt(() -> {
             Form f = shown[0];
             Command back = f.getBackCommand();
             assertNotNull(back, "Android's Back closes the file too");

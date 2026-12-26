@@ -282,7 +282,7 @@ public class SettingsWindowSizingTest {
         });
         CN.callSerially(() -> win[0].showPacked(BorderLayout.CENTER, false));
         Thread.sleep(500);
-        CN.callSeriallyAndWait(() -> assertTrue(Display.getInstance().getCurrent() == win[0], "the window is up"));
+        com.codenameone.office.UserInput.onEdt(() -> assertTrue(Display.getInstance().getCurrent() == win[0], "the window is up"));
         // the port reads the modifiers from the last AWT input event
         java.lang.reflect.Field f = com.codename1.impl.javase.JavaSEPort.class.getDeclaredField("lastInputEvent");
         f.setAccessible(true);
@@ -294,7 +294,7 @@ public class SettingsWindowSizingTest {
         try {
             CN.callSeriallyAndWait(() -> win[0].keyPressed('w'));
             Thread.sleep(500);
-            CN.callSeriallyAndWait(() -> assertTrue(Display.getInstance().getCurrent() != win[0],
+            com.codenameone.office.UserInput.onEdt(() -> assertTrue(Display.getInstance().getCurrent() != win[0],
                     "Cmd+W left the Settings window open"));
         } finally {
             f.set(com.codename1.impl.javase.JavaSEPort.instance, null);
