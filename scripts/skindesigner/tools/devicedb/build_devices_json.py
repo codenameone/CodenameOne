@@ -100,11 +100,11 @@ RE_BRAND_LINK = re.compile(r'<a href="([a-z0-9-]+-phones-\d+\.php)"[^>]*>\s*<str
                             re.I)
 
 IPHONE_ISLAND_NAMES = re.compile(
-    r"iphone\s+(14\s*pro|1[5-9](\s|$|\s*(plus|pro|pro\s*max|mini|air|ultra)))",
+    r"iphone\s+(air\b|14\s*pro|1[5-9](\s|$|\s*(plus|pro|pro\s*max|mini|air|ultra)))",
     re.I,
 )
 IPHONE_NOTCH_NAMES = re.compile(
-    r"iphone\s+(x[srm]?(\s|$)|1[1-3](\s|$|\s*(pro|pro\s*max|mini|plus))|14(\s|$|\s*plus))",
+    r"iphone\s+(x[srm]?(\s|$)|1[1-3](\s|$|\s*(pro|pro\s*max|mini|plus))|14(\s|$|\s*plus)|1[6-9]e\b)",
     re.I,
 )
 

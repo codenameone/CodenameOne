@@ -32,25 +32,9 @@ public final class PyJavaClass extends PyObject {
     private final JavaBridge bridge;
     final int id;
 
-    private PyJavaClass(JavaBridge bridge, int id) {
+    PyJavaClass(JavaBridge bridge, int id) {
         this.bridge = bridge;
         this.id = id;
-    }
-
-    private static PyJavaClass[] made = new PyJavaClass[0];
-
-    static PyJavaClass of(JavaBridge bridge, int id) {
-        if (id >= made.length) {
-            PyJavaClass[] grown = new PyJavaClass[Math.max(id + 1, made.length * 2)];
-            System.arraycopy(made, 0, grown, 0, made.length);
-            made = grown;
-        }
-        PyJavaClass c = made[id];
-        if (c == null) {
-            c = new PyJavaClass(bridge, id);
-            made[id] = c;
-        }
-        return c;
     }
 
     @Override
@@ -97,7 +81,7 @@ public final class PyJavaClass extends PyObject {
         }
         int nested = bridge.nestedClass(id, name);
         if (nested >= 0) {
-            return of(bridge, nested);
+            return bridge.type(nested);
         }
         if ("__name__".equals(name) || "__qualname__".equals(name)) {
             return name();

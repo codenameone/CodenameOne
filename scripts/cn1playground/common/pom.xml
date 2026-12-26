@@ -33,6 +33,27 @@
             <groupId>com.codenameone</groupId>
             <artifactId>codenameone-parparvm</artifactId>
         </dependency>
+        <!-- provided: read by build-python-toolchain and the test harnesses, and
+             never part of the application. The browser downloads them the first
+             time a Python program runs (PlaygroundPython). -->
+        <dependency>
+            <groupId>com.codenameone</groupId>
+            <artifactId>codenameone-python-transpiler</artifactId>
+            <classifier>device</classifier>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.codenameone</groupId>
+            <artifactId>codenameone-python-runtime</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <!-- build-python-toolchain rewrites classes with it -->
+        <dependency>
+            <groupId>org.ow2.asm</groupId>
+            <artifactId>asm</artifactId>
+            <version>9.8</version>
+            <scope>provided</scope>
+        </dependency>
 
         <dependency>
           <artifactId>cn1playground-ZipSupport</artifactId>
@@ -465,13 +486,66 @@
                             </arguments>
                         </configuration>
                     </execution>
+                    <!--
+                      What the browser loads for Python, beside the bundle rather
+                      than in it. A single-file source launch: the tool is no part
+                      of the application, and the build runs on JDK 11 or newer.
+                    -->
+                    <execution>
+                        <id>build-python-toolchain</id>
+                        <phase>process-classes</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <executable>${java.home}/bin/java</executable>
+                            <classpathScope>compile</classpathScope>
+                            <arguments>
+                                <argument>-Xmx4g</argument>
+                                <argument>-cp</argument>
+                                <classpath/>
+                                <argument>${project.basedir}/../tools/BuildPythonToolchain.java</argument>
+                                <argument>${project.build.outputDirectory}</argument>
+                                <argument>${project.build.directory}/python-classes</argument>
+                                <argument>${project.basedir}/src/python/java</argument>
+                                <argument>${project.build.outputDirectory}</argument>
+                                <argument>${project.build.directory}/parparvm-bundle/parparvm-java-api.jar</argument>
+                                <argument>${com.codenameone:codenameone-core:jar}</argument>
+                                <argument>${com.codenameone:codenameone-python-transpiler:jar:device}</argument>
+                                <argument>${com.codenameone:codenameone-python-runtime:jar}</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- The Python adapter is no part of the application (build-python-toolchain
+                 compiles it into the browser's separate download); the harnesses run it
+                 from the test class path. -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>build-helper-maven-plugin</artifactId>
+                <version>3.4.0</version>
+                <executions>
+                    <execution>
+                        <id>python-toolchain-for-tests</id>
+                        <phase>generate-test-sources</phase>
+                        <goals>
+                            <goal>add-test-source</goal>
+                        </goals>
+                        <configuration>
+                            <sources>
+                                <source>${project.basedir}/src/python/java</source>
+                            </sources>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
 
             <!--
               Bundle the iOS Modern + Android Material native theme .res files
               into the playground's classpath so the deployed JS bundle can
-              `Resources.openLayered("/iOSModernTheme")` from inside the live
+              `Resources.openLayered("/iOSModern27Theme")` from inside the live
               preview. The .res files are committed under Themes/ and kept in
               sync by .github/workflows/native-themes-sync.yml.
             -->
@@ -489,9 +563,27 @@
                             <target>
                                 <copy todir="${project.build.outputDirectory}" verbose="true">
                                     <fileset dir="${project.basedir}/../../../Themes">
-                                        <include name="iOSModernTheme.res"/>
+                                        <include name="iOSModern27Theme.res"/>
                                         <include name="AndroidMaterialTheme.res"/>
                                     </fileset>
+                                </copy>
+                                <!-- What Download puts a project together from: the Initializr's
+                                     own templates, so the two sites hand out the same project. -->
+                                <copy todir="${project.build.outputDirectory}">
+                                    <fileset dir="${project.basedir}/../../initializr/common/src/main/resources">
+                                        <include name="common.zip"/>
+                                        <include name="idea.zip"/>
+                                        <include name="barebones-pom.xml"/>
+                                        <include name="python-project.zip"/>
+                                    </fileset>
+                                </copy>
+                                <!-- The drawing helpers a downloaded program takes along. -->
+                                <copy todir="${project.build.outputDirectory}">
+                                    <fileset dir="${project.basedir}/src/main/java/com/codenameone/playground">
+                                        <include name="GameScripting.java"/>
+                                        <include name="GpuScripting.java"/>
+                                    </fileset>
+                                    <globmapper from="*.java" to="*.java.txt"/>
                                 </copy>
                             </target>
                         </configuration>

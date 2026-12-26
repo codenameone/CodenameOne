@@ -121,6 +121,10 @@ public final class PlaygroundSyntaxMatrixHarness {
                     paintError = tryPaintHeadless(result.getComponent());
                     if (paintError != null) paintFailures++;
                 }
+                if (outcomeOk && testCase.expectedOutcome == ExpectedOutcome.SUCCESS) {
+                    PlaygroundSamplesHarness.checkDownload("[" + testCase.category + "/" + testCase.name + "]",
+                            testCase.sourceSnippet, null, failures);
+                }
                 if (outcomeOk && diagnosticOk && paintError == null) {
                     passed++;
                     continue;
@@ -2197,7 +2201,7 @@ public final class PlaygroundSyntaxMatrixHarness {
     }
 
     private static PlaygroundRunner.RunResult runSnippet(String script) {
-        Display.init(null);
+        HarnessSupport.initDisplay();
         HarnessSupport.install();
         Form host = new Form("Host", new BorderLayout());
         Container preview = new Container(new BorderLayout());

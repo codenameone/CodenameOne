@@ -48,6 +48,8 @@ final class MethodSymbol extends Symbol {
      * class that names it.
      */
     MethodSymbol superAccessTarget;
+    /** The accessor calls the target as this.m() does, not as super.m(). */
+    boolean virtualAccess;
     ClassSymbol superAccessQualifier;
     /** The anonymous class constructor's call to super was variable-arity. */
 

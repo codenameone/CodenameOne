@@ -22,10 +22,13 @@
  */
 package com.codenameone.playground;
 
+import com.codename1.io.NetworkEvent;
+import com.codename1.io.NetworkManager;
 import com.codename1.ui.CN;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Form;
+import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.util.Resources;
 
 import java.util.ArrayList;
@@ -35,6 +38,8 @@ import java.util.List;
  * Host objects and helpers exposed to user scripts.
  */
 public class PlaygroundContext {
+    private static final List<ActionListener<NetworkEvent>> NETWORK_ERROR_LISTENERS =
+            new ArrayList<ActionListener<NetworkEvent>>();
 
     public interface Logger {
         void log(String message);
@@ -142,6 +147,38 @@ public class PlaygroundContext {
         }
     }
 
+    /** What {@code UIManager.initFirstTheme()} is in Playground code: the preview has its theme. */
+    public static Resources initTheme(String file) {
+        return active == null || active.getTheme() == null ? Resources.getGlobalResources() : active.getTheme();
+    }
+
+    /** What {@code UIManager.initNamedTheme()} is in Playground code. */
+    public static Resources initTheme(String file, String name) {
+        return initTheme(file);
+    }
+
+    /** What {@code CN.addNetworkErrorListener()} is in Playground code: the listener is the run's. */
+    public static void addNetworkErrorListener(ActionListener<NetworkEvent> listener) {
+        addNetworkErrorListener(NetworkManager.getInstance(), listener);
+    }
+
+    /** What {@code NetworkManager.addErrorListener()} is in Playground code. */
+    public static void addNetworkErrorListener(NetworkManager manager, ActionListener<NetworkEvent> listener) {
+        NETWORK_ERROR_LISTENERS.add(listener);
+        manager.addErrorListener(listener);
+    }
+
+    static void removeNetworkErrorListeners() {
+        for (ActionListener<NetworkEvent> listener : NETWORK_ERROR_LISTENERS) {
+            NetworkManager.getInstance().removeErrorListener(listener);
+        }
+        NETWORK_ERROR_LISTENERS.clear();
+    }
+
+    /** What {@code Log.bindCrashProtection()} is in Playground code: it reports errors itself. */
+    public static void bindCrashProtection(boolean consume) {
+    }
+
     public void log(String message) {
         logger.log(message);
     }
@@ -195,6 +232,11 @@ public class PlaygroundContext {
         firstCreatedComponent = null;
     }
 
+    /**
+     * Empties {@link #getPreviewRoot()}, and nothing else: a form the program shows is
+     * its own to change, and the device around the preview is the Playground's. A
+     * downloaded project's does the same.
+     */
     public void clearPreview() {
         previewRoot.removeAll();
         previewRoot.revalidate();

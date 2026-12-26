@@ -34,10 +34,10 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import static com.codename1.ui.CN.execute;
 import static com.codename1.ui.CN.getResourceAsStream;
@@ -46,17 +46,23 @@ import static com.codename1.ui.CN.openFileOutputStream;
 final class PlaygroundProjectExporter {
     private static final String PACKAGE_NAME = "com.cn1.playground.snippet";
     private static final String FALLBACK_APP_NAME = "PlaygroundSnippet";
+    private static final String FALLBACK_PROJECT_NAME = "playgroundsnippet";
     private static final String TEMPLATE_PACKAGE = "com.example.myapp";
     private static final String TEMPLATE_APP_NAME = "MyAppName";
     private static final String TEMPLATE_APP_NAME_LOWER = "myappname";
     private static final String TEMPLATE_PACKAGE_PATH = TEMPLATE_PACKAGE.replace('.', '/');
-    private static final String CN1_PLUGIN_VERSION = "7.0.230";
+    private static final String CN1_PLUGIN_VERSION = "7.0.293";
 
-    void export(String script, String css) {
-        ExportModel model = ExportModel.fromScript(script, css);
-        String filePath = model.appName.toLowerCase() + ".zip";
-        try (OutputStream output = openFileOutputStream(filePath)) {
-            writeZip(output, model);
+    private static final String[] HELPERS = {"GameScripting", "GpuScripting"};
+
+    void export(String script, PlaygroundLanguage language, String css) {
+        try {
+            ExportModel model = model(script, language, css);
+            Map<String, byte[]> files = projectFiles(model, language);
+            String filePath = model.appName.toLowerCase() + ".zip";
+            try (OutputStream output = openFileOutputStream(filePath)) {
+                writeEntries(output, files);
+            }
             execute(filePath);
             ToastBar.showInfoMessage("Downloaded " + model.appName + ".zip");
         } catch (IOException ex) {
@@ -65,7 +71,22 @@ final class PlaygroundProjectExporter {
         }
     }
 
-    private void writeZip(OutputStream out, ExportModel model) throws IOException {
+    /// The files of the project a download holds, by path.
+    Map<String, byte[]> projectFiles(String script, PlaygroundLanguage language, String css) throws IOException {
+        return projectFiles(model(script, language, css), language);
+    }
+
+    private Map<String, byte[]> projectFiles(ExportModel model, PlaygroundLanguage language) throws IOException {
+        return language == PlaygroundLanguage.PYTHON ? pythonProject(model) : javaProject(model);
+    }
+
+    private static ExportModel model(String script, PlaygroundLanguage language, String css) throws IOException {
+        return language == PlaygroundLanguage.PYTHON
+                ? new ExportModel(FALLBACK_APP_NAME, FALLBACK_APP_NAME, pythonMain(script), css)
+                : ExportModel.fromScript(script, css);
+    }
+
+    private Map<String, byte[]> javaProject(ExportModel model) throws IOException {
         Map<String, byte[]> entries = new LinkedHashMap<String, byte[]>();
 
         copyZipResource("/idea.zip", entries);
@@ -74,27 +95,246 @@ final class PlaygroundProjectExporter {
         putText(entries, ".gitignore", "**/target/\n.idea/\n*.iml\n.DS_Store\nThumbs.db\n");
         putText(entries, "README.md", readme(model.appName));
         putText(entries, "common/pom.xml", readResourceToString("/barebones-pom.xml"));
-        putText(entries, "common/codenameone_settings.properties", codenameOneSettings(model.appName));
         putText(entries, "common/src/main/css/theme.css", themeCss(model.css));
-        putText(entries, "common/src/main/java/" + TEMPLATE_PACKAGE_PATH + "/" + TEMPLATE_APP_NAME + ".java", model.javaSource);
+        putText(entries, "common/src/main/java/" + TEMPLATE_PACKAGE_PATH + "/" + TEMPLATE_APP_NAME + ".java", model.source);
+        addHelpers(entries, "common/src/main/java/", model.source);
+        if (model.source.indexOf(PlaygroundJavaProgram.CONTEXT) >= 0) {
+            putText(entries, "common/src/main/java/com/codenameone/playground/PlaygroundContext.java",
+                    PlaygroundJavaProgram.CONTEXT_SOURCE);
+        }
 
+        Map<String, byte[]> files = new LinkedHashMap<String, byte[]>();
+        for (Map.Entry<String, byte[]> fileEntry : entries.entrySet()) {
+            String path = applyPathReplacements(fileEntry.getKey(), model);
+            files.put(path, applyDataReplacements(path, fileEntry.getValue(), model));
+        }
+        return files;
+    }
+
+    /// The drawing helpers are the Playground's own classes: a program that uses one
+    /// takes its source along.
+    private void addHelpers(Map<String, byte[]> files, String sourceRoot, String source) throws IOException {
+        for (String helper : HELPERS) {
+            if (source.indexOf(helper) >= 0) {
+                putText(files, sourceRoot + "com/codenameone/playground/" + helper + ".java",
+                        readResourceToString("/" + helper + ".java.txt"));
+            }
+        }
+    }
+
+    private static void writeEntries(OutputStream out, Map<String, byte[]> files) throws IOException {
         try (ZipOutputStream zos = new ZipOutputStream(out)) {
-            for (Map.Entry<String, byte[]> fileEntry : entries.entrySet()) {
-                String path = applyPathReplacements(fileEntry.getKey(), model);
-                byte[] data = applyDataReplacements(path, fileEntry.getValue(), model);
-                ZipEntry zipEntry = new ZipEntry(path);
-                zos.putNextEntry(zipEntry);
-                zos.write(data);
+            for (Map.Entry<String, byte[]> file : files.entrySet()) {
+                zos.putNextEntry(new ZipEntry(file.getKey()));
+                zos.write(file.getValue());
                 zos.closeEntry();
             }
         }
+    }
+
+    /// The project `cn1 new` creates (pyproject.toml, src/main.py, css/theme.css), with
+    /// the program as its main module. The template's rules are the Initializr's: a
+    /// `.txt` entry loses the suffix and has its placeholders filled.
+    private Map<String, byte[]> pythonProject(ExportModel model) throws IOException {
+        Map<String, byte[]> template = new LinkedHashMap<String, byte[]>();
+        copyZipResource("/python-project.zip", template);
+        Map<String, byte[]> files = new LinkedHashMap<String, byte[]>();
+        for (Map.Entry<String, byte[]> e : template.entrySet()) {
+            String name = e.getKey();
+            byte[] data = e.getValue();
+            if (name.endsWith(".txt")) {
+                name = name.substring(0, name.length() - ".txt".length());
+                String text = StringUtil.newString(data);
+                text = StringUtil.replaceAll(text, "__NAME__", FALLBACK_PROJECT_NAME);
+                text = StringUtil.replaceAll(text, "__PACKAGE__", PACKAGE_NAME);
+                text = StringUtil.replaceAll(text, "__DISPLAY_NAME__", model.appName);
+                data = text.getBytes("UTF-8");
+            }
+            if ("gitignore".equals(name)) {
+                name = ".gitignore";
+            }
+            files.put(name, data);
+        }
+        putText(files, "src/main.py", model.source);
+        addHelpers(files, "java/", model.source);
+        if (model.css.trim().length() > 0) {
+            putText(files, "css/theme.css", StringUtil.newString(files.get("css/theme.css"))
+                    + "\n/* Playground CSS */\n" + model.css + "\n");
+        }
+        putText(files, "README.md", "# " + model.appName + "\n\n"
+                + "A Codename One app written in Python. You need Python 3.9 or newer.\n\n"
+                + "    pip install -U codenameone\n"
+                + "    cn1 run\n\n"
+                + "`cn1 build ios`, `cn1 build android` and the other targets build it for devices.\n"
+                + "The guide is at https://www.codenameone.com/developer-guide/\n");
+        return files;
+    }
+
+    /// The preview shows a form or component that was only assigned to a variable, or
+    /// returned by `start()`. An application shows nothing by itself, so a program that
+    /// does not call `show()` gets that rule as code of its own.
+    private static String pythonMain(String script) {
+        List<PlaygroundPythonCode.Line> lines = PlaygroundPythonCode.lines(script);
+        // The start() of the module, and whether something else may be called that.
+        PlaygroundPythonCode.Line start = null;
+        boolean startAssigned = false;
+        for (PlaygroundPythonCode.Line line : lines) {
+            if (line.scope == null) {
+                if (line.indent == 0 && line.defines("start")) {
+                    start = line;
+                }
+                startAssigned |= line.defines("start") && line.indent > 0 || line.mayAssign("start");
+            }
+            startAssigned |= line.declares("global", "start");
+        }
+        if (startAssigned) {
+            start = null;
+        }
+        if (!startAssigned && showsForm(lines, start)) {
+            return script;
+        }
+        StringBuilder out = new StringBuilder(script);
+        if (!script.endsWith("\n")) {
+            out.append('\n');
+        }
+        String showFirst = unused("show_first", script);
+        String startProgram = unused("start_program", script);
+        // A program may have a list, an isinstance or a globals of its own.
+        String builtins = "";
+        for (PlaygroundPythonCode.Line line : lines) {
+            for (String name : new String[] {"isinstance", "callable"}) {
+                if (PlaygroundJavaProgram.indexOfWord(line.code, name, 0) >= 0) {
+                    builtins = unused("builtins", script);
+                }
+            }
+        }
+        if (builtins.length() > 0) {
+            out.append("\n\nimport builtins").append("builtins".equals(builtins) ? "" : " as " + builtins).append('\n');
+            builtins += ".";
+        }
+        String globals = "globals()";
+        for (PlaygroundPythonCode.Line line : lines) {
+            if (PlaygroundJavaProgram.indexOfWord(line.code, "globals", 0) >= 0) {
+                String sys = unused("sys", script);
+                globals = sys + ".modules[__name__].__dict__";
+                out.append("\n\nimport sys").append("sys".equals(sys) ? "" : " as " + sys).append('\n');
+                break;
+            }
+        }
+        // What start() returns is shown whatever it showed before, as in the preview: a
+        // component of the form that is showing is taken out of it.
+        out.append("\n\ndef " + showFirst + "(result=None):\n"
+                + "    \"\"\"Shows the result, or else the program's first form or component unless one is showing.\"\"\"\n"
+                + "    from java.com.codename1.ui import Component, Display, Form\n"
+                + "    from java.com.codename1.ui.layouts import BorderLayout\n"
+                + "    current = Display.getInstance().getCurrent()\n"
+                + "    if current is not None and (not " + builtins + "isinstance(result, Component)\n"
+                + "            or result.getComponentForm() == current\n"
+                + "            and (" + builtins + "isinstance(result, Form) or result == current.getContentPane())):\n"
+                + "        return\n"
+                + "    values = [result] if " + builtins + "isinstance(result, Component) else [*" + globals + ".values()]\n"
+                + "    for value in values:\n"
+                + "        if " + builtins + "isinstance(value, Form):\n"
+                + "            value.show()\n"
+                + "            return\n"
+                + "    for value in values:\n"
+                + "        if " + builtins + "isinstance(value, Component):\n"
+                + "            value.remove()\n"
+                + "            form = Form(\"" + FALLBACK_APP_NAME + "\", BorderLayout())\n"
+                + "            form.add(BorderLayout.CENTER, value)\n"
+                + "            form.show()\n"
+                + "            return\n\n\n");
+        if (start != null || startAssigned) {
+            out.append(start != null ? startProgram + " = start\n\n\n"
+                    : startProgram + " = " + globals + ".get(\"start\")\n\n\n");
+            // The application's call only: the program's own calls are for its own start().
+            out.append("def start():\n"
+                    + "    global start\n"
+                    + "    start = " + startProgram + "\n"
+                    + "    " + showFirst + "(" + startProgram + "()"
+                    + (start != null ? "" : " if " + builtins + "callable(" + startProgram + ") else None") + ")\n");
+        } else {
+            out.append(showFirst + "()\n");
+        }
+        return out.toString();
+    }
+
+    /// Whether it is certain that the program shows the form the preview does: a variable
+    /// that was given a new Form is shown by a statement nothing skips, and start(), which
+    /// runs last and so decides where there is one, answers nothing else.
+    private static boolean showsForm(List<PlaygroundPythonCode.Line> lines, PlaygroundPythonCode.Line start) {
+        int bodyIndent = 0;
+        PlaygroundPythonCode.Line last = null;
+        List<String> forms = new ArrayList<String>();
+        for (PlaygroundPythonCode.Line line : lines) {
+            if (start != null && line.scope == start) {
+                bodyIndent = last == null ? line.indent : bodyIndent;
+                last = line;
+            }
+        }
+        String shown = null;
+        for (PlaygroundPythonCode.Line line : lines) {
+            if (start != null && isInside(line, start) && PlaygroundJavaProgram.indexOfWord(line.code, "return", 0) >= 0
+                    && !(line == last && line.indent == bodyIndent && shown != null
+                    && ("return".equals(line.code) || "return None".equals(line.code) || line.code.equals("return " + shown)))) {
+                return false;
+            }
+            if (line.scope != start) {
+                continue;
+            }
+            for (int i = forms.size() - 1; i >= 0; i--) {
+                if (line.mayAssign(forms.get(i))) {
+                    if (forms.get(i).equals(shown)) {
+                        return false;
+                    }
+                    forms.remove(i);
+                }
+            }
+            if (line.indent != bodyIndent) {
+                continue;
+            }
+            int is = line.code.indexOf('=');
+            String name = is < 0 ? "" : line.code.substring(0, is).trim();
+            if (name.length() > 0 && line.valueOf(name) > 0 && line.code.substring(is + 1).trim().startsWith("Form(")) {
+                forms.add(name);
+            } else if (line.code.endsWith(".show()")
+                    && forms.contains(line.code.substring(0, line.code.length() - ".show()".length()))) {
+                shown = line.code.substring(0, line.code.length() - ".show()".length());
+            }
+        }
+        for (PlaygroundPythonCode.Line line : lines) {
+            // A function that start() calls may give the variable another form to return.
+            if (start != null && shown != null && line.scope != start
+                    && (line.declares("nonlocal", shown) || line.declares("global", shown))) {
+                return false;
+            }
+        }
+        return shown != null;
+    }
+
+    private static boolean isInside(PlaygroundPythonCode.Line line, PlaygroundPythonCode.Line scope) {
+        PlaygroundPythonCode.Line at = line.scope;
+        while (at != null && at != scope) {
+            at = at.scope;
+        }
+        return at != null;
+    }
+
+    /// The name, made longer until the program does not have it.
+    private static String unused(String name, String script) {
+        String out = name;
+        while (script.indexOf(out) >= 0) {
+            out += "_";
+        }
+        return out;
     }
 
     private void copyZipResource(String resourcePath, Map<String, byte[]> entries) throws IOException {
         try (ZipInputStream zis = new ZipInputStream(getResourceAsStream(resourcePath))) {
             ZipEntry entry = zis.getNextEntry();
             while (entry != null) {
-                if (!entry.isDirectory()) {
+                // The backend module is for projects that asked the Initializr for a server.
+                if (!entry.isDirectory() && !entry.getName().startsWith("backend/")) {
                     entries.put(entry.getName(), readToBytesNoClose(zis));
                 }
                 zis.closeEntry();
@@ -286,18 +526,6 @@ final class PlaygroundProjectExporter {
         return bos.toByteArray();
     }
 
-    private String codenameOneSettings(String appName) {
-        return "codename1.arg.java.version=17\n"
-                + "codename1.arg.nativeTheme=modern\n"
-                + "codename1.arg.ios.themeMode=modern\n"
-                + "codename1.arg.ios.themeGeneration=27\n"
-                + "codename1.arg.and.themeMode=modern\n"
-                + "codename1.mainName=" + appName + "\n"
-                + "codename1.packageName=" + PACKAGE_NAME + "\n"
-                + "codename1.displayName=" + appName + "\n"
-                + "codename1.theme=basic\n";
-    }
-
     private String themeCss(String css) {
         String base = "#Constants {\n  includeNativeBool: true;\n}\n";
         if (css == null || css.trim().isEmpty()) {
@@ -324,301 +552,21 @@ final class PlaygroundProjectExporter {
     private static final class ExportModel {
         final String appName;
         final String mainClassName;
-        final String javaSource;
+        /** The main class, or the main module. */
+        final String source;
         final String css;
 
-        private ExportModel(String appName, String mainClassName, String javaSource, String css) {
+        private ExportModel(String appName, String mainClassName, String source, String css) {
             this.appName = appName;
             this.mainClassName = mainClassName;
-            this.javaSource = javaSource;
+            this.source = source;
             this.css = css == null ? "" : css;
         }
 
-        static ExportModel fromScript(String script, String css) {
-            String safeScript = script == null ? "" : script;
-            String lifecycleClassName = findLifecycleClassName(safeScript);
-            if (lifecycleClassName != null) {
-                String source = normalizeLifecycleSource(safeScript);
-                return new ExportModel(lifecycleClassName, lifecycleClassName, source, css);
-            }
-            String source = buildSnippetLifecycle(safeScript);
-            return new ExportModel(FALLBACK_APP_NAME, FALLBACK_APP_NAME, source, css);
-        }
-
-        private static String findLifecycleClassName(String source) {
-            if (source == null || source.length() == 0) {
-                return null;
-            }
-            String cleaned = stripCommentsAndStrings(source);
-            int from = 0;
-            while (from < cleaned.length()) {
-                int classPos = indexOfWord(cleaned, "class", from);
-                if (classPos < 0) {
-                    return null;
-                }
-                int namePos = skipWhitespace(cleaned, classPos + 5);
-                String className = readIdentifier(cleaned, namePos);
-                if (className == null) {
-                    from = classPos + 5;
-                    continue;
-                }
-                int afterName = namePos + className.length();
-                int extendsPos = indexOfWord(cleaned, "extends", afterName);
-                if (extendsPos < 0) {
-                    return null;
-                }
-                int bodyPos = cleaned.indexOf('{', afterName);
-                if (bodyPos >= 0 && extendsPos > bodyPos) {
-                    from = bodyPos + 1;
-                    continue;
-                }
-                int parentPos = skipWhitespace(cleaned, extendsPos + 7);
-                String parent = readIdentifier(cleaned, parentPos);
-                if ("Lifecycle".equals(parent)) {
-                    return className;
-                }
-                from = afterName;
-            }
-            return null;
-        }
-
-        private static int skipWhitespace(String text, int index) {
-            int out = index;
-            while (out < text.length() && Character.isWhitespace(text.charAt(out))) {
-                out++;
-            }
-            return out;
-        }
-
-        private static int indexOfWord(String text, String word, int from) {
-            int pos = text.indexOf(word, from);
-            while (pos >= 0) {
-                int before = pos - 1;
-                int after = pos + word.length();
-                boolean leftOk = before < 0 || !isIdentifierPart(text.charAt(before));
-                boolean rightOk = after >= text.length() || !isIdentifierPart(text.charAt(after));
-                if (leftOk && rightOk) {
-                    return pos;
-                }
-                pos = text.indexOf(word, pos + 1);
-            }
-            return -1;
-        }
-
-        private static String readIdentifier(String text, int from) {
-            if (from < 0 || from >= text.length()) {
-                return null;
-            }
-            char first = text.charAt(from);
-            if (!isIdentifierStart(first)) {
-                return null;
-            }
-            int end = from + 1;
-            while (end < text.length() && isIdentifierPart(text.charAt(end))) {
-                end++;
-            }
-            return text.substring(from, end);
-        }
-
-        private static boolean isIdentifierStart(char ch) {
-            return isAsciiLetter(ch) || ch == '_' || ch == '$';
-        }
-
-        private static boolean isIdentifierPart(char ch) {
-            return isAsciiLetter(ch) || isAsciiDigit(ch) || ch == '_' || ch == '$';
-        }
-
-        private static boolean isAsciiLetter(char ch) {
-            return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
-        }
-
-        private static boolean isAsciiDigit(char ch) {
-            return ch >= '0' && ch <= '9';
-        }
-
-        private static String stripCommentsAndStrings(String source) {
-            StringBuilder out = new StringBuilder(source.length());
-            int i = 0;
-            while (i < source.length()) {
-                char ch = source.charAt(i);
-                if (ch == '"' || ch == '\'') {
-                    i = skipQuoted(source, i);
-                    out.append(' ');
-                    continue;
-                }
-                if (ch == '/' && i + 1 < source.length()) {
-                    char next = source.charAt(i + 1);
-                    if (next == '/') {
-                        i = skipLineComment(source, i + 2);
-                        out.append('\n');
-                        continue;
-                    }
-                    if (next == '*') {
-                        i = skipBlockComment(source, i + 2);
-                        out.append(' ');
-                        continue;
-                    }
-                }
-                out.append(ch);
-                i++;
-            }
-            return out.toString();
-        }
-
-        private static int skipQuoted(String text, int startQuote) {
-            char quote = text.charAt(startQuote);
-            int i = startQuote + 1;
-            while (i < text.length()) {
-                char ch = text.charAt(i);
-                if (ch == '\\') {
-                    i += 2;
-                    continue;
-                }
-                if (ch == quote) {
-                    return i + 1;
-                }
-                i++;
-            }
-            return text.length();
-        }
-
-        private static int skipLineComment(String text, int from) {
-            int i = from;
-            while (i < text.length()) {
-                char ch = text.charAt(i);
-                if (ch == '\n' || ch == '\r') {
-                    return i;
-                }
-                i++;
-            }
-            return text.length();
-        }
-
-        private static int skipBlockComment(String text, int from) {
-            int i = from;
-            while (i + 1 < text.length()) {
-                if (text.charAt(i) == '*' && text.charAt(i + 1) == '/') {
-                    return i + 2;
-                }
-                i++;
-            }
-            return text.length();
-        }
-
-        private static String normalizeLifecycleSource(String script) {
-            String withoutPackage = removePackageDeclaration(script).trim();
-            return "package " + PACKAGE_NAME + ";\n\n" + withoutPackage + "\n";
-        }
-
-        private static String buildSnippetLifecycle(String script) {
-            Set<String> imports = new LinkedHashSet<String>();
-            StringBuilder body = new StringBuilder();
-            String detectedFormVar = null;
-            String detectedContainerVar = null;
-            String[] lines = Util.split(script, "\n");
-            for (String line : lines) {
-                String trimmed = line.trim();
-                if (trimmed.startsWith("import ")) {
-                    imports.add(trimmed.endsWith(";") ? trimmed : trimmed + ";");
-                    continue;
-                }
-                if (trimmed.startsWith("package ")) {
-                    continue;
-                }
-                // Skip a bare trailing component-identifier line - the playground
-                // runner accepts that as the implicit return value, but the
-                // generated Lifecycle source has no use for it (it shows the
-                // detected Form / wraps the detected Container instead).
-                if ("root;".equals(trimmed)
-                        || "form;".equals(trimmed)
-                        || "ctx.log(\"Preview built successfully\");".equals(trimmed)) {
-                    continue;
-                }
-                String formVar = detectDeclaredVariableName(trimmed, "Form");
-                if (formVar == null) {
-                    formVar = detectDeclaredVariableName(trimmed, "com.codename1.ui.Form");
-                }
-                if (formVar != null) {
-                    detectedFormVar = formVar;
-                }
-                String containerVar = detectDeclaredVariableName(trimmed, "Container");
-                if (containerVar == null) {
-                    containerVar = detectDeclaredVariableName(trimmed, "com.codename1.ui.Container");
-                }
-                if (containerVar != null) {
-                    detectedContainerVar = containerVar;
-                }
-                body.append("        ").append(line).append('\n');
-            }
-            StringBuilder out = new StringBuilder();
-            out.append("package ").append(PACKAGE_NAME).append(";\n\n");
-            out.append("import com.codename1.system.Lifecycle;\n");
-            for (String importLine : imports) {
-                out.append(importLine).append('\n');
-            }
-            out.append("\npublic class ").append(FALLBACK_APP_NAME).append(" extends Lifecycle {\n");
-            out.append("    @Override\n");
-            out.append("    public void runApp() {\n");
-            if (body.length() == 0) {
-                out.append("        // Add snippet code here.\n");
-            } else {
-                out.append(body);
-            }
-            out.append("\n");
-            if (detectedFormVar != null) {
-                out.append("        ").append(detectedFormVar).append(".show();\n");
-            } else if (detectedContainerVar != null) {
-                out.append("        if (").append(detectedContainerVar).append(" != null) {\n")
-                    .append("            com.codename1.ui.Form playgroundForm = new com.codename1.ui.Form(\"Playground Snippet\", new com.codename1.ui.layouts.BorderLayout());\n")
-                    .append("            playgroundForm.add(com.codename1.ui.layouts.BorderLayout.CENTER, ").append(detectedContainerVar).append(");\n")
-                    .append("            playgroundForm.show();\n")
-                    .append("        }\n");
-            } else {
-                out.append("        // No top-level Form/Container variable was detected. Show a Form here.\n");
-            }
-            out.append("    }\n");
-            out.append("}\n");
-            return out.toString();
-        }
-
-        private static String detectDeclaredVariableName(String line, String typeName) {
-            String normalized = line;
-            if (normalized.startsWith("final ")) {
-                normalized = normalized.substring("final ".length()).trim();
-            }
-            String prefix = typeName + " ";
-            if (!normalized.startsWith(prefix)) {
-                return null;
-            }
-            int eq = normalized.indexOf('=');
-            if (eq < 0) {
-                return null;
-            }
-            String name = normalized.substring(prefix.length(), eq).trim();
-            if (name.length() == 0) {
-                return null;
-            }
-            if (!isIdentifierStart(name.charAt(0))) {
-                return null;
-            }
-            for (int i = 1; i < name.length(); i++) {
-                if (!isIdentifierPart(name.charAt(i))) {
-                    return null;
-                }
-            }
-            return name;
-        }
-
-        private static String removePackageDeclaration(String source) {
-            String[] lines = Util.split(source, "\n");
-            StringBuilder out = new StringBuilder();
-            for (String line : lines) {
-                if (line.trim().startsWith("package ")) {
-                    continue;
-                }
-                out.append(line).append('\n');
-            }
-            return out.toString();
+        static ExportModel fromScript(String script, String css) throws IOException {
+            PlaygroundJavaProgram program = PlaygroundJavaProgram.of(script == null ? "" : script, PACKAGE_NAME,
+                    FALLBACK_APP_NAME);
+            return new ExportModel(program.mainClass, program.mainClass, program.source, css);
         }
     }
 }

@@ -5,3 +5,10 @@
   Content-Type: text/plain; charset=utf-8
 /agents/*.sh
   Content-Type: text/plain; charset=utf-8
+
+# The Playground's compiler data. The names have no type of their own, so they went out as
+# application/octet-stream, which is not compressed on the way.
+/playground-app/*.cn1stubs
+  Content-Type: text/plain
+/playground-app/*.chunk
+  Content-Type: text/javascript; charset=utf-8

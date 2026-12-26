@@ -683,6 +683,16 @@ build_playground_for_site() {
   fi
 
   bootstrap_local_cn1_snapshots
+  if [ "${WEBSITE_BOOTSTRAP_CN1_SNAPSHOTS}" = "true" ]; then
+    # The Playground's Python tool chain is built from it. It compiles at release 17,
+    # so the JDK 8 bootstrap leaves it out.
+    (
+      activate_bootstrapped_java17
+      cd "${REPO_ROOT}/maven"
+      bash "${REPO_ROOT}/scripts/ci/retry.sh" mvn -q -B install -pl python-runtime \
+        -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true
+    )
+  fi
 
   echo "Building Playground JavaScript bundle for website..." >&2
   (
