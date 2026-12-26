@@ -104,7 +104,7 @@ public final class Argon2 {
             throw new IllegalArgumentException("Argon2 parameters out of range");
         }
         int blocks = 4 * lanes * (memoryKiB / (4 * lanes));
-        Blake2b h0 = new Blake2b(64, null);
+        Hash h0 = blake2b(64);
         int32(h0, lanes);
         int32(h0, length);
         int32(h0, memoryKiB);
@@ -271,13 +271,13 @@ public final class Argon2 {
     private void mix(int a, int b, int c, int d) {
         long[] v = r;
         v[a] = blamka(v[a], v[b]);
-        v[d] = Blake2b.rotr(v[d] ^ v[a], 32);
+        v[d] = rotr(v[d] ^ v[a], 32);
         v[c] = blamka(v[c], v[d]);
-        v[b] = Blake2b.rotr(v[b] ^ v[c], 24);
+        v[b] = rotr(v[b] ^ v[c], 24);
         v[a] = blamka(v[a], v[b]);
-        v[d] = Blake2b.rotr(v[d] ^ v[a], 16);
+        v[d] = rotr(v[d] ^ v[a], 16);
         v[c] = blamka(v[c], v[d]);
-        v[b] = Blake2b.rotr(v[b] ^ v[c], 63);
+        v[b] = rotr(v[b] ^ v[c], 63);
     }
 
     private static long blamka(long x, long y) {
@@ -290,13 +290,13 @@ public final class Argon2 {
         byte[] len = new byte[4];
         le32(len, 0, t);
         if (t <= 64) {
-            Blake2b b = new Blake2b(t, null);
+            Hash b = blake2b(t);
             b.update(len, 0, 4);
             b.update(in, 0, in.length);
             System.arraycopy(b.digest(), 0, out, 0, t);
             return;
         }
-        Blake2b b = new Blake2b(64, null);
+        Hash b = blake2b(64);
         b.update(len, 0, 4);
         b.update(in, 0, in.length);
         byte[] v = b.digest();
@@ -305,20 +305,31 @@ public final class Argon2 {
             System.arraycopy(v, 0, out, pos, 32);
             pos += 32;
             if (t - pos > 64) {
-                v = Blake2b.hash(v, 64);
+                v = blake2b(64).digest(v);
             }
         }
-        byte[] last = Blake2b.hash(v, t - pos);
+        byte[] last = blake2b(t - pos).digest(v);
         System.arraycopy(last, 0, out, pos, t - pos);
     }
 
-    private static void int32(Blake2b b, int v) {
+    private static final byte[] NONE = new byte[0];
+
+    /// An unkeyed BLAKE2b of `size` bytes, as RFC 9106 uses it.
+    private static Hash blake2b(int size) {
+        return Hash.blake2b(size, NONE, NONE, NONE);
+    }
+
+    private static long rotr(long x, int n) {
+        return (x >>> n) | (x << (64 - n));
+    }
+
+    private static void int32(Hash b, int v) {
         byte[] x = new byte[4];
         le32(x, 0, v);
         b.update(x, 0, 4);
     }
 
-    private static void field(Blake2b b, byte[] data) {
+    private static void field(Hash b, byte[] data) {
         int32(b, data == null ? 0 : data.length);
         if (data != null) {
             b.update(data, 0, data.length);

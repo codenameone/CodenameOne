@@ -15,7 +15,6 @@ BiometricException |  | com.codename1.security.BiometricException | Thrown via t
 BiometricPromptType |  | com.codename1.security.BiometricPromptType | What an application should call the device's biometric authentication in its own UI -- the wording and icon of a "sign in with ..." button. | 
 Biometrics | fingerprint, Face ID, Touch ID, BiometricPrompt, LocalAuthentication, local_auth, biometric login | com.codename1.security.Biometrics | Entry point for biometric authentication (Touch ID, Face ID, fingerprint, Android BiometricPrompt). | 
 BiometricType |  | com.codename1.security.BiometricType | Enumerates the biometric authentication modalities that may be available on a device. | 
-Blake2b |  | com.codename1.security.Blake2b | BLAKE2b (RFC 7693), with an optional key and any digest length from 1 to 64 bytes. | 
 CertificateRequest |  | com.codename1.security.CertificateRequest | A PKCS#10 certificate signing request (RFC 2986): what a device sends a certificate authority to get the client certificate it then presents over mutual TLS. | 
 Cipher |  | com.codename1.security.Cipher | Convenience entry points for symmetric (AES) and asymmetric (RSA) encryption. | 
 com.codename1.security |  | com.codename1.security | Cryptographic primitives and conveniences: hashing, message authentication, symmetric/asymmetric encryption, digital signatures, JWTs, OTPs and random number generation. | 
