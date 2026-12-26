@@ -61,3 +61,21 @@ would discard application border geometry.
 All 157 other captures matched. In these three images, every changed pixel is
 inside the progress strip at rows 193 through 208; text, surrounding layout, and
 window dimensions are unchanged. No tolerance was changed.
+
+## macOS 15 references
+
+The suite moved from the `xcode-27` image to `macos-15`, and 126 references come
+from [run 51931403001](https://github.com/codenameone/CodenameOne/actions/runs/51931403001),
+the first ones taken there. [Run 51870098937](https://github.com/codenameone/CodenameOne/actions/runs/51870098937),
+on another branch, produced the same 126 pictures pixel for pixel. The other 182
+references matched and are unchanged.
+
+- Most differ in glyph smoothing alone. The `Window-*` content is 4 points taller,
+  or 11 where the screen limits it, because the title bar is 28 points here.
+- `AppReviewDialog`, `ChatView_*`, `Tabs*` and `DesktopCompatSwingContainers`
+  also catch up with changes to the core that the other ports' references
+  already had.
+- `BrowserComponent` never shows its page: `cacheDisplayInRect:` does not draw what
+  a `WKWebView` renders in its own process. The empty view is white on this system
+  and took the page's background on the newer one. The test checks the page's text
+  through `execute()`.
