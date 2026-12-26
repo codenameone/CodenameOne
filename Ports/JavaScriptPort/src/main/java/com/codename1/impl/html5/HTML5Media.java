@@ -375,9 +375,13 @@ public class HTML5Media extends AbstractMedia {
                 });
                 return;
             }
-            if (this instanceof PauseRequestInternal) {
-                // Nobody has to answer for media that is no longer wanted.
+            if (prompting != null && this instanceof PauseRequestInternal) {
+                // Nobody has to answer for media that is no longer wanted. In line before the
+                // play is told, since its error callback may well play again.
+                lastRequest = this;
                 cancelPrompt();
+                runOnEdt();
+                return;
             }
             Request previous = lastRequest;
             if (previous == null || previous.isDone()) {
