@@ -1,0 +1,151 @@
+name: v0 by Vercel
+slug: v0
+category: lowcode
+license: Proprietary hosted AI app builder
+languages:
+- TypeScript
+website: https://v0.app
+summary: Vercel's hosted AI builder that generates Next.js and React web applications from prompts and deploys them
+  to Vercel.
+blurb: Vercel's AI builder that turns prompts into Next.js and React web apps deployed on Vercel.
+cells:
+  make.start:
+    v: Prompt, screenshot, Figma design, or an imported GitHub repository, Vercel project or ZIP
+    r: par
+    src: https://v0.app/docs/faqs
+    at: 2026-12-25
+  make.ai_choice:
+    v: v0 runs the AI; your own MCP servers can be connected as tools
+    r: win
+    src: https://v0.app/docs/MCP
+    at: 2026-12-25
+  make.ai_cost:
+    v: 'Credits charged per token. Free: 7 messages a day. Plus $30/user/month: $30 of monthly credits plus $2 daily
+      login credits; extra credits can be bought'
+    r: win
+    src: https://v0.app/pricing
+    at: 2026-12-25
+  make.by_hand:
+    v: Code tab for browsing and editing files by hand
+    r: par
+    src: https://v0.app/docs/code-editing
+    at: 2026-12-25
+  make.kinds:
+    v: Web apps, dashboards, e-commerce, SaaS, AI apps, data visualizations, 3D projects and AI agents
+    r: win
+    src: https://v0.app/docs/faqs
+    at: 2026-12-25
+  make.debug:
+    v: Runs shell commands in the project sandbox, including your unit tests
+    r: par
+    src: https://v0.app/docs/terminal-commands
+    at: 2026-12-25
+  own.source:
+    v: Two-way GitHub integration, listed on the Free plan
+    r: par
+    src: https://v0.app/pricing
+    at: 2026-12-25
+  own.continue:
+    v: Next.js, React, TypeScript, Tailwind CSS and shadcn/ui
+    r: par
+    src: https://v0.app/docs/faqs
+    at: 2026-12-25
+  own.server:
+    v: Code can be exported and deployed elsewhere; databases are integrations such as Neon, Supabase and Upstash
+    r: par
+    src: https://v0.app/docs/faqs
+    at: 2026-12-25
+  own.free_live:
+    v: 'Yes: deploy to Vercel on the Free plan'
+    r: par
+    src: https://v0.app/pricing
+    at: 2026-12-25
+  reach.ios:
+    v: 'No: native iOS app output is not listed among project types'
+    r: win
+    src: https://v0.app/docs/faqs
+    at: 2026-12-25
+  reach.android:
+    v: 'No: native Android app output is not listed among project types'
+    r: win
+    src: https://v0.app/docs/faqs
+    at: 2026-12-25
+  reach.web:
+    v: 'Yes: published to Vercel'
+    r: par
+    src: https://v0.app/docs/deployments
+    at: 2026-12-25
+  reach.server:
+    v: 'Yes: full-stack apps with backend endpoints and server logic'
+    r: par
+    src: https://v0.app/docs/faqs
+    at: 2026-12-25
+  lang.primary:
+    v: TypeScript
+    r: par
+    src: https://v0.app/docs/faqs
+    at: 2026-12-25
+  ui.model:
+    v: Web pages (React and Next.js)
+    r: win
+    src: https://v0.app/docs/faqs
+    at: 2026-12-25
+  reach.windows:
+    v: Not listed among project types
+    r: win
+    src: https://v0.app/docs/faqs
+    at: 2026-12-25
+  reach.macos:
+    v: Not listed among project types
+    r: win
+    src: https://v0.app/docs/faqs
+    at: 2026-12-25
+  reach.linux:
+    v: Not listed among project types
+    r: win
+    src: https://v0.app/docs/faqs
+    at: 2026-12-25
+  reach.watch:
+    v: Not listed among project types
+    r: win
+    src: https://v0.app/docs/faqs
+    at: 2026-12-25
+  reach.tv:
+    v: Not listed among project types
+    r: win
+    src: https://v0.app/docs/faqs
+    at: 2026-12-25
+  reach.embedded:
+    v: Not listed among project types
+    r: win
+    src: https://v0.app/docs/faqs
+    at: 2026-12-25
+edge:
+- claim: Real apps, not only pages. v0 makes web apps, and native iPhone and Android apps are not among its project
+    types; Vibe makes both from one project
+  src: https://v0.app/docs/faqs
+  at: 2026-12-25
+- claim: No credits. v0 charges per token, with 7 messages a day on the free plan; Vibe works with your own AI and
+    charges nothing for it
+  src: https://v0.app/pricing
+  at: 2026-12-25
+- claim: 'The backend is included: accounts, database, payments and reminders come with every Vibe app and with
+    the download. v0 connects databases from other vendors'
+  src: https://v0.app/docs/faqs
+  at: 2026-12-25
+abstract: |-
+  v0 is Vercel's builder for web interfaces: Next.js and React, deployed to Vercel. If all you need is a web front end for a React team, it does that job well.
+
+  Codename One Vibe makes the whole product. One project is the website, the app in the App Store and Google Play, the desktop app and the server behind them, built with the AI you already use.
+story:
+- title: A web page is half of an app
+  body: |-
+    v0's own list of what it builds has web apps, dashboards, shops and agents. An app that is on the home screen, gets notifications and is found in a store is not on it.
+
+    A Vibe app is a compiled app for iPhone, Android, Windows, Mac and Linux, and the same app runs on the web. Vibe prepares its store listing and sends it to 27 stores.
+- title: Whose AI does the work
+  body: |-
+    On v0 the AI is what you buy: $30 a month includes $30 of credits, charged by the token, and more is extra. On Vibe the AI is yours: Claude, ChatGPT, a coding assistant, or a free model inside the browser. Small things need none, because you change them on the page.
+- title: Everything behind the screen
+  body: |-
+    v0 builds full-stack apps, and the database behind them comes from an integration such as Neon or Supabase. A Vibe app has its database, sign-in, email and payments from the first minute, tested, so no AI has to write them again for you. They are in the project you download as well.

@@ -1,0 +1,162 @@
+name: Replit
+slug: replit
+category: lowcode
+license: Proprietary hosted development platform
+languages:
+- JavaScript
+- TypeScript
+website: https://replit.com
+summary: Cloud development platform whose Agent builds web apps, mobile apps and other projects from chat prompts
+  and hosts them.
+blurb: Cloud development platform whose AI agent builds and hosts web apps and Expo mobile apps.
+cells:
+  make.start:
+    v: Prompt describing the app, with an app type picked
+    r: par
+    src: https://docs.replit.com/build/mobile-app
+    at: 2026-12-25
+  make.ai_choice:
+    v: Replit runs the AI; MCP servers extend its tools, and compatible MCP clients can connect to the Replit MCP
+      Server
+    r: win
+    src: https://docs.replit.com/chat/connect-through-mcp
+    at: 2026-12-25
+  make.ai_cost:
+    v: 'Credits, with a no-cost Free Mode. Core $20/month ($18 billed annually): up to 30 hours of Free Mode chat
+      and $20 towards more powerful models'
+    r: win
+    src: https://replit.com/pricing
+    at: 2026-12-25
+  make.by_hand:
+    v: 'Visual Editor: simple text, color and spacing edits update the code without AI credits'
+    r: par
+    src: https://docs.replit.com/design/visual-editor
+    at: 2026-12-25
+  make.kinds:
+    v: Web apps, mobile apps, slide decks, animations, data visualizations, 3D games and designs
+    r: par
+    src: https://docs.replit.com/learn/projects-and-artifacts/projects-and-artifacts
+    at: 2026-12-25
+  own.source:
+    v: Projects can be downloaded as a zip
+    r: par
+    src: https://docs.replit.com/help/account-and-access
+    at: 2026-12-25
+  own.continue:
+    v: Mobile apps are Expo (React Native) projects
+    r: par
+    src: https://docs.replit.com/features/artifact-types/building-mobile-apps
+    at: 2026-12-25
+  own.server:
+    v: A self-hostable App Export bundle (source, Dockerfile) is in early access for Enterprise
+    r: win
+    src: https://docs.replit.com/teams/bring-your-own-cloud
+    at: 2026-12-25
+  own.free_live:
+    v: 'No: the free Starter plan is closed to new builders as of November 2026; a 3-day Core trial is offered to
+      eligible sign-ups'
+    r: win
+    src: https://docs.replit.com/billing/plans/starter-plan
+    at: 2026-12-25
+  own.store_price:
+    v: 'None: no plan publishes to Google Play yet. Core, $20/month ($18 billed annually), is the lowest listed paid
+      plan, for the App Store only'
+    r: win
+    src: https://replit.com/pricing
+    at: 2026-12-25
+  own.stores:
+    v: App Store only; publishing to Google Play is not yet supported
+    r: win
+    src: https://docs.replit.com/features/artifact-types/building-mobile-apps
+    at: 2026-12-25
+  reach.ios:
+    v: 'Yes: native app, TestFlight and App Store'
+    r: par
+    src: https://docs.replit.com/features/artifact-types/building-mobile-apps
+    at: 2026-12-25
+  reach.android:
+    v: 'Preview: build and preview on an emulator or Expo Go; publishing to Google Play is not yet supported'
+    r: win
+    src: https://docs.replit.com/features/artifact-types/building-mobile-apps
+    at: 2026-12-25
+  reach.web:
+    v: 'Yes: web apps'
+    r: par
+    src: https://docs.replit.com/learn/projects-and-artifacts/projects-and-artifacts
+    at: 2026-12-25
+  reach.server:
+    v: 'Yes: backend, database and storage, published as Autoscale, Reserved VM, Static or Scheduled deployments'
+    r: par
+    src: https://docs.replit.com/build/publish-your-app
+    at: 2026-12-25
+  ui.model:
+    v: Web pages on the web; React Native (Expo) on phones
+    r: par
+    src: https://docs.replit.com/features/artifact-types/building-mobile-apps
+    at: 2026-12-25
+  perf.runtime:
+    v: Expo (React Native) app
+    r: win
+    src: https://docs.replit.com/features/artifact-types/building-mobile-apps
+    at: 2026-12-25
+  build.ios_without_mac:
+    v: 'Yes: Launch builds, signs and uploads to App Store Connect; no Xcode needed'
+    r: par
+    src: https://docs.replit.com/build/mobile-upload-ios
+    at: 2026-12-25
+  reach.windows:
+    v: Not listed among artifact types
+    r: win
+    src: https://docs.replit.com/learn/projects-and-artifacts/projects-and-artifacts
+    at: 2026-12-25
+  reach.macos:
+    v: Not listed among artifact types
+    r: win
+    src: https://docs.replit.com/learn/projects-and-artifacts/projects-and-artifacts
+    at: 2026-12-25
+  reach.linux:
+    v: Not listed among artifact types
+    r: win
+    src: https://docs.replit.com/learn/projects-and-artifacts/projects-and-artifacts
+    at: 2026-12-25
+  reach.watch:
+    v: Not listed among artifact types
+    r: win
+    src: https://docs.replit.com/learn/projects-and-artifacts/projects-and-artifacts
+    at: 2026-12-25
+  reach.tv:
+    v: Not listed among artifact types
+    r: win
+    src: https://docs.replit.com/learn/projects-and-artifacts/projects-and-artifacts
+    at: 2026-12-25
+  reach.embedded:
+    v: Not listed among artifact types
+    r: win
+    src: https://docs.replit.com/learn/projects-and-artifacts/projects-and-artifacts
+    at: 2026-12-25
+edge:
+- claim: Google Play. Replit does not publish there yet; Vibe does, and to the App Store and 25 more
+  src: https://docs.replit.com/features/artifact-types/building-mobile-apps
+  at: 2026-12-25
+- claim: A free plan that is open. Replit's has been closed to new builders since November 2026; Vibe's keeps an
+    app live and includes the download
+  src: https://docs.replit.com/billing/plans/starter-plan
+  at: 2026-12-25
+- claim: A server made to be run elsewhere, on every plan. Replit projects can be downloaded, and its ready-made
+    bundle for hosting an app yourself is in early access for Enterprise
+  src: https://docs.replit.com/teams/bring-your-own-cloud
+  at: 2026-12-25
+abstract: |-
+  Replit is a computer in the cloud with an agent on it. It can make many kinds of things, and it bills for the agent and for keeping them running.
+
+  Codename One Vibe is made for one thing: getting an app of yours to people. It uses your own AI, puts the app online for free, sends it to the stores, Google Play included, and hands you the complete project.
+story:
+- title: iPhone and Android
+  body: |-
+    Replit's agent builds Expo apps and publishes them to the App Store. Publishing to Google Play isn't supported yet, its documentation says. Vibe publishes to both and to 25 other stores, along with a website and desktop apps, from one project.
+- title: Whose AI does the work
+  body: |-
+    Replit's Core plan has a Free Mode for simple work and $20 of credits for stronger models. With Vibe you bring the strong model yourself, on your Claude plan or on ChatGPT Business, Enterprise or Edu, and we add nothing to its price. Without one, a model in your browser does small changes for free.
+- title: Hosting it yourself
+  body: |-
+    You can download the code of a Replit project. A ready-made bundle for hosting the app yourself is in early access for Enterprise. A Vibe download is a normal [Codename One](/introduction/) project with its server and database code. Build it, run it and host it wherever you like, on the free plan too.

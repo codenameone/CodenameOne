@@ -7,11 +7,12 @@
     {{ partial "breadcrumbs.html" . }}
     <p class="cn1-eyebrow">{{ len hugo.Data.compare.competitors }} comparisons</p>
     <h1>{{ .Title }}</h1>
-    <p>Mobile, desktop, embedded, web, Python, game and server frameworks, each compared with Codename One on its own page. Every claim links its source, and every measurement links the script that produced it.</p>
+    <p>Mobile, desktop, embedded, web, Python, game and server frameworks, and AI and low-code app builders, each compared with Codename One on its own page. Every claim links its source, and every measurement links the script that produced it.</p>
   </header>
 
   <div class="cn1-vs-index-top">
   <div class="cn1-vs-feature-links">
+    <a href="#app-builders"><strong>Codename One Vibe and the app builders</strong><span>Lovable, Bolt, Replit, Base44, Bubble, FlutterFlow, Power Apps, OutSystems and more: who pays for the AI, who owns the code, and where the app can go.</span></a>
     <a href="/where-we-win/"><strong>What only Codename One ships</strong><span>136 UI components, 3D, surround sound, video editing, sensors, Bluetooth, card readers, LLMs, PDF, app attestation and more, built in. What the other frameworks leave to plugins and vendors.</span></a>
     <a href="/how-we-win/"><strong>How Codename One wins, and what it costs</strong><span>The design choices behind the numbers, and the measurements where they cost us.</span></a>
   </div>
@@ -19,11 +20,15 @@
   </div>
 
 
-  {{- range $cat := slice "mobile" "native" "desktop" "embedded" "web" "jvm-native" "backend" "python" "game" "lowcode" }}{{ $label := index $cats $cat }}
+  {{- range $cat := slice "mobile" "lowcode" "native" "desktop" "embedded" "web" "jvm-native" "backend" "python" "game" }}{{ $label := index $cats $cat }}
     {{- $members := slice }}{{ range $s, $c := hugo.Data.compare.competitors }}{{ if eq $c.category $cat }}{{ $members = $members | append (merge $c (dict "slug" $s)) }}{{ end }}{{ end }}
     {{- with $members }}
-  <section class="cn1-compare-detail" id="{{ $cat }}">
+  <section class="cn1-compare-detail" id="{{ if eq $cat "lowcode" }}app-builders{{ else }}{{ $cat }}{{ end }}">
+    {{- if eq $cat "lowcode" }}
+    {{- /* The section was called this first, and links to it are out there. */ -}}
+    <span id="lowcode"></span>{{ end }}
     <h2>{{ $label }}</h2>
+    {{- if eq $cat "lowcode" }}<p>Ours is <a href="/vibe/">Codename One Vibe</a>, coming soon. It works with the AI you already have, sells no credits, and every app it makes is a Codename One project you can download and continue in code.</p>{{ end }}
     <dl class="cn1-vs-list">
       {{- range sort . "name" }}
       <dt><a href="/vs/codename-one-vs-{{ .slug }}/">Codename One vs {{ .name }}</a>{{ if index $measured .slug }} <span class="cn1-vs-measured" title="We built the same app or service in both and measured them">Benchmarked</span>{{ end }}</dt>

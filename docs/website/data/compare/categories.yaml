@@ -8,4 +8,4 @@ jvm-native: Java to native toolchains
 backend: Server frameworks
 python: Python application frameworks
 game: Game engines
-lowcode: Low-code and app builders
+lowcode: "App builders: AI, no-code and low-code"

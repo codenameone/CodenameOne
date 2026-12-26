@@ -3,6 +3,10 @@
 # `cn1` is Codename One's own value. Its src is evidence in this repository
 # (ev:<id>, see evidence.yaml) or a page of codenameone.com.
 groups:
+  - id: make
+    label: Making the app
+  - id: own
+    label: Owning it
   - id: reach
     label: Where it runs
   - id: lang
@@ -37,12 +41,26 @@ views:
   web: [reach.web, reach.ios, reach.android, reach.windows, reach.macos, reach.linux, reach.server, reach.watch, reach.tv, reach.embedded, reach.embedded_windows, reach.browser_ext, lang.primary, lang.python, ui.model, perf.web_transfer, perf.web_tti, perf.web_heap, perf.web_server, perf.web_app, perf.runtime, build.ios_without_mac, supply.deps, dev.reload, dev.ai]
   embedded: [reach.embedded, reach.linux, reach.windows, reach.macos, reach.ios, reach.android, reach.web, reach.server, reach.watch, reach.tv, reach.embedded_windows, reach.browser_ext, lang.primary, lang.python, ui.model, ui.stability, perf.startup, perf.memory, perf.app_size, perf.runtime, supply.deps, dev.reload, dev.ai]
   jvm-native: [reach.ios, reach.android, reach.web, reach.windows, reach.macos, reach.linux, reach.watch, reach.tv, reach.embedded, reach.server, lang.primary, lang.python, ui.model, ui.stability, perf.app_size, perf.startup, perf.memory, perf.compute, perf.runtime, perf.gc, build.ios_without_mac, build.time, backend.startup, backend.rss, backend.throughput, backend.image, supply.deps, dev.reload, dev.ai]
-  lowcode: [reach.ios, reach.android, reach.web, reach.windows, reach.macos, reach.linux, reach.watch, reach.tv, reach.embedded, reach.embedded_windows, reach.server, reach.browser_ext, lang.primary, lang.python, dev.source, ui.model, perf.runtime, build.ios_without_mac, build.cloud, dev.ide, dev.ai, supply.deps]
+  lowcode: [make.start, make.ai_choice, make.ai_cost, make.by_hand, make.kinds, make.debug, own.source, own.continue, own.server, own.free_live, own.store_price, own.stores, own.sales_fee, reach.ios, reach.android, reach.web, reach.windows, reach.macos, reach.linux, reach.watch, reach.tv, reach.embedded, reach.embedded_windows, reach.server, reach.browser_ext, lang.primary, lang.python, dev.source, ui.model, perf.runtime, build.ios_without_mac, build.cloud, dev.ide, dev.ai, supply.deps]
   python: [reach.ios, reach.android, reach.web, reach.windows, reach.macos, reach.linux, reach.server, reach.watch, reach.tv, reach.embedded, reach.embedded_windows, reach.browser_ext, lang.primary, lang.python, ui.model, ui.stability, perf.startup, perf.memory, perf.compute, perf.runtime, build.ios_without_mac, supply.deps, dev.reload, dev.ai]
   game: [reach.windows, reach.macos, reach.linux, reach.ios, reach.android, reach.web, reach.watch, reach.tv, reach.console, reach.embedded, reach.embedded_windows, reach.server, reach.browser_ext, lang.primary, lang.python, ui.model, perf.app_size, perf.startup, perf.memory, perf.game_step, perf.frame_tail, perf.gc, migrate.import, build.ios_without_mac, dev.reload, dev.ai]
   backend: [lang.primary, lang.python, perf.gc, backend.dev_loop, backend.protocols, backend.included, backend.shared_code, backend.hosting, backend.data_model, backend.auth, backend.realtime, backend.cn1_client, backend.startup, backend.rss, backend.throughput, backend.image, supply.deps, dev.ai]
 
 dimensions:
+  - {id: make.start, group: make, label: How an app starts, cn1: {v: "Describe it to an AI, or open a finished app and change that", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
+  - {id: make.ai_choice, group: make, label: Which AI builds it, cn1: {v: "Yours: Claude (its free plan is enough), ChatGPT Business, Enterprise or Edu, Claude Code, Codex, Cursor, VS Code, Gemini CLI, Ollama, an API key, or a free model inside the browser", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
+  - {id: make.ai_cost, group: make, label: What the AI costs, cn1: {v: "Nothing from us: no AI credits or tokens to buy. Your own AI plan does the work, or a free model in your browser", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
+  - {id: make.by_hand, group: make, label: Changing it without spending AI, cn1: {v: "Everything: write on the page itself, edit content like a spreadsheet, undo any step. On the free plan too", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
+  - {id: make.kinds, group: make, label: "Kinds of app, games included", cn1: {v: "Vibe: websites, apps with accounts, content, bookings, orders and payments, and 2D games. The same project continues in Codename One, with [3D games](/demos/) and anything else in code", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
+  - {id: make.debug, group: make, label: "Debugger, unit tests and CI on the result", cn1: {v: "Yes: your IDE's debugger, JUnit tests and any CI, on the project you download", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
+  - {id: own.source, group: own, label: Downloading the source, cn1: {v: "Yes: the complete project, on every plan, the free one included", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
+  - {id: own.continue, group: own, label: What a developer continues in, cn1: {v: "A Codename One project in Java: an open source framework, with IntelliJ, VS Code, Eclipse, NetBeans or a coding agent", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
+  - {id: own.server, group: own, label: "Taking the server, database and data along", cn1: {v: "Yes: the server and its database code are in the project, and your data is a file that goes into it", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
+  - {id: own.free_live, group: own, label: A live app on the free plan, cn1: {v: "Yes: one app with its website, for up to 100 people. It carries a small \"Made with Vibe\" line", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
+  - {id: own.store_price, group: own, label: Cheapest plan with apps in the App Store and Google Play, cn1: {v: "$25 a month billed yearly, or $29 monthly: three live apps, with their hosting and submission from Vibe", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
+  - {id: own.stores, group: own, label: Stores it submits to, cn1: {v: "App Store, Google Play and 25 more", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
+  - {id: own.sales_fee, group: own, label: The builder's cut of what the app sells, cn1: {v: "None. Card payments go to your own Stripe account", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
+
   - {id: reach.ios, group: reach, label: iOS and iPadOS, cn1: {v: "Yes", src: "ev:doc-ios"}}
   - {id: reach.android, group: reach, label: Android, cn1: {v: "Yes: runs on the OS's own ART runtime", src: "ev:flutter-gallery-2026-10"}}
   - {id: reach.web, group: reach, label: Web browser, cn1: {v: "Yes: compiled to JavaScript", src: "ev:doc-javascript"}}

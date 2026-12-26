@@ -123,6 +123,16 @@ game:
   - {slug: bevy, name: Bevy}
   - {slug: monogame, name: MonoGame}
 lowcode:
+  - {slug: lovable, name: Lovable}
+  - {slug: bolt, name: Bolt.new}
+  - {slug: v0, name: v0}
+  - {slug: replit, name: Replit}
+  - {slug: base44, name: Base44}
+  - {slug: rork, name: Rork}
+  - {slug: bubble, name: Bubble}
+  - {slug: adalo, name: Adalo}
+  - {slug: glide, name: Glide}
+  - {slug: thunkable, name: Thunkable}
   - {slug: flutterflow, name: FlutterFlow}
   - {slug: outsystems, name: OutSystems}
   - {slug: mendix, name: Mendix}

@@ -18,19 +18,18 @@ hero:
   - label: Create a Python project
     href: /initializr/
     event: python-home-primary-project
+  - label: Vibe a project
+    href: /vibe/
+    event: python-home-hero-vibe
+    variant: secondary
   - label: Start with pip install
     href: /python/getting-started/
     event: python-home-getting-started
-    variant: secondary
-  - label: View source on GitHub
-    href: https://github.com/codenameone/CodenameOne?utm_source=codenameone&utm_medium=website&utm_campaign=python-home&utm_content=source
-    event: python-home-source
-    variant: secondary
-    external: true
+    variant: text
   note: GPLv2 with the Classpath Exception. Free for commercial use. No royalties.
   compare:
     title: How does Codename One compare?
-    text: "Flutter, React Native, .NET MAUI, Compose, Qt, Electron, Spring Boot, Rust and more: the features each one has, and our own measurements where we built the same app in both."
+    text: "Flutter, React Native, .NET MAUI, Compose, Qt, Electron, Spring Boot, Rust, Lovable, Bubble and more: the features each one has, and our own measurements where we built the same app in both."
     label: Compare frameworks
     href: /vs/
   code:
@@ -47,6 +46,7 @@ hero:
       form.add(button).add(out)
       form.show()
 sections:
+- kind: vibe
 - kind: agent
   source: Python source
 - kind: templates
