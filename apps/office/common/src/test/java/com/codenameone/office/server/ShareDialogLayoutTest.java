@@ -92,7 +92,10 @@ public class ShareDialogLayoutTest {
                             done.completed(TestResponses.of(400, null));
                             return null;
                         }
-                        members.add((ShareDto) args[1]);
+                        // sharing again with a member changes their access, as the server does
+                        final ShareDto in = (ShareDto) args[1];
+                        members.removeIf(s -> s.username().equals(in.username()));
+                        members.add(in);
                     } else if ("unshare".equals(m.getName())) {
                         String gone = ((ShareDto) args[1]).username();
                         members.removeIf(s -> s.username().equals(gone));
@@ -204,6 +207,45 @@ public class ShareDialogLayoutTest {
                 assertTrue(create == null || !create.isVisible() || create.getParent().isHidden(),
                         "no Create link to try for");
             });
+        } finally {
+            close();
+        }
+    }
+
+    private String roleOf(String user) {
+        for (ShareDto s : members) {
+            if (s.username().equals(user)) {
+                return s.role();
+            }
+        }
+        return null;
+    }
+
+    // Sharing by address always made the person an editor: there was no way to let someone
+    // only read. The access is chosen beside the address, shown on each person's row in
+    // words, and changed there.
+    @Test
+    public void aPersonCanBeGivenReadOnlyAccessAndChangedLater() throws Exception {
+        final String id = "share-role-" + System.nanoTime();
+        final ServerStorageProvider p = server(id);
+        open(p, id);
+        try {
+            @SuppressWarnings("unchecked")
+            final com.codename1.ui.ComboBox<String> access =
+                    (com.codename1.ui.ComboBox<String>) UserInput.byName("share.access");
+            assertNotNull(access, "the access is chosen beside the address");
+            UserInput.onEdt(() -> access.setSelectedItem(ShareDialog.CAN_VIEW));
+            share("bob@example.com");
+            assertEquals("reader", roleOf("bob@example.com"), "Bob may only read: " + members);
+            @SuppressWarnings("unchecked")
+            final com.codename1.ui.ComboBox<String> bobs =
+                    (com.codename1.ui.ComboBox<String>) UserInput.byName("share.access.bob@example.com");
+            assertNotNull(bobs, "Bob's row says what he may do");
+            UserInput.onEdt(() -> assertEquals(ShareDialog.CAN_VIEW, bobs.getSelectedItem()));
+            UserInput.onEdt(() -> bobs.setSelectedItem(ShareDialog.CAN_EDIT));
+            UserInput.settle();
+            assertEquals("editor", roleOf("bob@example.com"), "and it is changed there: " + members);
+            assertEquals(2, members.size(), "still one Bob");
         } finally {
             close();
         }

@@ -71,6 +71,9 @@ public final class ShareDialog {
     // why the last share did not go through, under the address it was for: an invalid
     // address, an unknown person and your own address all said "Something stopped this"
     private final SpanLabel problem = new SpanLabel();
+    // what a person shared by address may do: everyone was made an editor, with no way to
+    // let somebody only read
+    private final ComboBox<String> access = new ComboBox<String>(CAN_EDIT, CAN_VIEW);
     // a public link needs the server to read the document: an end-to-end encrypted one
     // says so here, in place of the link's options, instead of failing when Create link
     // was pressed
@@ -131,7 +134,12 @@ public final class ShareDialog {
                 return d;
             }
         };
-        body.addAll(processing, rows, who, problem, add);
+        access.setName("share.access");
+        named(access, "Access");
+        Container address = new Container(new BorderLayout());
+        address.add(BorderLayout.CENTER, who);
+        address.add(BorderLayout.EAST, access);
+        body.addAll(processing, rows, address, problem, add);
         // the server answers 403 to a public link the policy or the label forbids,
         // so the option is not offered at all then
         if (OrgPolicy.publicLinkOffered(OrgPolicy.labelOf(id))) {
@@ -193,6 +201,18 @@ public final class ShareDialog {
 
     /// The button that makes a new public link.
     static final String CREATE_LINK = "Create link";
+    static final String CAN_EDIT = "Can edit";
+    static final String CAN_VIEW = "Can view";
+
+    // a picker is read out by what it is for and what it says; it was read as nothing
+    private static void named(final ComboBox<String> c, final String what) {
+        c.setAccessibilityText(what + ": " + c.getSelectedItem());
+        c.addSelectionListener((from, to) -> c.setAccessibilityText(what + ": " + c.getSelectedItem()));
+    }
+
+    private static String roleFor(Object choice) {
+        return CAN_VIEW.equals(choice) ? "reader" : "editor";
+    }
 
     /// Why an end-to-end encrypted document offers no public link, and how to get one.
     static final String LINK_NEEDS_PROCESSING = "This document is end-to-end encrypted, so only the "
@@ -283,12 +303,12 @@ public final class ShareDialog {
             // the strict level: nobody is given the key on keys the server merely claims
             // are theirs
             if (com.codename1.io.Preferences.get(ServerStorageProvider.VERIFY_FIRST_PREF, false)) {
-                report(user, storage.shareVerified(id, user, "editor", (who, number) -> Dialog.show(
+                report(user, storage.shareVerified(id, user, roleFor(access.getSelectedItem()), (who, number) -> Dialog.show(
                         "Verify " + who, "You have not compared safety numbers with " + who + " yet. Compare "
                         + "this one with them in person or on a call; it is the same on their device when "
                         + "nobody is in between:\n\n" + number, "They match", "Cancel")));
             } else {
-                report(user, storage.shareWith(id, user, "editor"));
+                report(user, storage.shareWith(id, user, roleFor(access.getSelectedItem())));
             }
         } catch (ServerStorageProvider.Refused ex) {
             String why = refusal(user, ex.getStatus());
@@ -376,7 +396,32 @@ public final class ShareDialog {
 
     private Container row(ShareDto s) throws IOException {
         final String user = s.username();
-        Container row = BoxLayout.encloseY(new Label(user + " (" + s.role() + ")"));
+        boolean owner = "owner".equals(s.role());
+        Container row = BoxLayout.encloseY(new Label(owner ? user + " (owner)" : user));
+        if (!owner) {
+            // what this person may do, in words, and changed here: sharing again with a member
+            // changes their access, and the server reconnects them under it
+            final ComboBox<String> may = new ComboBox<String>(CAN_EDIT, CAN_VIEW);
+            may.setName("share.access." + user);
+            may.setSelectedItem("reader".equals(s.role()) ? CAN_VIEW : CAN_EDIT);
+            named(may, "Access for " + user);
+            final String was = s.role();
+            may.addSelectionListener((from, to) -> {
+                final String role = roleFor(may.getSelectedItem());
+                if (role.equals(was)) {
+                    return;
+                }
+                Display.getInstance().callSerially(() -> {
+                    try {
+                        storage.shareWith(id, user, role);
+                    } catch (IOException ex) {
+                        Trouble.show("Cannot change access", ex);
+                    }
+                    refresh();
+                });
+            });
+            row.add(may);
+        }
         String number = storage.safetyNumber(id, user);
         if (number != null) {
             row.add(new Label("Safety number: " + number));
@@ -394,7 +439,7 @@ public final class ShareDialog {
             });
             row.add(verify);
         }
-        if (!"owner".equals(s.role())) {
+        if (!owner) {
             Button remove = new Button("Remove");
             remove.setName("share.remove." + user);
             remove.addActionListener(e -> {
