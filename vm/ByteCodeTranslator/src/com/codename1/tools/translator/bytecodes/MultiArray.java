@@ -106,7 +106,8 @@ public class MultiArray extends Instruction {
                 b.append("    SP -= ").append(dims).append("; PUSH_OBJ(alloc2DArray(threadStateData, ");
                 switch(dims) {
                     case 1:
-                        b.append("(*SP).data.i, -1");
+                        // alloc2DArray takes the inner length first, as alloc3DArray does
+                        b.append("-1, (*SP).data.i");
                         break;
                     case 2:
                         b.append("(*(SP+1)).data.i, (*SP).data.i");

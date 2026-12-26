@@ -50,7 +50,7 @@ class JavascriptOAuthPopupBridgeTest {
     private static final List<String> SCENARIOS = Arrays.asList("supported", "refusesNonHttps",
             "openerMessage", "listenersReleased", "pageThroughChannel", "pageTargetsOwnOrigin",
             "timeout", "closedIsCancel", "redirectBeatsGrace", "blockedReported", "tapOpens",
-            "awaitAfterTap", "awaitBeforeTap");
+            "awaitAfterTap", "awaitBeforeTap", "blockedTwiceThenRetry");
 
     @Test
     void bridgeAndRedirectPageBehave() throws Exception {

@@ -176,6 +176,21 @@ async function scenarios() {
   setTimeout(() => post({ type: 'cn1-oauth-redirect', url: REDIRECT }, ORIGIN), 10);
   r = await p;
   report('awaitBeforeTap', r.status === 0, JSON.stringify(r));
+
+  // The tap's popup is blocked too: that sign-in fails, and the next one waits for its
+  // own tap instead of answering with the old failure.
+  blockPopups = true;
+  bridge({ op: 'open', url: AUTH, timeoutMs: 5000 });
+  docEvents.fire('click', {});
+  r = await bridge({ op: 'await', url: AUTH, timeoutMs: 5000 });
+  const firstBlocked = r.status === 2;
+  bridge({ op: 'open', url: AUTH, timeoutMs: 5000 });
+  blockPopups = false;
+  p = bridge({ op: 'await', url: AUTH, timeoutMs: 5000 });
+  docEvents.fire('click', {});
+  setTimeout(() => post({ type: 'cn1-oauth-redirect', url: REDIRECT }, ORIGIN), 10);
+  r = await p;
+  report('blockedTwiceThenRetry', firstBlocked && r.status === 0, JSON.stringify(r));
   process.exit(0);
 }
 

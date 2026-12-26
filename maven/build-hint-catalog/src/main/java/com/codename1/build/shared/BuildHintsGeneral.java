@@ -116,7 +116,7 @@ final class BuildHintsGeneral {
                 .doc("A comma separated list of build hint names the builders copy into the "
                         + "application's properties, read at run time with "
                         + "`CN.getProperty(name, default)`, for example "
-                        + "`office.google.clientId,office.microsoft.clientId`. Only listed hints "
+                        + "`google.clientId,microsoft.clientId`. Only listed hints "
                         + "are copied, so passwords and other build secrets never reach the "
                         + "binary; a listed hint the build leaves unset is skipped, and a name "
                         + "with anything but letters, digits, `.`, `_` or `-` fails the build."));

@@ -46,7 +46,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// that fails rather than stopping at the first.
 class TextContainerFeatureMatrixTest extends UITestBase {
     // three placeholder Hebrew words
-    private static final String TEXT = "אבג דהו זח";
+    private static final String TEXT = "\u05d0\u05d1\u05d2 \u05d3\u05d4\u05d5 \u05d6\u05d7";
 
     private static final String[] CONTAINERS = {"body", "cell", "box"};
 
@@ -264,7 +264,7 @@ class TextContainerFeatureMatrixTest extends UITestBase {
             // inside the second word
             t.tap(5);
             t.tap(5);
-            return "דהו".equals(word(t.selection(), t.text()));
+            return "\u05d3\u05d4\u05d5".equals(word(t.selection(), t.text()));
         }
         if ("tripleClick".equals(feature)) {
             t.tap(5);
@@ -290,14 +290,14 @@ class TextContainerFeatureMatrixTest extends UITestBase {
             Display.getInstance().copyToClipboard(new ClipboardContent()
                     .setData(ClipboardContent.MIME_TEXT, "-"));
             t.v.onKeyCommand(com.codename1.ui.TextInputClient.KEY_COPY, 0);
-            return enabled && "דהו".equals(clipboard()) && TEXT.equals(t.text());
+            return enabled && "\u05d3\u05d4\u05d5".equals(clipboard()) && TEXT.equals(t.text());
         }
         if ("cut".equals(feature)) {
             t.tap(5);
             t.tap(5);
             t.v.cutSelection();
-            return "דהו".equals(clipboard())
-                    && "אבג  זח".equals(t.text());
+            return "\u05d3\u05d4\u05d5".equals(clipboard())
+                    && "\u05d0\u05d1\u05d2  \u05d6\u05d7".equals(t.text());
         }
         if ("paste".equals(feature)) {
             Display.getInstance().copyToClipboard(new ClipboardContent()

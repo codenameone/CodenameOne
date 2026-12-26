@@ -45,7 +45,7 @@ class WordArtGlyphFontsTest {
     void mixedWordGlyphsUseTheWordsFont() throws IOException {
         PdfFont fallback = PdfFont.loadTrueType(ChartPdfScriptsTest.font());
         PdfMeasurer.setFallbackFonts(Collections.singletonList(fallback));
-        String line = "go aשל";
+        String line = "go a\u05e9\u05dc";
         float[] adv = new float[line.length()];
         PdfFont[] fonts = PdfExport.glyphFonts(PdfFont.HELVETICA, 20, line, adv);
         assertSame(PdfFont.HELVETICA, fonts[0], "a Latin word stays in the face");
