@@ -295,7 +295,13 @@ public abstract class SpellChecker {
 
         @Override
         protected boolean lookup(String word) {
-            return dictionary.check(word);
+            if (dictionary.check(word)) {
+                return true;
+            }
+            // "caf\u00e9" in English: an accented spelling of a word the list holds plain is a
+            // correct variant, in a language whose own letters carry no accents
+            String plain = dictionary.isPlainLatin() ? withoutAccents(word) : null;
+            return plain != null && dictionary.check(plain);
         }
 
         @Override
@@ -362,6 +368,37 @@ public abstract class SpellChecker {
     /// Forgets every ignored word.
     public void clearIgnored() {
         ignored.clear();
+    }
+
+    // the Latin-1 letters U+00C0..U+00FF without their accents; '?' for one with no plain form
+    private static final String LATIN1_PLAIN = "AAAAAA?CEEEEIIII?NOOOOO?OUUUUY??aaaaaa?ceeeeiiii?nooooo?ouuuuy?y";
+
+    /// The word with the accents of its Latin letters removed, combining ones too, or null
+    /// when it has none or has a letter with no plain form.
+    static String withoutAccents(String word) {
+        StringBuilder sb = new StringBuilder(word.length());
+        boolean changed = false;
+        for (int i = 0; i < word.length(); i++) {
+            char c = word.charAt(i);
+            if (c >= 0x300 && c <= 0x36f) {
+                changed = true;
+                continue;
+            }
+            if (c >= 0xc0 && c <= 0xff) {
+                char p = LATIN1_PLAIN.charAt(c - 0xc0);
+                if (p == '?') {
+                    return null;
+                }
+                sb.append(p);
+                changed = true;
+                continue;
+            }
+            if (c > 0x7f) {
+                return null;
+            }
+            sb.append(c);
+        }
+        return changed ? sb.toString() : null;
     }
 
     private static String normalize(String w) {

@@ -145,4 +145,26 @@ class ProofingTest extends UITestBase {
         assertNull(SpellChecker.forLanguage("x"), "a prefix of a language is not that language");
         assertNull(SpellChecker.forLanguage(""));
     }
+
+    // "caf\u00e9" and "na\u00efve" were marked as misspelled: the English lists hold "cafe" and
+    // "naive", and an accented spelling of a borrowed word is a correct variant there. Where a
+    // dictionary's letters are plain Latin, an accented word is known when its plain form is;
+    // a language that writes accents itself keeps telling them apart.
+    @Test
+    void anAccentedSpellingOfAKnownEnglishWordIsCorrect() throws Exception {
+        String dic = "3\ncafe/S\nnaive\nresume/S\n";
+        SpellChecker english = SpellChecker.create(HunspellDictionary.fromBytes(
+                "SET UTF-8\nTRY esianrtolcdugmphbyfvkwz\nSFX S Y 1\nSFX S 0 s .\n".getBytes("UTF-8"),
+                dic.getBytes("UTF-8")));
+        assertTrue(english.isCorrect("caf\u00e9"));
+        assertTrue(english.isCorrect("caf\u00e9s"), "with its suffix");
+        assertTrue(english.isCorrect("Caf\u00e9"), "capitalised");
+        assertTrue(english.isCorrect("na\u00efve"));
+        assertTrue(english.isCorrect("r\u00e9sum\u00e9"));
+        assertTrue(english.isCorrect("cafe\u0301"), "with a combining accent");
+        assertFalse(english.isCorrect("caf\u00e9x"), "an accent does not excuse a misspelling");
+        SpellChecker accented = SpellChecker.create(HunspellDictionary.fromBytes(
+                "SET UTF-8\nTRY esianrtolcdugmphbyfvkwz\u00e9\u00e8\n".getBytes("UTF-8"), dic.getBytes("UTF-8")));
+        assertFalse(accented.isCorrect("caf\u00e9"), "a language with accents of its own tells them apart");
+    }
 }
