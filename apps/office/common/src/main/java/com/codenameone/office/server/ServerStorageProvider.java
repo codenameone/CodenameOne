@@ -126,6 +126,9 @@ public final class ServerStorageProvider implements StorageProvider {
     private final Map<String, String> openedTitles = new HashMap<String, String>();
     /// The plaintext title of each end-to-end document, to re-seal on key rotation.
     private final Map<String, String> plainTitles = new HashMap<String, String>();
+    /// The last sealed title line per document: the key state it was sealed under, its text and
+    /// the line.
+    private final Map<String, Object[]> sealedTitles = new HashMap<String, Object[]>();
     private boolean published;
     /// Asked for the account's plan when the server refuses a write as too large; null
     /// means [OfficeServer]'s client.
@@ -714,10 +717,22 @@ public final class ServerStorageProvider implements StorageProvider {
 
     /// `title` sealed under the document's current key. Numbered by the clock, so a
     /// later rename from another session is never refused as a replay.
+    ///
+    /// The same title under the same key state is the line sealed last time: the server tells
+    /// everyone with the document open whenever the stored title changes, and a fresh seal on
+    /// every save sent each member a title frame per autosave. A new key state (a share, a
+    /// revocation, a reload) replaces the crypto object, so a rotated key always seals anew.
     String sealTitle(String id, String title) throws IOException {
         String t = title == null ? "" : title;
         plainTitles.put(id, t);
-        return cryptoFor(id).seal(TITLE, TITLE, System.currentTimeMillis(), t.getBytes(StandardCharsets.UTF_8));
+        DocumentCrypto c = cryptoFor(id);
+        Object[] last = sealedTitles.get(id);
+        if (last != null && last[0] == c && t.equals(last[1])) { //NOPMD CompareObjectsWithEquals - the same key state
+            return (String) last[2];
+        }
+        String line = c.seal(TITLE, TITLE, System.currentTimeMillis(), t.getBytes(StandardCharsets.UTF_8));
+        sealedTitles.put(id, new Object[]{c, t, line});
+        return line;
     }
 
     private void remember(DocumentDto doc) {

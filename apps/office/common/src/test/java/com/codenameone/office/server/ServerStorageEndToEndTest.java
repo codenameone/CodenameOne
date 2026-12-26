@@ -391,7 +391,14 @@ public class ServerStorageEndToEndTest {
         refused(bob, id); // publishes bob's device keys
         assertEquals(ServerStorageProvider.SHARED, alice.shareWith(id, "bob", "editor"));
         assertEquals("Secret plan", bob.list().get(0).getTitle());
+        // a save that does not rename stores the same sealed line: the server tells everyone
+        // with the document open whenever the stored title changes, and a fresh seal per
+        // autosave sent that to every member on every save
+        String kept = s.docs.get(id).title;
+        alice.save(id, "Secret plan", utf8("x2"));
+        assertTrue(kept.equals(s.docs.get(id).title), "an unchanged title is not sealed again");
         alice.save(id, "Renamed", utf8("y"));
+        assertTrue(!kept.equals(s.docs.get(id).title), "a rename is");
         assertEquals("Renamed", bob.list().get(0).getTitle());
 
         // revocation re-seals the title under the new key, keeping the content
