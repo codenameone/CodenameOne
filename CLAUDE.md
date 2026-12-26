@@ -1011,6 +1011,27 @@ scripts/check-ios-native-blocking-ir.py --self-test
 scripts/check-ios-native-blocking-ir.py --project-dir <...-ios-source/...-src>
 ```
 
+#### A JavaScript port `@JSBody` runs in a worker
+
+The translated application runs in a Web Worker, and an inline `@JSBody` script
+runs there as written: there is no `document`, `jQuery` or `AudioContext`, the
+page's own functions are absent, and a DOM object passed in is a token with none
+of its methods. It compiles and fails only in a browser, where a `try/catch`
+hides it: `el.play()` logged a TypeError and media was silent (issue 6509).
+
+Call a member of the Java JSO interface, which the bridge forwards to the page,
+or bind the native in `port.js` to a `hostBridge.register` handler in
+`browser_bridge.js`. An event for the page's listeners is made there too
+(`HTML5Implementation.createCustomEvent`).
+
+`scripts/check-js-worker-natives.py` (`source-gates.yml`) fails on a script that
+uses a global no worker has or a member of a parameter not known to live in the
+worker. A script that is right anyway says why on the line above:
+`// worker-safe: <reason>`. `scripts/js-worker-natives-baseline.txt` is a ratchet
+of the scripts that predate the gate; **new code must not add rows**, and a row is
+deleted when its script is fixed. It reads `@JSBody` only: behaviour is covered by
+the `media` group of `scripts/test-javascript-composited-rendering.mjs`.
+
 #### The right name is not enough in C++
 
 A native defined in a `.cpp` or `.mm` file gets its name **mangled** unless it is

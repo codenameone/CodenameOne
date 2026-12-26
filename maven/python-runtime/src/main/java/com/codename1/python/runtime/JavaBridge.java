@@ -37,6 +37,10 @@ package com.codename1.python.runtime;
 public abstract class JavaBridge {
     private static JavaBridge current;
 
+    /// By number. The numbers are this program's own: a host that runs one
+    /// program after another ([PyModule#resetAll]) installs a bridge for each.
+    private PyJavaClass[] types = new PyJavaClass[0];
+
     /// Installs the program's bridge; the generated `PythonModules` does.
     public static void install(JavaBridge bridge) {
         current = bridge;
@@ -85,7 +89,17 @@ public abstract class JavaBridge {
 
     /// The [PyJavaClass] numbered `cls`, made once.
     public final PyJavaClass type(int cls) {
-        return PyJavaClass.of(this, cls);
+        if (cls >= types.length) {
+            PyJavaClass[] grown = new PyJavaClass[Math.max(cls + 1, types.length * 2)];
+            System.arraycopy(types, 0, grown, 0, types.length);
+            types = grown;
+        }
+        PyJavaClass c = types[cls];
+        if (c == null) {
+            c = new PyJavaClass(this, cls);
+            types[cls] = c;
+        }
+        return c;
     }
 
     // ---- conversions the generated code calls ---------------------------

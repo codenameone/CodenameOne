@@ -12,6 +12,9 @@ const beaconSource = fs.readFileSync(
 const pageTemplate = fs.readFileSync(
   fileURLToPath(new URL("../layouts/_default/initializr.html", import.meta.url)), "utf8");
 
+const appFrameSource = fs.readFileSync(
+  fileURLToPath(new URL("../assets/js/cn1-app-frame.js", import.meta.url)), "utf8");
+
 const ENDPOINT = "https://cloud.codenameone.com/api/v2/funnel/initializr-download";
 
 function sha256Hex(text) {
@@ -278,10 +281,14 @@ function runPage({ beaconThrows = false, stepsResult = true, noBeacon = false } 
     addEventListener() {},
   };
   if (noBeacon) delete window.cn1InitializrBeacon;
-  vm.runInNewContext(pageScript, {
+  const context = vm.createContext({
     window, document,
     localStorage: { getItem: () => null, setItem: (key, value) => { stored[key] = value; } },
   });
+  // The page around the app is shared (layouts/partials/app-frame.html inlines it first).
+  vm.runInContext(appFrameSource, context);
+  context.cn1AppFrame = window.cn1AppFrame;
+  vm.runInContext(pageScript, context);
   const post = (data, source = frameWindow) =>
     listeners.message({ source, data, origin: "https://www.codenameone.com" });
   return { post, sends, steps, crisp, answers, frame, stored, storedAtSrc: () => storedAtSrc };

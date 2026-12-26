@@ -29,6 +29,7 @@ import com.codename1.ui.Form;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.plaf.UIManager;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -39,6 +40,29 @@ import java.util.List;
  */
 final class HarnessSupport {
     private HarnessSupport() {
+    }
+
+    /** Starts Codename One with storage of its own: a harness must not write to the user's {@code ~/.cn1}. */
+    static void initDisplay() {
+        if (!Display.isInitialized() && System.getProperty("cn1.app.home") == null) {
+            // The name the simulator gives a sandbox, relative to the home directory. It is read
+            // when the port's class is loaded, which Display.init does.
+            String home = ".cn1-sandbox-" + ProcessHandle.current().pid();
+            System.setProperty("cn1.app.home", home);
+            File dir = new File(System.getProperty("user.home"), home);
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> delete(dir)));
+        }
+        Display.init(null);
+    }
+
+    private static void delete(File file) {
+        File[] children = file.listFiles();
+        if (children != null) {
+            for (File child : children) {
+                delete(child);
+            }
+        }
+        file.delete();
     }
 
     /** Registers a JVM class definer; idempotent. */
@@ -65,7 +89,7 @@ final class HarnessSupport {
 
     /** A shown host form with a preview container, and a context logging into {@code log}. */
     static PlaygroundContext context(final List<String> log) {
-        Display.init(null);
+        initDisplay();
         install();
         final PlaygroundContext[] result = new PlaygroundContext[1];
         Runnable setup = () -> {

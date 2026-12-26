@@ -61,6 +61,10 @@
 
                                     <mkdir dir="${user.home}/.codenameone"/>
                                     <mkdir dir="${project.build.directory}/codenameone/tmpProject"/>
+                                    <!-- UpdateCodenameOne writes lib/CLDC11.jar without creating parent dirs; the dir
+                                         must exist or the updater dies with FileNotFoundException whenever the
+                                         update server publishes new artifact versions. -->
+                                    <mkdir dir="${project.build.directory}/codenameone/tmpProject/lib"/>
                                     <!-- usetimestamp re-downloads UpdateCodenameOne.jar when the
                                          remote is newer than the local copy; skipexisting="true"
                                          pinned users to whatever stale copy was first downloaded
