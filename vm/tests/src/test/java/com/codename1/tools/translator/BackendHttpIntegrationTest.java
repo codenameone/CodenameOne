@@ -1157,6 +1157,9 @@ class BackendHttpIntegrationTest {
     void manyOpenConnectionsAreAllAnswered() throws Exception {
         // Each has a virtual thread, and each virtual thread a slot in the VM's thread table.
         // That had 1024, and the connections past it were closed without an answer.
+        // Descriptors are no reason to skip: HotSpot raises its own soft limit to the hard one
+        // when it starts and the server inherits that, so a machine short of them fails in
+        // connect(), by name, and not in the assertions on the server.
         int count = 1500;
         int manyPort = freePort();
         Process server = startTight(manyPort, "many", 4, 0);

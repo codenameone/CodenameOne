@@ -503,7 +503,7 @@ EXEMPT = {
     ("A", "cn1GcHandshakeSleep", "usleep"):
         "rung of cn1GcHandshakeBackoff, whose callers are: cn1BuilderLock and cn1PacingPark, which poll "
         "threadBlockedByGC and park themselves; codenameOneGCMark, the collector itself; "
-        "cn1CreateThreadLocalData, a thread being attached (not yet in allThreads); and the String-twin "
+        "cn1CreateThreadState, a thread being attached (not yet in allThreads); and the String-twin "
         "wait (cn1InitStringTwin), which spins active but behind one writer that only memcpys String's "
         "clazz into its twins and sets a few of their fields, so it is bounded and that writer never "
         "waits for the collector or another thread",
@@ -511,9 +511,9 @@ EXEMPT = {
         "cn1GcBlockRsetMutex is collector-internal: its other holder is the collector marking "
         "(cn1GcMark* are the collector's own C, not Java). Helpers are not walked, so that the "
         "marker never waits for a mutator under it is a reviewed claim, not one this tool proves",
-    ("C", "cn1CreateThreadLocalData", "enters Java"):
+    ("C", "cn1CreateThreadState", "enters Java"):
         "runs while the thread is being attached: it is not yet in allThreads, so no collector waits on it",
-    ("E", "cn1CreateThreadLocalData", "cn1ComputeNativeStackLimit"):
+    ("E", "cn1CreateThreadState", "cn1ComputeNativeStackLimit"):
         "the attach path of getThreadLocalData / cn1SpawnVirtualThread: the new thread is not yet in "
         "allThreads, so no collector scans it, and the helper only measures the native stack",
 }
@@ -525,9 +525,9 @@ EXEMPT = {
 # row of its own: it is listed because every call of cn1GcHandshakeSleep is a call
 # of it, so its callers are the spins the cn1GcHandshakeSleep reason is about.
 EXEMPT_CALLERS = {
-    'cn1CreateThreadLocalData': ('cn1SpawnVirtualThread', 'getThreadLocalData'),
+    'cn1CreateThreadState': ('cn1CreateThreadLocalData', 'cn1SpawnVirtualThread'),
     'cn1GcGenBlockDeferFree': ('cn1RefBlockFree',),
-    'cn1GcHandshakeBackoff': ('cn1BuilderLock', 'cn1CreateThreadLocalData', 'cn1InitStringTwin', 'cn1PacingPark', 'codenameOneGCMark'),
+    'cn1GcHandshakeBackoff': ('cn1BuilderLock', 'cn1CreateThreadState', 'cn1InitStringTwin', 'cn1PacingPark', 'codenameOneGCMark'),
     'cn1GcHandshakeSleep': ('cn1GcHandshakeBackoff',),
     'cn1LoopResumeSlow': ('SignalHandler', 'cn1ThrowNullPointerHere', 'cn1ThrowNullPointerOrDie', 'cn1ThrowNullPointer_R_boolean', 'cn1ThrowNullPointer_R_int', 'codenameOneGcMalloc', 'java_io_NSLogOutputStream_write___byte_1ARRAY_int_int', 'java_lang_StringBuilder_append___char_1ARRAY_int_int_R_java_lang_StringBuilder', 'java_lang_StringBuilder_append___char_R_java_lang_StringBuilder', 'java_lang_StringBuilder_append___int_R_java_lang_StringBuilder', 'java_lang_StringBuilder_append___java_lang_String_R_java_lang_StringBuilder', 'java_lang_StringBuilder_append___long_R_java_lang_StringBuilder', 'java_lang_StringBuilder_charAt___int_R_char', 'java_lang_StringBuilder_getChars___int_int_char_1ARRAY_int', 'java_lang_StringBuilder_move___int_int_int', 'java_lang_StringBuilder_put___int_char', 'java_lang_StringBuilder_resizeBufferImpl___int_boolean_R_boolean', 'java_lang_StringBuilder_toString___R_java_lang_String', 'java_lang_StringBuilder_tryAppendRange___java_lang_CharSequence_int_int_R_boolean', 'java_lang_StringBuilder_unit___int_R_char', 'java_lang_StringBuilder_zero___int_int', 'java_lang_System_arraycopy___java_lang_Object_int_java_lang_Object_int_int', 'throwArrayIndexOutOfBoundsException', 'throwException'),
     'cn1ReadNetworkType': ('com_codename1_impl_ios_IOSNative_wifiNetworkType___R_int',),

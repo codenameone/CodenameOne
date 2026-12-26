@@ -199,6 +199,8 @@
 #define NUMBER_OF_SUPPORTED_THREADS 16384
 /* One past the highest slot of allThreads in use. Slots are given out lowest first. */
 extern int cn1ThreadSlotsUsed;
+/* Written under the thread lock, and read by loops that do not hold it. */
+#define CN1_THREAD_SLOTS_USED() __atomic_load_n(&cn1ThreadSlotsUsed, __ATOMIC_ACQUIRE)
 /* Called by the collector when a cycle ends, for an allocator of ours to give back what
    went unused through it. malloc.c sets it where rpmalloc is linked; 0 otherwise. */
 extern void (*cn1AllocatorTrimHook)(void);

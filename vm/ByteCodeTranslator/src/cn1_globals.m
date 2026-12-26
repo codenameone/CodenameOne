@@ -1198,7 +1198,7 @@ static JAVA_BOOLEAN cn1GcUnheldThreadPresent(void) {
     JAVA_BOOLEAN found = JAVA_FALSE;
     lockCriticalSection();
     if(allThreads != 0) {
-        for(int iter = 0 ; iter < cn1ThreadSlotsUsed ; iter++) {
+        for(int iter = 0 ; iter < CN1_THREAD_SLOTS_USED() ; iter++) {
             struct ThreadLocalData* t = allThreads[iter];
             if(t != 0 && !t->lightweightThread && !t->threadKilled) {
                 found = JAVA_TRUE;
@@ -6135,7 +6135,7 @@ static int cn1GcBuildGraceList(void) {
     cn1GcGraceListN = 0;
     int ok = 1;
     lockCriticalSection();
-    for(int iter = 0 ; ok && iter < cn1ThreadSlotsUsed ; iter++) {
+    for(int iter = 0 ; ok && iter < CN1_THREAD_SLOTS_USED() ; iter++) {
         struct ThreadLocalData* t = allThreads[iter];
         if(t == 0) {
             continue;
@@ -6777,7 +6777,7 @@ void codenameOneGCMark() {
     if(cn1GcStwCycle) {
         struct ThreadLocalData* __pwd = getThreadLocalData();
         lockCriticalSection();
-        for(int iter = 0 ; iter < cn1ThreadSlotsUsed ; iter++) {
+        for(int iter = 0 ; iter < CN1_THREAD_SLOTS_USED() ; iter++) {
             struct ThreadLocalData* t = allThreads[iter];
             if(t != 0 && t != __pwd && t->lightweightThread) {
                 t->threadBlockedByGC = JAVA_TRUE;
@@ -6793,7 +6793,7 @@ void codenameOneGCMark() {
         for(;;) {
             JAVA_BOOLEAN anyActive = JAVA_FALSE;
             lockCriticalSection();
-            for(int iter = 0 ; iter < cn1ThreadSlotsUsed && !anyActive ; iter++) {
+            for(int iter = 0 ; iter < CN1_THREAD_SLOTS_USED() && !anyActive ; iter++) {
                 struct ThreadLocalData* t = allThreads[iter];
                 if(t != 0 && t != __pwd && t->lightweightThread
                    && __atomic_load_n(&t->threadActive, __ATOMIC_ACQUIRE)) {
@@ -6860,7 +6860,7 @@ void codenameOneGCMark() {
             struct ThreadLocalData* __lwd = getThreadLocalData();
             cn1ConsSnapLateN = 0;
             lockCriticalSection();
-            for(int iter = 0 ; iter < cn1ThreadSlotsUsed ; iter++) {
+            for(int iter = 0 ; iter < CN1_THREAD_SLOTS_USED() ; iter++) {
                 struct ThreadLocalData* t = allThreads[iter];
                 if(t != 0 && t != __lwd && t->lightweightThread
                    && __atomic_load_n(&t->threadActive, __ATOMIC_ACQUIRE)) {
@@ -6947,7 +6947,7 @@ void codenameOneGCMark() {
 #ifdef CN1_GC_CONFORM
     cn1GcPreNs += cn1GcNowNs() - __mark0;
 #endif
-    for(int iter = 0 ; iter < cn1ThreadSlotsUsed ; iter++) {
+    for(int iter = 0 ; iter < CN1_THREAD_SLOTS_USED() ; iter++) {
         lockCriticalSection();
         struct ThreadLocalData* t = allThreads[iter];
         unlockCriticalSection();
@@ -8435,7 +8435,7 @@ void cn1HeapHistogramPublic(void) {
 void cn1GcReleaseAllBlockedThreadsPublic(void) {
     JAVA_BOOLEAN any = JAVA_FALSE;
     __atomic_store_n(&cn1GcStwInProgress, 0, __ATOMIC_SEQ_CST);
-    for(int iter = 0 ; iter < cn1ThreadSlotsUsed ; iter++) {
+    for(int iter = 0 ; iter < CN1_THREAD_SLOTS_USED() ; iter++) {
         lockCriticalSection();
         struct ThreadLocalData* t = allThreads[iter];
         unlockCriticalSection();
@@ -8458,7 +8458,7 @@ void cn1GcReleaseAllBlockedThreadsPublic(void) {
 // host reached every run and a CI runner never did, so a gate that waited for the damage
 // was a gate that depended on the machine. Verifier builds only.
 static void cn1GcVerifyHeldThreadsStayedHeld(void) {
-    for(int iter = 0 ; iter < cn1ThreadSlotsUsed ; iter++) {
+    for(int iter = 0 ; iter < CN1_THREAD_SLOTS_USED() ; iter++) {
         lockCriticalSection();
         struct ThreadLocalData* t = allThreads[iter];
         unlockCriticalSection();
@@ -8488,7 +8488,7 @@ static void cn1GcReleaseBlockedThreads(void) {
 #ifdef CN1_GC_VERIFY
     cn1GcVerifyHeldThreadsStayedHeld();
 #endif
-    for(int iter = 0 ; iter < cn1ThreadSlotsUsed ; iter++) {
+    for(int iter = 0 ; iter < CN1_THREAD_SLOTS_USED() ; iter++) {
         lockCriticalSection();
         struct ThreadLocalData* t = allThreads[iter];
         unlockCriticalSection();
@@ -8570,7 +8570,7 @@ void codenameOneGCSweep() {
             // to skip, so none is frozen holding the lock pthread_getname_np takes.
             if(cn1GcRootMiss[__m].hasPthread) {
                 lockCriticalSection();
-                for(int __k = 0; __k < cn1ThreadSlotsUsed; __k++) {
+                for(int __k = 0; __k < CN1_THREAD_SLOTS_USED(); __k++) {
                     struct ThreadLocalData* __t = allThreads[__k];
                     if(__t != 0 && __t->gcPthreadValid
                             && pthread_equal(__t->gcPthread, cn1GcRootMiss[__m].pthread)) {
@@ -15584,7 +15584,7 @@ void cn1GcBuildRootSnapshots(void) {
     // the only libc-allocator calls under it (cn1ConsExtAdd's realloc) acquire the libc
     // lock in the same order as the realloc fast-paths, so there is no lock cycle.
     lockThreadHeapMutex();
-    for(int ti = 0 ; ti < cn1ThreadSlotsUsed ; ti++) {
+    for(int ti = 0 ; ti < CN1_THREAD_SLOTS_USED() ; ti++) {
         struct ThreadLocalData* th = allThreads[ti];
         if(th == 0 || th->pendingHeapAllocations == 0) continue;
         int pn = th->heapAllocationSize;
@@ -16008,7 +16008,7 @@ static void cn1GcCollectStackRanges(void) {
     cn1GcStackRangeN = 0;
     cn1GcStackEnvLo = (uintptr_t)-1;
     cn1GcStackEnvHi = 0;
-    for(int ti = 0 ; ti < cn1ThreadSlotsUsed ; ti++) {
+    for(int ti = 0 ; ti < CN1_THREAD_SLOTS_USED() ; ti++) {
         struct ThreadLocalData* th = allThreads[ti];
         if(th == 0 || th->nativeStackHigh == 0) continue;
         uintptr_t lo = (uintptr_t)th->nativeStackLow;
@@ -21618,7 +21618,7 @@ static long long cn1StallThreadTimeNs(void) {
     long long now = (long long)cn1MonotonicMillis();
     JAVA_OBJECT gcThread = get_static_java_lang_System_gcThreadInstance();
     lockCriticalSection();
-    for(int iter = 0 ; iter < cn1ThreadSlotsUsed ; iter++) {
+    for(int iter = 0 ; iter < CN1_THREAD_SLOTS_USED() ; iter++) {
         struct ThreadLocalData* t = allThreads[iter];
         if(t == 0 || !t->lightweightThread) {
             continue;
@@ -21663,7 +21663,7 @@ static void cn1StallSumThreads(long long* outNs, int* outThreads) {
     int threads = 0;
     JAVA_OBJECT gcThread = get_static_java_lang_System_gcThreadInstance();
     lockCriticalSection();
-    for(int iter = 0 ; iter < cn1ThreadSlotsUsed ; iter++) {
+    for(int iter = 0 ; iter < CN1_THREAD_SLOTS_USED() ; iter++) {
         struct ThreadLocalData* t = allThreads[iter];
         if(t == 0 || !t->lightweightThread) {
             continue;
@@ -23813,7 +23813,7 @@ static void* cn1ThreadDumpLoop(void* arg) {
         fprintf(stderr, "=== CN1 THREAD DUMP ===\n");
         int n = 0;
         if(allThreads != 0) {
-            for(int i = 0 ; i < cn1ThreadSlotsUsed ; i++) {
+            for(int i = 0 ; i < CN1_THREAD_SLOTS_USED() ; i++) {
                 struct ThreadLocalData* t = allThreads[i];
                 if(t != 0 && !t->threadKilled) {
                     cn1ThreadDumpOne(t);

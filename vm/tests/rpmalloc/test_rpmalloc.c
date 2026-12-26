@@ -116,6 +116,7 @@ int main(int argc, char** argv) {
     int seconds = argc > 1 ? atoi(argv[1]) : 10, spawners = argc > 2 ? atoi(argv[2]) : 8, i;
     pthread_t t[64], c[2];
     long loaded;
+    if(spawners < 1 || spawners > 64) { fprintf(stderr, "1 to 64 threads\n"); return 2; }
     rpmalloc_initialize();
     for(i = 0 ; i < 2 ; i++) pthread_create(&c[i], 0, collector, 0);
     for(i = 0 ; i < spawners ; i++) pthread_create(&t[i], 0, spawner, (void*)(uintptr_t)(i + 1));

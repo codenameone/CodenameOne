@@ -3169,7 +3169,7 @@ static struct ThreadLocalData* cn1CreateThreadState(JAVA_BOOLEAN bindToCallingOs
     allThreads[threadOffset] = i;
     cn1ThreadSlotFree = threadOffset + 1;
     if(threadOffset >= cn1ThreadSlotsUsed) {
-        cn1ThreadSlotsUsed = threadOffset + 1;
+        __atomic_store_n(&cn1ThreadSlotsUsed, threadOffset + 1, __ATOMIC_RELEASE);
     }
     unlockCriticalSection();
     //printf("Thread slot %d assigned to thread %d\n",threadOffset,(int)i->threadId);
@@ -4538,7 +4538,7 @@ void markDeadThread(struct ThreadLocalData *d)
 {
     lockCriticalSection();
     int found = -1;
-    if(d->threadSlot < cn1ThreadSlotsUsed && allThreads[d->threadSlot] == d) {
+    if(d->threadSlot < CN1_THREAD_SLOTS_USED() && allThreads[d->threadSlot] == d) {
         int iter = d->threadSlot;
         allThreads[iter] = 0;
         if(iter < cn1ThreadSlotFree) {
@@ -4547,7 +4547,7 @@ void markDeadThread(struct ThreadLocalData *d)
         // Down to the last one in use, so that a burst is not paid for ever after. A loop
         // without the lock may see the lower bound late, and then reads empty slots.
         while(cn1ThreadSlotsUsed > 0 && allThreads[cn1ThreadSlotsUsed - 1] == 0) {
-            cn1ThreadSlotsUsed--;
+            __atomic_store_n(&cn1ThreadSlotsUsed, cn1ThreadSlotsUsed - 1, __ATOMIC_RELEASE);
         }
         d->threadKilled = JAVA_TRUE;
         __atomic_store_n(&d->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
@@ -4702,7 +4702,7 @@ JAVA_VOID java_lang_Thread_interrupt0__(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT m
     for(int attempt = 0 ; ; attempt++) {
         JAVA_BOOLEAN retry = JAVA_FALSE;
         lockCriticalSection();
-        for(int i=0; i<cn1ThreadSlotsUsed; i++) {
+        for(int i=0; i< CN1_THREAD_SLOTS_USED(); i++) {
             struct ThreadLocalData* d = allThreads[i];
             if(d && d->currentThreadObject == me) {
                 __atomic_store_n(&d->interrupted, JAVA_TRUE, __ATOMIC_SEQ_CST);
@@ -4746,7 +4746,7 @@ JAVA_BOOLEAN java_lang_Thread_isInterrupted___boolean_R_boolean(CODENAME_ONE_THR
     }
 
     lockCriticalSection();
-    for(int i=0; i<cn1ThreadSlotsUsed; i++) {
+    for(int i=0; i< CN1_THREAD_SLOTS_USED(); i++) {
         struct ThreadLocalData* d = allThreads[i];
         if(d && d->currentThreadObject == me) {
             ret = d->interrupted;
