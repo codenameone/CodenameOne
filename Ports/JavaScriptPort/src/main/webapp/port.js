@@ -2561,10 +2561,15 @@ bindNative([
   "cn1_com_codename1_impl_html5_HTML5Implementation_nativeTexImage___com_codename1_html5_js_JSObject_com_codename1_html5_js_JSObject_int_int_int_R_int"
 ], function*(gl, image, surfaceId, w, h) {
   // Waits for the answer, although it is only a number: it keeps the upload in
-  // its place among the calls of the WebGL context around it.
-  return (yield jvm.invokeHostNative("__cn1_tex_image__", [{
-    gl: cn1CleanRef(gl), image: cn1CleanRef(image), id: surfaceId | 0, w: w | 0, h: h | 0
-  }])) | 0;
+  // its place among the calls of the WebGL context around it. An answer that is
+  // lost is a 0, for which the caller uploads the pixels itself.
+  try {
+    return (yield jvm.invokeHostNative("__cn1_tex_image__", [{
+      gl: cn1CleanRef(gl), image: cn1CleanRef(image), id: surfaceId | 0, w: w | 0, h: h | 0
+    }])) | 0;
+  } catch (_lost) {
+    return 0;
+  }
 });
 
 bindNative([

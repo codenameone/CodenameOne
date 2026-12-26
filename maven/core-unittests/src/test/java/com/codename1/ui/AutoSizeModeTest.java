@@ -152,6 +152,14 @@ class AutoSizeModeTest extends UITestBase {
     @FormTest
     void aLabelWithoutTextIsLeftInPeace() {
         Label l = sized("", 12);
-        assertTrue(fontSize(l) >= 1, "the font is " + fontSize(l));
+        assertTrue(fontSize(l) == 12, "the font is " + fontSize(l));
+    }
+
+    /// A font taller than the label is wide stays, as long as the text fits.
+    @FormTest
+    void aLargeFontThatFitsIsNotMadeSmaller() {
+        Label l = sized("Go", 5000);
+        assertTrue(room(l) < 5000, "precondition: the label is " + room(l) + " wide");
+        assertTrue(fontSize(l) == 5000, "the font is " + fontSize(l));
     }
 }

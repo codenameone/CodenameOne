@@ -283,6 +283,7 @@ const HOST_CALL_WATCHDOG_MS = {
   // toDataURL, so a healthy channel resolves in well under a second.
   "__cn1_surface_read__": 4000,
   "__cn1_image_read__": 4000,
+  "__cn1_tex_image__": 4000,
   "__cn1_surface_to_dataurl__": 6000
 };
 // Retryable reads that can NEVER legitimately return null/undefined: for these

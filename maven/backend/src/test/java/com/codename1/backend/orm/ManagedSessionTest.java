@@ -677,9 +677,21 @@ class ManagedSessionTest {
                 String kept=joined?row[2].replace(",none",""):row[2];
                 assertEquals(kept,names(s,"select r.id"+from+"where "+condition+" order by r.id",row[1],all),condition);
                 assertEquals(kept,names(s,"select r.id"+from+"where case when "+condition+" then 1 else 0 end = 1 order by r.id",row[1],all),condition);
-                if(value.equals("''")) {
-                    String others=op.equals("=")?joined?"bob,amy":"bob,amy,none":"[]";
-                    assertEquals(others,names(s,"select r.id"+from+"where not ("+condition+") order by r.id",null,all),"not "+condition);
+                // The opposite keeps the others that have a name at all.
+                assertEquals(others(kept,joined),names(s,"select r.id"+from+"where not ("+condition+") order by r.id",row[1],all),"not "+condition);
+                for(String same:new String[]{"("+column+")","lower("+column+")","trim("+column+")"}) {
+                    String wrapped=turned?value+" "+op+" "+same:same+" "+op+" "+value;
+                    assertEquals(kept,names(s,"select r.id"+from+"where "+wrapped+" order by r.id",row[1],all),wrapped);
+                }
+            }
+            String[][] lists={{"('bob')",null,"bob"},{"('bob', '')",null,"bob,[]"},{"(:n)","bob","bob"},{"('amy', :n)","bob","bob,amy"},{"('bob', :n)","","bob,[]"},
+                    {"(select i.name from ManagedSessionTest$Record i where i.name = 'bob')",null,"bob"}};
+            for(String[] row:lists) for(String column:new String[]{"e.name","r.name"}) {
+                // On its own the parameter is the whole list.
+                Object given=row[0].equals("(:n)")?java.util.Collections.singletonList(row[1]):row[1];
+                assertEquals(row[2],names(s,"select r.id"+from+"where "+column+" in "+row[0]+" order by r.id",given,all),column+" in "+row[0]);
+                for(String none:new String[]{column+" not in "+row[0],"not ("+column+" in "+row[0]+")"}) {
+                    assertEquals(others(row[2],column.startsWith("e")),names(s,"select r.id"+from+"where "+none+" order by r.id",given,all),none);
                 }
             }
             // Where nothing was joined there is no name, so null is not equal to it either.
@@ -687,7 +699,14 @@ class ManagedSessionTest {
             assertEquals(3L,((Number)s.createQuery("select sum(case when r.name <> :n then 1 else 0 end)"+from,Long.class).setParameter("n","bob").first()).longValue());
         } finally { s.close(); }
     }
-    private static String names(Session s,String query,String parameter,Record[] all) {
+    private static String others(String kept,boolean joined) {
+        StringBuilder others=new StringBuilder();
+        for(String name:joined?new String[]{"bob","amy","[]"}:new String[]{"bob","amy","[]","none"}) {
+            if(!java.util.Arrays.asList(kept.split(",")).contains(name)) others.append(others.length()==0?"":",").append(name);
+        }
+        return others.toString();
+    }
+    private static String names(Session s,String query,Object parameter,Record[] all) {
         com.codename1.orm.session.JpqlQuery<Long> q=s.createQuery(query,Long.class);if(parameter!=null) q.setParameter("n",parameter);
         StringBuilder names=new StringBuilder();
         for(Long id:q.list()) for(Record r:all) if(r.id==id) names.append(names.length()==0?"":",").append(r.name.length()==0?"[]":r.name);
@@ -715,7 +734,7 @@ class ManagedSessionTest {
             Session s=new com.codename1.impl.orm.SessionImpl(access,models);
             try {
                 String joins=" from ManagedSessionTest$Record r left join r.peers p left join ManagedSessionTest$Record e on e.id = r.counter ";
-                String kept=" is null and ? is not null",key=" and [^ ]*\\.\"id\" is not null\\)";
+                String kept=" is not null or ",key="([^ ]*\\.\"id\") <> \\1\\)";
                 for(String of:new String[]{"p","e"}) {
                     String differs="case when "+of+".name <> :n then 1 else 0 end",inner=" from ManagedSessionTest$Record i ";
                     // What groups is the query the name belongs to, not one inside it or around it.
@@ -739,7 +758,7 @@ class ManagedSessionTest {
                             "select "+of+".name"+joins+"group by "+of+".name having "+of+".name <> :n"}) {
                         s.createQuery(rest,Object.class).setParameter("n","bob").list();
                         String sql=statements.get(statements.size()-1);
-                        java.util.regex.Matcher empty=java.util.regex.Pattern.compile("OR \\((\\w+)\\.\"name\" IS NULL AND \\? IS NOT NULL( AND (\\w+)\\.\"id\" IS NOT NULL)?\\)",java.util.regex.Pattern.CASE_INSENSITIVE).matcher(sql);
+                        java.util.regex.Matcher empty=java.util.regex.Pattern.compile("AND \\((\\w+)\\.\"name\" IS NOT NULL( OR (\\w+)\\.\"id\" <> \\3\\.\"id\")?\\)",java.util.regex.Pattern.CASE_INSENSITIVE).matcher(sql);
                         assertEquals(!nullable && (of.equals("r") || !rest.contains("group by")),empty.find(),sql);
                         if(!nullable && !rest.contains("group by")) assertEquals(of.equals("r")?null:empty.group(1),empty.group(3),sql);
                     }

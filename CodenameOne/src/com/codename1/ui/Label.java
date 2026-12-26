@@ -962,7 +962,8 @@ public class Label extends Component implements IconHolder, TextHolder {
     }
 
     void initAutoResize() {
-        if (autoSizeMode) {
+        // Without a text there is nothing to fit, and the next text is measured with the font left here.
+        if (autoSizeMode && text != null && text.length() > 0) {
             Style s = getUnselectedStyle();
             int p = s.getHorizontalPadding();
             int w = getWidth();
@@ -985,9 +986,10 @@ public class Label extends Component implements IconHolder, TextHolder {
                 widthAtLastCheck = w;
                 autoSizeMode = false;
                 int currentWidth = calcPreferredSize().getWidth();
-                // Without a limit of its own a font grows to the width at most, which ends the search for a
-                // text that has none, and shrinks to one pixel.
-                int maxSizePixel = maxAutoSize > 0 ? Display.getInstance().convertToPixels(maxAutoSize) : w;
+                // Without a limit of its own a font grows to the width at most and shrinks to one pixel. One
+                // that is larger already and fits stays as it is.
+                int maxSizePixel = maxAutoSize > 0 ? Display.getInstance().convertToPixels(maxAutoSize)
+                        : Math.max(w, (int) fontSize);
                 while (currentWidth < w) {
                     fontSize++;
                     if (fontSize >= maxSizePixel) {
